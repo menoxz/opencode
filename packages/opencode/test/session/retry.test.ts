@@ -157,6 +157,34 @@ describe("session.retry.retryable", () => {
     expect(SessionRetry.retryable(error, retryProvider)).toEqual({ message: msg })
   })
 
+  test("retries the AI SDK connection error wrapped in a non-retryable shape", () => {
+    const msg =
+      "Cannot connect to API: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()"
+    const error = wrap(msg)
+    expect(SessionRetry.retryable(error, retryProvider)).toEqual({ message: msg })
+  })
+
+  test("retries a transport code carried on an unknown error shape", () => {
+    const error = { name: "UnknownError", data: { message: "boom", code: "und_err_socket" } } as ReturnType<
+      NamedError["toObject"]
+    >
+    expect(SessionRetry.retryable(error, retryProvider)).toEqual({ message: "boom" })
+  })
+
+  test("retries a native LLM transport error", () => {
+    const error = {
+      name: "LLM.Error",
+      data: { message: "RequestExecutor.execute: HTTP transport failed" },
+      reason: { _tag: "Transport", message: "socket closed", kind: "TransportError" },
+    } as unknown as ReturnType<NamedError["toObject"]>
+    expect(SessionRetry.retryable(error, retryProvider)).toBeDefined()
+  })
+
+  test("does not retry an unknown error with no transport trace", () => {
+    const error = { name: "UnknownError", data: { message: "no_kv_space" } } as ReturnType<NamedError["toObject"]>
+    expect(SessionRetry.retryable(error, retryProvider)).toBeUndefined()
+  })
+
   test("retries too many requests in plain text", () => {
     const msg = "Too many requests, please slow down"
     const error = wrap(msg)
@@ -392,6 +420,23 @@ describe("session.message-v2.fromError", () => {
     const result = MessageV2.fromError(error, { providerID: ProviderID.make("openai") })
     if (!MessageV2.APIError.isInstance(result)) throw new Error("expected APIError")
     expect(result.data.isRetryable).toBe(true)
+  })
+
+  test("retries the AI SDK socket-closed error end to end", () => {
+    const error = new Error(
+      "Cannot connect to API: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()",
+    )
+    const result = MessageV2.fromError(error, { providerID: ProviderID.make("anthropic") })
+    expect(MessageV2.APIError.isInstance(result)).toBe(true)
+    if (!MessageV2.APIError.isInstance(result)) throw new Error("expected APIError")
+    expect(result.data.isRetryable).toBe(true)
+    expect(SessionRetry.retryable(result, retryProvider)).toBeDefined()
+  })
+
+  test("keeps a non-transport unknown error non-retryable", () => {
+    const result = MessageV2.fromError(new Error("no_kv_space"), { providerID })
+    expect(MessageV2.APIError.isInstance(result)).toBe(false)
+    expect(SessionRetry.retryable(result, retryProvider)).toBeUndefined()
   })
 
   test("converts OpenAI server_error stream chunks to retryable APIError", () => {

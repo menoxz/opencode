@@ -33,49 +33,10 @@ export const RETRY_MIN_DELAY = 1 // avoid zero-duration retry loops
 export const RETRY_MAX_ATTEMPTS = 10
 // Statuts qui coupent la session alors qu'ils se résolvent seuls : délai dépassé, trop tôt,
 // débit trop élevé. Ils rejoignent les 5xx, même quand le SDK du provider ne les marque pas.
-export const RETRYABLE_STATUS = new Set([408, 425, 429])
-// Erreurs de transport et de flux, qui n'arrivent pas en `APIError` : connexion coupée, flux
-// fermé avant la fin, délai dépassé. Elles interrompaient la session ; elles se réessaient.
-export const TRANSIENT_MESSAGE_PATTERNS = [
-  "fetch failed",
-  "socket hang up",
-  "econnreset",
-  "econnrefused",
-  "econnaborted",
-  "etimedout",
-  "esockettimedout",
-  "epipe",
-  "eai_again",
-  // Une resolution DNS qui echoue (`getaddrinfo ENOTFOUND opencode.ai`) n'a ni statut HTTP ni
-  // marque de retry du SDK : elle n'arretait donc pas la session, elle la cassait definitivement.
-  "enotfound",
-  "getaddrinfo",
-  "ehostunreach",
-  "enetunreach",
-  "connection reset",
-  "connection closed",
-  "premature close",
-  "other side closed",
-  "terminated",
-  "stream closed",
-  "stream ended",
-  "stream error",
-  "timed out",
-  "timeout",
-  "temporarily unavailable",
-  "service unavailable",
-]
-
-/**
- * Whether an error text reads as a transport incident — DNS lookup, unreachable host, cut
- * connection — rather than a verdict from the provider. Such an error carries no status and is
- * often flagged `isRetryable: false` by the SDK, so the text is the only trace it leaves.
- */
-function isTransientMessage(text: string | undefined) {
-  if (typeof text !== "string") return false
-  const lower = text.toLowerCase()
-  return TRANSIENT_MESSAGE_PATTERNS.some((pattern) => lower.includes(pattern))
-}
+// Motifs de texte et codes vus dans `@/util/transient-error`, partagés avec `MessageV2.fromError`
+// pour que la classification d'une erreur et sa décision de réessai ne divergent pas.
+export { RETRYABLE_STATUS, TRANSIENT_MESSAGE_PATTERNS } from "@/util/transient-error"
+import { isTransientError, isTransientMessage, isTransientStatus } from "@/util/transient-error"
 
 function cap(ms: number) {
   return Math.min(ms, RETRY_MAX_DELAY)
@@ -133,7 +94,7 @@ export function retryable(error: Err, provider: string) {
     // Un incident de transport se lit aussi dans le texte quand il arrive enveloppe dans un
     // `APIError` : sans cette lecture, un `getaddrinfo ENOTFOUND` reste classe non reessayable.
     const transient =
-      (status !== undefined && (status >= 500 || RETRYABLE_STATUS.has(status))) || isTransientMessage(error.data.message)
+      isTransientStatus(status) || isTransientMessage(error.data.message) || isTransientError(error)
     if (!error.data.isRetryable && !transient) return undefined
     if (error.data.responseBody?.includes("FreeUsageLimitError")) {
       return {
@@ -201,6 +162,14 @@ export function retryable(error: Err, provider: string) {
     if (isTransientMessage(msg)) {
       return { message: msg }
     }
+  }
+
+  // Filet de sécurité : une erreur qu'aucune branche ci-dessus n'a nommée — `LLMError` du
+  // runtime natif, erreur du SDK propriétaire d'un provider, cause imbriquée — se lit ici sur
+  // toute sa chaîne. Sans ce filet, une forme inconnue est rendue au client au lieu d'être
+  // réessayée ; c'est le cas par défaut de tout nouveau backend provider.
+  if (isTransientError(error)) {
+    return { message: typeof msg === "string" && msg ? msg : "Transient provider error" }
   }
 
   const json = parseJSON(msg)

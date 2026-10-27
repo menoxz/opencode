@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Schema } from "effect"
 import * as OpenAIChat from "../src/protocols/openai-chat"
 import * as OpenAIResponses from "../src/protocols/openai-responses"
-import { ContentPart, LLMEvent, LLMRequest, Model, ModelID, ProviderID, Usage } from "../src/schema"
+import { ContentPart, LLMEvent, LLMRequest, Model, ModelID, ProviderID, TransportReason, Usage } from "../src/schema"
 import { ProviderShared } from "../src/protocols/shared"
 
 const model = new Model({
@@ -13,6 +13,21 @@ const model = new Model({
 
 const decodeLLMRequest = Schema.decodeUnknownSync(LLMRequest as unknown as Schema.Decoder<LLMRequest>)
 const decodeLLMEvent = Schema.decodeUnknownSync(LLMEvent as unknown as Schema.Decoder<LLMEvent>)
+
+describe("llm transport reason", () => {
+  test("retries transport failures that a retry can resolve", () => {
+    for (const kind of ["TransportError", "Timeout", "open", "close", "write", "websocket", undefined]) {
+      const reason = new TransportReason({ message: "socket connection was closed unexpectedly", kind })
+      expect(reason.retryable).toBe(true)
+    }
+  })
+
+  test("keeps transport failures a retry cannot resolve permanent", () => {
+    expect(new TransportReason({ message: "boom", kind: "EncodeError" }).retryable).toBe(false)
+    expect(new TransportReason({ message: "boom", kind: "InvalidUrlError" }).retryable).toBe(false)
+    expect(new TransportReason({ message: "Unsupported WebSocket message payload" }).retryable).toBe(false)
+  })
+})
 
 describe("llm schema", () => {
   test("decodes a minimal request", () => {

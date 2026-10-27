@@ -19,6 +19,8 @@ import { MessageTable, PartTable, SessionTable } from "./session.sql"
 import * as ProviderError from "@/provider/error"
 import { iife } from "@/util/iife"
 import { errorMessage } from "@/util/error"
+import { isRecord } from "@/util/record"
+import { isTransientError, isTransientStatus, transientCode } from "@/util/transient-error"
 import { isMedia } from "@/util/media"
 import { supportsPdfInput } from "@/document/provider-support"
 import { renderTodoSnapshot, todoSnapshotOrder } from "@/tool/todo-output"
@@ -1405,6 +1407,51 @@ export function latest(msgs: WithParts[]) {
   return { user, assistant, finished, tasks }
 }
 
+/** HTTP status carried by an error shape we did not construct, if any. */
+function errorStatus(e: unknown): number | undefined {
+  if (!isRecord(e)) return undefined
+  for (const key of ["statusCode", "status", "code"] as const) {
+    const value = e[key]
+    if (typeof value === "number" && Number.isInteger(value) && value >= 100 && value < 600) return value
+  }
+  const response = e.response
+  if (isRecord(response)) {
+    const status = response.status
+    if (typeof status === "number" && Number.isInteger(status) && status >= 100 && status < 600) return status
+  }
+  const data = e.data
+  if (isRecord(data)) return errorStatus(data)
+  return undefined
+}
+
+/** Transport trace kept on the persisted error for diagnostics. */
+function transientMetadata(e: unknown) {
+  const code = transientCode(e)
+  return code ? { code } : undefined
+}
+
+/**
+ * Last resort for an error shape no branch above recognized. A transport incident — transient
+ * status, dropped socket, failed DNS — becomes a retryable `APIError`; anything else stays an
+ * `UnknownError`. Provider SDKs often mark those failures non-retryable, which used to surface
+ * one dropped socket as a fatal session error.
+ */
+function unclassified(e: unknown, ctx: { providerID: ProviderID }) {
+  const status = errorStatus(e)
+  if (!isTransientError(e) && !isTransientStatus(status)) {
+    return new NamedError.Unknown({ message: errorMessage(e) }, { cause: e }).toObject()
+  }
+  return new APIError(
+    {
+      message: errorMessage(e),
+      statusCode: status,
+      isRetryable: true,
+      metadata: transientMetadata(e),
+    },
+    { cause: e },
+  ).toObject()
+}
+
 export function fromError(
   e: unknown,
   ctx: { providerID: ProviderID; aborted?: boolean },
@@ -1474,15 +1521,22 @@ export function fromError(
         {
           message: parsed.message,
           statusCode: parsed.statusCode,
-          isRetryable: parsed.isRetryable,
+          // Un incident de transport se lit aussi hors du drapeau du SDK : statut transitoire
+          // (5xx, 408, 425, 429) ou texte/cause de coupure. Certains backends provider le
+          // marquent `isRetryable: false` par défaut.
+          isRetryable: parsed.isRetryable || isTransientStatus(parsed.statusCode) || isTransientError(e),
           responseHeaders: parsed.responseHeaders,
           responseBody: parsed.responseBody,
           metadata: parsed.metadata,
         },
         { cause: e },
       ).toObject()
+    // Filet pour les backends provider dont l'erreur n'est pas un `APICallError` : `LLMError` du
+    // runtime natif, erreur du SDK propriétaire (Anthropic, OpenAI, …). Sans ce filet elles
+    // tombaient en `UnknownError` non réessayable et coupaient la session sur une coupure de
+    // socket que le provider n'avait pas marquée.
     case e instanceof Error:
-      return new NamedError.Unknown({ message: errorMessage(e) }, { cause: e }).toObject()
+      return unclassified(e, ctx)
     default:
       try {
         const parsed = ProviderError.parseStreamError(e)
@@ -1508,6 +1562,10 @@ export function fromError(
           ).toObject()
         }
       } catch {}
+      // Une forme non reconnue peut encore porter une coupure de transport : on la classe
+      // avant de la rendre non réessayable.
+      const status = errorStatus(e)
+      if (isTransientError(e) || isTransientStatus(status)) return unclassified(e, ctx)
       return new NamedError.Unknown({ message: JSON.stringify(e) }, { cause: e }).toObject()
   }
 }

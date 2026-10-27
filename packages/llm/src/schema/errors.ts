@@ -115,6 +115,14 @@ export class ProviderInternalReason extends Schema.Class<ProviderInternalReason>
   }
 }
 
+/**
+ * Transport failures that no retry can fix: a body the route cannot encode, a URL the endpoint
+ * built wrong, a WebSocket frame the protocol does not understand. Every other transport
+ * failure is a socket that closed, timed out or never opened — retrying is the right answer,
+ * and the previous `false` here surfaced them to the user as fatal session errors.
+ */
+const PERMANENT_TRANSPORT_KINDS = new Set(["EncodeError", "InvalidUrlError", "UnsupportedPayload"])
+
 export class TransportReason extends Schema.Class<TransportReason>("LLM.Error.Transport")({
   _tag: Schema.tag("Transport"),
   message: Schema.String,
@@ -123,7 +131,8 @@ export class TransportReason extends Schema.Class<TransportReason>("LLM.Error.Tr
   http: Schema.optional(HttpContext),
 }) {
   get retryable() {
-    return false
+    if (this.kind && PERMANENT_TRANSPORT_KINDS.has(this.kind)) return false
+    return !/unsupported .*payload|invalid url|cannot encode/i.test(this.message)
   }
 }
 
