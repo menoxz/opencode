@@ -1,4 +1,5 @@
 import { Auth } from "@/auth"
+import { ProviderRefresh } from "@/provider/refresh"
 import { ProviderID } from "@/provider/schema"
 import * as Log from "@opencode-ai/core/util/log"
 import { Effect } from "effect"
@@ -9,17 +10,24 @@ import { LogInput } from "../groups/control"
 export const controlHandlers = HttpApiBuilder.group(RootHttpApi, "control", (handlers) =>
   Effect.gen(function* () {
     const auth = yield* Auth.Service
+    // Resolved once, permissively: every credential route below drops the cached provider state
+    // so the key it just wrote applies to the next request instead of the next restart.
+    const deps = yield* ProviderRefresh.services
 
     const authSet = Effect.fn("ControlHttpApi.authSet")(function* (ctx: {
       params: { providerID: ProviderID }
       payload: Auth.Info
     }) {
       yield* auth.set(ctx.params.providerID, ctx.payload).pipe(Effect.orDie)
+      // A credential is part of the provider state the instance built at startup; without this
+      // drop a key saved from `/connect` is ignored until the server restarts.
+      yield* ProviderRefresh.refresh(deps)
       return true
     })
 
     const authRemove = Effect.fn("ControlHttpApi.authRemove")(function* (ctx: { params: { providerID: ProviderID } }) {
       yield* auth.remove(ctx.params.providerID).pipe(Effect.orDie)
+      yield* ProviderRefresh.refresh(deps)
       return true
     })
 
@@ -35,6 +43,7 @@ export const controlHandlers = HttpApiBuilder.group(RootHttpApi, "control", (han
       payload: { key: string; metadata?: Record<string, string> }
     }) {
       yield* auth.addApiKey(ctx.params.providerID, ctx.payload.key, ctx.payload.metadata).pipe(Effect.orDie)
+      yield* ProviderRefresh.refresh(deps)
       return true
     })
 
@@ -42,6 +51,7 @@ export const controlHandlers = HttpApiBuilder.group(RootHttpApi, "control", (han
       params: { providerID: ProviderID; index: string }
     }) {
       yield* auth.removeApiKey(ctx.params.providerID, Number(ctx.params.index)).pipe(Effect.orDie)
+      yield* ProviderRefresh.refresh(deps)
       return true
     })
 

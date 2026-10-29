@@ -4,6 +4,7 @@ import { Auth } from "@/auth"
 import { InstanceState } from "@/effect/instance-state"
 import { optionalOmitUndefined } from "@opencode-ai/core/schema"
 import { Plugin } from "../plugin"
+import { ProviderRefresh } from "./refresh"
 import { ProviderID } from "./schema"
 import { Array as Arr, Effect, Layer, Record, Result, Context, Schema } from "effect"
 
@@ -110,6 +111,9 @@ export const layer: Layer.Layer<Service, never, Auth.Service | Plugin.Service> =
   Effect.gen(function* () {
     const auth = yield* Auth.Service
     const plugin = yield* Plugin.Service
+    // An OAuth callback writes a credential too; the provider state cached it at startup, so the
+    // same drop the REST routes do applies here (see `ProviderRefresh`).
+    const deps = yield* ProviderRefresh.services
     const state = yield* InstanceState.make<State>(
       Effect.fn("ProviderAuth.state")(function* () {
         const plugins = yield* plugin.list()
@@ -203,6 +207,7 @@ export const layer: Layer.Layer<Service, never, Auth.Service | Plugin.Service> =
           key: result.key,
           ...(result.metadata ? { metadata: result.metadata } : {}),
         })
+        yield* ProviderRefresh.refresh(deps)
       }
 
       if ("refresh" in result) {
@@ -214,6 +219,7 @@ export const layer: Layer.Layer<Service, never, Auth.Service | Plugin.Service> =
           expires,
           ...extra,
         })
+        yield* ProviderRefresh.refresh(deps)
       }
     })
 

@@ -378,6 +378,46 @@ describe("HttpApi SDK", () => {
       }),
   )
 
+  // No apiKey in the config on purpose: the key must come from `/auth/{providerID}` alone, so
+  // that the first read cannot already hold one and hide a provider state built too early.
+  // The provider id is per server path: auth.json is shared by both runs of the parity test.
+  serverPathParity("applies a credential written after the instance started", (serverPath) => {
+    const providerID = `late-key-${serverPath}`
+    const cfg = testProviderConfig("http://127.0.0.1:9")
+    return withProject(
+      serverPath,
+      {
+        config: {
+          formatter: false,
+          lsp: false,
+          provider: { [providerID]: { ...cfg.provider.test, id: providerID, options: { baseURL: "http://127.0.0.1:9" } } },
+        },
+      },
+      ({ sdk }) =>
+        Effect.gen(function* () {
+          const keyOf = (value: unknown) =>
+            array(record(value).providers)
+              .map((item) => record(item))
+              .find((item) => item.id === providerID)?.key
+
+          const before = yield* capture(() => sdk.config.providers())
+          const written = yield* capture(() =>
+            sdk.auth.set({ providerID, auth: { type: "api", key: "sk-written-late" } }),
+          )
+          const after = yield* capture(() => sdk.config.providers())
+
+          expect(before.status).toBe(200)
+          expect(keyOf(before.data)).toBeUndefined()
+          expect(written.status).toBe(200)
+          // The provider state was built before the write. Serving the new key here is what
+          // proves the credential route dropped it: without the drop it stays undefined until a
+          // restart, and `/connect` looks like the provider rejected a valid key.
+          expect(keyOf(after.data)).toBe("sk-written-late")
+          return { written: written.status, applied: keyOf(after.data) }
+        }),
+    )
+  })
+
   serverPathParity("matches generated SDK global and control behavior", (serverPath) =>
     Effect.gen(function* () {
       const sdk = client(serverPath)

@@ -265,7 +265,9 @@ function AutoMethod(props: AutoMethodProps) {
       dialog.clear()
       return
     }
-    await sdk.client.instance.dispose()
+    // No `instance.dispose()` here: the credential route drops the server's cached provider
+    // state itself (`ProviderRefresh`), so the list `bootstrap` refetches already carries the
+    // new key. Disposing the instance instead tore down LSP and the watcher to fix a cache.
     await sync.bootstrap()
     dialog.replace(() => <DialogModel providerID={props.providerID} />)
   })
@@ -316,7 +318,7 @@ function CodeMethod(props: CodeMethodProps) {
           code: value,
         })
         if (!error) {
-          await sdk.client.instance.dispose()
+          // The credential route already dropped the server's provider state (ProviderRefresh).
           await sync.bootstrap()
           dialog.replace(() => <DialogModel providerID={props.providerID} />)
           return
@@ -387,7 +389,7 @@ function ApiMethod(props: ApiMethodProps) {
         }
         const index = Number(option.value.slice("remove:".length))
         await sdk.client.auth.keys.remove({ providerID: props.providerID, index: String(index) })
-        await sdk.client.instance.dispose()
+        // The key route already dropped the server's provider state (ProviderRefresh).
         await sync.bootstrap()
         await refresh()
         toast.show({ variant: "info", message: "Key removed" })
@@ -452,7 +454,6 @@ function ApiKeyPrompt(props: ApiMethodProps) {
             ...(props.metadata ? { metadata: props.metadata } : {}),
           })
         }
-        await sdk.client.instance.dispose()
         await sync.bootstrap()
         if (props.custom && !sync.data.provider_next.all.some((provider) => provider.id === props.providerID)) {
           toast.show({

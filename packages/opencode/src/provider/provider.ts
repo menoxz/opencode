@@ -1117,6 +1117,15 @@ export interface Interface {
   ) => Effect.Effect<{ providerID: ProviderID; modelID: string } | undefined>
   readonly getSmallModel: (providerID: ProviderID) => Effect.Effect<Model | undefined>
   readonly defaultModel: () => Effect.Effect<{ providerID: ProviderID; modelID: ModelID }, DefaultModelError>
+  /**
+   * Drops the cached provider state of the current instance.
+   *
+   * Credentials are part of that state: `key`/`keys` are read from `auth.json` once, when the
+   * instance builds its state, and the SDK clients built from them are cached alongside. A key
+   * written after that point is therefore invisible until the state is rebuilt — this drop is
+   * what makes a credential saved from `/auth/{providerID}` apply to the next request.
+   */
+  readonly invalidate: () => Effect.Effect<void>
 }
 
 interface State {
@@ -2028,7 +2037,11 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ list, getProvider, getModel, getLanguage, closest, getSmallModel, defaultModel })
+    const invalidate = Effect.fn("Provider.invalidate")(function* () {
+      yield* InstanceState.invalidate(state)
+    })
+
+    return Service.of({ list, getProvider, getModel, getLanguage, closest, getSmallModel, defaultModel, invalidate })
   }),
 )
 
