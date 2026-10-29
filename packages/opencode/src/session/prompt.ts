@@ -1792,6 +1792,29 @@ export const layer = Layer.effect(
         // instead of restarting the budget on every iteration.
         const carried: { snapshot?: string; steps?: number } = {}
 
+        // Garde-fous : état du TOUR. Déclaré ici, pas dans le corps de la boucle : ces quatre
+        // valeurs portaient les compteurs de `limits.min_steps_between`, `limits.max_per_turn` et
+        // `since_last_tokens`, et déclarées par step elles repartaient de zéro à chaque appel —
+        // aucun délai minimal ne pouvait donc mordre, et une garde à seuil de jetons
+        // (`long-turn-recheck`, 40 000) ne pouvait jamais tirer.
+        const guardFired: Record<string, number> = {}
+        let guardTokens = 0
+        // Dernier step de tir par garde : c'est l'axe qui décide de la reprise dans un même tour
+        // (`limits.min_steps_between`). Sans lui, une garde ne pouvait revenir qu'au tour suivant.
+        const guardLastStep: Record<string, number> = {}
+        // Compteur par garde : un compteur unique est affamé par la première garde qui tire, donc
+        // une garde à seuil haut (`interpret-request`, 12 000 jetons) ne l'atteindrait jamais.
+        const guardTokensByName: Record<string, number> = {}
+        // Une seule ligne par tour : les signaux manquants sont une propriété du câblage, pas un
+        // événement de step. Sans elle, une garde morte n'est visible que dans le dry-run — donc
+        // jamais par celui qui lit le journal du service en production.
+        let guardMissingLogged = false
+        // Tirs du tour, affichés dans le fil : une ligne par tir avec son origine, dans une
+        // part synthétique unique réécrite à chaque nouveau tir (pas une part par tir).
+        const guardFiringLines: GuardFiringLine[] = []
+        // Type brandé obligatoire : `updatePart` refuse un `string` nu pour un identifiant.
+        let guardFiringPartID: ReturnType<typeof PartID.ascending> | undefined
+
         while (true) {
           const contextSummary = createPromptContextSummary(step + 1)
           yield* status.set(sessionID, { type: "busy" })
@@ -2639,25 +2662,6 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
               contextSummary.add("daemon", "inject first-step adaptive/personality/daemon/plan context", stepOneTail, Date.now() - daemonStart)
             }
 
-            // Garde-fous : tirs déjà effectués dans ce tour (pour `limits.max_per_turn`) et jetons
-            // écoulés depuis le dernier tir (pour `since_last_tokens`).
-            const guardFired: Record<string, number> = {}
-            let guardTokens = 0
-            // Dernier step de tir par garde : c'est l'axe qui décide de la reprise dans un même tour
-            // (`limits.min_steps_between`). Sans lui, une garde ne pouvait revenir qu'au tour suivant.
-            const guardLastStep: Record<string, number> = {}
-            // Compteur par garde : un compteur unique est affamé par la première garde qui tire, donc
-            // une garde à seuil haut (`interpret-request`, 12 000 jetons) ne l'atteindrait jamais.
-            const guardTokensByName: Record<string, number> = {}
-            // Une seule ligne par tour : les signaux manquants sont une propriété du câblage, pas un
-            // événement de step. Sans elle, une garde morte n'est visible que dans le dry-run — donc
-            // jamais par celui qui lit le journal du service en production.
-            let guardMissingLogged = false
-            // Tirs du tour, affichés dans le fil : une ligne par tir avec son origine, dans une
-            // part synthétique unique réécrite à chaque nouveau tir (pas une part par tir).
-            const guardFiringLines: GuardFiringLine[] = []
-            // Type brandé obligatoire : `updatePart` refuse un `string` nu pour un identifiant.
-            let guardFiringPartID: ReturnType<typeof PartID.ascending> | undefined
 
             volatile.push(...turnPlanCapsules)
 
