@@ -30,7 +30,7 @@ import { MessageID, PartID } from "@/session/schema"
 import { createStore, produce, unwrap } from "solid-js/store"
 import { usePromptHistory, type PromptInfo } from "./history"
 import { computePromptTraits } from "./traits"
-import { assign, expandPastedTextPlaceholders } from "./part"
+import { assign, expandPastedTextPlaceholders, pasteSummaryBadge } from "./part"
 import { steerMetadata } from "./submit-mode"
 import { usePromptStash } from "./stash"
 import { DialogStash } from "../dialog-stash"
@@ -1371,12 +1371,15 @@ export function Prompt(props: PromptProps) {
       } catch {}
     }
 
-    const lineCount = (pastedContent.match(/\n/g)?.length ?? 0) + 1
-    if (
-      (lineCount >= 3 || pastedContent.length > 150) &&
-      kv.get("paste_summary_enabled", !sync.data.config.experimental?.disable_paste_summary)
-    ) {
-      pasteText(pastedContent, `[Pasted ~${lineCount} lines]`)
+    // A pasted text stays in the input buffer, therefore editable, unless it is file-sized:
+    // see `pasteSummaryBadge`. A collapsed paste holds only the badge, so it can be deleted
+    // and pasted again, never corrected in place.
+    const badge = pasteSummaryBadge(
+      pastedContent,
+      kv.get("paste_summary_enabled", !sync.data.config.experimental?.disable_paste_summary),
+    )
+    if (badge) {
+      pasteText(pastedContent, badge)
       return
     }
 
