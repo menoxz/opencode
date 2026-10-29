@@ -18,7 +18,7 @@ import { useLocal } from "@tui/context/local"
 import { tint, useTheme } from "@tui/context/theme"
 import { EmptyBorder, SplitBorder } from "@tui/component/border"
 import { Spinner } from "@tui/component/spinner"
-import { formatCost, formatFileTagHint, formatTaggedFileCount, formatTokensPerSecond } from "./usage"
+import { formatCost, formatFileTagHint, formatTaggedFileCount, formatTokensPerSecond, sessionCostTree } from "./usage"
 import { useSDK } from "@tui/context/sdk"
 import { useRoute } from "@tui/context/route"
 import { useProject } from "@tui/context/project"
@@ -342,7 +342,7 @@ export function Prompt(props: PromptProps) {
 
   const usage = createMemo(() => {
     if (!props.sessionID) return
-    const session = sync.session.get(props.sessionID)
+    const costTree = sessionCostTree(sync.data.session, props.sessionID)
     const msg = sync.data.message[props.sessionID] ?? []
     const last = msg.findLast((item): item is AssistantMessage => item.role === "assistant" && item.tokens.output > 0)
     if (!last) return
@@ -361,7 +361,7 @@ export function Prompt(props: PromptProps) {
     const pct = max ? Math.round((tokens / max) * 100) : undefined
     return {
       context: max ? `${formatK(tokens)}/${formatK(max)} (${pct}%)` : formatK(tokens),
-      cost: formatCost(session?.cost ?? 0),
+      cost: formatCost(costTree.total, { approximate: costTree.descendants > 0 }),
       tokensPerSecond: tokSpeed,
     }
   })

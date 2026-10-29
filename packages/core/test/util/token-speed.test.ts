@@ -38,6 +38,40 @@ describe("generationTokensPerSecond", () => {
     expect(value).toBe(25)
   })
 
+  test("counts every step's tokens when the message carries step-finish parts", () => {
+    // The message-level counters only describe the last step (processor.ts overwrites
+    // `tokens` at each step-finish while accumulating `cost`). Reading them against every
+    // step's windows reported 1/N of the real rate on an N-step turn; the per-step counts
+    // that the step-finish parts carry are what keep both sides of the division on the
+    // same span.
+    const value = generationTokensPerSecond({
+      output: 10,
+      reasoning: 0,
+      parts: [
+        { type: "step-start", time: { start: 0, end: 1_000 } },
+        { type: "text", time: { start: 0, end: 1_000 } },
+        { type: "step-finish", tokens: { output: 50, reasoning: 0 } },
+        { type: "step-start", time: { start: 5_000, end: 5_500 } },
+        { type: "text", time: { start: 5_000, end: 5_500 } },
+        { type: "step-finish", tokens: { output: 10, reasoning: 5 } },
+      ],
+    })
+    // (50 + 15) tokens over 1.5s of generation, not 10 tokens over the same 1.5s.
+    expect(value).toBeCloseTo(43.333, 3)
+  })
+
+  test("excludes a step-finish part's zeroed tokens from the fallback", () => {
+    const value = generationTokensPerSecond({
+      output: 20,
+      reasoning: 0,
+      parts: [
+        { type: "step-finish", tokens: { output: 0, reasoning: 0 } },
+        { type: "text", time: { start: 0, end: 1_000 } },
+      ],
+    })
+    expect(value).toBe(20)
+  })
+
   test("ignores open windows and unrelated part types", () => {
     const value = generationTokensPerSecond({
       output: 10,
