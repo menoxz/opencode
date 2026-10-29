@@ -5,6 +5,20 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.32] - 2026-10-29
+
+### Added
+- **Garde `agents-md-recall`** (`~/.config/opencodev2/guards/`), déclenchée à `step: "= 1"` : elle remet `AGENTS.md` devant l'agent au premier step de chaque tour, avec les quatre questions de pré-vol et l'interdiction d'affirmer sans mesure.
+
+### Fixed
+- **Une clé API écrite s'applique sans redémarrage.** `Provider` lit `auth.json` une fois, à la construction de l'instance, et garde les clients SDK dérivés de ces clés : écrire une clé via `/auth/{providerID}` ne changeait rien, la requête suivante repartait avec l'ancienne, et une clé valide collée dans `/connect` ressemblait à un rejet du fournisseur jusqu'au redémarrage. `Provider.invalidate()` expose la chute de cet état et `ProviderRefresh` la déclenche sur chaque instance vivante, pour les quatre routes de credentials et le callback OAuth. Le TUI ne dispose plus l'instance après coup : le cache était corrigé en détruisant LSP et le file-watcher.
+- **Un texte collé reste dans le prompt, donc éditable.** Le seuil de résumé valait 3 lignes ou 150 caractères : un collage de 4 lignes devenait `[Pasted ~4 lines]`, le tampon ne contenait plus que le badge et le texte vivait dans une part, si bien que le prompt n'était plus éditable du tout — seulement supprimable et re-collé. `pasteSummaryBadge()` porte la décision et devient testable : inline jusqu'à 400 lignes ou 40 000 caractères, bornes sur la taille de l'éditeur. Le compteur affiche le nombre exact.
+- **`tok/s` ne divise plus par le nombre d'étapes.** `processor.ts` écrase les tokens du message à chaque `step-finish` alors qu'il cumule le coût ; la vitesse divisait donc les tokens de la **dernière** étape par les fenêtres de génération de **toutes** les étapes. Mesuré sur six messages réels, même modèle : 175,8 tok/s à une étape contre 7,8-16,2 tok/s sur 6-8 étapes. `generationTokensPerSecond` somme désormais les tokens des `step-finish`, donc numérateur et dénominateur décrivent la même durée (310,9 / 217,1 / 184,4 / 187,7 / 177,4 / 291,9 sur les mêmes messages).
+- **Le coût affiché inclut les sous-agents.** La ligne ne montrait que la session courante : mesuré, un parent à 1,98 $ portait 1,32 $ d'enfants. `sessionCostTree` agrège les descendants, `formatCost` marque le total d'un `≈` dès qu'il agrège quelque chose — le prix vient d'une table de tarifs, jamais d'une facture.
+- **L'état des gardes vit le tour, pas le step.** `guardFired`, `guardTokens`, `guardLastStep`, `guardTokensByName`, `guardMissingLogged` et `guardFiringPartID` étaient déclarés dans le corps de la boucle de step et repartaient de zéro à chaque appel : `limits.min_steps_between` ne pouvait jamais mordre, `limits.max_per_turn` valait un par step, et `since_last_tokens` ne cumulait rien — `long-turn-recheck` (40 000 jetons) ne pouvait pas tirer. Déclarés au-dessus de `while (true)`, à côté de `carried` et `idleContinues` qui avaient déjà le bon scope.
+
+Vérifié : `bun typecheck` exit 0 (core et opencode) ; 18 pass sur `httpapi-sdk.test.ts` (dont le nouveau test de parité « une clé écrite après le démarrage s'applique »), 13 sur `auth`+`discovery`, 8 sur `token-speed`, 8 sur `prompt-usage`, 5 sur `prompt-paste`, 64 sur `test/guard`, 72 sur `test/cli/cmd/tui` ; A/B du correctif d'auth (sans l'appel de rafraîchissement le test échoue `Expected "sk-written-late" / Received undefined`) ; preuve de bout en bout dans un binaire 2.4.32 isolé : `PUT /auth/probe` → `GET /config/providers` rend la clé, et le journal porte `name=agents-md-recall reasons=step=1 (1) step=1 chars=421 guard injected`.
+
 ## [v2.4.31] - 2026-10-25
 
 ### Changed
