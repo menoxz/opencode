@@ -1922,14 +1922,26 @@ export default function App() {
     // Les tirs de garde-fous ont leur propre forme : une ligne par tir, avec l'origine en clair.
     // Les passer à `ContextInjections` afficherait « 0 section » — le bloc n'a pas de volumes.
     if (injections.kind === "firings") {
+      // Replié par défaut : c'est du diagnostic, pas une décision à prendre ; déplié, il poussait le
+      // fil de plusieurs lignes à chaque tour sans qu'on l'ait demandé.
+      const id = part.id ?? "firings"
+      const open = () => Boolean(expanded()[id])
       return (
         <div class="injections">
-          <div class="injections-head">{`${injections.count} tir(s) de garde-fou`}</div>
-          <ul class="injections-list">
-            {injections.firings.map((firing) => (
-              <li>{`🛡 guard: ${firing.origin}/${firing.name}${firing.reason ? ` · ${firing.reason}` : ""}`}</li>
-            ))}
-          </ul>
+          <button class="injections-head" onClick={() => toggle(id)}>
+            <span class="injections-title">{`${injections.count} tir(s) de garde-fou`}</span>
+            <span class="tool-chev">{open() ? "▾" : "▸"}</span>
+          </button>
+          <Show when={open()}>
+            <ul class="injections-list firings">
+              {injections.firings.map((firing) => (
+                <li>
+                  <span class="inj-path">{`${firing.origin}/${firing.name}`}</span>
+                  <Show when={firing.reason}>{(reason) => <span class="inj-detail">{reason()}</span>}</Show>
+                </li>
+              ))}
+            </ul>
+          </Show>
         </div>
       )
     }

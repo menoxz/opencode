@@ -1903,13 +1903,6 @@ textarea {
   color: var(--text-2);
 }
 
-/* Le losange devant la ligne : même forme que le TUI, même couleur que l'information qu'il
-   annonce. `aria-hidden` — c'est une puce, pas un mot à lire à voix haute. */
-.injections-glyph {
-  color: var(--text-2);
-  font-size: var(--fs-meta);
-}
-
 .injections-meta {
   flex: 1;
   min-width: 0;
@@ -1975,6 +1968,11 @@ textarea {
 /* Forme « sources » : des chemins, pas des volumes — donc une seule colonne et une police de code. */
 .injections-list.sources li {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* Forme « tirs » : un nom puis sa condition, sans barre ni taille — deux colonnes suffisent. */
+.injections-list.firings li {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .inj-path {
