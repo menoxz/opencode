@@ -134,6 +134,7 @@ import {
   activityOf,
   applyStatus,
   blockedSessions,
+  isActive,
   isRunning,
   type ServerActivity,
 } from "./activity"
@@ -201,6 +202,12 @@ export default function App() {
   const blocked = createMemo(() => blockedSessions(permissions(), questions()))
   const activityOfSession = (sessionID: string | undefined) => activityOf(activities(), blocked(), sessionID)
   const working = createMemo(() => isRunning(activityOfSession(active())))
+  /**
+   * Une session **quelconque** travaille-t-elle ? Distinct de `working()`, qui ne décrit que la
+   * session ouverte. C'est ce que demande le rail : il affiche l'état et la durée de sessions qu'on
+   * n'a pas ouvertes, donc l'horloge doit battre pour elles aussi.
+   */
+  const anyRunning = createMemo(() => sessions().some((session) => isActive(activityOfSession(session.id))))
   /**
    * L'identité des tours, gardée **entre deux rendus** : un tour dont les messages n'ont pas bougé
    * est rendu tel quel, et Solid garde donc ses nœuds (mesuré : sans ce cache, l'animation d'entrée
@@ -510,13 +517,17 @@ export default function App() {
   /** Horloge figée par rendu : évite que chaque ligne recalcule un temps différent. */
   const now = () => Date.now()
   /**
-   * L'horloge de ce qui **dure** : un battement d'une seconde, et seulement pendant que l'agent
+   * L'horloge de ce qui **dure** : un battement d'une seconde, et seulement pendant qu'une session
    * travaille. Un raisonnement en cours affiche donc un temps qui avance au lieu d'un temps figé —
    * et rien ne bat au repos (aucun minuteur ne tourne).
+   *
+   * **Toutes** les sessions, pas seulement celle qui est ouverte : le rail affiche la durée écoulée
+   * d'une session qu'on n'a pas ouverte, donc l'horloge doit battre pour elle aussi. La condition
+   * portait sur `working()`, qui ne décrit que la session active — la durée du rail se serait figée.
    */
   const [tick, setTick] = createSignal(Date.now())
   createEffect(() => {
-    if (!working()) return
+    if (!anyRunning()) return
     const timer = setInterval(() => setTick(Date.now()), 1000)
     onCleanup(() => clearInterval(timer))
   })
@@ -2351,7 +2362,10 @@ export default function App() {
                               detail: sessionDetails(session).map((line) => `${line.label} : ${line.value}`),
                             }}
                             time={sessionTimestamp(session)}
-                            now={now()}
+                            /* Pendant qu'une session travaille, l'horloge qui bat (`tick`) : c'est
+                               elle qui fait avancer la durée écoulée. Au repos, l'heure se relit à
+                               chaque rendu — un battement permanent ne servirait à rien. */
+                            now={anyRunning() ? tick() : now()}
                             active={session.id === active()}
                             /**
                              * L'état vient de la **carte de toutes les sessions**, donc une session
