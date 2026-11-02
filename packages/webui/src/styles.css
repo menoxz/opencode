@@ -919,6 +919,47 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---- L'état de la session dans le rail (ADR-012) ----
+
+   La case de droite porte **deux informations selon l'état**, jamais les deux à la fois : l'heure au
+   repos, l'état pendant le travail. Sur une session qui tourne, l'horodatage est le champ le moins
+   utile de la ligne — on sait quand elle a commencé, on veut savoir qu'elle tourne encore. */
+.row-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-note);
+  white-space: nowrap;
+}
+
+/* `retry` n'est pas une panne : l'agent réessaie. Il se distingue du travail normal pour qu'on ne
+   s'étonne pas qu'une même session reste active plus longtemps que prévu. */
+.row-state.retry {
+  color: var(--attention);
+}
+
+/* `blocked` est le seul état qui demande une action : il porte la couleur d'attention, la même que
+   la carte de permission qu'il annonce. */
+.row-state.blocked {
+  color: var(--attention);
+}
+
+.row-elapsed {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* La marque de tête, réservée à `blocked` : les 16 px libérés par la suppression des icônes de
+   session. C'est le seul état qui a le droit de prendre de la largeur au nom, parce que c'est le
+   seul qui exige une réponse. */
+.row-blocked {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--attention);
+}
+
 /* Les actions (renommer, supprimer) se posent **par-dessus** le nom, au survol.
    Superposées et non réservées : c'est ce qui rend au titre toute sa largeur, donc sa lisibilité.
    Le dégradé les détache du texte qu'elles recouvrent sans ajouter de bordure. */
@@ -2957,6 +2998,39 @@ textarea {
   padding: 0 2px;
   font-size: var(--fs-meta);
   color: var(--text-3);
+}
+
+/* ---- La ligne d'activité (ADR-012) ----
+
+   Sous le composeur, dans l'axe du champ : c'est là que le regard est déjà posé quand on se demande
+   « il fait quoi ? ». Elle n'existe **que** pendant le travail — au repos il n'y a rien à dire, et
+   une ligne qui écrit « idle » est du mobilier.
+
+   Elle ne prend aucune couleur d'accent, sauf `blocked` : dans ce cas l'agent est arrêté à cause de
+   l'utilisateur, et c'est la seule information de la ligne qui demande une action. */
+.live-activity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: var(--measure);
+  margin: 4px auto 0;
+  padding: 0 2px;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.live-activity.asking {
+  color: var(--attention);
+}
+
+/* Le libellé est du texte courant, pas une étiquette : il change à chaque étape, donc il ne porte
+   ni capitales hautes ni chasse fixe — ce serait clignoter à chaque transition. */
+.live-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .composer-stats .stat {

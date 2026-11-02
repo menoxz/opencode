@@ -130,7 +130,14 @@ import { pluginEntries, type PluginList } from "./nav"
 import { SESSION_LIMIT, groupByWorkspace, sessionDetails, splitSessions, type ProjectRef, type SessionSummary, type WorkspaceGroup as WorkspaceGrouping } from "./sessions"
 import { subscribeEvents, type EventStreamState } from "./events"
 import {
-  activityFromStatus,
+  activitiesFromStatus,
+  activityOf,
+  applyStatus,
+  blockedSessions,
+  isRunning,
+  type ServerActivity,
+} from "./activity"
+import {
   createReloadGate,
   createTicketGuard,
   createLatestGate,
@@ -145,6 +152,7 @@ import {
   emptyAnswers,
   groupTurns,
   lastWorkingTurn,
+  liveActivity,
   servedTurn,
   partMedia,
   reducePermissions,
@@ -179,8 +187,20 @@ export default function App() {
   const [active, setActive] = createSignal<string | undefined>()
   const [messages, setMessages] = createSignal<Message[]>([])
   const [stream, setStream] = createSignal<EventStreamState>({ connected: false, reconnects: 0 })
-  /** L'agent travaille : le serveur le dit (`session.status` → `busy`), on ne le devine pas. */
-  const [working, setWorking] = createSignal(false)
+  /**
+   * L'état de **toutes** les sessions, pas seulement de celle qui est ouverte (ADR-012).
+   *
+   * Ce qui existait : un booléen unique, mis à jour uniquement quand l'événement citait la session
+   * active. Le rail ne pouvait donc rien dire, alors que `GET /session/status` rend déjà l'état de
+   * toutes les sessions en un appel — la donnée arrivait et neuf dixièmes étaient jetés.
+   *
+   * `working` reste en dessous comme **dérivé** de cette carte : il ne porte plus de vérité propre,
+   * donc il ne peut plus diverger. Deux sources pour la même information étaient le défaut.
+   */
+  const [activities, setActivities] = createSignal<Record<string, ServerActivity>>({})
+  const blocked = createMemo(() => blockedSessions(permissions(), questions()))
+  const activityOfSession = (sessionID: string | undefined) => activityOf(activities(), blocked(), sessionID)
+  const working = createMemo(() => isRunning(activityOfSession(active())))
   /**
    * L'identité des tours, gardée **entre deux rendus** : un tour dont les messages n'ont pas bougé
    * est rendu tel quel, et Solid garde donc ses nœuds (mesuré : sans ce cache, l'animation d'entrée
@@ -212,7 +232,14 @@ export default function App() {
   /** Les statistiques de la session : agrégées **une fois**, pour la section — jamais pour le fil. */
   const stats = createMemo(() => sessionStats(turns()))
   /**
-   * La **vue** du panneau principal : la conversation, ou le journal.
+   * Ce qui tourne **maintenant**, sous le composeur (ADR-012).
+   *
+   * Le fil rend déjà le détail de chaque partie ; ce qui manquait est le cas où **rien** ne
+   * streame — un `bash` long, un sous-agent — et où l'écran devient une image fixe dont on ne peut
+   * pas dire si elle travaille ou si elle attend. Une ligne, et rien au repos.
+   */
+  const live = createMemo(() => liveActivity(turns(), working(), activityOfSession(active()) === "blocked"))
+  /**
    * La **vue** du panneau principal : la conversation, ou le journal.
    *
    * Deux vues, pas deux panneaux : elles occupent la même place et se remplacent, comme les dialogues
@@ -1001,7 +1028,9 @@ export default function App() {
     }).catch(() => undefined)
     if (!response?.ok) return
     const data = (await response.json().catch(() => undefined)) as unknown
-    setWorking(activityFromStatus(data, active()))
+    // Toute la carte, pas une seule clé : c'est ce qui permet au rail de dire quelle session tourne
+    // sans qu'on l'ouvre. La réponse a déjà la bonne forme (`{ [sessionID]: { type } }`).
+    setActivities(activitiesFromStatus(data))
   }
 
   const loadPermissions = async () => {
@@ -1812,7 +1841,16 @@ export default function App() {
         else if (outcome?.kind === "resync" && sessionID) reloadThread(sessionID)
         if (event.type === "session.status" || event.type === "session.idle") {
           const properties = (event.properties ?? {}) as { sessionID?: string; status?: { type?: string } }
-          if (properties.sessionID === active()) setWorking(properties.status?.type === "busy")
+          /**
+           * **Toutes** les sessions, pas seulement celle qui est ouverte : c'est la ligne qui a
+           * produit le défaut d'origine (`if (properties.sessionID === active())`). Un rail qui dit
+           * « celle-ci tourne » ne peut pas ignorer les événements des autres.
+           *
+           * `session.idle` est l'ancien nom du même fait (déprécié côté serveur) : il vaut `idle`.
+           */
+          setActivities((current) =>
+            applyStatus(current, properties.sessionID, event.type === "session.idle" ? "idle" : properties.status?.type),
+          )
         }
       },
       onState: (state) => {
@@ -2315,6 +2353,15 @@ export default function App() {
                             time={sessionTimestamp(session)}
                             now={now()}
                             active={session.id === active()}
+                            /**
+                             * L'état vient de la **carte de toutes les sessions**, donc une session
+                             * non ouverte se signale aussi. La durée part de `time.updated`, la
+                             * dernière écriture connue : c'est la seule mesure dont dispose le
+                             * client sans inventer d'état — un compteur local repartirait de zéro à
+                             * chaque rechargement.
+                             */
+                            activity={activityOfSession(session.id)}
+                            since={sessionTimestamp(session)}
                             onSelect={() => {
                               setMenuOpen(undefined)
                               void selectSession(session.id)
@@ -2678,6 +2725,19 @@ export default function App() {
               </div>
             </div>
             <ComposerStats stats={stats()} contextLimit={modelLimits()[composerModel()]} working={working()} />
+            {/* La ligne d'activité (ADR-012). Elle vit **sous** le composeur, donc là où le regard
+                est déjà posé quand on se demande « il fait quoi ? ». Rien au repos : une ligne qui
+                dit « idle » est du mobilier. */}
+            <Show when={live()}>
+              {(state) => (
+                <div class="live-activity" classList={{ asking: state().kind === "blocked" }}>
+                  <Show when={state().kind !== "blocked"}>
+                    <span class="spinner" aria-hidden="true" />
+                  </Show>
+                  <span class="live-label">{state().label}</span>
+                </div>
+              )}
+            </Show>
           </form>
           </Show>
         </Show>

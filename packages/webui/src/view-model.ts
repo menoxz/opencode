@@ -1367,6 +1367,57 @@ export function lastWorkingTurn(turns: TurnView[]): TurnView | undefined {
 }
 
 /**
+ * Ce qui tourne **maintenant**, en un mot — la ligne d'activité du fil (ADR-012).
+ *
+ * Le fil rend déjà le détail de chaque partie, avec son spinner. Ce qui manquait est autre chose :
+ * quand **rien** ne streame (un `bash` de trente secondes, un sous-agent), l'écran est une image
+ * fixe et l'on ne sait pas distinguer « il réfléchit » de « il exécute » de « il attend après moi ».
+ * Cette fonction répond à cette question-là, et à elle seule.
+ *
+ * La priorité est celle de l'urgence pour le lecteur :
+ *   1. `blocked` — l'agent est arrêté **à cause de l'utilisateur** ; rien d'autre ne compte ;
+ *   2. l'outil en cours — c'est le travail le plus long et le plus opaque ;
+ *   3. `thinking` — un raisonnement sans partie terminale ;
+ *   4. `writing` — du texte qui s'écrit ;
+ *   5. `working` — le serveur dit qu'il travaille, les parties ne disent rien : on ne devine pas
+ *      davantage, on ne se tait pas non plus.
+ *
+ * Rend `undefined` au repos : une ligne qui dit « idle » est du mobilier.
+ */
+export function liveActivity(
+  turns: TurnView[],
+  running: boolean,
+  blocked: boolean,
+): { kind: "blocked" | "tool" | "thinking" | "writing" | "working"; label: string } | undefined {
+  if (blocked) return { kind: "blocked", label: "waiting for you" }
+  if (!running) return undefined
+
+  const turn = lastWorkingTurn(turns)
+  const step = turn?.steps.at(-1)
+  // Du plus récent au plus ancien : la dernière partie est celle qui travaille.
+  for (let index = (step?.items.length ?? 0) - 1; index >= 0; index -= 1) {
+    const part = step!.items[index]
+    if (!part) continue
+    if (part.type === "tool" && part.state) {
+      const state = part.state
+      if (state.status !== "running" && state.status !== "pending") continue
+      const tool = part.tool ?? "tool"
+      if (HIDDEN_TOOLS.has(tool)) continue
+      const title = "title" in state && typeof state.title === "string" ? state.title : undefined
+      return { kind: "tool", label: title ? `${tool} · ${title}` : tool }
+    }
+    // Un raisonnement terminé porte une fin ; sans fin, il est encore en train de s'écrire.
+    if (part.type === "reasoning" && part.time?.end === undefined && part.text?.trim()) {
+      return { kind: "thinking", label: "thinking" }
+    }
+    if (part.type === "text" && part.time?.end === undefined && part.text?.trim()) {
+      return { kind: "writing", label: "writing" }
+    }
+  }
+  return { kind: "working", label: "working" }
+}
+
+/**
  * Le tour que le run **sert en ce moment** : le plus ancien prompt dont le tour n'est pas clos.
  *
  * La file du serveur est FIFO et le run s'ancre sur le plus ancien tour ouvert. Une étape close

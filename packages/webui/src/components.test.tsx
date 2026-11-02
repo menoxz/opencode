@@ -16,6 +16,7 @@ import {
   Reasoning,
   REPLY_LABEL,
   SessionPanel,
+  SessionRow,
   StepBlock,
   ToolLine,
   UserPrompt,
@@ -888,6 +889,73 @@ describe("ce que le fil donne à copier", () => {
     expect(buttons).toHaveLength(2)
     expect(buttons[0]?.getAttribute("title")).toBe("Copy path")
     expect(buttons[0]?.parentElement?.textContent).toContain("c.ts")
+    dispose()
+  })
+})
+
+/**
+ * L'état de session dans le rail (ADR-012).
+ *
+ * Ce qui est vérifié ici est le **contrat d'affichage**, pas la logique d'état (couverte par
+ * `activity.test.ts`) : une seule case de droite, occupée par l'heure au repos et par l'état pendant
+ * le travail. C'est ce qui évite d'ajouter une colonne et de prendre de la largeur au nom.
+ */
+describe("SessionRow — état de session", () => {
+  const hint = { title: "Maintenance complète", detail: ["agent : build"] }
+  const now = 1_700_000_000_000
+
+  function render(activity: "idle" | "busy" | "retry" | "blocked", since?: number) {
+    return mount(() => (
+      <SessionRow
+        title="Maintenance complète Nextcloud"
+        hint={hint}
+        time={now - 4 * 60_000}
+        now={now}
+        active={false}
+        activity={activity}
+        since={since}
+        onSelect={() => {}}
+      />
+    ))
+  }
+
+  test("au repos, la ligne montre l'heure et aucune marque", () => {
+    const { container, dispose } = render("idle")
+    expect(container.querySelector(".row-time")?.textContent).toBe("4m")
+    expect(container.querySelector(".row-state")).toBeNull()
+    expect(container.querySelector(".row-blocked")).toBeNull()
+    dispose()
+  })
+
+  test("en travail, l'état prend la place de l'heure", () => {
+    const { container, dispose } = render("busy", now - 30_000)
+    // La case de droite ne porte jamais les deux : l'horodatage disparaît quand le travail commence.
+    expect(container.querySelector(".row-time")).toBeNull()
+    expect(container.querySelector(".row-state")?.textContent).toContain("working")
+    expect(container.querySelector(".row-elapsed")?.textContent).toBe("30s")
+    dispose()
+  })
+
+  test("une reprise se distingue du travail normal", () => {
+    const { container, dispose } = render("retry")
+    expect(container.querySelector(".row-state")?.textContent).toContain("retrying")
+    expect(container.querySelector(".row-state")?.classList.contains("retry")).toBe(true)
+    dispose()
+  })
+
+  test("bloqué : la marque de tête apparaît, et la ligne dit ce qu'elle attend", () => {
+    const { container, dispose } = render("blocked")
+    // Seul état qui prend de la largeur au nom : c'est le seul qui demande une réponse.
+    expect(container.querySelector(".row-blocked")).not.toBeNull()
+    expect(container.querySelector(".row-state")?.textContent).toContain("waiting for you")
+    expect(container.querySelector(".row-state")?.classList.contains("blocked")).toBe(true)
+    dispose()
+  })
+
+  test("sans mesure de départ, l'état s'affiche sans durée inventée", () => {
+    const { container, dispose } = render("busy")
+    expect(container.querySelector(".row-state")?.textContent).toContain("working")
+    expect(container.querySelector(".row-elapsed")).toBeNull()
     dispose()
   })
 })

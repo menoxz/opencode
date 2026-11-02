@@ -45,3 +45,19 @@ export function relativeTime(timestamp: number | undefined, maintenant: number):
 export function sessionTimestamp(session: { time?: { updated?: number; created?: number } } | undefined): number | undefined {
   return session?.time?.updated ?? session?.time?.created
 }
+
+/**
+ * Une durée **écoulée**, courte : `0s`, `42s`, `4m`, `2h`.
+ *
+ * Distincte de `relativeTime`, qui dit « il y a combien de temps » et s'arrête au jour. Ici on
+ * mesure un travail **en cours** : la granularité utile est la seconde sous la minute, et la forme
+ * doit rester courte — elle vit dans une ligne de 40 px du rail, à la place d'un horodatage.
+ */
+export function elapsedLabel(ms: number | undefined): string {
+  if (!Number.isFinite(ms) || (ms as number) < 0) return ""
+  const total = Math.floor((ms as number) / 1000)
+  if (total < 60) return `${total}s`
+  if (total < 3600) return `${Math.floor(total / 60)}m`
+  return `${Math.floor(total / 3600)}h`
+}
+

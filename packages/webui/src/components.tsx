@@ -57,7 +57,8 @@ import {
   toolHint,
 } from "./icons"
 import { toolIcon } from "./tool-icons"
-import { relativeTime } from "./time"
+import { activityLabel, isActive, type SessionActivity } from "./activity"
+import { elapsedLabel, relativeTime } from "./time"
 
 export const REPLY_LABEL: Record<PermissionReply, string> = {
   once: "Allow once",
@@ -333,11 +334,24 @@ export function SessionRow(props: {
   time: number | undefined
   now: number
   active: boolean
+  /**
+   * L'état de la session (ADR-012). `idle` rend la ligne telle qu'elle était : rien ne s'affiche.
+   *
+   * **Pourquoi cet état prend la place de l'heure.** Sur une session qui travaille, l'horodatage est
+   * le champ le moins utile de la ligne : on sait quand elle a commencé, on veut savoir qu'elle
+   * tourne encore. Il n'y a donc pas de colonne de plus — c'est la même case, occupée par la
+   * donnée la plus urgente, et elle revient à l'heure au repos.
+   */
+  activity: SessionActivity
+  /** Depuis quand le travail a été observé, pour la durée écoulée. */
+  since?: number
   onSelect: () => void
   children?: unknown
 }) {
   const tip = createRowHint()
   let text: HTMLSpanElement | undefined
+  const running = () => isActive(props.activity)
+  const elapsed = () => (props.since === undefined ? "" : elapsedLabel(props.now - props.since))
   /**
    * Le décalage du nom à faire défiler, en px, mesuré au survol.
    *
@@ -368,6 +382,14 @@ export function SessionRow(props: {
       onMouseLeave={() => tip.hide()}
     >
       <span class="row-main">
+        {/* La marque de tête est réservée à **blocked** : c'est le seul état qui demande une action
+            de l'utilisateur, donc le seul qui mérite de prendre de la largeur au nom. Les autres se
+            disent dans la case de droite, qui ne coûte rien. */}
+        <Show when={props.activity === "blocked"}>
+          <span class="row-blocked" aria-hidden="true">
+            <CrossIcon size={16} />
+          </span>
+        </Show>
         <span
           class="row-title"
           style={{ "--row-shift": `${shift() > 0 ? -shift() : 0}px`, "--row-scroll": `${Math.max(2, shift() / 30).toFixed(1)}s` }}
@@ -378,7 +400,16 @@ export function SessionRow(props: {
         </span>
         {props.children as never}
       </span>
-      <span class="row-time">{relativeTime(props.time, props.now)}</span>
+      {/* Une seule case pour deux informations : l'heure au repos, l'état pendant le travail. */}
+      <Show
+        when={running()}
+        fallback={<span class="row-time">{relativeTime(props.time, props.now)}</span>}
+      >
+        <span class="row-state" classList={{ blocked: props.activity === "blocked", retry: props.activity === "retry" }}>
+          {activityLabel(props.activity)}
+          <Show when={elapsed()}>{(value) => <span class="row-elapsed">{value()}</span>}</Show>
+        </span>
+      </Show>
       <RowTooltip hint={props.hint} open={tip.open()} top={tip.at().top} left={tip.at().left} />
     </div>
   )
