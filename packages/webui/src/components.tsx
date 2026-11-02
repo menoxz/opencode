@@ -849,6 +849,12 @@ export function PermissionSheet(props: { request: PermissionRequest; onReply: (r
         <ul class="permission-patterns">
           <For each={props.request.patterns}>{(pattern) => <li>{pattern}</li>}</For>
         </ul>
+        {/* Le bloc défile au-delà de 96 px, donc il faut dire **qu'il y a une suite** : une carte
+            qui s'arrête net sur une ligne coupée se lit comme une commande tronquée, pas comme une
+            liste qui continue. Mesuré : une commande `bash` de sept lignes dépassait la borne. */}
+        <Show when={props.request.patterns.length > 3}>
+          <div class="permission-count">{`${props.request.patterns.length} lines — scroll to see all`}</div>
+        </Show>
       </Show>
       <div class="permission-actions">
         <For each={permissionActions(props.request)}>
