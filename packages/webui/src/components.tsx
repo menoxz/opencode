@@ -57,8 +57,8 @@ import {
   toolHint,
 } from "./icons"
 import { toolIcon } from "./tool-icons"
-import { activityLabel, isActive, type SessionActivity } from "./activity"
-import { elapsedLabel, relativeTime } from "./time"
+import type { SessionActivity } from "./activity"
+import { relativeTime } from "./time"
 
 export const REPLY_LABEL: Record<PermissionReply, string> = {
   once: "Allow once",
@@ -343,15 +343,11 @@ export function SessionRow(props: {
    * donnée la plus urgente, et elle revient à l'heure au repos.
    */
   activity: SessionActivity
-  /** Depuis quand le travail a été observé, pour la durée écoulée. */
-  since?: number
   onSelect: () => void
   children?: unknown
 }) {
   const tip = createRowHint()
   let text: HTMLSpanElement | undefined
-  const running = () => isActive(props.activity)
-  const elapsed = () => (props.since === undefined ? "" : elapsedLabel(props.now - props.since))
   /**
    * Le décalage du nom à faire défiler, en px, mesuré au survol.
    *
@@ -382,13 +378,20 @@ export function SessionRow(props: {
       onMouseLeave={() => tip.hide()}
     >
       <span class="row-main">
-        {/* La marque de tête est réservée à **blocked** : c'est le seul état qui demande une action
-            de l'utilisateur, donc le seul qui mérite de prendre de la largeur au nom. Les autres se
-            disent dans la case de droite, qui ne coûte rien. */}
+        {/* **Deux marques de tête, jamais ensemble** (ADR-013) : un anneau animé quand la session
+            travaille, une croix quand elle attend une décision.
+            L'anneau est dans la case du **nom** et non dans celle de droite : une marque se lit plus
+            vite qu'un mot, elle ne prend pas de largeur au titre, et elle occupe les 16 px de
+            l'ancienne icône de session — donc aucun déplacement de la ligne.
+            La croix reste le seul signe qui vaut de la largeur, parce qu'il est le seul à demander
+            une action. */}
         <Show when={props.activity === "blocked"}>
           <span class="row-blocked" aria-hidden="true">
             <CrossIcon size={16} />
           </span>
+        </Show>
+        <Show when={props.activity === "busy" || props.activity === "retry"}>
+          <span class="row-mark" classList={{ retry: props.activity === "retry" }} aria-hidden="true" />
         </Show>
         <span
           class="row-title"
@@ -400,15 +403,15 @@ export function SessionRow(props: {
         </span>
         {props.children as never}
       </span>
-      {/* Une seule case pour deux informations : l'heure au repos, l'état pendant le travail. */}
+      {/* **L'heure reprend sa place en permanence** (ADR-013). L'état l'avait empruntée, ce qui
+          faisait dépendre le sens de la ligne de l'état de la session : on ne pouvait plus lire
+          « quand » sans savoir « si ça tourne ». Seul `blocked` garde un mot ici, parce qu'il exige
+          une réponse et qu'une marque ne dirait pas quoi faire. */}
       <Show
-        when={running()}
+        when={props.activity === "blocked"}
         fallback={<span class="row-time">{relativeTime(props.time, props.now)}</span>}
       >
-        <span class="row-state" classList={{ blocked: props.activity === "blocked", retry: props.activity === "retry" }}>
-          {activityLabel(props.activity)}
-          <Show when={elapsed()}>{(value) => <span class="row-elapsed">{value()}</span>}</Show>
-        </span>
+        <span class="row-waiting">waiting</span>
       </Show>
       <RowTooltip hint={props.hint} open={tip.open()} top={tip.at().top} left={tip.at().left} />
     </div>

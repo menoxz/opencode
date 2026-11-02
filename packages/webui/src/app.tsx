@@ -36,7 +36,6 @@ import {
   Reasoning,
   ShowMore,
   SessionRow,
-  Spinner,
   SubtaskLine,
   Subagents,
   ToolLine,
@@ -100,6 +99,7 @@ import {
   PlusIcon,
   SearchIcon,
   SendIcon,
+  StopIcon,
 } from "./icons"
 import { TrajectoryView } from "./trajectory-view"
 import {
@@ -1994,7 +1994,11 @@ export default function App() {
       // et la ligne porte le spinner (« thinking »). Bornée, elle affiche sa durée (« Thinking »).
       const start = part.time?.start
       const end = part.time?.end
-      const live = reasoningLive(part)
+      // **La borne de la partie est nécessaire, pas suffisante** (ADR-013). Un tour interrompu, ou
+      // une part que le serveur n'a jamais refermée, garde `end` indéfini pour toujours — le spinner
+      // tournait alors sur une session au repos, indéfiniment. La session est la garantie : si elle
+      // n'est pas en train de travailler, rien n'anime, quoi que dise la partie.
+      const live = reasoningLive(part) && working()
       const duration =
         typeof start !== "number"
           ? undefined
@@ -2075,7 +2079,11 @@ export default function App() {
       return (
         <div class="injections">
           <button class="injections-head" onClick={() => toggle(id)}>
-            <span class="injections-title">{`${injections.count} tir(s) de garde-fou`}</span>
+            <span class="injections-title">
+              {/* **Une phrase, pas un compteur technique** (ADR-013). « 3 tir(s) de garde-fou »
+                  était le nom interne d'un mécanisme ; ce qui se lit, c'est ce qui s'est passé. */}
+              {injections.count === 1 ? "1 guard rule fired" : `${injections.count} guard rules fired`}
+            </span>
             <span class="tool-chev"><ChevronIcon size={16} open={open()} /></span>
           </button>
           <Show when={open()}>
@@ -2189,15 +2197,27 @@ export default function App() {
               />
             </div>
             <span class="spacer" />
-            <button
-              class="send"
-              type="submit"
-              title="Send"
-              aria-label="Send"
-              disabled={!draft().trim() && attachments().length === 0}
+            {/* Même règle que dans le composeur de session (ADR-013) : un seul contrôle, deux
+                gestes selon l'état. L'écran d'accueil peut aussi être affiché pendant qu'un run
+                tourne, donc il doit pouvoir l'arrêter. */}
+            <Show
+              when={working()}
+              fallback={
+                <button
+                  class="send"
+                  type="submit"
+                  title="Send"
+                  aria-label="Send"
+                  disabled={!draft().trim() && attachments().length === 0}
+                >
+                  <SendIcon />
+                </button>
+              }
             >
-              <SendIcon />
-            </button>
+              <button class="send stop" type="button" title="Stop" aria-label="Stop" onClick={() => void abortRun()}>
+                <StopIcon />
+              </button>
+            </Show>
           </div>
         </form>
       </div>
@@ -2222,11 +2242,15 @@ export default function App() {
             recevant ses parts qu'une fois servi.
           */}
           <Show when={turn.id === servedTurn(turns())?.id && injectionPhase(turn.prompt, working()) !== "done"}>
+            {/* **Plus de spinner ici** (ADR-013). Il tournait tant que la session était occupée et
+                qu'une part manquait — or cette part peut ne jamais arriver, et le mouvement
+                survivait alors à sa raison. La ligne elle-même dit l'état : sa présence suffit, et
+                elle disparaît quand la phase est finie. Le texte nomme l'action, pas la phase
+                interne. */}
             <div class="injections injecting">
               <span class="injections-head">
-                <Spinner />
                 <span class="injections-title">
-                  {injectionPhase(turn.prompt, working()) === "loading" ? "loaded …" : "Injecting…"}
+                  {injectionPhase(turn.prompt, working()) === "loading" ? "Reading instruction files" : "Adding context"}
                 </span>
               </span>
             </div>
@@ -2450,13 +2474,9 @@ export default function App() {
                             active={session.id === active()}
                             /**
                              * L'état vient de la **carte de toutes les sessions**, donc une session
-                             * non ouverte se signale aussi. La durée part de `time.updated`, la
-                             * dernière écriture connue : c'est la seule mesure dont dispose le
-                             * client sans inventer d'état — un compteur local repartirait de zéro à
-                             * chaque rechargement.
+                             * non ouverte se signale aussi — c'est tout l'intérêt du rail.
                              */
                             activity={activityOfSession(session.id)}
-                            since={sessionTimestamp(session)}
                             onSelect={() => {
                               setMenuOpen(undefined)
                               void selectSession(session.id)
@@ -2729,6 +2749,13 @@ export default function App() {
 
           <form class="composer" onSubmit={send}>
             <div class="composer-inner">
+              {/* **Le trait de bord** (ADR-013) : l'animation qui dit « ça tourne », placée à la
+                  périphérie du texte qu'on lit plutôt que dedans. Elle est toujours en vue, jamais
+                  lue, et elle s'arrête net quand la session s'arrête — c'est `working()` qui la
+                  monte et la démonte, donc elle ne peut pas survivre à son état. */}
+              <Show when={working()}>
+                <span class="composer-busy" aria-hidden="true" />
+              </Show>
               <Show when={attachments().length > 0}>
                 <ul class="pending">
                   <For each={attachments()}>
@@ -2778,7 +2805,11 @@ export default function App() {
                 <textarea
                   class="composer-input"
                   rows="2"
-                  placeholder="Message, / commands, @ files"
+                  /* **Le champ dit ce qui se passe** (ADR-013) : pendant un travail, l'invite
+                     générique est remplacée par l'activité en cours, dans les mots de l'agent.
+                     L'information est là où le regard est déjà posé, et elle ne prend aucune
+                     place supplémentaire. */
+                  placeholder={working() ? (live()?.label ?? "working…") : "Message, / commands, @ files"}
                   value={draft()}
                   ref={(element: HTMLTextAreaElement) => (input = element)}
                   onInput={(event) => {
@@ -2834,31 +2865,31 @@ export default function App() {
                   />
                 </div>
                 <span class="spacer" />
-                <button
-                  class="send"
-                  type="submit"
-                  title="Send"
-                  aria-label="Send"
-                  disabled={!draft().trim() && attachments().length === 0}
+                {/* **Le bouton devient arrêt** (ADR-013). Même place, même taille : la cible ne
+                    bouge pas, donc le geste qui a envoyé est le geste qui interrompt. Un arrêt
+                    affiché au repos, ou absent pendant un travail, serait pire que rien — c'est
+                    `working()` qui décide, la même source que le reste de l'écran. */}
+                <Show
+                  when={working()}
+                  fallback={
+                    <button
+                      class="send"
+                      type="submit"
+                      title="Send"
+                      aria-label="Send"
+                      disabled={!draft().trim() && attachments().length === 0}
+                    >
+                      <SendIcon />
+                    </button>
+                  }
                 >
-                  <SendIcon />
-                </button>
+                  <button class="send stop" type="button" title="Stop" aria-label="Stop" onClick={() => void abortRun()}>
+                    <StopIcon />
+                  </button>
+                </Show>
               </div>
             </div>
             <ComposerStats stats={stats()} contextLimit={modelLimits()[composerModel()]} working={working()} />
-            {/* La ligne d'activité (ADR-012). Elle vit **sous** le composeur, donc là où le regard
-                est déjà posé quand on se demande « il fait quoi ? ». Rien au repos : une ligne qui
-                dit « idle » est du mobilier. */}
-            <Show when={live()}>
-              {(state) => (
-                <div class="live-activity" classList={{ asking: state().kind === "blocked" }}>
-                  <Show when={state().kind !== "blocked"}>
-                    <span class="spinner" aria-hidden="true" />
-                  </Show>
-                  <span class="live-label">{state().label}</span>
-                </div>
-              )}
-            </Show>
           </form>
           </Show>
         </Show>

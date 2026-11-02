@@ -919,40 +919,60 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- L'état de la session dans le rail (ADR-012) ----
+/* ---- L'état de la session dans le rail (ADR-013) ----
 
-   La case de droite porte **deux informations selon l'état**, jamais les deux à la fois : l'heure au
-   repos, l'état pendant le travail. Sur une session qui tourne, l'horodatage est le champ le moins
-   utile de la ligne — on sait quand elle a commencé, on veut savoir qu'elle tourne encore. */
-.row-state {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-2);
+   Ce qui a changé, et pourquoi. L'état occupait la **case de droite**, sous forme de mot
+   (`working`), et prenait la place de l'heure. Deux défauts : le mot est lent à lire là où une
+   marque suffit, et le sens de la ligne dépendait de l'état de la session — on ne pouvait plus
+   lire « quand » sans savoir « si ça tourne ».
+
+   La marque est donc revenue dans la case du **nom**, et l'heure a repris sa place pour de bon. */
+
+/* L'anneau : un arc qui tourne, dans les 16 px de l'ancienne icône de session. C'est **la seule
+   animation du rail**, et elle n'existe que pendant le travail — `working()` la monte et la
+   démonte, donc elle ne peut pas survivre à son état. */
+.row-mark {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--text-2);
+  border-radius: 50%;
+  animation: row-mark-spin 0.9s linear infinite;
+}
+
+/* `retry` n'est pas une panne : l'agent réessaie. La couleur d'attention le dit sans l'appeler
+   erreur — une reprise sur limite de débit se résout seule. */
+.row-mark.retry {
+  border-top-color: var(--attention);
+}
+
+@keyframes row-mark-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Mouvement refusé : la marque reste, **immobile et plus contrastée**. Retirer l'animation ne doit
+   pas retirer le signal — un anneau fixe dit toujours « ça tourne ». */
+@media (prefers-reduced-motion: reduce) {
+  .row-mark {
+    animation: none;
+    border-top-color: var(--text-1);
+  }
+}
+
+/* `blocked` garde un **mot** : c'est le seul état qui demande une réponse, et une marque ne dirait
+   pas quoi faire. Il porte la couleur d'attention, la même que la carte qu'il annonce. */
+.row-waiting {
+  color: var(--attention);
   font-size: var(--fs-note);
   white-space: nowrap;
 }
 
-/* `retry` n'est pas une panne : l'agent réessaie. Il se distingue du travail normal pour qu'on ne
-   s'étonne pas qu'une même session reste active plus longtemps que prévu. */
-.row-state.retry {
-  color: var(--attention);
-}
-
-/* `blocked` est le seul état qui demande une action : il porte la couleur d'attention, la même que
-   la carte de permission qu'il annonce. */
-.row-state.blocked {
-  color: var(--attention);
-}
-
-.row-elapsed {
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-/* La marque de tête, réservée à `blocked` : les 16 px libérés par la suppression des icônes de
-   session. C'est le seul état qui a le droit de prendre de la largeur au nom, parce que c'est le
-   seul qui exige une réponse. */
+/* La marque de tête de `blocked` : les 16 px libérés par la suppression des icônes de session.
+   C'est le seul état qui a le droit de prendre de la largeur au nom, parce que c'est le seul qui
+   exige une action. */
 .row-blocked {
   display: flex;
   flex: 0 0 auto;
@@ -3125,6 +3145,60 @@ textarea {
   cursor: default;
 }
 
+/* Le même bouton, en **arrêt** (ADR-013). Même taille, même place : la cible ne bouge pas, donc le
+   geste qui a envoyé est le geste qui interrompt. Le carré plein est la seule forme pleine du jeu —
+   une flèche fait partir, un carré fait cesser, et à 30 px deux contours voisins se confondraient. */
+.send.stop {
+  background: var(--text-2);
+  color: var(--bg-0);
+}
+
+.send.stop:hover {
+  background: var(--text-1);
+}
+
+/* ---- Le trait de bord du composeur (ADR-013) ----
+
+   L'animation qui dit « ça tourne », à la **périphérie** du texte qu'on lit plutôt que dedans : le
+   transcript est fait pour lire, une animation au milieu se bat contre lui. Le bord est toujours en
+   vue, jamais lu, et déjà possédé par l'état.
+
+   Elle est montée et démontée par `working()` : elle ne peut pas survivre à son état, contrairement
+   aux spinners par partie qui tournaient indéfiniment. */
+.composer-busy {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  /* Un segment clair qui balaie : `background-size` plus court que la boîte, donc il y a un vide
+     devant et derrière — c'est ce qui fait « ça avance » plutôt que « ça clignote ». */
+  background-image: linear-gradient(90deg, transparent, var(--text-2), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: composer-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes composer-sweep {
+  from {
+    background-position: -40% 0;
+  }
+
+  to {
+    background-position: 140% 0;
+  }
+}
+
+/* Mouvement refusé : on **remplace** le balayage par un bord fixe, on ne le supprime pas — retirer
+   le seul signal dirait que rien ne tourne. */
+@media (prefers-reduced-motion: reduce) {
+  .composer-busy {
+    animation: none;
+    background-image: none;
+    background-color: var(--text-2);
+  }
+}
+
 /* ---- La barre de statistiques, sous le champ (§10) ----
 
    Trois faits : le volume de travail, le débit, et le remplissage du contexte. Elle se tait tant
@@ -3145,38 +3219,10 @@ textarea {
   color: var(--text-3);
 }
 
-/* ---- La ligne d'activité (ADR-012) ----
-
-   Sous le composeur, dans l'axe du champ : c'est là que le regard est déjà posé quand on se demande
-   « il fait quoi ? ». Elle n'existe **que** pendant le travail — au repos il n'y a rien à dire, et
-   une ligne qui écrit « idle » est du mobilier.
-
-   Elle ne prend aucune couleur d'accent, sauf `blocked` : dans ce cas l'agent est arrêté à cause de
-   l'utilisateur, et c'est la seule information de la ligne qui demande une action. */
-.live-activity {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  max-width: var(--measure);
-  margin: 4px auto 0;
-  padding: 0 2px;
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-}
-
-.live-activity.asking {
-  color: var(--attention);
-}
-
-/* Le libellé est du texte courant, pas une étiquette : il change à chaque étape, donc il ne porte
-   ni capitales hautes ni chasse fixe — ce serait clignoter à chaque transition. */
-.live-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* La ligne d'activité sous le composeur a été **supprimée** (ADR-013) : elle dupliquait le rail, et
+   elle vivait là où l'œil se pose après avoir écrit — le pire endroit pour un élément permanent.
+   L'état se lit maintenant dans le rail (marque animée) et dans le champ lui-même (invite + trait
+   de bord), donc un seul fait, deux endroits qui ne peuvent pas se contredire. */
 
 .composer-stats .stat {
   white-space: nowrap;

@@ -101,6 +101,22 @@ export const ClockIcon = borrowed(Clock)
 /** Envoyer : la flèche qui monte — ce qui part vers le haut, c'est le message. */
 export const SendIcon = borrowed(ArrowUp)
 
+/**
+ * Arrêter : un carré **plein**, la seule forme pleine du jeu.
+ *
+ * Le plein n'est pas décoratif, il porte le sens : une flèche *fait partir*, un carré *fait
+ * cesser*. Deux contours voisins se seraient confondus dans un bouton de 30 px ; le plein et le
+ * creux, non. Un seul élément, sur la grille, donc le poids reste celui du contrat (ADR-011).
+ */
+export function StopIcon(props: { size?: IconSize }) {
+  const size = () => props.size ?? 16
+  return (
+    <svg class="glyph" width={size()} height={size()} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+    </svg>
+  )
+}
+
 /** Une liste de tours. */
 export const ListIcon = borrowed(List)
 
