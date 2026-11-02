@@ -2925,13 +2925,11 @@ textarea {
 
 .inj-chev {
   flex: none;
-  /* **Plus de largeur fixe.** Elle valait `10px`, calibrée sur un glyphe de 9 px — et le barème a
-     porté ce glyphe à 12 : la boîte ne pouvait que déborder (mesuré le 2026-10-15 : la règle n'a
-     pas d'`overflow`). Suivre le chiffre aurait recréé le même couplage un cran plus loin.
-     Sans largeur, la boîte prend celle du glyphe — et l'alignement tient quand même, puisque toutes
-     les lignes portent **le même caractère**, donc la même avance. */
+  /* Plus de largeur fixe **et plus de `font-size`** : la boîte contenait un caractère (`▸`), donc sa
+     taille dépendait du barème typographique ; elle contient maintenant une icône de 16 px au poids
+     calculé (ADR-011). Sans largeur, la boîte prend celle du SVG, et l'alignement tient puisque
+     toutes les lignes portent la **même forme** — un seul chevron qui tourne, pas deux caractères. */
   color: var(--text-3);
-  font-size: var(--fs-meta);
 }
 
 .inj-source-body {
@@ -5055,4 +5053,72 @@ textarea {
   .spinner::before {
     content: "⋯";
   }
+}
+
+/* =============================================================================
+   La planche d'icônes (ADR-011), sur `/icons` en développement seulement.
+
+   Elle existe pour juger le jeu **comme un jeu** : deux formes qui se confondent ne se voient pas
+   quand chacune est affichée une fois dans son contexte. Les valeurs suivent le contrat — 24 px de
+   rythme, rayon 8, aucun pas hors échelle.
+   ============================================================================= */
+
+.icons-gallery {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 32px var(--gutter) 48px;
+}
+
+.icons-gallery h1 {
+  margin: 0 0 8px;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.icons-gallery h2 {
+  margin: 32px 0 12px;
+  color: var(--text-2);
+  font-size: var(--fs-note);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.icons-gallery .gallery-note {
+  margin: 0 0 8px;
+  color: var(--text-2);
+  font-size: var(--fs-note);
+}
+
+.icons-gallery .gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.icons-gallery .gallery-grid li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-control);
+  background: var(--bg-1);
+}
+
+.icons-gallery .gallery-samples {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-1);
+}
+
+.icons-gallery .gallery-label {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
 }
