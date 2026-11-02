@@ -805,6 +805,47 @@ plan de tour, et les restituer au tour suivant comme contenu.
   (sans effet, A/B n=10). Reste ouvert et **mesuré comme efficace** : énumérer le périmètre dans la
   demande elle-même (6,75 → 5,00 boucles sur t1, couverture réelle 2,00/6 → 5,50/6).
 
+## Garde de réconciliation durcie + A/B rejoué (mesuré 2026-11-02)
+
+Origine : HarnessMM (arXiv 2610.32813) — « une garde ne vaut que ce que vaut son ancre ». Le
+comparateur `expectationMatches` validait une expectation sur la **majorité de ses mots longs**
+présents n'importe où dans la sortie : `expect: "tests pass"` se confirmait sur n'importe quel
+« pass », puis `render()` disait « treat the declared action as done ».
+
+- Nouvelle règle (`progress.ts`, `judgeExpectation`) : `confirmed` ⇔ **chaque littéral** nommé est
+  présent **avec son contexte déclaré** (2 mots de tête, tolérant aux séparateurs `exit=code: 0`,
+  borné aux mots : `code 0` ne matche pas `code 10`) ; `missed` si un littéral est absent ;
+  `unclear` sinon. Un littéral = nombre, chemin, `fichier.ext`, `snake_case`. La prose n'en contient
+  aucun ⇒ elle **s'abstient** au lieu d'être créditée. `unclear` route vers `execute` (le tour
+  continue) : l'abstention coûte un tour, jamais un faux succès ; bornée par `AUTO_CONTINUE_LIMIT=4`.
+- A/B **rejoué**, pas simulé : 16 556 réconciliations réelles (417 sessions de `opencode.db`,
+  déclaration → sorties du message suivant, exactement le point de `settle`).
+
+  | | ancienne règle | nouvelle règle |
+  |---|---|---|
+  | confirmé (le tour peut s'arrêter) | 857 (5,2 %) | 111 (0,7 %) |
+  | non confirmé | 15 699 (94,8 %) | 16 445 (99,3 %) |
+  | dont `missed` / `unclear` | — | 13 547 (81,8 %) / 2 898 (17,5 %) |
+
+- Fermetures **perdues** 826 (5,0 %), **gagnées** 80 (0,5 %) ; accord 31 (0,2 %). Coût net
+  **+746 steps** sur 417 sessions = +1,79 step/session ; à 24 710 tokens/step (moyenne mesurée,
+  médiane 9 428, n = 27 897 messages) ⇒ **+44 206 tokens/session**, soit ~22 300 tokens par faux
+  « c'est fait » évité.
+- **Conclusion : le dispositif est un garde-fou, pas une économie.** Même l'ancienne règle ne
+  confirmait que 5,2 % : la réconciliation ne ferme quasi jamais un tour, donc aucune économie de
+  steps ne peut venir d'elle. Le 87,93 % de HarnessMM n'est pas atteignable par ce design — il
+  exige de supprimer des appels modèle, pas de juger leur résultat.
+- Ce qui est réellement repris du papier : la **branche d'abstention** (preuve non supportée ⇒ on ne
+  conclut pas) et la discipline de mesure coût **et** succès ensemble.
+- Non mesuré, à ne pas prétendre : l'effet **bout-en-bout** (le modèle réagit au verdict). Le run
+  headless est indisponible sur cet hôte — `run --headless` lancé depuis les sources puis depuis le
+  binaire construit ne crée **aucune session** (DB de sonde vide, 180 s, aucune sortie), donc aucun
+  agent n'a tourné. Un A/B vivant reste à faire ailleurs ; celui-ci mesure la **décision du harnais**
+  sur des observations réelles, pas l'adaptation du modèle.
+- Le taux de `missed` à 81,8 % est le vrai signal à instruire : les `expect` déclarés sont
+  majoritairement absents de la sortie suivante — soit trop ambitieux (écrits avant le travail), soit
+  jugés sur la mauvaise sortie. Piste ouverte, non instruite.
+
 ## Bruit CRLF : 2003 fichiers sales pour zéro changement (mesuré 2026-10-23)
 
 - Symptôme : `git status` annonce 2003 fichiers modifiés, alors que
