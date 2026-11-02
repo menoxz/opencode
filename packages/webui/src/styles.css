@@ -66,6 +66,13 @@
   --bg-1: var(--bluish-875);
   --bg-2: var(--bluish-850);
 
+  /* Le rail est **plus sombre que le contenu**. Relevé sur la référence (2026-11-02) : sa colonne se
+     détache en creux, alors que la nôtre était au même ton que le fil — donc la frontière ne se lisait
+     qu'au filet, et une colonne de navigation ressemblait à une première colonne de contenu.
+     Il descend d'un cran **sous** `--bg-0`, ce qui n'existait pas dans la rampe : la valeur est
+     interpolée dans la même famille bleu-gris, comme l'a été `--bluish-650` pour le texte. */
+  --bg-rail: #101011;
+
   /* Bordures : blanc translucide chez DSH, pas des hex opaques */
   --line-1: #ffffff0f;
   --line-2: #ffffff1f;
@@ -184,7 +191,7 @@ textarea {
   flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  background: var(--bg-1);
+  background: var(--bg-rail);
   border-right: 1px solid var(--line-1);
 }
 
@@ -214,10 +221,13 @@ textarea {
   border-color: var(--text-3);
 }
 
-/* 1. Nouvelle session — le geste le plus fréquent, donc la première chose.
-   **Reproduit de DSH** (relevé à l'écran, 2026-10-15) : un bouton **plein** qui remplit la largeur,
-   libellé **centré**, icône **avant** le mot, fond de surface **sans filet**. Les valeurs du relevé :
-   hauteur 40 px, rayon 10 px, fond `bg-2`, texte 14 px, icône 15 px. */
+/* 1. Nouvelle session — le geste le plus fréquent, donc **le seul bouton primaire** du rail.
+   Ce qui a changé (2026-11-02) : il portait le même fond que les boutons secondaires, donc rien ne
+   disait qu'il était le geste principal — seulement sa position. Il se distingue maintenant par
+   trois choses et aucune couleur d'accent (la règle monochrome tient) : un filet qui le détache de
+   la colonne, un liseré clair en haut qui le fait lire comme une surface **en relief**, et une
+   graisse de libellé supérieure. Hauteur 36 px : 40 le faisait aussi haut que deux lignes de
+   session, pour un mot. */
 .rail-new {
   flex: 0 0 auto;
   padding: 0 var(--rail-pad) 8px;
@@ -229,16 +239,31 @@ textarea {
   justify-content: center;
   gap: 8px;
   width: 100%;
-  height: 40px;
-  border: 0;
-  border-radius: 12px;
+  height: 36px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
   background: var(--bg-2);
   color: var(--text-1);
   font-size: var(--fs-base);
+  font-weight: 500;
+  /* Le liseré : une surface éclairée par le haut, pas un aplat. C'est ce qui sépare un bouton
+     primaire d'une zone de fond sans recourir à une couleur. */
+  box-shadow: inset 0 1px 0 #ffffff14;
+  transition: background 120ms ease;
 }
 
 .new-session:hover {
   background: var(--bluish-800);
+}
+
+.new-session:active {
+  background: var(--bg-2);
+  box-shadow: none;
+}
+
+.new-session:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 2px;
 }
 
 /* L'icône est **au-dessus** du texte dans l'ordre, comme chez DSH — le signe se lit avant le mot. */
@@ -839,16 +864,53 @@ textarea {
   min-width: 0;
 }
 
+/* Le nom, et le **défilement** de ce qui en dépasse.
+   Un titre tronqué (`Maintenance complète Ne…`) ne dit pas de quelle session il s'agit : au survol,
+   le nom glisse pour se montrer en entier, plutôt que d'exiger un détour par l'infobulle.
+   La distance vient d'une mesure au survol (`--row-shift`, `--row-scroll` posés par `SessionRow`) :
+   elle dépend du texte et de la largeur du rail, donc elle ne peut pas être devinée ici. */
 .row-title {
+  display: flex;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   /* **Le nom est blanc au repos** (relevé sur la référence, 2026-11-02). Il était en `--text-2`,
      donc au même gris que le dossier au-dessus de lui : la liste se lisait comme un texte continu
      où seul l'actif ressortait, alors que c'est le titre qui porte l'information. L'état actif ne
      se dit plus par la couleur du texte mais par le fond de la ligne, qui reste. */
   color: var(--text-1);
+}
+
+.row-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Le défilement **ne démarre qu'au survol d'un titre qui déborde** (`.scrolling` n'est posé que
+   si la mesure a trouvé un débordement) : une liste qu'on parcourt ne doit pas s'animer, et un
+   titre qui tient ne doit pas bouger du tout. `alternate` le ramène à son début, donc il reste
+   ancré à gauche une fois la souris partie. */
+.row.scrolling:hover .row-title-text {
+  text-overflow: clip;
+  animation: row-scroll var(--row-scroll, 3s) ease-in-out infinite alternate;
+}
+
+@keyframes row-scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(var(--row-shift, 0px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row.scrolling:hover .row-title-text {
+    animation: none;
+    text-overflow: ellipsis;
+  }
 }
 
 .row-time {
@@ -940,6 +1002,47 @@ textarea {
   border: 1px solid var(--line-2);
   border-radius: 8px;
   background: var(--bg-2);
+}
+
+/* ---- L'infobulle du rail ----
+   Une seule forme pour le dossier et la session. Elle remplace l'infobulle native du navigateur,
+   dont la police, le filet et le délai ne nous appartiennent pas : deux lignes voisines du même
+   rail s'affichaient donc différemment selon la plateforme, et le titre y avait le même poids que
+   le détail.
+
+   `position: fixed` : le rail a `overflow: hidden`, donc une bulle absolue serait **coupée** au
+   bord de la colonne — exactement là où elle doit déborder. `pointer-events: none` pour qu'elle ne
+   prenne jamais le survol qu'elle décrit. */
+.hint {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 256px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  background: var(--bluish-800);
+  box-shadow: 0 8px 24px #00000059;
+  pointer-events: none;
+}
+
+.hint-title {
+  color: var(--text-1);
+  font-size: var(--fs-base);
+  line-height: var(--lh-tight);
+  /* Un titre long passe à la ligne au lieu d'être tronqué : c'est précisément le cas où
+     l'infobulle existe — le nom que la ligne n'a pas pu montrer en entier. */
+  overflow-wrap: anywhere;
+}
+
+.hint-line {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+  /* Un chemin ne se coupe pas au hasard des mots : il n'en a pas. */
+  overflow-wrap: anywhere;
 }
 
 .rail-foot {

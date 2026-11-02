@@ -145,6 +145,66 @@ export function ShowMore(props: { hidden: number; expanded: boolean; onToggle: (
    infobulle, pour ne pas prendre la ligne.
    ============================================================================= */
 
+/** Une infobulle de ligne : un titre, puis des lignes de détail. */
+type Hint = { title: string; detail: string[] }
+
+/**
+ * L'infobulle **du rail**, une seule forme pour le dossier et la session.
+ *
+ * Elle remplace l'infobulle native du navigateur, dont le style, la police et le délai ne nous
+ * appartiennent pas : deux lignes voisines portaient donc deux aspects selon la plateforme, et le
+ * texte n'y était pas structuré (titre et détails au même poids). Ici : un titre, des détails plus
+ * petits et plus sourds, la surface et le filet du reste de l'interface.
+ *
+ * `position: fixed` — et non `absolute` : le rail a `overflow: hidden`, donc une bulle absolue serait
+ * coupée au bord de la colonne, c'est-à-dire exactement là où elle doit déborder. `pointer-events:
+ * none` pour qu'elle ne prenne jamais le survol qu'elle décrit.
+ */
+function RowTooltip(props: { hint: Hint; open: boolean; top: number; left: number }) {
+  return (
+    <Show when={props.open}>
+      <div class="hint" role="tooltip" style={{ top: `${props.top}px`, left: `${props.left}px` }}>
+        <span class="hint-title">{props.hint.title}</span>
+        <For each={props.hint.detail}>{(line) => <span class="hint-line">{line}</span>}</For>
+      </div>
+    </Show>
+  )
+}
+
+/**
+ * L'état de survol d'une ligne : un délai avant d'apparaître, puis la position de la bulle.
+ *
+ * Le **délai** est ce qui distingue une infobulle d'un scintillement : sans lui, parcourir la liste
+ * à la souris ouvrait et fermait une bulle par ligne traversée.
+ */
+function createRowHint() {
+  const [open, setOpen] = createSignal(false)
+  const [at, setAt] = createSignal({ top: 0, left: 0 })
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const show = (element: HTMLElement) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      const rect = element.getBoundingClientRect()
+      // 264 px de large au plus : la bulle porte des chemins et des libellés, mais elle ne doit pas
+      // devenir une colonne de lecture. La borne basse en hauteur la garde dans la fenêtre.
+      setAt({
+        top: Math.min(rect.top, window.innerHeight - 160),
+        left: Math.min(rect.right + 8, window.innerWidth - 264 - 8),
+      })
+      setOpen(true)
+    }, 420)
+  }
+
+  const hide = () => {
+    clearTimeout(timer)
+    setOpen(false)
+  }
+
+  onCleanup(() => clearTimeout(timer))
+  return { open, at, show, hide }
+}
+
 /**
  * Ligne de workspace : le dossier, son nom — et **le geste qui compte**, ouvrir une session ici.
  *
@@ -184,9 +244,15 @@ export function WorkspaceGroup(props: {
   renaming?: boolean
   children?: unknown
 }) {
+  const tip = createRowHint()
   return (
-    <div class="workspace" classList={{ current: Boolean(props.current), open: Boolean(props.open) }}>
-      <button class="workspace-main" title={props.hint} onClick={() => props.onToggle()}>
+    <div
+      class="workspace"
+      classList={{ current: Boolean(props.current), open: Boolean(props.open) }}
+      onMouseEnter={(event) => tip.show(event.currentTarget)}
+      onMouseLeave={() => tip.hide()}
+    >
+      <button class="workspace-main" onClick={() => props.onToggle()}>
         {/* **Deux glyphes au même endroit**, un seul visible à la fois — relevé sur les états de la
             référence (2026-11-02) : au repos la ligne montre son dossier, au survol le dossier laisse
             la place à un chevron `▸`, et dépliée elle garde le chevron `▾`. J'affichais le dossier en
@@ -237,6 +303,10 @@ export function WorkspaceGroup(props: {
       >
         <PlusIcon size={16} />
       </button>
+      {/* Le dossier porte le même titre que sa ligne, et son **chemin** en détail : le libellé peut
+          être relatif (`packages/opencode`), donc le chemin absolu est l'information qu'on vient
+          chercher ici. */}
+      <RowTooltip hint={{ title: props.label, detail: [props.hint] }} open={tip.open()} top={tip.at().top} left={tip.at().left} />
     </div>
   )
 }
@@ -259,22 +329,57 @@ export function WorkspaceGroup(props: {
 export function SessionRow(props: {
   title: string
   /** Infobulle : nom complet + activité (agent, modèle, jetons, coût, fichiers). */
-  hint: string
+  hint: Hint
   time: number | undefined
   now: number
   active: boolean
   onSelect: () => void
   children?: unknown
 }) {
+  const tip = createRowHint()
+  let text: HTMLSpanElement | undefined
+  /**
+   * Le décalage du nom à faire défiler, en px, mesuré au survol.
+   *
+   * **Pourquoi le mesurer.** Un titre tronqué (`Maintenance complète Ne…`) ne dit pas de quelle
+   * session il s'agit, et l'infobulle demande un geste de plus. Le faire glisser rend le nom entier
+   * lisible **sur place**. La distance ne peut pas être devinée en CSS : elle dépend du texte et de
+   * la largeur du rail, qui se redimensionne. On la lit donc sur l'élément.
+   *
+   * Le défilement est **proportionnel** à la distance : un titre qui déborde de 20 px ne met pas le
+   * même temps qu'un titre qui déborde de 200, sinon le second défile trop vite pour être lu.
+   */
+  const [shift, setShift] = createSignal(0)
+  const measure = () => {
+    if (!text) return
+    const overflow = text.scrollWidth - text.clientWidth
+    setShift(overflow > 4 ? overflow : 0)
+  }
+
   return (
-    <div class="row" classList={{ active: props.active }} onClick={() => props.onSelect()}>
+    <div
+      class="row"
+      classList={{ active: props.active, scrolling: shift() > 0 }}
+      onClick={() => props.onSelect()}
+      onMouseEnter={(event) => {
+        measure()
+        tip.show(event.currentTarget)
+      }}
+      onMouseLeave={() => tip.hide()}
+    >
       <span class="row-main">
-        <span class="row-title" title={props.hint}>
-          {props.title}
+        <span
+          class="row-title"
+          style={{ "--row-shift": `${shift() > 0 ? -shift() : 0}px`, "--row-scroll": `${Math.max(2, shift() / 30).toFixed(1)}s` }}
+        >
+          <span class="row-title-text" ref={text}>
+            {props.title}
+          </span>
         </span>
         {props.children as never}
       </span>
       <span class="row-time">{relativeTime(props.time, props.now)}</span>
+      <RowTooltip hint={props.hint} open={tip.open()} top={tip.at().top} left={tip.at().left} />
     </div>
   )
 }

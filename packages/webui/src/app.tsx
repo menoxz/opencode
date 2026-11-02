@@ -2308,10 +2308,10 @@ export default function App() {
                         fallback={
                           <SessionRow
                             title={session.title || "(untitled)"}
-                            hint={[
-                              session.title || "(untitled)",
-                              ...sessionDetails(session).map((line) => `${line.label} : ${line.value}`),
-                            ].join("\n")}
+                            hint={{
+                              title: session.title || "(untitled)",
+                              detail: sessionDetails(session).map((line) => `${line.label} : ${line.value}`),
+                            }}
                             time={sessionTimestamp(session)}
                             now={now()}
                             active={session.id === active()}
