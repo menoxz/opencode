@@ -37,6 +37,7 @@ import {
   ShowMore,
   SessionRow,
   Spinner,
+  SubtaskLine,
   ToolLine,
   Turn,
   UserPrompt,
@@ -1931,6 +1932,22 @@ export default function App() {
     const id = part.id ?? ""
     if (part.type === "text") {
       return <Prose text={part.text ?? ""} synthetic={part.synthetic} ignored={part.ignored} />
+    }
+    /**
+     * Une **délégation** (ADR-012). Elle était filtrée comme du bruit de protocole ; c'est pourtant
+     * la seule chose qui annonce un sous-agent avant que rien ne revienne. Le pli garde le prompt
+     * complet : utile pour vérifier ce qu'on lui a demandé, inutile pour suivre le fil.
+     */
+    if (part.type === "subtask") {
+      return (
+        <SubtaskLine
+          agent={part.agent ?? "subagent"}
+          description={part.description ?? ""}
+          prompt={part.prompt}
+          open={Boolean(expanded()[id])}
+          onToggle={() => toggle(id)}
+        />
+      )
     }
     if (part.type === "reasoning") {
       // La durée, pas le volume : `reasoning.time` est renseigné 1 511 fois sur 1 511. Tant que le

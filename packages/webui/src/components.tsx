@@ -742,8 +742,38 @@ export function ToolLine(props: { tool: string; state: ToolState; open: boolean;
 }
 
 /**
- * Réflexion de l'agent. Secondaire par nature : repliée, dans la même grammaire que les actions, et
- * nommée « thinking » — jamais rendue par son nom de type (`reasoning` n'est pas un mot d'écran).
+ * Une **délégation** : l'agent principal confie un travail à un sous-agent (ADR-012).
+ *
+ * La partie `subtask` existait dans le transcript et était filtrée comme du bruit de protocole. Elle
+ * est pourtant la seule chose qui annonce une délégation **avant** que quoi que ce soit ne revienne :
+ * sans elle, un workflow qui lance quatre sous-agents ressemble à une tâche lente et muette.
+ *
+ * Ce qu'elle dit, dans cet ordre : **à qui** (l'agent), puis **quoi** (la description). Le prompt
+ * complet reste derrière le pli — c'est le texte envoyé au sous-agent, utile pour vérifier ce qu'on
+ * lui a réellement demandé, inutile pour suivre le fil.
+ *
+ * Elle ne prend pas la couleur d'accent : une délégation n'est pas une alerte, c'est du travail.
+ */
+export function SubtaskLine(props: { agent: string; description: string; prompt?: string; open: boolean; onToggle: () => void }) {
+  return (
+    <div class="subtask" classList={{ open: props.open }}>
+      <button class="subtask-line" title={`Delegated to ${props.agent}`} onClick={() => props.onToggle()}>
+        <ToolIcon tool="task" />
+        <span class="subtask-agent">{props.agent}</span>
+        <span class="subtask-description">{props.description}</span>
+        <span class="tool-chev">
+          <ChevronIcon size={16} open={props.open} />
+        </span>
+      </button>
+      <Show when={props.open && props.prompt}>
+        {(prompt) => <p class="subtask-prompt">{prompt()}</p>}
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * Le raisonnement de l'agent, en **une** ligne.
  *
  * Elle donne sa **durée**, pas son volume : `reasoning.time` est présent 1 511 fois sur 1 511, donc la
  * mesure existe ; le nombre de mots, lui, ne dit rien de ce qui s'est passé.

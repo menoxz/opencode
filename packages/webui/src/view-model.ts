@@ -193,6 +193,16 @@ export type Part = {
   tail_start_id?: string
   attempt?: number
   error?: unknown
+  /**
+   * Les trois champs d'une partie `subtask` (`message-v2.ts:203–216`).
+   *
+   * Déclarés explicitement parce qu'ils sont maintenant **rendus** (ADR-012) : sans eux, le rendu
+   * passerait par l'index `[key: string]: unknown` et perdrait le typage au seul endroit où la
+   * ligne doit dire de quel agent il s'agit et pour quelle raison.
+   */
+  agent?: string
+  description?: string
+  prompt?: string
   [key: string]: unknown
 }
 
@@ -311,7 +321,7 @@ export type TurnView = {
 }
 
 /** Types qui ne portent rien pour l'utilisateur, quel que soit leur volume. */
-const HIDDEN_TYPES = new Set(["step-start", "step-finish", "snapshot", "agent", "subtask", "unknown"])
+const HIDDEN_TYPES = new Set(["step-start", "step-finish", "snapshot", "agent", "unknown"])
 
 /**
  * Outils dont la **ligne entière** est du bruit de protocole.
@@ -331,13 +341,23 @@ const HIDDEN_TOOLS = new Set(["turn_plan"])
  * reviendrait à mentir sur ce qui s'est passé : après une compaction, ce qui suit ne s'appuie plus
  * sur ce qui précède.
  */
-export function isVisiblePart(part: { type: string; tool?: string; text?: string; files?: string[] }): boolean {
+export function isVisiblePart(part: { type: string; tool?: string; text?: string; files?: string[]; description?: string }): boolean {
   if (HIDDEN_TYPES.has(part.type)) return false
   // Un outil dont la ligne est du bruit de protocole n'entre pas dans le fil **du tout** : ni sa
   // ligne, ni son décompte d'action (voir `HIDDEN_TOOLS`).
   if (part.type === "tool" && HIDDEN_TOOLS.has(part.tool ?? "")) return false
   if (part.type === "tool" || part.type === "file" || part.type === "patch") return true
   if (part.type === "compaction" || part.type === "retry") return true
+  /**
+   * `subtask` **n'est plus caché** (ADR-012). Il l'était avec le bruit de protocole, et c'était le
+   * premier des trois mécanismes qui rendaient un sous-agent invisible : la partie qui dit « je
+   * délègue à cet agent, pour cette raison » n'arrivait jamais à l'écran, alors que c'est la seule
+   * chose qui l'annonce avant que quoi que ce soit ne revienne.
+   *
+   * Une partie sans description ne s'affiche pas : elle n'aurait qu'un nom d'agent, et une ligne qui
+   * ne dit pas ce qui est délégué est du mobilier.
+   */
+  if (part.type === "subtask") return Boolean(part.description?.trim())
   if (part.type === "text") return Boolean(part.text)
   if (part.type === "reasoning") return Boolean(part.text?.trim())
   return false

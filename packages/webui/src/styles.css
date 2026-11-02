@@ -2352,6 +2352,57 @@ textarea {
   color: var(--danger);
 }
 
+/* ---- Une délégation à un sous-agent (ADR-012) ----
+
+   Même grammaire qu'une ligne d'outil : une ligne, un pli, rien au repos de plus. Ce qui la
+   distingue est **ce qu'elle nomme** : l'agent à qui le travail est confié, puis ce qu'on lui
+   demande. Elle était filtrée comme du bruit de protocole, et c'était le premier des trois
+   mécanismes qui rendaient un sous-agent invisible. */
+.subtask {
+  border-left: 1px solid var(--line-2);
+  padding-left: 12px;
+}
+
+.subtask-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  color: var(--text-2);
+  font-size: var(--fs-note);
+  text-align: left;
+}
+
+.subtask-line:hover {
+  color: var(--text-1);
+}
+
+/* Le nom de l'agent ne se confond pas avec la description : c'est **qui** travaille, pas ce qu'il
+   fait. La chasse fixe le détache sans couleur ni graisse — la règle monochrome tient. */
+.subtask-agent {
+  flex: 0 0 auto;
+  color: var(--text-1);
+  font-family: var(--mono);
+}
+
+.subtask-description {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Le prompt complet, derrière le pli : le texte réellement envoyé au sous-agent. */
+.subtask-prompt {
+  margin: 4px 0 8px;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-prose);
+  white-space: pre-wrap;
+}
+
+
 .tool-detail {
   margin: 2px 0 8px;
   padding-left: 12px;
