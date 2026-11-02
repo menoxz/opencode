@@ -1671,9 +1671,18 @@ export default function App() {
 
   const toggle = (id: string) => setExpanded((current) => ({ ...current, [id]: !current[id] }))
 
-  /** Un dossier est ouvert par défaut : on replie pour dégager, on ne déplie pas pour découvrir. */
-  const groupOpen = (key: string) => groupsOpen()[key] !== false
-  const toggleGroup = (key: string) => setGroupsOpen((current) => ({ ...current, [key]: current[key] === false }))
+  /**
+   * Un dossier est **replié** par défaut, sauf celui où l'on travaille.
+   *
+   * Relevé sur la référence (2026-11-02) : sa liste est une suite de dossiers, sans les sessions
+   * dessous — et c'est ce qui la rend lisible avec sept workspaces. La nôtre dépliait tout le monde :
+   * un seul dossier mangeait quatre lignes de sessions plus un « show 96 more sessions », donc la
+   * liste des *lieux* disparaissait derrière les *titres* d'un seul. Le dossier courant, lui, reste
+   * ouvert : on doit voir la session où l'on est sans cliquer.
+   */
+  const groupOpen = (key: string, current?: boolean) => groupsOpen()[key] ?? Boolean(current)
+  const toggleGroup = (key: string, current?: boolean) =>
+    setGroupsOpen((state) => ({ ...state, [key]: !groupOpen(key, current) }))
 
   /**
    * Les plugins seulement — les seuls accès hors session.
@@ -2150,16 +2159,16 @@ export default function App() {
 
         {/* Les plugins, en **une** entrée qui ouvre. Mesuré le 2026-10-14 : les lignes par plugin
             portaient toutes la même icône générique et n'ouvraient rien (`onRun` jamais fourni) —
-            une liste de noms sans action. La règle : seuls les plugins qui ont un panneau se
-            montrent ici ; aucun n'en a aujourd'hui, donc l'entrée mène là où ils se configurent. */}
-        <Show when={pluginEntries(plugins()).length > 0}>
-          <div class="rail-plugins">
-            <button class="rail-entry" title="Plugins: add or remove one" onClick={openPlugins}>
-              <PluginIcon size={16} />
-              <span class="rail-entry-label">Plugins</span>
-            </button>
-          </div>
-        </Show>
+            une liste de noms sans action. L'entrée mène donc là où ils se configurent.
+            Elle est **toujours** là : la condition « au moins un plugin installé » la faisait
+            disparaître sur une installation neuve, donc l'écran d'où on en ajoute un était celui
+            qu'on ne pouvait pas atteindre quand on n'en avait aucun. */}
+        <div class="rail-plugins">
+          <button class="rail-entry" title="Plugins: add or remove one" onClick={openPlugins}>
+            <PluginIcon size={16} />
+            <span class="rail-entry-label">Plugins</span>
+          </button>
+        </div>
 
         {/* B — Workspaces : la seule partie qui défile. Le libellé **nomme** le groupe, comme dans
             la référence : sans lui, la recherche flottait au-dessus d'une liste de dossiers dont
@@ -2194,7 +2203,7 @@ export default function App() {
                 }
               }}
             />}>
-              <span class="rail-label">workspaces</span>
+              <span class="rail-label">Workspaces</span>
             </Show>
             {/* Les deux boutons **restent visibles quand le champ est ouvert**, et celui qui a ouvert
                 le champ le referme : la première version les cachait derrière l'input, donc la
@@ -2260,7 +2269,8 @@ export default function App() {
                   label={group.label}
                   hint={group.hint}
                   current={group.current}
-                  onToggle={() => toggleGroup(group.key)}
+                  onToggle={() => toggleGroup(group.key, group.current)}
+                  open={groupOpen(group.key, group.current)}
                   onNew={() => newSessionIn(group.hint)}
                   menuOpen={wsMenu() === group.key}
                   onMenu={() => setWsMenu(wsMenu() === group.key ? undefined : group.key)}
@@ -2279,7 +2289,7 @@ export default function App() {
                     }}
                   />
                 </WorkspaceGroup>
-                <Show when={groupOpen(group.key)}>
+                <Show when={groupOpen(group.key, group.current)}>
                     <For each={split().shown}>
                     {(session) => (
                       <Show

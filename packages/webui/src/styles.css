@@ -242,13 +242,17 @@ textarea {
   border-bottom: 1px solid var(--line-1);
 }
 
+/* Libellé de section du rail. Relevé sur la référence (2026-11-02) : « Workspaces » s'y lit en
+   **casse de phrase**, à la taille du texte courant — pas en petites capitales. Les capitales
+   hautes faisaient de ce mot une étiquette de formulaire au-dessus d'une liste qu'on parcourt ;
+   le libellé nomme une zone, il ne crie pas. */
 .rail-label {
   display: block;
   padding: 2px 8px 4px;
   color: var(--text-3);
-  font-size: var(--fs-meta);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--fs-base);
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* L'**entrée courte** : une ligne, un compte, un chevron. Elle remplace une liste dépliée en
@@ -639,20 +643,46 @@ textarea {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   text-align: left;
   /* **Hauteur relevée sur DSH** : ses lignes de dossier font 34 px (relevé à l'écran : pas de 34 px
      entre deux dossiers), les nôtres 28. Une liste de 25 workspaces se lit d'autant mieux qu'elle
      respire, et la hauteur ne dépend plus du contenu. */
   min-height: 34px;
-  padding: 0 4px 0 8px;
+  padding: 0 4px 0 2px;
   color: var(--text-2);
   font-size: var(--fs-base);
   line-height: var(--lh-tight);
 }
 
-.workspace:hover .workspace-main {
+/* L'icône du dossier porte **deux états** : dossier replié, chevron déplié. Elle ne prend pas la
+   couleur du texte — c'est un état, pas un mot. Le chevron, lui, reçoit un contraste plus haut :
+   il indique que la ligne est ouverte, ce qui est une information, là où le dossier n'est qu'un
+   rappel de ce qu'est la ligne. */
+.workspace-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+}
+
+.workspace:hover .workspace-icon,
+.workspace-icon.open {
+  color: var(--text-2);
+}
+
+/* Fond de la ligne au survol et sur le dossier courant : la référence marque la ligne qu'on vise
+   d'une pastille, pas seulement d'un texte plus clair. Sans fond, les deux actions qui s'y révèlent
+   (＋ et ⋯) apparaissaient sur le vide de la colonne. */
+.workspace:hover .workspace-main,
+.workspace.current .workspace-main {
   color: var(--text-1);
+  background: var(--bg-2);
+}
+
+.workspace-main {
+  border-radius: 6px;
 }
 
 .workspace .glyph {

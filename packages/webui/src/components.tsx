@@ -121,7 +121,7 @@ export function ShowMore(props: { hidden: number; expanded: boolean; onToggle: (
   return (
     <button class="show-more" onClick={() => props.onToggle()}>
       <ChevronIcon size={11} open={props.expanded} />
-      <span>{props.expanded ? "show less" : `show ${props.hidden} more sessions`}</span>
+      <span>{props.expanded ? "Show less" : `Show ${props.hidden} more sessions`}</span>
     </button>
   )
 }
@@ -152,6 +152,12 @@ export function WorkspaceGroup(props: {
   hint: string
   /** Est-ce le workspace où l'on travaille ? Il porte alors un contraste plus haut. */
   current?: boolean
+  /**
+   * Le dossier est-il déplié ? Le chevron le dit — depuis que les dossiers sont **repliés par
+   * défaut**, l'indentation ne suffit plus à annoncer l'état : rien n'est indenté tant qu'on n'a pas
+   * ouvert, et une ligne qui ne montre rien ne dit pas si elle peut montrer quelque chose.
+   */
+  open?: boolean
   onToggle: () => void
   /** Ouvrir une session **dans ce dossier** — le geste qui vit sur la ligne du dossier. */
   onNew: () => void
@@ -170,8 +176,14 @@ export function WorkspaceGroup(props: {
   return (
     <div class="workspace" classList={{ current: Boolean(props.current) }}>
       <button class="workspace-main" title={props.hint} onClick={() => props.onToggle()}>
-        <span class="workspace-icon">
-          <FolderIcon size={16} />
+        {/* **Un seul signe, deux états** — relevé sur la référence (2026-11-02) : le dossier déplié
+            montre un chevron, le dossier replié montre son icône de dossier, au même endroit. Le
+            nôtre les affichait côte à côte, ce qui prenait 22 px au nom pour redire deux fois où
+            l'on est. Le chevron dit alors « ceci est ouvert », et son absence dit le reste. */}
+        <span class="workspace-icon" classList={{ open: Boolean(props.open) }}>
+          <Show when={props.open} fallback={<FolderIcon size={16} />}>
+            <ChevronIcon size={14} open />
+          </Show>
         </span>
         <Show when={props.renaming} fallback={<span class="workspace-label">{props.label}</span>}>
           {props.children as never}
