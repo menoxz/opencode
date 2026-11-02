@@ -845,6 +845,19 @@ présents n'importe où dans la sortie : `expect: "tests pass"` se confirmait su
 - Le taux de `missed` à 81,8 % est le vrai signal à instruire : les `expect` déclarés sont
   majoritairement absents de la sortie suivante — soit trop ambitieux (écrits avant le travail), soit
   jugés sur la mauvaise sortie. Piste ouverte, non instruite.
+- **Hypothèse testée et refutée** (2026-11-02, même corpus) : « le `missed` est un artefact de
+  mesure — on compare une expectation d'artefact à un *reçu* d'écriture (`Wrote file successfully`),
+  qui ne contient jamais l'artefact ». Répartition de la matière de preuve sur les 13 776 `missed` :
+  `edit-only` **994 (7,2 %)**, `bash-only` 4 518 (32,8 %), `read-only` 2 310 (16,8 %), mixte 5 954
+  (43,2 %) ⇒ **92,8 % des `missed` sont jugés sur une matière qui pouvait porter un littéral**. Le
+  taux est donc réel, pas un biais du comparateur ; l'erreur serait de le corriger dans la garde.
+- Piège de banc : `bash` n'est pas un reçu. L'avoir classé avec `write`/`edit` gonfle l'artefact de
+  mesure (66 % au lieu de 7,2 %). Une sortie shell porte exit code et littéraux ⇒ c'est une preuve.
+- Piège de mesure : tronquer `state.output` à 1 500 cara sous-compte les confirmations (99 au lieu
+  de 111 sur le même corpus). Tronquer avant de juger ≠ juger puis tronquer.
+- **Leçon de processus (transposition RSI)** : le papier mesure → sélectionne par validation →
+  déploie ; ici on a commité puis mesuré. Un correctif de harnais qui revendique un gain se mesure
+  **avant** le commit, sinon la validation ne sélectionne rien.
 
 ## Bruit CRLF : 2003 fichiers sales pour zéro changement (mesuré 2026-10-23)
 
