@@ -4,7 +4,9 @@ import {
   ProgressLedger,
   STAGNATION_LIMIT,
   buildProgressCapsule,
+  expectationAnchors,
   fingerprint,
+  judgeExpectation,
   progressCapsule,
   progressFor,
   resetProgress,
@@ -18,6 +20,50 @@ describe("fingerprint", () => {
     expect(fingerprint("click", { a: 1, b: "x" })).toBe(fingerprint("click", { b: "x", a: 1 }))
     expect(fingerprint("click", { a: 1 })).not.toBe(fingerprint("click", { a: 2 }))
     expect(fingerprint("click", { a: 1 })).not.toBe(fingerprint("type", { a: 1 }))
+  })
+})
+
+describe("judgeExpectation", () => {
+  test("names the literals a checkable expectation declares", () => {
+    expect(expectationAnchors("exit code 0 after bun test")).toEqual(["0"])
+    expect(expectationAnchors("file src/session/prompt.ts exists")).toEqual(["src/session/prompt.ts"])
+    expect(expectationAnchors("bug_summary written to report.md")).toEqual(["bug_summary", "report.md"])
+    expect(expectationAnchors("tests pass and nothing else")).toEqual([])
+  })
+
+  test("confirms only when every literal is present in its declared context", () => {
+    expect(judgeExpectation("build finished with exit code 0", "exit code 0")).toBe("confirmed")
+    expect(judgeExpectation("build finished, exit=code: 0", "exit code 0")).toBe("confirmed")
+  })
+
+  test("misses when a declared literal is absent", () => {
+    expect(judgeExpectation("build finished with zero errors", "exit code 0")).toBe("missed")
+    expect(judgeExpectation("no such file", "src/session/prompt.ts exists")).toBe("missed")
+  })
+
+  test("does not read a number out of a longer one", () => {
+    expect(judgeExpectation("finished with exit code 10", "exit code 0")).toBe("missed")
+  })
+
+  test("abstains when the declaration names no literal", () => {
+    // The old majority rule confirmed this on any output holding "pass".
+    expect(judgeExpectation("tests pass", "tests pass")).toBe("unclear")
+    expect(judgeExpectation("all green, 42 tests", "the suite passes")).toBe("unclear")
+  })
+
+  test("abstains on a lone bare number, which proves nothing by itself", () => {
+    expect(judgeExpectation("read 0 bytes", "0")).toBe("unclear")
+  })
+
+  test("abstains when the literal appears without the declared context", () => {
+    // "0" is here, "exit code 0" is not: the old rule credited the number alone.
+    expect(judgeExpectation("0 tests were skipped", "exit code 0")).toBe("unclear")
+    expect(judgeExpectation("a code 0 appears in the docs", "exit code 0")).toBe("unclear")
+  })
+
+  test("gives up on an empty side rather than guessing", () => {
+    expect(judgeExpectation("", "exit code 0")).toBe("unclear")
+    expect(judgeExpectation("exit code 0", "")).toBe("unclear")
   })
 })
 

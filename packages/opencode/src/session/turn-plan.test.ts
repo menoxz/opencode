@@ -75,10 +75,10 @@ describe("turn plan lifecycle is two-staged", () => {
     // plan came back each step: resetting `reminded` there would mean the plan
     // could never reach `settle`, and every re-declaration cost a full step.
     const session = "ses_turn_plan_redeclare"
-    declare(session, { intent: "probe", expect: "holdings present" }, 1)
+    declare(session, { intent: "probe", expect: "holdings.json" }, 1)
     expect(reminder(session)?.intent).toBe("probe")
-    declare(session, { intent: "probe", expect: "holdings present" }, 2)
-    expect(settle(session, "the ledger now shows holdings present").verdict).toBe("confirmed")
+    declare(session, { intent: "probe", expect: "holdings.json" }, 2)
+    expect(settle(session, "the ledger now shows holdings.json present").verdict).toBe("confirmed")
     clear(session)
   })
 
@@ -103,38 +103,57 @@ describe("turn plan lifecycle is two-staged", () => {
 
   test("consumes a reminded plan so it answers exactly one turn", () => {
     const session = "ses_turn_plan_consumed"
-    declare(session, { intent: "probe", expect: "holdings present" }, 1)
+    declare(session, { intent: "probe", expect: "holdings.json" }, 1)
     reminder(session)
-    expect(settle(session, "the ledger now shows holdings present").verdict).toBe("confirmed")
-    expect(settle(session, "the ledger now shows holdings present").verdict).toBe("no-plan")
+    expect(settle(session, "the ledger now shows holdings.json present").verdict).toBe("confirmed")
+    expect(settle(session, "the ledger now shows holdings.json present").verdict).toBe("no-plan")
     clear(session)
   })
 })
 
 describe("turn plan reconciliation shares the single comparator", () => {
-  test("confirms when the observation contains the declared expectation", () => {
+  test("confirms when the observation contains the declared literal", () => {
     const session = "ses_turn_plan_confirmed"
-    declare(session, { intent: "read the ledger", expect: "ledger contains holdings" }, 1)
+    declare(session, { intent: "read the ledger", expect: "ledger.json contains holdings" }, 1)
     reminder(session)
-    const outcome = settle(session, "the ledger file contains holdings for two sessions")
+    const outcome = settle(session, "the ledger.json file contains holdings for two sessions")
     expect(outcome.verdict).toBe("confirmed")
     expect(outcome.missed).toEqual([])
   })
 
-  test("misses when nothing of the expectation is observed", () => {
+  test("misses when the declared literal is absent", () => {
     const session = "ses_turn_plan_missed"
-    declare(session, { intent: "run the suite", expect: "suite exits zero passes" }, 1)
+    declare(session, { intent: "run the suite", expect: "suite exits with code 0" }, 1)
     reminder(session)
     const outcome = settle(session, "the command was not found")
     expect(outcome.verdict).toBe("missed")
-    expect(outcome.missed).toEqual(["suite", "exits", "zero", "passes"])
+    expect(outcome.missed).toEqual(["suite", "exits", "with", "code"])
   })
 
-  test("applies the repo's majority rule rather than an all-tokens rule", () => {
-    const session = "ses_turn_plan_majority"
-    declare(session, { intent: "typecheck", expect: "typecheck exits zero warnings" }, 1)
+  test("abstains on a prose expectation instead of crediting the majority of its words", () => {
+    // The previous rule confirmed `expect: "tests pass"` on any output holding the
+    // word "pass" — a guard that only proves its own similarity. Prose names no
+    // literal, so it cannot be refuted, hence not confirmed.
+    const session = "ses_turn_plan_prose"
+    declare(session, { intent: "run the suite", expect: "tests pass" }, 1)
     reminder(session)
-    expect(settle(session, "the typecheck finished with zero warnings").verdict).toBe("confirmed")
+    expect(settle(session, "tests pass, 12 green").verdict).toBe("unclear")
+  })
+
+  test("requires the declared context around the literal, not the literal alone", () => {
+    // "exits 0" appears here as "zero warnings": the old majority rule confirmed it,
+    // the number is simply absent.
+    const session = "ses_turn_plan_context"
+    declare(session, { intent: "typecheck", expect: "typecheck exits 0" }, 1)
+    reminder(session)
+    expect(settle(session, "the typecheck finished with zero warnings").verdict).toBe("missed")
+  })
+
+  test("confirms a literal stated the way evidence usually prints it", () => {
+    const session = "ses_turn_plan_context_met"
+    declare(session, { intent: "typecheck", expect: "typecheck exits 0" }, 1)
+    reminder(session)
+    expect(settle(session, "the typecheck exits 0 with no diagnostics").verdict).toBe("confirmed")
   })
 })
 
@@ -160,8 +179,16 @@ describe("turn plan projection", () => {
     const plan = normalize({ intent: "build", expect: "smoke test passed" })!
     const capsule = render({ plan, verdict: "missed", missed: ["smoke", "test", "passed"] })
     expect(capsule).toContain('authority="inferred"')
-    expect(capsule).toContain("was NOT observed")
+    expect(capsule).toContain("a literal declared in the expectation is absent")
     expect(capsule).toContain("run the declared fallback")
+  })
+
+  test("never turns an unproven expectation into a success claim", () => {
+    const plan = normalize({ intent: "build", expect: "smoke test passed" })!
+    const capsule = render({ plan, verdict: "unclear", missed: [] })
+    expect(capsule).toContain("unproven")
+    expect(capsule).toContain("do not treat the work as done")
+    expect(capsule).not.toContain("expectation held")
   })
 
   test("restates the commitment under its own stage marker", () => {

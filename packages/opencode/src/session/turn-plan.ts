@@ -1,5 +1,5 @@
 import { Schema, Types } from "effect"
-import { expectationMatches } from "./progress"
+import { expectationAnchors, judgeExpectation } from "./progress"
 
 // Brique 1 — engagement borné, transitoire, réconcilié, à autorité basse.
 //
@@ -144,11 +144,16 @@ export function reminder(sessionID: string): TurnPlan | undefined {
   return entry.plan
 }
 
-export type ReconcileVerdict = "no-plan" | "missed" | "confirmed"
+/**
+ * Three outcomes, not two. `unclear` is the abstention the comparator returns when
+ * the declaration names no literal or the literal appears without its context: the
+ * turn must neither claim the work done nor redo it as if it had failed.
+ */
+export type ReconcileVerdict = "no-plan" | "missed" | "confirmed" | "unclear"
 
 const SALIENT = /\p{L}{4,}/gu
 
-/** Display-only derivation of what was not seen; the verdict itself is `expectationMatches`. */
+/** Display-only derivation of what was not seen; the verdict itself is `judgeExpectation`. */
 function unobservedTokens(plan: TurnPlan, observation: string): readonly string[] {
   const text = observation.toLowerCase()
   return [...new Set(plan.expect.toLowerCase().match(SALIENT) ?? [])]
@@ -170,7 +175,7 @@ export function settle(
   const entry = plans.get(sessionID)
   if (!entry || !entry.reminded) return { verdict: "no-plan", missed: [] }
   plans.delete(sessionID)
-  const verdict = expectationMatches(observation, entry.plan.expect) ? "confirmed" : "missed"
+  const verdict = judgeExpectation(observation, entry.plan.expect)
   return {
     verdict,
     plan: entry.plan,
@@ -181,8 +186,9 @@ export function settle(
 /**
  * The plan's only influence on the loop decision. It refines `none` — the
  * ambiguous "no executable action" — and nothing else: a confirmed expectation
- * lets the turn stop, an unmet one keeps the declared work actionable within the
- * idle budget. `undefined` leaves the harness's own inference untouched.
+ * lets the turn stop, an unmet *or unproven* one keeps the declared work
+ * actionable within the idle budget. Abstention therefore costs a turn, never a
+ * false success. `undefined` leaves the harness's own inference untouched.
  */
 export function declaredIntent(
   verdict: ReconcileVerdict,
@@ -192,9 +198,11 @@ export function declaredIntent(
   return verdict === "confirmed" ? "none" : "execute"
 }
 
-const VERDICT_TEXT: Record<"confirmed" | "missed", string> = {
-  confirmed: "confirmed — the declared expectation was observed.",
-  missed: "missed — the declared expectation was NOT observed.",
+const VERDICT_TEXT: Record<"confirmed" | "missed" | "unclear", string> = {
+  confirmed: "confirmed — every literal declared in the expectation is present, in context.",
+  missed: "missed — a literal declared in the expectation is absent from the observation.",
+  unclear:
+    "unproven — the observation does not settle it: the expectation names no checkable literal, or its literal appeared without the declared context.",
 }
 
 /** Bounded restatement of the standing commitment, injected on the turn it predicts. */
@@ -218,10 +226,18 @@ export function renderCommitment(plan: TurnPlan): string {
   )
 }
 
+const RECONCILIATION_TAIL: Record<"confirmed" | "missed" | "unclear", string> = {
+  confirmed: "The expectation held: treat the declared action as done unless new evidence contradicts it.",
+  missed:
+    "The expectation did not hold: run the declared fallback or re-plan from the real observation, and never assume success.",
+  unclear:
+    "The expectation was NOT proven, which is not the same as failing: do not treat the work as done and do not redo it blindly. Check it against a literal the harness can read (exit code, path, count, symbol) or re-plan.",
+}
+
 /** Bounded reconciliation of a reminded plan against the observation it produced. */
 export function render(input: {
   plan: TurnPlan
-  verdict: "confirmed" | "missed"
+  verdict: "confirmed" | "missed" | "unclear"
   missed: readonly string[]
 }): string {
   return bounded(
@@ -233,9 +249,7 @@ export function render(input: {
       `- Reconciliation: ${VERDICT_TEXT[input.verdict]}`,
       ...(input.missed.length > 0 ? [`- Not observed: ${input.missed.join(", ")}`] : []),
       ...(input.plan.onFail ? [`- Declared fallback: ${input.plan.onFail}`] : []),
-      input.verdict === "confirmed"
-        ? "The expectation held: treat the declared action as done unless new evidence contradicts it."
-        : "The expectation did not hold: run the declared fallback or re-plan from the real observation, and never assume success.",
+      RECONCILIATION_TAIL[input.verdict],
       "</turn-plan>",
     ].join("\n"),
   )
@@ -265,6 +279,11 @@ export function actionsEnabled(): boolean {
   return process.env.OPENCODE_TURN_PLAN_ACTIONS === "1"
 }
 
+/** Whether an expectation names anything a tool output can be checked against. */
+export function checkable(expect: string): boolean {
+  return expectationAnchors(expect).length > 0
+}
+
 /**
  * The protocol the model is asked to follow on every turn. It frames the turn as
  * a batch, not a single action: a one-action frame spends a whole turn on work
@@ -276,7 +295,7 @@ export function instruction(): string {
     "<turn_plan_protocol>",
     "Declare with the `turn_plan` tool only when the batch CHANGES, and always in the same message as the calls it names. A turn that opens with a `turn_plan` call and nothing else has spent a whole step on a receipt: measured on this harness, that pattern cost 2 279 steps and 46 million input tokens. If a plan is already in force and still holds, declare nothing and get to work.",
     "- `intent`: the bounded OUTCOME this turn delivers, as an imperative. Group every independent action you can complete now and run them together (parallel tool calls) instead of spending the turn on one step.",
-    "- `expect`: the observation that proves the whole batch landed, as a concrete artifact: an exit code, a file path, or a measured value.",
+    "- `expect`: the observation that proves the whole batch landed, as a concrete artifact: an exit code, a file path, a count, or a symbol. Name a literal, because prose like \"tests pass\" contains nothing the harness can read and is never counted as confirmed.",
     ...(actionsEnabled()
       ? [
           "- `actions`: the concrete targets this batch touches (file, route, symbol). Name them instead of summarising the work: a named target can be batched, a vague outcome cannot. Not a quota — list only what you already know, and never invent an action to reach a count.",

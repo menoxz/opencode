@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { actionsEnabled, current, declare, normalize, samePlan } from "@/session/turn-plan"
+import { actionsEnabled, checkable, current, declare, normalize, samePlan } from "@/session/turn-plan"
 import * as Tool from "./tool"
 
 // Le parametre reste declare dans le schema : le deriver de la porte casse le typage Effect
@@ -12,7 +12,7 @@ const Parameters = Schema.Struct({
   }),
   expect: Schema.String.annotate({
     description:
-      "The observation that proves the whole batch landed, stated as a concrete artifact: an exit code, a file path, or a measured value. It is compared against the real observation at the head of the next turn.",
+      "The observation that proves the whole batch landed, stated as a concrete artifact: an exit code, a file path, a count, or a symbol. Name a literal: prose like \"tests pass\" carries nothing the harness can read, so that declaration is never counted as confirmed.",
   }),
   actions: Schema.optional(Schema.Array(Schema.String)).annotate({
     description:
@@ -82,6 +82,11 @@ export const TurnPlanTool = Tool.define<typeof Parameters, Metadata, never>(
             metadata: { declared: true },
             output: [
               `Recorded for this turn: intent "${plan.intent}", expecting "${plan.expect}".`,
+              ...(checkable(plan.expect)
+                ? []
+                : [
+                    `Warning: "${plan.expect}" names no checkable literal (exit code, path, count, symbol), so the harness can neither confirm nor refute it. State one, or expect the reconciliation to report it as unproven.`,
+                  ]),
               ...(actionsEnabled() && plan.actions?.length
                 ? [`Named actions (${plan.actions.length}), do them together where independent: ${plan.actions.join(" ; ")}.`]
                 : []),

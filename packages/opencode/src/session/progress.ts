@@ -67,17 +67,101 @@ export function fingerprint(name: string, args: unknown): string {
  * The single authority for "did an observation match a declared expectation".
  * Exported so every consumer of that question — progress classification and the
  * per-turn engagement — shares one definition instead of growing a second one.
+ *
+ * A guard is only worth what its anchor is worth. The previous rule accepted a
+ * majority of long words as proof, so `expect: "tests pass"` was confirmed by any
+ * output holding the word "pass", and the reconciliation went on to tell the model
+ * to treat the work as done. A verdict is now `confirmed` only when *every* literal
+ * the expectation names is present with its declared context; prose that names no
+ * literal abstains (`unclear`) instead of being credited. Three outcomes, because
+ * "not disproved" is not "proved": the middle one exists so the caller can neither
+ * claim success nor silently re-do finished work.
  */
-export function expectationMatches(summary: string, expectation: string): boolean {
-  const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, " ").trim()
+export type ExpectationJudgement = "confirmed" | "missed" | "unclear"
+
+/** Bounded work on an arbitrary-length declaration. */
+export const MAX_ANCHORS = 6
+/** Words of leading context kept around a literal ("exit code 0" → "code 0"). */
+const CONTEXT_WORDS = 2
+
+function normalize(value: string): string {
+  return value.toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+/**
+ * A literal: something a tool output can contain or not contain without
+ * interpretation — a number, a path, a filename, a snake_case symbol. Anything
+ * else is prose, and prose cannot be falsified by a string comparison.
+ */
+function isAnchor(token: string): boolean {
+  // A single digit is the most useful anchor there is ("exit code 0"): the length
+  // floor exists to drop stray words, not numbers.
+  if (/\d/.test(token)) return true
+  if (token.length < 2) return false
+  if (/[/\\]/.test(token)) return true
+  if (/^[a-z0-9_-]+\.[a-z]{1,6}$/i.test(token)) return true // file.ext, Foo.bar
+  if (/^[a-z][a-z0-9]*_[a-z0-9_]+$/i.test(token)) return true // snake_case
+  return false
+}
+
+type Anchor = { readonly token: string; readonly phrase: string; readonly numeric: boolean }
+
+/** Literals named by an expectation, each with the words that give it meaning. */
+export function expectationAnchors(expectation: string): readonly string[] {
+  return anchorsOf(expectation).map((anchor) => anchor.token)
+}
+
+function anchorsOf(expectation: string): readonly Anchor[] {
+  const tokens = normalize(expectation)
+    .replace(/[("'`\[\]{}]+/g, " ")
+    .split(/\s+/)
+    .map((token) => token.replace(/[.,;:!?)]+$/, ""))
+    .filter(Boolean)
+  const anchors: Anchor[] = []
+  const seen = new Set<string>()
+  for (const [index, token] of tokens.entries()) {
+    if (!isAnchor(token) || seen.has(token)) continue
+    seen.add(token)
+    anchors.push({
+      token,
+      phrase: tokens.slice(Math.max(0, index - CONTEXT_WORDS), index + 1).join(" "),
+      numeric: /^\d/.test(token),
+    })
+    if (anchors.length >= MAX_ANCHORS) break
+  }
+  return anchors
+}
+
+function escape(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+/**
+ * Word-bounded, separator-tolerant presence: the phrase "code 0" is found in
+ * "exit code 0" and in "exit=code: 0", but never inside "code 10" or "encode 0".
+ */
+function present(haystack: string, phrase: string): boolean {
+  const body = phrase.split(" ").map(escape).join("[^\\p{L}\\p{N}]{0,3}")
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${body}($|[^\\p{L}\\p{N}])`, "u").test(haystack)
+}
+
+export function judgeExpectation(summary: string, expectation: string): ExpectationJudgement {
   const haystack = normalize(summary)
-  const needle = normalize(expectation)
-  if (!needle || !haystack) return false
-  if (haystack.includes(needle) || needle.includes(haystack)) return true
-  const tokens = needle.split(" ").filter((token) => token.length >= 4)
-  if (tokens.length === 0) return false
-  const hits = tokens.filter((token) => haystack.includes(token)).length
-  return hits >= Math.ceil(tokens.length / 2)
+  if (!normalize(expectation) || !haystack) return "unclear"
+  const anchors = anchorsOf(expectation)
+  if (anchors.length === 0) return "unclear"
+  // A lone bare number ("0", "200") matches too much to prove anything on its own.
+  if (anchors.every((anchor) => anchor.numeric) && anchors.every((anchor) => anchor.phrase === anchor.token))
+    return "unclear"
+  if (anchors.some((anchor) => !present(haystack, anchor.token))) return "missed"
+  if (anchors.every((anchor) => present(haystack, anchor.phrase))) return "confirmed"
+  // Every literal is there but not in the declared context: a coincidence, not a proof.
+  return "unclear"
+}
+
+/** Boolean projection of `judgeExpectation`; only a proven match counts. */
+export function expectationMatches(summary: string, expectation: string): boolean {
+  return judgeExpectation(summary, expectation) === "confirmed"
 }
 
 export class ProgressLedger {
