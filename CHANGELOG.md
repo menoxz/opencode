@@ -5,6 +5,20 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.33] - 2026-11-02
+
+### Added
+- **Banc A/B reproductible de `turn_plan` en headless** (`scripts/ab-headless-turn-plan.ts`) : un bras par run en alternance, une copie de config par bras (l'env seule ne suffit pas, `TurnPlan.enabled()` fait un OU avec la config globale), artefact vérifié indépendamment du dire de l'agent, et exclusion puis rejeu des runs sans verdict (« Upstream model provider is temporarily unavailable ») — les compter comme des échecs fabriquait un écart à partir de la disponibilité du fournisseur.
+
+### Fixed
+- **`run --headless` ne bloque plus indéfiniment.** La commande lisait stdin dès qu'il n'était pas un TTY (`await Bun.stdin.text()`), donc attendait un EOF qui n'arrivait jamais quand le parent laissait le pipe ouvert : aucune session créée, aucune sortie, tué par le timeout (mesuré : 180 s, 0 session). Or `resolveRunInput` ne fait que concaténer stdin au message, si bien que cette lecture n'apportait rien dès qu'un message était fourni. `shouldReadPipedStdin` ne lit désormais que s'il n'y a aucun message. Mesure après correctif : exit 0, `headless_result` émis, 1 session, 50 s.
+
+### Changed
+- **Une expectation de `turn_plan` ne se confirme que sur un littéral présent dans son contexte.** Le comparateur validait la moitié de ses mots longs présents n'importe où : `expect: "tests pass"` se confirmait sur n'importe quel « pass », puis la réconciliation invitait à traiter le travail comme fait. Il faut maintenant chaque littéral nommé (nombre, chemin, `fichier.ext`, `snake_case`), borné aux mots et à son contexte ; la prose et le littéral hors contexte donnent une troisième issue, `unclear`, qui ne ferme pas le tour sans le refaire croire fait. Mesuré sur 16 557 réconciliations réelles : 7,05 % → 0,70 % de confirmations, dont 1 130 fermetures retirées et 78 ajoutées.
+
+### Performance
+- **Le protocole de `turn_plan` vit dans le schéma de l'outil, plus dans la queue.** Il était réinjecté à chaque step (378 tokens × 70,5 steps = 26 616 tokens/session) dans la queue volatile, que `applyCaching` exclut explicitement du cache de préfixe (`while (end > 0 && injectedGuidance(msgs[end - 1]!)) end--`) : il était donc repayé plein tarif à chaque step, alors que le schéma de l'outil porte déjà la consigne et réside dans le préfixe caché (vérifié actif : `cache.read` = 26 340 avec `input` à 859-954).
+
 ## [v2.4.32] - 2026-10-29
 
 ### Added
