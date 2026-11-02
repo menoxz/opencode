@@ -1,7 +1,8 @@
 # ADR-011: A design contract and an icon system for the web UI
 
 ## Status
-**Proposed** — 2026-11-02
+**Accepted** — 2026-11-02, implemented the same day in three commits
+(`81174f8a1`, `3509146aa`, `3327a3661`). See "Measured results" at the end.
 
 ## Context
 
@@ -212,3 +213,37 @@ Layout structure, component tree, behaviour, the text scale, the colour ramp, th
   systematic? It is compatible, but it removes the escape hatch that local tuning provided.
 - Should the `/icons` route ship in production behind a flag, or stay a dev-only route? It is a
   maintenance surface either way; dev-only is cheaper and is the current recommendation.
+
+## Measured results (2026-11-02, after implementation)
+
+| Criterion | Before | After | How verified |
+|---|---|---|---|
+| Distinct spacing values | 24 | **8** (`2,4,8,12,16,24,32,48`) | regex over `styles.css` |
+| Off-scale spacing declarations | 230 | **0** | `tokens.test.ts` |
+| Distinct radius values | 13 | **4** (`4,8,12,999`) + `50%` for circles | `tokens.test.ts` |
+| Off-scale radius declarations | 48 | **0** | `tokens.test.ts` |
+| Icon sizes in use | 6 (`11…16`) | **1** (`16`); the API admits 2 | grep `size={n}` |
+| Rendered stroke | 0.80 – 1.07 px | **1.30 px** at both sizes | `icons.test.ts` |
+| Hand-drawn universal shapes | 12 | **0** — all from Lucide (ISC) | `icons.tsx` |
+| Text glyphs as icons (`▸ ▾ ☰ ✓ ✕ …`) | 8 call sites | **0** | grep |
+| Test suite | 648 | **660** green, 28 files | `vitest run` |
+| Production bundle | — | 231.45 kB (67.33 kB gzip); gallery **absent** from the JS | `vite build` |
+| `typecheck` | 0 | **0** | `tsgo --noEmit` |
+
+Deviations from the plan, stated rather than glossed:
+
+- **One size is used, not two.** `IconSize` admits `16` and `20`, and every call site passes `16`.
+  No screen in the UI currently needs a larger glyph; leaving the second size unused is cheaper
+  than inventing a use for it, and the type keeps the door to two — not six.
+- **The `pending` todo state carries no mark.** A checkbox already says "not done"; the `·` that
+  was there added a third shape for that information.
+- **`--space-*` tokens exist but most declarations still use literal px.** The test gates the
+  values, which is what prevents drift; migrating 447 declarations to `var()` is churn without a
+  guard rail gained. It can be done incrementally.
+- **`lucide-solid@1.65.0`** was added (ISC, per-icon imports, `sideEffects: false`). The bundle
+  went from 224.7 kB to 231.45 kB — **+6.7 kB** raw, which is the measured cost of the borrow.
+
+A finding worth recording: `readFileSync(new URL("./styles.css", import.meta.url))` throws
+`The URL must be of scheme file` under jsdom, so `tokens.test.ts` resolves the file from
+`process.cwd()` instead. The test would otherwise pass in isolation and fail in the suite.
+
