@@ -89,7 +89,35 @@
 
   --gutter: 24px;
   --measure: 780px;
-  --radius: 10px;
+
+  /* ---- Contrat de valeurs (ADR-011) ----
+     Ces deux échelles sont **fermées** : toute valeur d'espacement ou de rayon hors de ces listes
+     est un défaut, pas une variante. `src/tokens.test.ts` échoue sur la première qui apparaît.
+
+     Ce que la mesure a montré avant ce contrat (2026-11-02) : 447 déclarations d'espacement sur
+     **24** valeurs distinctes, et 82 rayons sur **13** valeurs. Le rythme était donc choisi écran
+     par écran — et une valeur qui n'existe qu'une fois ne se discute pas, elle s'obéit.
+
+     Échelle d'espacement : 4 px de base. `2` existe pour les retraits optiques à l'intérieur d'un
+     contrôle (le jour d'un filet de 1 px). Rien entre `32` et `48` : au-delà de 32 px on est dans
+     une respiration de section, et 40 ne s'y distingue pas de 48. */
+  --space-0: 0px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+
+  /* Rayons : quatre familles, pas treize valeurs. `0` garde la règle « boré à bord » des panneaux ;
+     `4` une pastille en ligne ; `8` une commande ; `12` une surface flottante. */
+  --radius-chip: 4px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-pill: 999px;
+  --radius: var(--radius-panel);
 }
 
 * {
@@ -167,8 +195,8 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 8px 12px;
   border: 1px solid var(--line-2);
   border-radius: 8px;
   background: var(--bg-2);
@@ -203,7 +231,7 @@ textarea {
   width: 100%;
   height: 40px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg-2);
   color: var(--text-1);
   font-size: var(--fs-base);
@@ -222,8 +250,8 @@ textarea {
 /* Le nom du produit, puis le **badge** qui dit de quel produit il s'agit : `HARNESS`, en capitales,
    encadré, plus petit que le nom. Relevé de DSH : `deepseek` + `HARNESS`. */
 .wordmark-badge {
-  margin-left: 6px;
-  padding: 1px 5px;
+  margin-left: 8px;
+  padding: 2px 4px;
   border: 1px solid var(--line-2);
   border-radius: 4px;
   color: var(--text-3);
@@ -238,7 +266,7 @@ textarea {
      il y a ≈ 22 px — le nôtre n'en laissait que 8, d'où un haut de rail tassé. L'écart est ici, en
      haut du bloc, plutôt qu'en bas du bouton : l'air appartient à ce qu'on sépare, pas à ce qu'on
      quitte. */
-  padding: 14px var(--rail-pad) 8px;
+  padding: 16px var(--rail-pad) 8px;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -263,8 +291,8 @@ textarea {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
   color: var(--text-2);
   font-size: var(--fs-base);
   text-align: left;
@@ -307,7 +335,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 14px var(--rail-pad) 6px;
+  padding: 16px var(--rail-pad) 8px;
 }
 
 .ws-head .rail-label {
@@ -330,7 +358,7 @@ textarea {
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-3);
 }
 
@@ -342,9 +370,9 @@ textarea {
 .ws-input {
   flex: 1;
   min-width: 0;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg-2);
   color: var(--text-1);
   font-size: var(--fs-base);
@@ -394,9 +422,9 @@ textarea {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 0 6px;
+  padding: 0 8px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-2);
   font-size: var(--fs-base);
   text-align: left;
@@ -422,7 +450,7 @@ textarea {
 
 .folder-browse-empty,
 .folder-browse-error {
-  margin: 4px 6px;
+  margin: 4px 8px;
   font-size: var(--fs-note);
 }
 
@@ -436,7 +464,7 @@ textarea {
 }
 
 .folder-browse-choose {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 /* « voir plus » / « voir moins » : une commande discrète, alignée sur les sessions qu'elle cache.
@@ -447,10 +475,10 @@ textarea {
 .show-more {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin-left: 12px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-3);
   font-size: var(--fs-note);
 }
@@ -473,11 +501,11 @@ textarea {
 .nav-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 8px 8px;
+  border-radius: 8px;
   color: var(--text-2);
   font-size: var(--fs-note);
   line-height: var(--lh-tight);
@@ -512,7 +540,7 @@ textarea {
 .nav-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   max-height: 240px;
   overflow-y: auto;
   padding: 2px 0 4px 8px;
@@ -521,11 +549,11 @@ textarea {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
   text-align: left;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-2);
   font-size: var(--fs-base);
   line-height: var(--lh-tight);
@@ -566,7 +594,7 @@ textarea {
    tranché, on n'ajoute pas de marque — on garde la place. */
 .rail-head {
   flex: 0 0 auto;
-  padding: 14px var(--rail-pad) 6px;
+  padding: 16px var(--rail-pad) 8px;
 }
 
 /* Le chrome ne se distingue pas par la TAILLE mais par la CASSE.
@@ -584,7 +612,7 @@ textarea {
 
 .ghost {
   color: var(--text-2);
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: 8px;
   font-size: var(--fs-base);
 }
@@ -623,7 +651,7 @@ textarea {
      référence (2026-11-02) : son survol encadre le nom *et* les deux glyphes de droite d'un seul
      rectangle. Le fond vivait sur `.workspace-main`, donc la pastille s'arrêtait avant eux et les
      actions semblaient posées à côté de la ligne plutôt que dessus. */
-  border-radius: 6px;
+  border-radius: 8px;
   padding-right: 2px;
 }
 
@@ -654,7 +682,7 @@ textarea {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   text-align: left;
   /* **Hauteur relevée sur DSH** : ses lignes de dossier font 34 px (relevé à l'écran : pas de 34 px
      entre deux dossiers), les nôtres 28. Une liste de 25 workspaces se lit d'autant mieux qu'elle
@@ -782,7 +810,7 @@ textarea {
      dossiers — le pas y est le même des deux côtés. À 28 px, quatre titres sur deux lignes de texte
      se lisaient comme un bloc ; l'air entre eux est ce qui les sépare, pas leur indentation. */
   height: 34px;
-  border-radius: 6px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: var(--fs-base);
   line-height: var(--lh-normal);
@@ -868,7 +896,7 @@ textarea {
    titre ; le second ne faisait que le répéter. Retiré le 2026-10-15.) */
 
 .row-menu-trigger {
-  padding: 0 6px;
+  padding: 0 8px;
   font-size: var(--fs-title);
   line-height: 1;
 }
@@ -891,8 +919,8 @@ textarea {
 }
 
 .row-menu-item {
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 8px 8px;
+  border-radius: 8px;
   color: var(--text-2);
   font-size: var(--fs-base);
   text-align: left;
@@ -909,7 +937,7 @@ textarea {
 
 .rename {
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--line-2);
   border-radius: 8px;
   background: var(--bg-2);
@@ -925,7 +953,7 @@ textarea {
    retrouvait seul sous la pastille du dossier — lu comme une légende, pas comme un bouton. */
 .foot-row {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .foot-row .rail-button {
@@ -1001,16 +1029,16 @@ textarea {
 .tj-tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 4px 0 8px;
 }
 
 .tj-toggle {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 6px;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
@@ -1028,9 +1056,9 @@ textarea {
 .tj-search {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 6px;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
   background: #ffffff0a;
   color: var(--text-3);
 }
@@ -1049,7 +1077,7 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 0 10px;
+  padding: 8px 0 12px;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -1077,7 +1105,7 @@ textarea {
   position: absolute;
   top: 0;
   height: 9px;
-  border-radius: 2px;
+  border-radius: 4px;
   min-width: 2px;
 }
 
@@ -1104,11 +1132,11 @@ textarea {
 .tj-list {
   display: flex;
   flex-direction: column;
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 .tj-turn {
-  margin: 10px 0 4px;
+  margin: 12px 0 4px;
   color: var(--text-3);
   font-size: var(--fs-meta);
   font-weight: 600;
@@ -1118,7 +1146,7 @@ textarea {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 3px 0 3px 4px;
+  padding: 4px 0 4px 4px;
   border-radius: 4px;
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
@@ -1140,7 +1168,7 @@ textarea {
   flex: none;
   align-self: stretch;
   width: 3px;
-  border-radius: 2px;
+  border-radius: 4px;
 }
 
 .row-user .tj-mark {
@@ -1166,8 +1194,8 @@ textarea {
 
 .tj-badge {
   flex: none;
-  padding: 1px 6px;
-  border-radius: 3px;
+  padding: 2px 8px;
+  border-radius: 4px;
   font-size: var(--fs-meta);
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -1243,7 +1271,7 @@ textarea {
   flex: none;
   width: 380px;
   overflow-y: auto;
-  padding: 8px 16px 28px;
+  padding: 8px 16px 32px;
   border-left: 1px solid var(--line-1);
   background: var(--bg-1);
   font-size: var(--fs-meta);
@@ -1253,7 +1281,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 10px;
+  padding-bottom: 12px;
 }
 
 .tj-detail-title {
@@ -1280,7 +1308,7 @@ textarea {
 
 .tj-dtab {
   margin-bottom: -1px;
-  padding: 5px 0 7px;
+  padding: 4px 0 8px;
   border-bottom: 2px solid transparent;
   color: var(--text-3);
   font-size: var(--fs-meta);
@@ -1301,7 +1329,7 @@ textarea {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  padding: 3px 0;
+  padding: 4px 0;
 }
 
 .tj-field-label {
@@ -1328,9 +1356,9 @@ textarea {
 .tj-section {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 2px 0;
   color: var(--text-2);
   font-size: var(--fs-meta);
@@ -1344,7 +1372,7 @@ textarea {
 
 .tj-section.sub {
   margin-top: 8px;
-  padding-left: 10px;
+  padding-left: 12px;
   color: var(--text-3);
   font-weight: 400;
 }
@@ -1361,7 +1389,7 @@ textarea {
 
 .tj-think {
   margin: 2px 0 0;
-  padding-left: 10px;
+  padding-left: 12px;
   max-height: 340px;
   overflow-y: auto;
   color: var(--text-2);
@@ -1372,10 +1400,10 @@ textarea {
 
 .tj-pre {
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
   max-height: 320px;
   overflow: auto;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #ffffff0a;
   color: var(--text-2);
   font-family: var(--mono);
@@ -1391,7 +1419,7 @@ textarea {
 }
 
 .tj-schema-desc {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: var(--text-2);
   line-height: var(--lh-prose);
 }
@@ -1403,10 +1431,10 @@ textarea {
 .trace-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 4px 0 8px;
   border-bottom: 1px solid var(--line-1);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .trace-title {
@@ -1424,8 +1452,8 @@ textarea {
 }
 
 .trace-filter {
-  padding: 3px 8px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
@@ -1524,12 +1552,12 @@ textarea {
 .rail-nav {
   display: flex;
   gap: 4px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .rail-nav .nav-item {
   flex: 1;
-  padding: 7px 6px;
+  padding: 8px 8px;
   border-radius: 8px;
   font-size: var(--fs-meta);
   color: var(--text-2);
@@ -1574,8 +1602,8 @@ textarea {
 .thread-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px var(--gutter) 0;
+  gap: 12px;
+  padding: 12px var(--gutter) 0;
 }
 
 .notice {
@@ -1595,19 +1623,19 @@ textarea {
 .transcript {
   max-width: var(--measure);
   margin: 0 auto;
-  padding: 28px var(--gutter) 36px;
+  padding: 32px var(--gutter) 32px;
   display: flex;
   flex-direction: column;
   /* Pas entre deux tours. Un cran au-dessus de 22px : le tour précédent se terminait trop près du
      suivant, ses dernières lignes d'outil collant au prompt d'après. Le flux interne d'un tour
      reste serré (`.turn { gap: 0 }`) — c'est l'air ENTRE tours qui augmente, pas dedans. */
-  gap: 26px;
+  gap: 24px;
 }
 
 .empty {
   max-width: var(--measure);
   margin: 0 auto;
-  padding: 28px var(--gutter);
+  padding: 32px var(--gutter);
   color: var(--text-3);
 }
 
@@ -1636,7 +1664,7 @@ textarea {
   max-width: 720px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .home-title {
@@ -1649,7 +1677,7 @@ textarea {
 }
 
 .home-sub {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--text-3);
   font-size: var(--fs-note);
   text-align: center;
@@ -1683,11 +1711,11 @@ textarea {
 .folder-trigger {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   max-width: 100%;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bg-2);
   color: var(--text-3);
   font-size: var(--fs-note);
@@ -1717,7 +1745,7 @@ textarea {
 .folder-pop {
   position: fixed;
   z-index: 40;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid var(--line-2);
   border-radius: 12px;
   background: var(--bg-1);
@@ -1732,9 +1760,9 @@ textarea {
 .folder-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 9px;
-  border-radius: 7px;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: 8px;
   color: var(--text-3);
   font-size: var(--fs-base);
   cursor: pointer;
@@ -1761,7 +1789,7 @@ textarea {
 
 .folder-sep {
   height: 1px;
-  margin: 5px 3px;
+  margin: 4px 4px;
   background: var(--line-1);
 }
 
@@ -1781,8 +1809,8 @@ textarea {
 .folder-add-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 4px 9px;
+  gap: 8px;
+  padding: 4px 8px;
 }
 
 .folder-add-input {
@@ -1807,7 +1835,7 @@ textarea {
    il n'existe que la liste ouverte — et il prend le focus, ce qui laisse taper tout de suite. */
 .folder-filter {
   width: 100%;
-  padding: 7px 9px;
+  padding: 8px 8px;
   border: 0;
   border-bottom: 1px solid var(--line-1);
   background: transparent;
@@ -1826,15 +1854,15 @@ textarea {
 
 /* Aucun dossier ne correspond : le **dire**. Une liste vide sans mot laisse croire à une panne. */
 .folder-empty {
-  padding: 10px 9px;
+  padding: 12px 8px;
   color: var(--text-3);
   font-size: var(--fs-note);
 }
 
 .home-composer {
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--bg-1);
 }
 
@@ -1894,7 +1922,7 @@ textarea {
 }
 
 .prompt {
-  padding: 10px 14px;
+  padding: 12px 16px;
   background: var(--bg-1);
   border: 1px solid var(--line-1);
   border-radius: var(--radius);
@@ -1902,7 +1930,7 @@ textarea {
 }
 
 .prompt .md {
-  gap: 6px;
+  gap: 8px;
 }
 
 /* L'action termine la lecture **sous la carte**, alignée à droite — sa place d'origine. Quand des
@@ -1920,11 +1948,11 @@ textarea {
 /* Un geste réduit à son icône, dans la même boîte pour les trois états (copier, fait, échoué). */
 .copy-icon {
   display: flex;
-  padding: 3px;
+  padding: 4px;
   color: var(--text-3);
   background: transparent;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
 }
 
 .copy-icon:hover {
@@ -1954,9 +1982,9 @@ textarea {
   text-align: left;
   /* Même grammaire que `.tool-line` et `.reasoning-line` : c'est la même ligne repliable, donc la
      même densité. Elle était restée à 3px alors que ses deux jumelles sont passées à 1px. */
-  padding: 1px 6px;
+  padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-3);
   font-size: var(--fs-base);
 }
@@ -1980,7 +2008,7 @@ textarea {
 
 .injections-list {
   list-style: none;
-  margin: 6px 0 10px;
+  margin: 8px 0 12px;
   padding: 0 0 0 12px;
   border-left: 1px solid var(--line-2);
 }
@@ -1989,8 +2017,8 @@ textarea {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 90px 76px;
   align-items: center;
-  gap: 10px;
-  padding: 3px 0;
+  gap: 12px;
+  padding: 4px 0;
   font-size: var(--fs-base);
   color: var(--text-2);
 }
@@ -2003,7 +2031,7 @@ textarea {
 }
 
 .inj-detail {
-  margin-left: 6px;
+  margin-left: 8px;
   color: var(--text-3);
 }
 
@@ -2028,7 +2056,7 @@ textarea {
 }
 
 .inj-trunc {
-  margin-left: 6px;
+  margin-left: 8px;
   color: var(--attention);
 }
 
@@ -2060,7 +2088,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 9px;
+  padding: 4px 8px;
   border: 1px solid var(--line-1);
   border-radius: 999px;
   color: var(--text-2);
@@ -2071,7 +2099,7 @@ textarea {
   width: 22px;
   height: 22px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .chip-name {
@@ -2104,9 +2132,9 @@ textarea {
   text-align: left;
   /* 1px et non 3px : le flux est fait de lignes qui se suivent, et l'air autour de chacune se paie
      à chaque entrée. Mesuré : 3+3+2 = 8px entre deux appels, ramenés à 2px. */
-  padding: 1px 6px;
+  padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-2);
   font-size: var(--fs-base);
 }
@@ -2167,14 +2195,14 @@ textarea {
 }
 
 .tool-detail {
-  margin: 2px 0 6px;
+  margin: 2px 0 8px;
   padding-left: 12px;
   border-left: 1px solid var(--line-2);
 }
 
 .tool-detail pre {
-  margin: 6px 0;
-  padding: 8px 10px;
+  margin: 8px 0;
+  padding: 8px 12px;
   max-height: 280px;
   overflow: auto;
   background: var(--bg-1);
@@ -2195,7 +2223,7 @@ textarea {
 }
 
 .error {
-  margin: 6px 0;
+  margin: 8px 0;
   color: var(--danger);
   font-size: var(--fs-base);
 }
@@ -2209,9 +2237,9 @@ textarea {
   gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 1px 6px;
+  padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-3);
   font-size: var(--fs-base);
 }
@@ -2229,7 +2257,7 @@ textarea {
 }
 
 .reasoning-text {
-  margin: 2px 0 6px;
+  margin: 2px 0 8px;
   padding-left: 12px;
   border-left: 1px solid var(--line-2);
   color: var(--text-3);
@@ -2257,9 +2285,9 @@ textarea {
   gap: 8px;
   width: 100%;
   text-align: left;
-  padding: 2px 6px;
+  padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--text-3);
   font-size: var(--fs-note);
   font-variant-numeric: tabular-nums;
@@ -2279,13 +2307,13 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-left: 10px;
+  padding-left: 12px;
   border-left: 1px solid var(--line-2);
 }
 
 /* La prose de l'agent — la seule chose écrite *pour être lue*, donc au corps le plus grand. */
 .prose {
-  margin: 6px 0 4px;
+  margin: 8px 0 4px;
 }
 
 .prose p {
@@ -2331,13 +2359,13 @@ textarea {
 
 .tool-reveal {
   display: block;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   padding: 2px 8px;
   font-size: var(--fs-meta);
   color: var(--text-2);
   background: transparent;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .tool-reveal:hover {
@@ -2352,9 +2380,9 @@ textarea {
 .patch-files {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   list-style: none;
-  margin: 2px 0 6px;
+  margin: 2px 0 8px;
   padding-left: 12px;
   border-left: 1px solid var(--line-2);
 }
@@ -2372,8 +2400,8 @@ textarea {
 .boundary {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin: 10px 0;
+  gap: 12px;
+  margin: 12px 0;
   font-size: var(--fs-meta);
   color: var(--text-3);
   text-transform: lowercase;
@@ -2395,8 +2423,8 @@ textarea {
 .question {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 16px;
+  padding: 16px 16px;
   background: var(--bg-1);
   border: 1px solid var(--line-2);
   border-left: 2px solid var(--brand-1);
@@ -2406,7 +2434,7 @@ textarea {
 .question-item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .question-head {
@@ -2426,15 +2454,15 @@ textarea {
 .question-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .question-option {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
-  padding: 6px 10px;
+  gap: 2px;
+  padding: 8px 12px;
   text-align: left;
   background: transparent;
   border: 1px solid var(--line-2);
@@ -2462,7 +2490,7 @@ textarea {
 
 .question-custom {
   width: 100%;
-  padding: 6px 10px;
+  padding: 8px 12px;
   font-size: var(--fs-note);
   color: var(--text-1);
   background: var(--bg-0);
@@ -2487,12 +2515,12 @@ textarea {
    serait celle du texte, qui est justement ce qu'on vient lire. */
 
 .copy {
-  padding: 1px 7px;
+  padding: 2px 8px;
   font-size: var(--fs-meta);
   color: var(--text-3);
   background: transparent;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: 8px;
   white-space: nowrap;
 }
 
@@ -2526,7 +2554,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
 }
 
 .tool-tools .tool-reveal {
@@ -2623,7 +2651,7 @@ textarea {
 .doc-badge {
   flex: none;
   min-width: 30px;
-  padding: 1px 4px;
+  padding: 2px 4px;
   font-size: var(--fs-meta);
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -2647,7 +2675,7 @@ textarea {
 /* ---- Zone 4 — saisie ---- */
 
 .composer {
-  padding: 0 var(--gutter) 22px;
+  padding: 0 var(--gutter) 24px;
 }
 
 /* **Reproduit de DSH** (relevé à l'écran, 2026-10-15) : la boîte de saisie est un rectangle très
@@ -2657,16 +2685,16 @@ textarea {
 .composer-inner {
   max-width: var(--measure);
   margin: 0 auto;
-  padding: 10px 12px;
+  padding: 12px 12px;
   background: var(--bg-1);
   border: 0;
-  border-radius: 16px;
+  border-radius: 12px;
 }
 
 .pending {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   list-style: none;
   margin: 0 0 8px;
   padding: 0;
@@ -2727,7 +2755,7 @@ textarea {
 }
 
 .primary {
-  padding: 6px 14px;
+  padding: 8px 16px;
   border-radius: 8px;
   background: var(--text-1);
   color: var(--bg-0);
@@ -2761,7 +2789,7 @@ textarea {
   background: transparent;
   color: var(--text-2);
   font-size: var(--fs-meta);
-  padding: 4px 6px;
+  padding: 4px 8px;
   max-width: 200px;
 }
 
@@ -2808,7 +2836,7 @@ textarea {
   /* Les groupes se lisent comme **une** ligne de contexte, pas comme une colonne : ils se centrent
      sous le champ, dans l'axe de ce qu'on vient d'écrire. */
   justify-content: center;
-  gap: 4px 14px;
+  gap: 4px 16px;
   padding: 0 2px;
   font-size: var(--fs-meta);
   color: var(--text-3);
@@ -2837,10 +2865,10 @@ textarea {
 .suggest-row {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
   text-align: left;
   font-size: var(--fs-note);
   color: var(--text-1);
@@ -2876,7 +2904,7 @@ textarea {
 .inj-source {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 8px;
   width: 100%;
   text-align: left;
 }
@@ -2894,12 +2922,12 @@ textarea {
 
 .inj-source-body {
   margin: 4px 0 8px 16px;
-  padding-left: 10px;
+  padding-left: 12px;
   border-left: 1px solid var(--line-2);
 }
 
 .inj-source-path {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   font-size: var(--fs-meta);
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -2916,7 +2944,7 @@ textarea {
   max-height: 260px;
   overflow: auto;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 12px;
   background: var(--bg-0);
   border-radius: 8px;
   font-size: var(--fs-meta);
@@ -2933,11 +2961,11 @@ textarea {
    celui où l'on écrit. Ne restent que la carte et ses actions. */
 
 .permission {
-  padding: 14px;
+  padding: 16px;
   background: var(--bg-2);
   border: 1px solid var(--line-2);
   border-left: 2px solid var(--attention);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .permission-title {
@@ -2946,7 +2974,7 @@ textarea {
 
 .permission-patterns {
   list-style: none;
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   color: var(--text-2);
   font-family: var(--mono);
@@ -2954,14 +2982,14 @@ textarea {
 }
 
 .permission-patterns li {
-  padding: 3px 0;
+  padding: 4px 0;
 }
 
 .permission-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 /* ---- Feuille de configuration : posée sur la conversation, ouverte à la demande ---- */
@@ -2984,7 +3012,7 @@ textarea {
   flex-direction: column;
   background: var(--bg-1);
   border: 1px solid var(--line-2);
-  border-radius: 14px;
+  border-radius: 12px;
   z-index: 21;
   overflow: hidden;
 }
@@ -2993,7 +3021,7 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 18px 10px;
+  padding: 16px 16px 12px;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -3007,11 +3035,11 @@ textarea {
 
 .sheet-body {
   overflow-y: auto;
-  padding: 6px 18px 18px;
+  padding: 8px 16px 16px;
 }
 
 .sheet-section {
-  padding: 14px 0;
+  padding: 16px 0;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -3034,7 +3062,7 @@ textarea {
 }
 
 .sheet-note {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: var(--text-2);
   font-size: var(--fs-base);
 }
@@ -3073,7 +3101,7 @@ textarea {
   grid-template-columns: 132px 68px minmax(0, 1fr);
   gap: 8px;
   align-items: baseline;
-  padding: 3px 0;
+  padding: 4px 0;
   font-size: var(--fs-base);
 }
 
@@ -3107,7 +3135,7 @@ textarea {
   display: flex;
   gap: 8px;
   align-items: baseline;
-  padding: 3px 0;
+  padding: 4px 0;
   font-size: var(--fs-base);
 }
 
@@ -3231,8 +3259,8 @@ textarea {
 .sheet-nav {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 10px 8px;
+  gap: 2px;
+  padding: 12px 8px;
   border-right: 1px solid var(--line-1);
   overflow-y: auto;
 }
@@ -3244,8 +3272,8 @@ textarea {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 9px;
-  border-radius: 6px;
+  padding: 8px 8px;
+  border-radius: 8px;
   color: var(--text-3);
   font-size: var(--fs-note);
   text-align: left;
@@ -3275,7 +3303,7 @@ textarea {
 
 /* Le corps de la section active : c'est lui qui défile, jamais la colonne de navigation. */
 .sheet.settings .sheet-body {
-  padding: 14px 18px 18px;
+  padding: 16px 16px 16px;
 }
 
 /* ---- La grammaire du contenu : un libellé, son contrôle, sa description ----
@@ -3289,7 +3317,7 @@ textarea {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 9px 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -3317,14 +3345,14 @@ textarea {
 .set-control {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .set-input {
   min-width: 0;
-  padding: 6px 9px;
+  padding: 8px 8px;
   border: 1px solid var(--line-1);
-  border-radius: 7px;
+  border-radius: 8px;
   background: #0000001a;
   color: var(--text-1);
   font-size: var(--fs-base);
@@ -3423,9 +3451,9 @@ textarea {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 6px 9px;
+  padding: 8px 8px;
   border: 1px solid var(--line-1);
-  border-radius: 7px;
+  border-radius: 8px;
   background: #0000001a;
   color: var(--text-1);
   font-size: var(--fs-base);
@@ -3455,14 +3483,14 @@ textarea {
   position: fixed;
   z-index: 60;
   border: 1px solid var(--line-2);
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--bg-1);
   box-shadow: 0 14px 36px #000000a6;
 }
 
 .pick-filter {
   width: 100%;
-  padding: 7px 9px;
+  padding: 8px 8px;
   border: 0;
   border-bottom: 1px solid var(--line-1);
   background: transparent;
@@ -3489,7 +3517,7 @@ textarea {
   z-index: 1;
   display: block;
   width: 100%;
-  padding: 7px 8px 5px;
+  padding: 8px 8px 4px;
   background: var(--bg-1);
   color: var(--text-3);
   font-size: var(--fs-meta);
@@ -3507,8 +3535,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 8px 8px;
+  border-radius: 8px;
   color: var(--text-2);
   font-size: var(--fs-base);
   cursor: default;
@@ -3533,7 +3561,7 @@ textarea {
 
 .pick-empty {
   margin: 0;
-  padding: 10px 8px;
+  padding: 12px 8px;
   color: var(--text-3);
   font-size: var(--fs-note);
 }
@@ -3542,7 +3570,7 @@ textarea {
 .set-wide {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 0;
 }
 
@@ -3580,7 +3608,7 @@ textarea {
 .prov-search {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding-bottom: 12px;
 }
 
@@ -3606,7 +3634,7 @@ textarea {
   gap: 4px;
   padding: 12px;
   border: 1px solid var(--line-1);
-  border-radius: 9px;
+  border-radius: 8px;
   background: #00000014;
   color: var(--text-1);
   text-align: left;
@@ -3638,7 +3666,7 @@ textarea {
 .prov-state {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
@@ -3657,7 +3685,7 @@ textarea {
 .prov-detail {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
 
 /* Le retour **nomme** ce qu'on quitte, et où l'on revient : une flèche seule ne dit pas d'où l'on vient. */
@@ -3675,7 +3703,7 @@ textarea {
 }
 
 .prov-back-sep {
-  padding: 0 5px;
+  padding: 0 4px;
   color: var(--line-2);
 }
 
@@ -3686,15 +3714,15 @@ textarea {
 .prov-pane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 14px;
+  gap: 12px;
+  padding-top: 16px;
   border-top: 1px solid var(--line-1);
 }
 
 .prov-pane-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
   color: var(--text-1);
   font-size: var(--fs-title);
@@ -3737,7 +3765,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -3756,7 +3784,7 @@ textarea {
 .prov-default {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--line-1);
 }
@@ -3768,8 +3796,8 @@ textarea {
 .sheet-ok,
 .sheet-err {
   margin: 0 0 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
   font-size: var(--fs-note);
 }
 
@@ -3797,7 +3825,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line-1);
   font-size: var(--fs-base);
 }
@@ -3927,7 +3955,7 @@ textarea {
   max-width: var(--measure);
   margin: 0 auto;
   border: 1px solid var(--line-2);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--bg-1);
   overflow: hidden;
 }
@@ -3949,7 +3977,7 @@ textarea {
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 12px;
   color: var(--text-2);
   text-align: left;
 }
@@ -3996,7 +4024,7 @@ textarea {
   margin: 0;
   /* L'indentation aligne les items sous le **titre**, pas sous le chevron : c'est le titre qu'on
      suit du regard quand on descend la liste. */
-  padding: 0 12px 10px 34px;
+  padding: 0 12px 12px 32px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -4055,11 +4083,11 @@ textarea {
 }
 
 .plan-body {
-  padding: 0 12px 10px 34px;
+  padding: 0 12px 12px 32px;
 }
 
 .plan-sub {
-  margin: 8px 0 3px;
+  margin: 8px 0 4px;
   color: var(--text-3);
   font-size: var(--fs-note);
   font-weight: 600;
@@ -4120,14 +4148,14 @@ textarea {
 .plan-progress {
   height: 3px;
   margin: 0 12px 8px;
-  border-radius: 2px;
+  border-radius: 4px;
   background: var(--line-1);
   overflow: hidden;
 }
 
 .plan-progress-fill {
   height: 100%;
-  border-radius: 2px;
+  border-radius: 4px;
   background: var(--text-2);
   transition: width 0.2s ease;
 }
@@ -4137,7 +4165,7 @@ textarea {
 /* Le crayon vit dans l'en-tête, à droite : il agit sur la carte entière, pas sur une ligne. */
 .plan-edit-btn {
   flex: none;
-  padding: 9px 12px 9px 4px;
+  padding: 8px 12px 8px 4px;
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
@@ -4149,15 +4177,15 @@ textarea {
 .plan-edit {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 4px 12px 10px 34px;
+  gap: 8px;
+  padding: 4px 12px 12px 32px;
 }
 
 .plan-input {
   width: 100%;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg-0);
   color: var(--text-1);
   font: inherit;
@@ -4174,7 +4202,7 @@ textarea {
 .plan-row {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
 }
 
 .plan-row .plan-input {
@@ -4184,7 +4212,7 @@ textarea {
 
 .plan-remove {
   flex: none;
-  padding: 5px 6px;
+  padding: 4px 8px;
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
@@ -4195,7 +4223,7 @@ textarea {
 
 .plan-add {
   align-self: flex-start;
-  padding: 3px 0;
+  padding: 4px 0;
   color: var(--text-3);
   font-size: var(--fs-note);
 }
@@ -4213,7 +4241,7 @@ textarea {
 
 .plan-save {
   padding: 4px 12px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--text-1);
   color: var(--bg-0);
   font-size: var(--fs-note);
@@ -4254,8 +4282,8 @@ textarea {
    fourni — **comment**. C'est un contenu, jamais une performance : aucun temps, aucun coût. */
 
 .files {
-  margin-top: 14px;
-  padding-top: 10px;
+  margin-top: 16px;
+  padding-top: 12px;
   border-top: 1px solid var(--line-1);
 }
 
@@ -4273,7 +4301,7 @@ textarea {
 
 .files-total {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -4287,11 +4315,11 @@ textarea {
 
 .files-list {
   list-style: none;
-  margin: 7px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .file-row {
@@ -4351,10 +4379,10 @@ textarea {
    lit pas, on y cherche le changement au lieu de le voir. */
 .file-diff {
   margin: 4px 0 8px;
-  padding: 6px 8px;
+  padding: 8px 8px;
   max-height: 320px;
   overflow: auto;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #ffffff08;
   font-family: var(--mono);
   font-size: var(--fs-meta);
@@ -4403,14 +4431,14 @@ textarea {
 .stats {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   padding: 12px 4px;
 }
 
 .stats-grid {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 5px 14px;
+  gap: 4px 16px;
   margin: 0;
 }
 
@@ -4456,7 +4484,7 @@ textarea {
 .view-nav {
   display: flex;
   flex: 0 0 auto;
-  gap: 6px;
+  gap: 8px;
   padding: 12px var(--gutter) 4px;
   max-width: var(--measure);
   margin: 0 auto;
@@ -4464,7 +4492,7 @@ textarea {
 }
 
 .view-item {
-  padding: 5px 12px;
+  padding: 4px 12px;
   border-radius: 8px;
   font-size: var(--fs-note);
   color: var(--text-2);
@@ -4489,7 +4517,7 @@ textarea {
 .trace-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
   padding: 0 var(--gutter) 8px;
   list-style: none;
@@ -4498,7 +4526,7 @@ textarea {
 }
 
 .trace-turn {
-  padding: 10px 12px;
+  padding: 12px 12px;
   background: var(--bg-1);
   border: 1px solid var(--line-1);
   border-radius: var(--radius);
@@ -4524,7 +4552,7 @@ textarea {
 }
 
 .trace-tag {
-  padding: 1px 6px;
+  padding: 2px 8px;
   border-radius: 4px;
   background: #ffffff14;
   color: var(--text-2);
@@ -4553,7 +4581,7 @@ textarea {
 
 .trace-row {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   padding: 2px 0;
   font-size: var(--fs-meta);
 }
@@ -4572,15 +4600,15 @@ textarea {
 .trace-steps {
   display: flex;
   flex-direction: column;
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--line-2);
 }
 
 .trace-step {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
   padding: 2px 0;
   font-size: var(--fs-meta);
 }
@@ -4601,8 +4629,8 @@ textarea {
 
 .trace-error {
   margin: 8px 0 0;
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 8px 8px;
+  border-radius: 8px;
   background: #f851491a;
   color: var(--fam-error, #f85149);
   font-size: var(--fs-meta);
@@ -4612,7 +4640,7 @@ textarea {
 /* Les événements bruts, repliés : ils servent quand la trajectoire ne suffit pas. */
 .log-events {
   max-width: var(--measure);
-  margin: 6px auto 0;
+  margin: 8px auto 0;
   padding: 0 var(--gutter);
 }
 
@@ -4668,7 +4696,7 @@ textarea {
 .md {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .md-p {
@@ -4706,18 +4734,18 @@ textarea {
 
 .md-list {
   margin: 0;
-  padding-left: 20px;
+  padding-left: 24px;
   font-size: var(--fs-base);
   line-height: var(--lh-prose);
   color: var(--text-1);
 }
 
 .md-list li {
-  margin: 3px 0;
+  margin: 4px 0;
 }
 
 .md-code {
-  padding: 1px 5px;
+  padding: 2px 4px;
   font-family: var(--mono);
   /* Relatif **exprès** : un extrait de code se met à l'échelle de son contexte (dans un titre, il
      suit le titre). `0.9em` plutôt que `0.92em` — un rapport rond se retient et se discute. */
@@ -4725,7 +4753,7 @@ textarea {
   color: var(--brand-3);
   background: var(--bg-0);
   border: 1px solid var(--line-1);
-  border-radius: 5px;
+  border-radius: 4px;
 }
 
 .md-block {
@@ -4737,7 +4765,7 @@ textarea {
 
 .md-lang {
   display: block;
-  padding: 4px 10px;
+  padding: 4px 12px;
   font-size: var(--fs-meta);
   color: var(--text-3);
   border-bottom: 1px solid var(--line-1);
@@ -4745,7 +4773,7 @@ textarea {
 
 .md-pre {
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 12px;
   overflow-x: auto;
   font-size: var(--fs-note);
   line-height: var(--lh-normal);
@@ -4796,7 +4824,7 @@ textarea {
 
 .md-table th,
 .md-table td {
-  padding: 5px 10px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line-1);
 }
 
@@ -4984,7 +5012,7 @@ textarea {
    disparaît avec l'état `busy`. */
 .thread.busy .turn:last-child .prose:last-of-type::after {
   content: "▍";
-  margin-left: 1px;
+  margin-left: 2px;
   color: var(--text-3);
   animation: caret 1.1s steps(1, end) infinite;
 }
