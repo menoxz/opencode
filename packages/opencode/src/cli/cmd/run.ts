@@ -27,7 +27,7 @@ import { Permission } from "@/permission"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { InstanceRef } from "@/effect/instance-ref"
 import { FormatError, FormatUnknownError } from "../error"
-import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin } from "./run/runtime.stdin"
+import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin, shouldReadPipedStdin } from "./run/runtime.stdin"
 
 const runtimeTask = import("./run/runtime")
 type ModelInput = Parameters<OpencodeClient["session"]["prompt"]>[0]["model"]
@@ -371,7 +371,15 @@ export const RunCommand = effectCmd({
         }
       }
 
-      const piped = process.stdin.isTTY ? undefined : await Bun.stdin.text()
+      // A piped stdin is only ever an addition to a message, never a substitute:
+      // `resolveRunInput` concatenates them. Reading it when a message already
+      // exists is therefore pure loss, and unbounded loss — a parent that leaves the
+      // pipe open without closing it (a harness spawning `run --headless "…"`) made
+      // `Bun.stdin.text()` wait for an EOF that never came, so the process hung
+      // before creating any session. See `shouldReadPipedStdin`.
+      const piped = shouldReadPipedStdin({ message, isTTY: process.stdin.isTTY === true })
+        ? await Bun.stdin.text()
+        : undefined
       message = resolveRunInput(message, piped) ?? ""
       const initialInput = resolveRunInput(rawMessage, piped)
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Readable } from "node:stream"
-import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin } from "@/cli/cmd/run/runtime.stdin"
+import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin, shouldReadPipedStdin } from "@/cli/cmd/run/runtime.stdin"
 
 function stream(isTTY: boolean) {
   return Object.assign(new Readable({ read() {} }), { isTTY }) as NodeJS.ReadStream
@@ -67,5 +67,26 @@ describe("run interactive stdin", () => {
         "linux",
       ),
     ).toThrow(INTERACTIVE_INPUT_ERROR)
+  })
+})
+
+describe("run piped stdin is read only when it is the only input", () => {
+  // The unbounded read (`await Bun.stdin.text()` whenever stdin was not a TTY)
+  // hung `run --headless "…"` forever when the parent left the pipe open without
+  // closing it: no session was ever created, no result emitted, killed by timeout.
+  test("skips the read when a message was already supplied", () => {
+    expect(shouldReadPipedStdin({ message: "do the thing", isTTY: false })).toBe(false)
+  })
+
+  test("reads when no message was supplied and stdin is piped", () => {
+    expect(shouldReadPipedStdin({ message: "", isTTY: false })).toBe(true)
+  })
+
+  test("never reads an interactive terminal", () => {
+    expect(shouldReadPipedStdin({ message: "", isTTY: true })).toBe(false)
+  })
+
+  test("treats a whitespace-only message as no message", () => {
+    expect(shouldReadPipedStdin({ message: "   \n\t ", isTTY: false })).toBe(true)
   })
 })
