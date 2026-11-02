@@ -907,6 +907,59 @@ les mêmes 431 sessions réelles. Estimation tokens à ~4 cara/token (texte angl
   soit **+2,44 step/session** de coût causal (le rejeu surestime : un `continue` rejoué aurait pu
   survenir de toute façon).
 
+## `run --headless` pendait à l'infini — cause et correctif (mesuré 2026-11-02)
+
+- Symptôme : `opencode run --headless "<message>"` lancé par un parent qui laisse le pipe stdin
+  **ouvert sans écrire ni fermer** ne produit rien — aucune session créée, aucune sortie, tué par le
+  timeout. Mesure : 180 s, **0 session** dans la DB de sonde, zéro ligne stdout/stderr.
+- Cause : `run.ts` lisait stdin **inconditionnellement** dès que ce n'était pas un TTY
+  (`await Bun.stdin.text()`), donc attendait un EOF qui n'arrivait jamais. Or `resolveRunInput`
+  ne fait que **concaténer** stdin au message : quand un message est déjà fourni, cette lecture
+  n'apporte rien et ne peut que bloquer.
+- Correctif : `shouldReadPipedStdin` (`cli/cmd/run/runtime.stdin.ts`) ⇒ lire seulement si
+  **aucun message** n'a été fourni. Preuve : même commande, même binaire rebuildé → **exit 0**,
+  `headless_result` émis, **1 session** en base, 50 s. Tests : `test/cli/run/runtime.stdin.test.ts`
+  gagne 4 cas, **8 pass / 0 fail**.
+- Piège de banc : `Start-Process` sans `-RedirectStandardInput` reproduit exactement la panne (pipe
+  jamais fermé) ; `Bun.spawn` avec `stdin: "ignore"` la contourne. Les deux chemins sont donc
+  utilisables, mais un banc qui ne fixe pas stdin mesure le timeout, pas l'agent.
+
+## A/B vivant de turn_plan : aucun effet mesurable (mesuré 2026-11-02)
+
+Harnais reproductible : `scripts/ab-headless-turn-plan.ts`. Un bras par run, alternance stricte,
+même binaire, même tâche, artefact vérifié indépendamment du dire de l'agent. Isolation : une copie
+de config par bras, parce que `TurnPlan.enabled()` fait un **OU** avec `experimental.turn_plan = true`
+de la config globale — l'env seule laissait le témoin utiliser la fonctionnalité.
+
+- 40 runs, **14 valides (ON 8 / OFF 6)**, **26 exclus** : `Upstream model provider is temporarily
+  unavailable` (modèle gratuit). Ces runs n'émettent aucun verdict d'agent ⇒ exclus puis rejoués,
+  comme `real-runner.ts` traite une erreur transitoire.
+- **Piège commis puis corrigé** : la première synthèse comptait les runs sans verdict comme des
+  échecs et annonçait « succès ON 3/8, OFF 2/8 » — un écart fabriqué à partir de la disponibilité
+  du fournisseur. Sur les runs valides : **ON 8/8, OFF 6/6**. Aucune dégradation.
+
+  | métrique | ON (n=8) | OFF (n=6) | delta | t |
+  |---|---|---|---|---|
+  | tokens (hors cache) | 3 219 ±372 | 7 239 ±4 822 | −4 019 | **−0,83** |
+  | cache read | 54 368 ±5 548 | 48 949 ±5 311 | +5 419 | 0,71 |
+  | steps | 1 ±0 | 1 ±0 | 0 | 0 |
+  | appels `turn_plan` | 0,6/run | 0 | — | — |
+
+- **Aucun effet mesurable** selon le critère pré-enregistré (|t| < 2). Le delta −4 019 tokens est
+  porté par **un seul** run OFF à 31 344 tokens ; sans lui OFF ≈ 2 478, indistinguable de ON. Le
+  `cacheRead` plus haut côté ON est cohérent avec le protocole désormais dans le préfixe caché, pas
+  significatif non plus.
+- **Le résultat structurel, qui invalidait le banc par construction** : `steps = 1` sur **les 40
+  runs**. La continuation multi-step du SDK renvoie les résultats d'outils **dans le même appel
+  provider**, donc une tâche entière tient en une itération de la boucle externe. Or turn_plan agit
+  aux frontières de la boucle externe : en headless one-shot il **n'a aucune surface**. Ce banc
+  pouvait seulement montrer qu'il ne nuit pas — c'est ce qu'il montre.
+- Dilution supplémentaire : turn_plan appelé dans **5 sessions sur ~21** du bras ON. Le bras ON a
+  donc rarement engagé le protocole ; l'écart mesuré porte sur un dispositif peu utilisé.
+- Conséquence pour l'économie déjà chiffrée : les 70,5 steps/session et le coût ~98 700 tokens viennent
+  de sessions **interactives**, où la boucle externe itère. C'est là que turn_plan doit être jugé ; ce
+  banc ne peut ni confirmer ni infirmer ce chiffrage.
+
 ## Bruit CRLF : 2003 fichiers sales pour zéro changement (mesuré 2026-10-23)
 
 - Symptôme : `git status` annonce 2003 fichiers modifiés, alors que
