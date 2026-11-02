@@ -199,15 +199,6 @@ export default function App() {
    * donc il ne peut plus diverger. Deux sources pour la même information étaient le défaut.
    */
   const [activities, setActivities] = createSignal<Record<string, ServerActivity>>({})
-  const blocked = createMemo(() => blockedSessions(permissions(), questions()))
-  const activityOfSession = (sessionID: string | undefined) => activityOf(activities(), blocked(), sessionID)
-  const working = createMemo(() => isRunning(activityOfSession(active())))
-  /**
-   * Une session **quelconque** travaille-t-elle ? Distinct de `working()`, qui ne décrit que la
-   * session ouverte. C'est ce que demande le rail : il affiche l'état et la durée de sessions qu'on
-   * n'a pas ouvertes, donc l'horloge doit battre pour elles aussi.
-   */
-  const anyRunning = createMemo(() => sessions().some((session) => isActive(activityOfSession(session.id))))
   /**
    * L'identité des tours, gardée **entre deux rendus** : un tour dont les messages n'ont pas bougé
    * est rendu tel quel, et Solid garde donc ses nœuds (mesuré : sans ce cache, l'animation d'entrée
@@ -238,14 +229,6 @@ export default function App() {
   const turns = () => turnsStore.list
   /** Les statistiques de la session : agrégées **une fois**, pour la section — jamais pour le fil. */
   const stats = createMemo(() => sessionStats(turns()))
-  /**
-   * Ce qui tourne **maintenant**, sous le composeur (ADR-012).
-   *
-   * Le fil rend déjà le détail de chaque partie ; ce qui manquait est le cas où **rien** ne
-   * streame — un `bash` long, un sous-agent — et où l'écran devient une image fixe dont on ne peut
-   * pas dire si elle travaille ou si elle attend. Une ligne, et rien au repos.
-   */
-  const live = createMemo(() => liveActivity(turns(), working(), activityOfSession(active()) === "blocked"))
   /**
    * La **vue** du panneau principal : la conversation, ou le journal.
    *
@@ -287,6 +270,35 @@ export default function App() {
   const [draft, setDraft] = createSignal("")
   const [error, setError] = createSignal<string | undefined>()
   const [permissions, setPermissions] = createSignal<PermissionRequest[]>([])
+  /**
+   * L'état par session (ADR-012) — **déclaré ici**, après les listes qu'il lit.
+   *
+   * Solid évalue un `createMemo` immédiatement : placé plus haut, il touchait `permissions()` avant
+   * sa déclaration, et la page ne rendait plus rien (`Uncaught ReferenceError: Cannot access
+   * 'permissions' before initialization` — relevé à l'écran, pas en théorie). L'ordre des
+   * déclarations est donc une contrainte, pas une préférence de lecture.
+   */
+  const blocked = createMemo(() => blockedSessions(permissions(), questions()))
+  const activityOfSession = (sessionID: string | undefined) => activityOf(activities(), blocked(), sessionID)
+  const working = createMemo(() => isRunning(activityOfSession(active())))
+  /**
+   * Une session **quelconque** travaille-t-elle ? Distinct de `working()`, qui ne décrit que la
+   * session ouverte. C'est ce que demande le rail : il affiche l'état et la durée de sessions qu'on
+   * n'a pas ouvertes, donc l'horloge doit battre pour elles aussi.
+   */
+  const anyRunning = createMemo(() => sessions().some((session) => isActive(activityOfSession(session.id))))
+  /**
+   * Ce qui tourne **maintenant**, sous le composeur (ADR-012).
+   *
+   * Le fil rend déjà le détail de chaque partie ; ce qui manquait est le cas où **rien** ne
+   * streame — un `bash` long, un sous-agent — et où l'écran devient une image fixe dont on ne peut
+   * pas dire si elle travaille ou si elle attend. Une ligne, et rien au repos.
+   *
+   * Déclarée **ici** et non plus haut : elle lit `working()`, et un `createMemo` s'évalue
+   * immédiatement — placé avant, il tombait en zone morte (`Cannot access 'working' before
+   * initialization`, relevé à l'écran).
+   */
+  const live = createMemo(() => liveActivity(turns(), working(), activityOfSession(active()) === "blocked"))
   const [expanded, setExpanded] = createSignal<Record<string, boolean>>({})
 
   const [directory, setDirectory] = createSignal(localStorage.getItem(DIR_KEY) ?? "")
@@ -1776,6 +1788,15 @@ export default function App() {
     await loadSessions()
     await loadPermissions()
     await loadQuestions()
+    /**
+     * L'état des sessions **au montage**, pas seulement à la reconnexion.
+     *
+     * Mesuré à l'écran : le serveur rendait une session `busy`, la page s'ouvrait, et le rail
+     * n'affichait rien — parce que `loadActivity` n'était appelée que par `resyncPlan`, donc jamais
+     * au premier chargement. Une session déjà en cours restait invisible jusqu'à la prochaine
+     * transition, ce qui est exactement le cas où l'indicateur sert.
+     */
+    await loadActivity()
     await loadPlugins()
     // Le catalogue des modèles est payé au montage : le choix du modèle est dans la saisie, donc il
     // doit être prêt avant qu'on écrive. Les agents, eux, attendent la première ouverture (1,5 Mo).
