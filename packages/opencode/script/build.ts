@@ -81,7 +81,15 @@ const createEmbeddedWebUIBundle = async (rebuild: boolean) => {
   if (rebuild) {
     process.env.OPENCODE_CHANNEL = Script.channel
     const vite = await import(pathToFileURL(path.join(appDir, "node_modules/vite/dist/node/index.js")).href)
-    const config = (await import(pathToFileURL(path.join(appDir, "vite.config.ts")).href)).default
+    // `vite.config.ts` exports `defineConfig(({ mode }) => …)`, so its default export is a
+    // **function**, not a config object. Spreading it yields `{}`: `vite.build` then runs with no
+    // plugin at all, JSX falls back to esbuild's `React.createElement` factory, React is not
+    // bundled, and the embedded page stays black with `Uncaught ReferenceError: React is not
+    // defined` (measured 2026-11-02 on 2.4.33: 965 `React.createElement`, 0 Solid marker in the
+    // served bundle). Resolve it the way Vite does — with `{ command, mode }` — before using it.
+    const exported = (await import(pathToFileURL(path.join(appDir, "vite.config.ts")).href)).default
+    const config =
+      typeof exported === "function" ? await exported({ command: "build", mode: "production" }) : exported
     await vite.build({ ...config, root: appDir, configFile: false, build: { ...config.build, sourcemap: false } })
   }
   const files = (await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: dist })))
