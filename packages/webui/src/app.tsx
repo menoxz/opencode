@@ -38,6 +38,7 @@ import {
   SessionRow,
   Spinner,
   SubtaskLine,
+  Subagents,
   ToolLine,
   Turn,
   UserPrompt,
@@ -200,6 +201,10 @@ export default function App() {
    * donc il ne peut plus diverger. Deux sources pour la même information étaient le défaut.
    */
   const [activities, setActivities] = createSignal<Record<string, ServerActivity>>({})
+  /** Les sous-agents connus, par session parente — rempli à l'ouverture, jamais en boucle. */
+  const [childrenOf, setChildrenOf] = createSignal<Record<string, SessionSummary[]>>({})
+  /** D'où vient une session enfant : la seule source du fil d'Ariane (voir `loadChildren`). */
+  const [parentOf, setParentOf] = createSignal<Record<string, string>>({})
   /**
    * L'identité des tours, gardée **entre deux rendus** : un tour dont les messages n'ont pas bougé
    * est rendu tel quel, et Solid garde donc ses nœuds (mesuré : sans ce cache, l'animation d'entrée
@@ -1057,6 +1062,38 @@ export default function App() {
     setActivities(activitiesFromStatus(data))
   }
 
+  /**
+   * Les **sous-agents** d'une session (ADR-012).
+   *
+   * Le SDK n'expose pas `children` (`client.session` n'a que abort/create/delete/get/messages/todo/
+   * update) alors que la route existe côté serveur (`handlers/session.ts:109`, `GET
+   * /session/{id}/children`). On l'appelle donc en `fetch` direct, comme `/session/status` : même
+   * chemin prouvé, même forme rendue par le serveur.
+   *
+   * Lu **à l'ouverture d'une session**, pas en boucle : une session enfant ne se crée pas sans
+   * qu'un tour soit en cours, et la relire à chaque rendu coûterait un appel par frappe.
+   *
+   * `parentOf` est retenu au passage : c'est la seule source qui dise d'où vient un enfant, et elle
+   * sert au fil d'Ariane. `SessionSummary` ne porte pas `parentID`, donc l'information n'existe
+   * qu'ici — la perdre rendrait un sous-agent impossible à refermer.
+   */
+  const loadChildren = async (sessionID: string) => {
+    const query = new URLSearchParams(scope() as Record<string, string>).toString()
+    const response = await fetch(`${serverUrl}/session/${sessionID}/children${query ? `?${query}` : ""}`, {
+      headers: authHeaders(credentials),
+    }).catch(() => undefined)
+    if (!response?.ok) return
+    const data = (await response.json().catch(() => undefined)) as unknown
+    if (!Array.isArray(data)) return
+    const children = data as SessionSummary[]
+    setChildrenOf((current) => ({ ...current, [sessionID]: children }))
+    setParentOf((current) => {
+      const next = { ...current }
+      for (const child of children) if (child?.id) next[child.id] = sessionID
+      return next
+    })
+  }
+
   const loadPermissions = async () => {
     const result = await client.permission.list(scope()).catch(() => undefined)
     const data = (result as { data?: PermissionRequest[] } | undefined)?.data
@@ -1576,6 +1613,8 @@ export default function App() {
     // Autre session : les identifiants de messages qui y sont gardés n'ont rien à faire ici.
     turnCache.clear()
     await loadMessages(sessionID)
+    // Les sous-agents de cette session (ADR-012) : lus à l'ouverture, pas à chaque rendu.
+    void loadChildren(sessionID)
   }
 
   const createSession = async (directory?: string) => {
@@ -2232,6 +2271,10 @@ export default function App() {
     return undefined
   }
 
+  /** Le titre d'une session, par son identifiant — pour le fil d'Ariane d'un sous-agent. */
+  const sessionTitle = (sessionID: string) =>
+    sessions().find((session) => session.id === sessionID)?.title || "parent session"
+
   return (
     <div class="layout" style={layoutStyle()}>
       <aside class="rail">
@@ -2555,6 +2598,32 @@ export default function App() {
               )}
             </Show>
           </div>
+        </Show>
+
+        {/* Le **fil d'Ariane** (ADR-012) : une session enfant ne se confond pas avec sa mère.
+            Sans lui, on répondrait à un sous-agent en croyant répondre au parent — et l'erreur ne se
+            verrait qu'au tour suivant, quand la réponse n'aurait rien à voir. */}
+        <Show when={parentOf()[active() ?? ""]}>
+          {(parentID) => (
+            <button class="breadcrumb" title="Back to the parent session" onClick={() => void selectSession(parentID())}>
+              <ChevronIcon size={16} open={false} />
+              <span class="breadcrumb-label">{sessionTitle(parentID())}</span>
+            </button>
+          )}
+        </Show>
+
+        {/* Les sous-agents de la session ouverte : **une** ligne repliée, et seulement s'il y en a.
+            C'est le troisième mécanisme qui les rendait invisibles — la route existait, personne ne
+            l'appelait. */}
+        <Show when={childrenOf()[active() ?? ""]}>
+          {(children) => (
+            <Subagents
+              children={children()}
+              open={Boolean(expanded()["subagents"])}
+              onToggle={() => toggle("subagents")}
+              onOpen={(id) => void selectSession(id)}
+            />
+          )}
         </Show>
 
         <Show when={active()} fallback={renderHome()}>

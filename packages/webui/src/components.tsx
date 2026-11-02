@@ -742,6 +742,51 @@ export function ToolLine(props: { tool: string; state: ToolState; open: boolean;
 }
 
 /**
+ * Les **sous-agents** d'une session, repliés (ADR-012).
+ *
+ * Une seule ligne au repos, qui dit combien ils sont : c'est ce qui manquait pour qu'un workflow
+ * parallèle ne ressemble pas à une tâche lente. Chaque enfant s'ouvre dans le même fil, et le fil
+ * d'Ariane de la session ouverte dit alors d'où l'on vient — sans lui, on répondrait à un sous-agent
+ * en croyant répondre au parent.
+ *
+ * Le compte est écrit au **pluriel juste** : « 1 subagent » et « 3 subagents », pas « 1 subagent(s) ».
+ */
+export function Subagents(props: {
+  children: Array<{ id: string; title?: string; agent?: string }>
+  open: boolean
+  onToggle: () => void
+  onOpen: (id: string) => void
+}) {
+  return (
+    <div class="subagents">
+      <button class="subagents-head" onClick={() => props.onToggle()}>
+        <ToolIcon tool="task" />
+        <span class="subagents-count">
+          {props.children.length === 1 ? "1 subagent" : `${props.children.length} subagents`}
+        </span>
+        <span class="tool-chev">
+          <ChevronIcon size={16} open={props.open} />
+        </span>
+      </button>
+      <Show when={props.open}>
+        <ul class="subagents-list">
+          <For each={props.children}>
+            {(child) => (
+              <li>
+                <button class="subagent-row" onClick={() => props.onOpen(child.id)}>
+                  <span class="subagent-title">{child.title || "(untitled)"}</span>
+                  <Show when={child.agent}>{(agent) => <span class="subagent-agent">{agent()}</span>}</Show>
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+    </div>
+  )
+}
+
+/**
  * Une **délégation** : l'agent principal confie un travail à un sous-agent (ADR-012).
  *
  * La partie `subtask` existait dans le transcript et était filtrée comme du bruit de protocole. Elle
