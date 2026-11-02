@@ -2861,23 +2861,11 @@ textarea {
   overflow-wrap: anywhere;
 }
 
-/* ---- Zone 5 — le tiroir droit : uniquement quand l'agent attend une décision ---- */
+/* ---- La décision en attente, posée au-dessus du champ (zone 4) ----
 
-/* Fermé, le tiroir ne peint rien : sa piste est à 0, mais un `border-left` dessinerait quand même
-   un filet d'1px au bord droit de l'écran (mesuré : `.side` large de 1px alors que la piste vaut
-   0px). Le filet n'existe donc que lorsque le tiroir est ouvert. */
-.side {
-  overflow: hidden;
-  background: var(--bg-1);
-}
-
-.side.open {
-  border-left: 1px solid var(--line-1);
-}
-
-.side-inner {
-  padding: 18px;
-}
+   Elle vivait dans un tiroir droit, avec sa colonne, son en-tête et son bouton de fermeture. Le
+   tiroir a disparu le 2026-11-02 : une permission bloque l'agent, et l'endroit où on la voit est
+   celui où l'on écrit. Ne restent que la carte et ses actions. */
 
 .permission {
   padding: 14px;
@@ -4385,48 +4373,6 @@ textarea {
   font-size: var(--fs-meta);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-}
-
-/* ---- Les onglets du tiroir (§10) ---- */
-
-.side-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--line-1);
-}
-
-/* Les onglets du tiroir ont disparu avec l'onglet `Session` (2026-10-15) : le tiroir n'a plus qu'une
-   raison de s'ouvrir — une décision en attente — et un onglet unique n'est pas un choix à offrir.
-   Le titre nomme ce qu'on regarde ; le compteur dit combien il en reste. */
-.side-title {
-  flex: 1;
-  font-size: var(--fs-note);
-  color: var(--text-2);
-}
-
-.side-close {
-  margin-left: auto;
-  padding: 2px 8px;
-  font-size: var(--fs-note);
-  color: var(--text-3);
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-}
-
-.side-close:hover {
-  background: #ffffff08;
-  color: var(--text-2);
-}
-
-.pill-count {
-  padding: 0 5px;
-  font-size: var(--fs-meta);
-  color: var(--bg-0);
-  background: var(--attention);
-  border-radius: 999px;
 }
 
 /* ---- Le journal — ce que la page a réellement reçu du serveur ----

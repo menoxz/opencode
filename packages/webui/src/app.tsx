@@ -201,14 +201,7 @@ export default function App() {
   /** Les statistiques de la session : agrégées **une fois**, pour la section — jamais pour le fil. */
   const stats = createMemo(() => sessionStats(turns()))
   /**
-   * Le tiroir droit et ses onglets.
-   *
-   * Il gagne une seconde raison d'exister : la **consultation** (§10). Il s'ouvre toujours de
-   * lui-même sur une décision bloquante — ça, ça ne change pas.
-   */
-  const [drawerOpen, setDrawerOpen] = createSignal(false)
-  const [drawerTab, setDrawerTab] = createSignal<"session" | "decisions">("session")
-  /**
+   * La **vue** du panneau principal : la conversation, ou le journal.
    * La **vue** du panneau principal : la conversation, ou le journal.
    *
    * Deux vues, pas deux panneaux : elles occupent la même place et se remplacent, comme les dialogues
@@ -501,17 +494,12 @@ export default function App() {
     computeColumns(viewport(), effectiveSidebarPreference(viewport(), sidebarPref(), narrowExpanded()), DETAILS_DEFAULT)
 
   /**
-   * Le tiroir droit n'a qu'une raison d'exister : une demande d'accord. Pas de panneau vide, pas
-   * d'onglets, pas de journal d'événements — la piste reste à 0 tant qu'on n'a rien à décider.
-   * Le tiroir a **deux** raisons d'exister (§10) : une permission en attente, et la consultation des
-   * statistiques. Mesuré le 2026-10-14 : la largeur ne suivait **que** la permission, donc le bouton
-   * `stats` basculait bien son état mais la colonne restait à **0 px** — le panneau se rendait dans
-   * une colonne invisible, et le bouton paraissait mort alors que c'était la largeur qui manquait.
+   * Deux colonnes : le rail et la conversation. Le tiroir droit a **disparu** le 2026-11-02 —
+   * une décision à prendre se pose au-dessus du champ (comme le contrat), donc il ne restait plus
+   * rien à y mettre : une colonne pour rien est un endroit de plus où l'écran peut mentir.
    */
-  const detailsWidth = () => (drawerOpen() || permissions().length > 0 ? columns().details : 0)
-
   const layoutStyle = () => ({
-    "grid-template-columns": `${columns().sidebar}px minmax(0, 1fr) ${detailsWidth()}px`,
+    "grid-template-columns": `${columns().sidebar}px minmax(0, 1fr)`,
   })
 
   /**
@@ -1778,13 +1766,8 @@ export default function App() {
         })
         if (event.type === "permission.asked" || event.type === "permission.replied") {
           setPermissions((current) => reducePermissions(current, event))
-          // Une décision bloquante ouvre le tiroir d'elle-même : elle ne doit jamais attendre dans un
-          // onglet fermé. C'est la règle d'avant, et elle ne change pas — le tiroir a juste gagné une
-          // seconde raison d'exister.
-          if (event.type === "permission.asked") {
-            setDrawerTab("decisions")
-            setDrawerOpen(true)
-          }
+          // La décision n'a **rien à ouvrir** : elle se pose au-dessus du champ, là où l'on écrit.
+          // Rien à faire ici — le fil la rend par `permissions()`.
         }
         // La question arrive par le même canal, mais elle vit dans le fil : c'est une écriture là où
         // les permissions sont une décision de côté.
@@ -2532,6 +2515,17 @@ export default function App() {
             <TodoList todos={todos()} />
           </Show>
 
+          {/* Les décisions en attente, **ici** et non dans un tiroir : une permission bloque l'agent,
+              et l'endroit où l'on s'en aperçoit est celui où l'on écrit. Le tiroir droit la tenait à
+              l'écart, à 320 px du champ, hors du regard pendant qu'on rédige — alors qu'elle est la
+              seule chose de l'écran qui attende une réponse. Même place, donc, que le contrat : ce
+              qui concerne la session est collé au champ. */}
+          <For each={permissions()}>
+            {(request) => (
+              <PermissionSheet request={request} onReply={(reply) => void replyPermission(request, reply)} />
+            )}
+          </For>
+
           <form class="composer" onSubmit={send}>
             <div class="composer-inner">
               <Show when={attachments().length > 0}>
@@ -2655,31 +2649,6 @@ export default function App() {
           </Show>
         </Show>
       </main>
-
-      <aside class="side" classList={{ open: drawerOpen() }}>
-        <div class="side-inner">
-          <div class="side-tabs">
-            <span class="side-title">Decisions</span>
-            <Show when={permissions().length > 0}>
-              <span class="pill-count">{permissions().length}</span>
-            </Show>
-            <button class="side-close" title="Close" onClick={() => setDrawerOpen(false)}>
-              ✕
-            </button>
-          </div>
-          {/* Le panneau « Session » vivait ici — **retiré le 2026-10-15**. Ce qu'il montrait existe
-              deux fois ailleurs et mieux : la page `Trajectory` porte le détail par tour, et la barre
-              sous la saisie porte les agrégats qu'on veut lire en écrivant. Un troisième endroit pour
-              la même donnée n'est pas une commodité, c'est un endroit de plus où elle peut diverger. */}
-          <Show when={drawerTab() === "decisions"}>
-            <For each={permissions()}>
-              {(request) => (
-                <PermissionSheet request={request} onReply={(reply) => void replyPermission(request, reply)} />
-              )}
-            </For>
-          </Show>
-        </div>
-      </aside>
 
       <Show when={configOpen()}>
         <SettingsSheet
