@@ -884,6 +884,15 @@ les mêmes 431 sessions réelles. Estimation tokens à ~4 cara/token (texte angl
 - Correctif : `instruction()` déplacé du tail vers la `description` de l'outil ; injection par step
   supprimée. Gain **26 616 tokens/session** (arithmétique sur deux mesures : 1 510 cara de
   protocole et 70,5 steps/session). Commit `perf(turn-plan): le protocole vit dans le schema d'outil`.
+- **Mécanisme vérifié, pas supposé** : (1) `wrapInjectedGuidance` (`prompt-methodology.ts:13`)
+  enveloppe toute la queue avec `<system-reminder>`, et `applyCaching` (`transform.ts:369`) sort ces
+  messages par `while (end > 0 && injectedGuidance(msgs[end-1]!)) end--` ⇒ **la queue n'est jamais
+  cachée**, elle est repayée plein tarif à chaque step. (2) Le cache de préfixe est réellement actif
+  sur ce trafic : `cache.read` = 26 340 avec `input` à 859–954 sur de vrais messages de
+  `opencode.db` ⇒ le préfixe (tools + système) est bien servi par le cache.
+- Nuance à ne pas surcharger : le texte n'est pas *supprimé*, il est **déplacé vers la zone cachée**.
+  Économie réelle ≈ 90 % de 26 616 (tarif cache-read), pas 100 %. Et **nulle** chez un fournisseur
+  sans cache de préfixe — le gain est conditionné à (2).
 - Non tenté, car mesuré comme non rentable : rendre `unclear` inerte ne récupère que les `unclear`
   de **prose** (117 closures sur 16 557 règlements) = 0,27 step/session = ~6 700 tk, soit **0,4 %**
   du coût. Les 342 autres `unclear` portent un littéral hors contexte : continuer y est légitime.
