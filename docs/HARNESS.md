@@ -859,6 +859,45 @@ présents n'importe où dans la sortie : `expect: "tests pass"` se confirmait su
   déploie ; ici on a commité puis mesuré. Un correctif de harnais qui revendique un gain se mesure
   **avant** le commit, sinon la validation ne sélectionne rien.
 
+## turn_plan ne se rembourse pas — et la seule ligne rentable (mesuré 2026-11-02)
+
+Question posée après l'A/B de la garde : le dispositif paie-t-il seulement son coût ? Chiffrage sur
+les mêmes 431 sessions réelles. Estimation tokens à ~4 cara/token (texte anglais court) — c'est une
+**estimation**, pas un compte de tokenizer.
+
+| poste | tokens/session |
+|---|---|
+| protocole réinjecté à chaque step (378 tk × 70,5 steps) | **26 616** |
+| capsules commitment + réconciliation | 11 755 |
+| garde durcie (steps en plus) | 60 313 |
+| **total coût** | **~98 700** |
+| valeur (0,269 fermeture/session × 24 710 tk) | 6 650 |
+| **net** | **−92 034** |
+
+- Équilibre exigé : **3,99 fermetures/session**. Livré : **0,27**. Le dispositif est un garde-fou
+  payant, pas une optimisation — conclusion cohérente avec les 0,7 % de confirmation.
+- **Seule ligne rentable trouvée : le protocole réinjecté chaque step.** `applyCaching`
+  (`provider/transform.ts`) met le cache sur « tools and the whole system segment » et **exclut
+  explicitement la queue guidée** (`while (end > 0 && injectedGuidance(msgs[end - 1]!)) end--`). Les
+  capsules vont en queue par conception ⇒ payées plein tarif à chaque step. Or le schéma d'outil
+  `turn_plan` porte déjà la consigne et vit, lui, dans le préfixe caché.
+- Correctif : `instruction()` déplacé du tail vers la `description` de l'outil ; injection par step
+  supprimée. Gain **26 616 tokens/session** (arithmétique sur deux mesures : 1 510 cara de
+  protocole et 70,5 steps/session). Commit `perf(turn-plan): le protocole vit dans le schema d'outil`.
+- Non tenté, car mesuré comme non rentable : rendre `unclear` inerte ne récupère que les `unclear`
+  de **prose** (117 closures sur 16 557 règlements) = 0,27 step/session = ~6 700 tk, soit **0,4 %**
+  du coût. Les 342 autres `unclear` portent un littéral hors contexte : continuer y est légitime.
+- **Piège de mesure majeur, à ne pas refaire** : trois dumps du même corpus, trois réponses — 483 /
+  826 / 1 005 fermetures perdues à 1,5k / 4k / 8k de troncature. L'ancienne règle crédite des mots
+  dispersés, donc **plus l'observation est longue, plus elle confirme** : tronquer change le résultat
+  mesuré (7,05 % de confirmations en texte intégral contre 5,2 % tronqué). `settle` lit
+  `state.output` **en entier** ⇒ toute mesure de cette garde doit être non tronquée, et le seuil de
+  troncature doit être déclaré avec le chiffre.
+- Chiffres de référence en texte intégral (16 557 règlements, 432 sessions) : ancienne règle
+  **7,05 %** confirmé, nouvelle **0,70 %**, pertes 1 130 (`unclear` 459 / `missed` 671), gains 78,
+  soit **+2,44 step/session** de coût causal (le rejeu surestime : un `continue` rejoué aurait pu
+  survenir de toute façon).
+
 ## Bruit CRLF : 2003 fichiers sales pour zéro changement (mesuré 2026-10-23)
 
 - Symptôme : `git status` annonce 2003 fichiers modifiés, alors que
