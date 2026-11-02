@@ -742,10 +742,9 @@ textarea {
   color: var(--text-1);
 }
 
-.workspace .glyph {
-  flex: 0 0 auto;
-  color: var(--text-3);
-}
+/* La couleur de l'icône est portée par `.workspace-icon` plus haut : la règle `.workspace .glyph`
+   qui la doublait est partie avec le passage au jeu d'icônes (ADR-011) — elle fixait la couleur sur
+   le SVG lui-même, donc l'état de survol, posé sur l'enveloppe, ne pouvait plus l'atteindre. */
 
 /* L'action de la ligne : sa **place est réservée** et elle se révèle à l'opacité — une action qui
    apparaît en modifiant la grille fait bouger la ligne au moment précis où on la vise (défaut
@@ -2175,6 +2174,21 @@ textarea {
   align-items: center;
   gap: 4px;
   color: var(--text-3);
+}
+
+/* Le chevron **tourne**, il n'est jamais remplacé par un autre dessin (ADR-011). Deux glyphes de
+   texte pour un même état — `▸` et `▾` — étaient deux formes à maintenir pour une information, et
+   leur chasse dépendait de la police du système. Un seul trait, deux angles. */
+.chev {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms ease;
+}
+
+.chev.open {
+  transform: rotate(90deg);
 }
 
 /* Le chevron n'apparaît qu'au survol ou déplié : la ligne reste nue au repos, mais l'ouverture
@@ -4105,8 +4119,13 @@ textarea {
    elle, un glyphe en tête de ligne reste une puce : l'état se **déduit** au lieu de se voir. */
 .todo-box {
   flex: none;
-  width: 15px;
-  height: 15px;
+  /* **18 px** = 16 px de contenu + 2 × 1 px de filet, `box-sizing: border-box` étant global. La case
+     contenait un glyphe de police, dont la taille ne dépendait que du `font-size` ; elle contient
+     maintenant une icône de 16 px, et une case de 15 px la rognait. 18 est une **dimension**, pas un
+     espacement : le contrat de l'ADR-011 porte sur `padding`/`margin`/`gap`/`border-radius`, donc
+     elle n'a pas à figurer dans l'échelle. */
+  width: 18px;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

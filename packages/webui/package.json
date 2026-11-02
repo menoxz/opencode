@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@opencode-ai/sdk": "workspace:*",
+    "lucide-solid": "1.65.0",
     "solid-js": "catalog:"
   },
   "devDependencies": {

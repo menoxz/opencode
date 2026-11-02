@@ -87,7 +87,18 @@ import {
 } from "./settings"
 import { FolderPicker, Picker } from "./picker"
 import { FolderBrowser } from "./folder-browser"
-import { CrossIcon, FolderPlusIcon, GearIcon, PluginIcon, PlusIcon, SearchIcon, SendIcon } from "./icons"
+import {
+  ChevronIcon,
+  CrossIcon,
+  EllipsisIcon,
+  FolderPlusIcon,
+  GearIcon,
+  PanelLeftIcon,
+  PluginIcon,
+  PlusIcon,
+  SearchIcon,
+  SendIcon,
+} from "./icons"
 import { TrajectoryView } from "./trajectory-view"
 import {
   commandChoices,
@@ -1939,7 +1950,7 @@ export default function App() {
         <div class="injections">
           <button class="injections-head" onClick={() => toggle(id)}>
             <span class="injections-title">{`${injections.count} tir(s) de garde-fou`}</span>
-            <span class="tool-chev">{open() ? "▾" : "▸"}</span>
+            <span class="tool-chev"><ChevronIcon size={16} open={open()} /></span>
           </button>
           <Show when={open()}>
             <ul class="injections-list firings">
@@ -2152,7 +2163,7 @@ export default function App() {
               **avant** le texte. Le nôtre portait le signe à gauche et le mot collé à gauche sous un
               filet — trois écarts pour un même bouton. */}
           <button class="new-session" title="Start an empty conversation" onClick={() => void createSession()}>
-            <PlusIcon size={15} />
+            <PlusIcon size={16} />
             <span>New Session</span>
           </button>
         </div>
@@ -2322,7 +2333,7 @@ export default function App() {
                                       setMenuOpen(session.id)
                                     }}
                                   >
-                                    …
+                                    <EllipsisIcon size={16} />
                                   </button>
                                 }
                               >
@@ -2434,7 +2445,7 @@ export default function App() {
           <div class="thread-head">
             <Show when={columns().sidebar === 0}>
               <button class="ghost" title="Show sessions" onClick={toggleSidebar}>
-                ☰
+                <PanelLeftIcon size={16} />
               </button>
             </Show>
             <Show when={notice()}>

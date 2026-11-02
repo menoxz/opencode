@@ -1,13 +1,171 @@
 import type { JSX } from "solid-js"
+import ArrowUp from "lucide-solid/icons/arrow-up"
+import Bot from "lucide-solid/icons/bot"
+import Braces from "lucide-solid/icons/braces"
+import Check from "lucide-solid/icons/check"
+import ChevronRight from "lucide-solid/icons/chevron-right"
+import Clock from "lucide-solid/icons/clock"
+import Command from "lucide-solid/icons/command"
+import Copy from "lucide-solid/icons/copy"
+import Ellipsis from "lucide-solid/icons/ellipsis"
+import Folder from "lucide-solid/icons/folder"
+import FolderPlus from "lucide-solid/icons/folder-plus"
+import KeyRound from "lucide-solid/icons/key-round"
+import List from "lucide-solid/icons/list"
+import PanelLeft from "lucide-solid/icons/panel-left"
+import Plus from "lucide-solid/icons/plus"
+import Puzzle from "lucide-solid/icons/puzzle"
+import Search from "lucide-solid/icons/search"
+import Server from "lucide-solid/icons/server"
+import Settings from "lucide-solid/icons/settings"
+import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal"
+import Sparkles from "lucide-solid/icons/sparkles"
+import X from "lucide-solid/icons/x"
+import Zap from "lucide-solid/icons/zap"
 import { toolIcon, toolVerb, type ToolIconName } from "./tool-icons"
 
 /**
- * Icônes d'outil dessinées en primitives SVG plutôt qu'en glyphes Unicode : un glyphe dépend de la
- * police du système (rendu variable, parfois absent), une primitive non. Trait fin, monochrome,
- * 24×24 — la même grammaire que la marque.
+ * Système d'icônes (ADR-011).
  *
- * Chaque forme tient en deux ou trois éléments : à 14px, un dessin plus fin devient de la bouillie.
+ * Ce qui a changé, et pourquoi. Mesuré avant : 18 formes dessinées à la main, **un seul**
+ * `stroke-width="1.6"` codé en dur sur un `viewBox` 24, et six tailles d'appel distinctes
+ * (`11,12,13,14,15,16`). Un trait de 1,6 rendu à 13 px fait **0,87 px** — sous le pixel physique,
+ * donc antialiasé en gris mou — et il en fait 1,07 à 16 px. Le poids variait donc de **34 %** d'une
+ * icône à l'autre, et toutes étaient sous la grille.
+ *
+ * Trois règles tiennent ce fichier :
+ *
+ * 1. **Deux tailles, pas six.** `IconSize` n'admet que 16 et 20. Une taille par icône était la
+ *    façon dont six valeurs sont arrivées.
+ * 2. **Le trait est calculé, pas choisi.** Il vaut ce qu'il faut pour rendre **1,3 px** à l'écran,
+ *    quelle que soit la taille — c'est le poids que les jeux de référence atteignent.
+ * 3. **On emprunte ce qui est résolu.** Les concepts universels viennent de Lucide (ISC) : les
+ *    redessiner est exactement là où la médiocrité est entrée. Les concepts du domaine — les
+ *    familles d'outils — sont dessinés ici, sur la même grille et au même poids.
  */
+export type IconSize = 16 | 20
+
+/** Le poids visé à l'écran, en px. */
+const RENDERED_STROKE = 1.3
+
+/** Épaisseur à écrire dans le SVG (unités du viewBox 24) pour rendre `RENDERED_STROKE`. */
+function strokeFor(px: number): number {
+  return Number(((RENDERED_STROKE * 24) / px).toFixed(2))
+}
+
+/** La forme des icônes empruntées : `lucide-solid` accepte ces trois propriétés. */
+type Borrowed = (props: { size?: number; strokeWidth?: number; class?: string }) => JSX.Element
+
+/**
+ * Une icône empruntée, rendue à notre géométrie.
+ *
+ * `class="glyph"` n'est pas décoratif : c'est le nom que la feuille de style emploie déjà pour
+ * colorer et aligner une icône dans son contexte (`.workspace .glyph`, `.new-session .glyph`…).
+ */
+function borrowed(Shape: Borrowed) {
+  return (props: { size?: IconSize }) => {
+    const size = () => props.size ?? 16
+    return <Shape size={size()} strokeWidth={strokeFor(size())} class="glyph" />
+  }
+}
+
+/* ---- Concepts universels, empruntés ---- */
+
+/** Nouvelle session, ajout : le signe du geste, le même partout. */
+export const PlusIcon = borrowed(Plus)
+
+/** Un workspace : un lieu de travail. */
+export const FolderIcon = borrowed(Folder)
+
+/** Ajouter un dossier : le dossier **et** le signe — jamais le signe seul, qui dirait « nouvelle session ». */
+export const FolderPlusIcon = borrowed(FolderPlus)
+
+/** Réglages : la roue dentée. */
+export const GearIcon = borrowed(Settings)
+
+/** Chercher. */
+export const SearchIcon = borrowed(Search)
+
+/** Copier : deux feuilles superposées. */
+export const CopyIcon = borrowed(Copy)
+
+/** Fait : le trait de validation. */
+export const CheckIcon = borrowed(Check)
+
+/** Échoué : une croix. L'échec se dit, même sans texte (la couleur seule serait muette). */
+export const CrossIcon = borrowed(X)
+
+/** Durée. */
+export const ClockIcon = borrowed(Clock)
+
+/** Envoyer : la flèche qui monte — ce qui part vers le haut, c'est le message. */
+export const SendIcon = borrowed(ArrowUp)
+
+/** Une liste de tours. */
+export const ListIcon = borrowed(List)
+
+/** Trois points : l'entrée d'un menu d'actions. Remplace le caractère « … », dont la taille et la
+    graisse dépendaient de la police. */
+export const EllipsisIcon = borrowed(Ellipsis)
+
+/** Le rail est replié : la forme qui le rouvre. Remplace `☰`, un glyphe de police. */
+export const PanelLeftIcon = borrowed(PanelLeft)
+
+/** Le raisonnement de l'agent. */
+export const ThinkIcon = borrowed(Sparkles)
+
+/** Le signe de la touche Commande. */
+export const CommandIcon = borrowed(Command)
+
+/** Un plugin : une pièce rapportée au harnais. */
+export const PluginIcon = borrowed(Puzzle)
+
+/**
+ * Chevron : l'état de pli. **Il tourne, il n'est jamais remplacé par un autre dessin** — c'est ce
+ * qui distingue un chevron d'une flèche décorative.
+ *
+ * La rotation est portée par la classe : deux dessins pour un même état (un `▸` et un `▾`) étaient
+ * deux formes à maintenir pour une seule information.
+ */
+export function ChevronIcon(props: { size?: IconSize; open: boolean }) {
+  const size = () => props.size ?? 16
+  return (
+    <span class="chev" classList={{ open: props.open }}>
+      <ChevronRight size={size()} strokeWidth={strokeFor(size())} class="glyph" />
+    </span>
+  )
+}
+
+/* =============================================================================
+   Concepts du domaine — dessinés ici.
+
+   Ils ne viennent d'aucun jeu parce qu'aucun ne les a : `read`, `subagent`, `plan`, `skill` sont des
+   gestes de ce produit. La contrainte est celle des empruntés — `viewBox` 24, coordonnées sur la
+   grille 0,5, quatre éléments au plus, trait calculé. À cette taille, un dessin plus fin devient de
+   la bouillie : c'est une limite mesurable, pas un choix de goût.
+   ============================================================================= */
+
+/** Enveloppe d'une forme dessinée ici : la même géométrie que les empruntées. */
+function Glyph(props: { size?: IconSize; class?: string; children: JSX.Element }) {
+  const size = () => props.size ?? 16
+  return (
+    <svg
+      class={props.class ?? "glyph"}
+      width={size()}
+      height={size()}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width={strokeFor(size())}
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {props.children}
+    </svg>
+  )
+}
+
 const SHAPES: Record<ToolIconName, () => JSX.Element> = {
   read: () => (
     <>
@@ -18,8 +176,8 @@ const SHAPES: Record<ToolIconName, () => JSX.Element> = {
   ),
   write: () => (
     <>
-      <path d="M4 20l4.5-1.2L19 8.3l-3.3-3.3L5.2 15.5z" />
-      <path d="M15.7 5l3.3 3.3" />
+      <path d="M4 20l4-1L19 8l-3-3L5 16z" />
+      <path d="M16 5l3 3" />
     </>
   ),
   shell: () => (
@@ -45,8 +203,8 @@ const SHAPES: Record<ToolIconName, () => JSX.Element> = {
   ask: () => (
     <>
       <circle cx="12" cy="12" r="9" />
-      <path d="M9.4 9.6a2.6 2.6 0 1 1 3.2 2.6v1.6" />
-      <path d="M12.6 17h.01" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3 2.5v1.5" />
+      <path d="M12.5 17h.01" />
     </>
   ),
   plan: () => (
@@ -64,14 +222,14 @@ const SHAPES: Record<ToolIconName, () => JSX.Element> = {
   ),
   skill: () => (
     <>
-      <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" />
+      <path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" />
     </>
   ),
   web: () => (
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18" />
-      <path d="M12 3c3 3.6 3 14.4 0 18M12 3c-3 3.6-3 14.4 0 18" />
+      <path d="M12 3c3.5 3.5 3.5 14.5 0 18M12 3c-3.5 3.5-3.5 14.5 0 18" />
     </>
   ),
   goal: () => (
@@ -88,24 +246,8 @@ const SHAPES: Record<ToolIconName, () => JSX.Element> = {
 }
 
 /** Icône d'un outil, choisie par famille. L'infobulle porte le verbe, jamais un nom technique seul. */
-export function ToolIcon(props: { tool: string; size?: number }) {
-  const size = () => props.size ?? 14
-  return (
-    <svg
-      class="tool-icon"
-      width={size()}
-      height={size()}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.6"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      {SHAPES[toolIcon(props.tool)]()}
-    </svg>
-  )
+export function ToolIcon(props: { tool: string; size?: IconSize }) {
+  return <Glyph size={props.size} class="tool-icon">{SHAPES[toolIcon(props.tool)]()}</Glyph>
 }
 
 export function toolHint(tool: string): string {
@@ -113,279 +255,33 @@ export function toolHint(tool: string): string {
 }
 
 /* =============================================================================
-   Icônes de navigation — même grammaire que ci-dessus, autre usage.
-
-   Le rail distingue trois natures d'objet : un dossier (workspace), une session,
-   une entrée de menu. Un glyphe texte (`▾`, `▸`, `⌂`) les confondrait et
-   dépendrait de la police du système ; une primitive SVG les sépare pour de bon.
-   ============================================================================= */
-
-/** Forme nue : la même enveloppe que `ToolIcon`, sans la table de familles. */
-function Glyph(props: { size?: number; children: JSX.Element }) {
-  const size = () => props.size ?? 14
-  return (
-    <svg
-      class="glyph"
-      width={size()}
-      height={size()}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.6"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      {props.children}
-    </svg>
-  )
-}
-
-/** Dossier : un workspace, un lieu de travail. */
-export function FolderIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size}>
-      <path d="M3 7a2 2 0 0 1 2-2h3.6l1.8 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-    </Glyph>
-  )
-}
-
-/** Chevron : l'état de pli. Il tourne, il n'est jamais remplacé par un autre dessin. */
-export function ChevronIcon(props: { size?: number; open: boolean }) {
-  return (
-    <Glyph size={props.size ?? 12}>
-      <path d={props.open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} />
-    </Glyph>
-  )
-}
-
-/** Commande : le signe qui la désigne partout ailleurs. */
-export function CommandIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size}>
-      <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />
-    </Glyph>
-  )
-}
-
-/** Plugin : une pièce rapportée au harnais. */
-export function PluginIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size}>
-      <path d="M9 3v6M15 3v6" />
-      <path d="M6 9h12v2a6 6 0 0 1-12 0z" />
-      <path d="M12 17v4" />
-    </Glyph>
-  )
-}
-
-/* =============================================================================
-   Les gestes du rail — quatre formes, chacune pour une action qu'on y fait.
-
-   Elles sont en **deux ou trois éléments** comme les autres : à 14px, un dessin
-   plus fin devient de la bouillie. La roue dentée a failli coûter cher — huit
-   dents dessinées séparément donnaient une tache ; deux éléments (le cercle et
-   les rayons en un seul tracé) la gardent lisible.
-   ============================================================================= */
-
-/** Nouvelle session : le signe du geste, celui qu'on retrouve partout. */
-export function PlusIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 13}>
-      <path d="M12 5v14M5 12h14" />
-    </Glyph>
-  )
-}
-
-/** Ajouter un dossier : le dossier, plus le signe du geste — jamais le signe seul, qui dirait « nouvelle session ». */
-export function FolderPlusIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 14}>
-      <path d="M3 7a2 2 0 0 1 2-2h3.6l1.8 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-      <path d="M12 12v4M10 14h4" />
-    </Glyph>
-  )
-}
-
-/** Réglages : la roue dentée. Le cercle, puis les rayons en un seul tracé. */
-export function GearIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 14}>
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M12 3.2v2.1M12 18.7v2.1M20.8 12h-2.1M5.3 12H3.2M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5M18.2 18.2l-1.5-1.5M7.3 7.3L5.8 5.8" />
-    </Glyph>
-  )
-}
-
-/* `ChartIcon` (barres de statistiques) est partie avec la section Stats, retirée le 2026-10-15 : la
-   page Trajectory porte le détail par tour et la barre sous la saisie porte les agrégats. */
-
-/* =============================================================================
-   Les trois états d'un geste de copie.
-
-   Un bouton « copier » sans texte ne peut pas se contenter d'une infobulle : il lui faut une forme
-   qui dit l'état. Trois dessins, donc — copier, fait, échoué —, jamais un quatrième.
-   ============================================================================= */
-
-/** Copier : deux feuilles superposées — la forme que le geste porte partout ailleurs. */
-export function CopyIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 13}>
-      <rect x="8" y="8" width="14" height="14" rx="2" />
-      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-    </Glyph>
-  )
-}
-
-/** Fait : le trait de validation. */
-export function CheckIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 13}>
-      <path d="M4 12.5l5 5L20 6.5" />
-    </Glyph>
-  )
-}
-
-/** Échoué : une croix. L'échec se dit, même sans texte (la couleur seule serait muette). */
-export function CrossIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 13}>
-      <path d="M6 6l12 12M18 6L6 18" />
-    </Glyph>
-  )
-}
-
-/**
- * Envoyer : une flèche qui monte.
- *
- * Le **sens** dit l'action, sans mot — ce qui part vers le haut, c'est le message. Le bouton reste
- * désactivé tant qu'il n'y a rien à envoyer, et cette extinction suffit à dire « il n'y a rien ».
- */
-export function SendIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 14}>
-      <path d="M12 20V5" />
-      <path d="M6 11l6-6 6 6" />
-    </Glyph>
-  )
-}
-
-/** La barre d'outils de la trajectoire (capture DSH) : `◷ Duration`, `☰ Turns`, `🔍 Search`. */
-export function ClockIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 12}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </Glyph>
-  )
-}
-
-/**
- * Le **raisonnement** de l'agent — une étincelle.
- *
- * La ligne de thinking se lit désormais dans la même grammaire que les lignes d'action : une icône,
- * un mot, une durée. Sans elle, `thinking` était le seul fait du fil à n'avoir **aucune** forme, et
- * l'œil devait le lire au lieu de le reconnaître — c'est précisément ce que l'icône évite.
- */
-export function ThinkIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 12}>
-      <path d="M11 3l1.7 4.6L17.3 9.3l-4.6 1.7L11 15.6 9.3 11 4.7 9.3 9.3 7.6z" />
-      <path d="M18 15l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z" />
-    </Glyph>
-  )
-}
-
-export function ListIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 12}>
-      <path d="M4 6h16M4 12h16M4 18h16" />
-    </Glyph>
-  )
-}
-
-export function SearchIcon(props: { size?: number }) {
-  return (
-    <Glyph size={props.size ?? 12}>
-      <circle cx="11" cy="11" r="6" />
-      <path d="M16 16l4 4" />
-    </Glyph>
-  )
-}
-
-/* =============================================================================
    Icônes de section — les entrées du panneau de réglages.
 
-   Pourquoi en ajouter : dans une colonne de sept libellés, l'œil cherche une **forme** avant de lire
-   un mot. Les sections se distinguaient par leur seule position, ce qui oblige à relire la colonne
-   entière pour retrouver « Providers » ; une forme se reconnaît sans être lue. C'est la même raison
-   qui a donné un dossier et une conversation au rail — la reconnaissance avant la lecture.
+   Dans une colonne de sept libellés, l'œil cherche une **forme** avant de lire un mot. Ce qui les
+   contraint : à 16 px, un dessin de plus de quatre éléments devient de la bouillie. La forme dit la
+   **nature** de ce qu'on règle, jamais l'objet — `tools` montre du code, pas une clé à molette : une
+   clé à molette dirait « outils » comme un panneau dirait « choses ».
 
-   Ce qui les contraint : à 13 px, un dessin de plus de trois éléments devient de la bouillie. Chaque
-   section tient donc en une ou trois primitives, trait 1,6 comme partout ailleurs. La forme dit la
-   **nature** de ce qu'on règle, jamais l'objet : `tools` montre du code (ce que le formateur et le
-   serveur de langage traitent), pas une clé à molette — une clé à molette dirait « outils » comme un
-   panneau dirait « choses ».
-
-   `plugins` reprend exactement le dessin de `PluginIcon` : la même chose porte la même forme au rail
-   et dans le panneau.
+   Toutes empruntées : ce sont des concepts universels, et c'est précisément la moitié du jeu qui
+   n'a pas à être redessinée. `plugins` reprend le dessin de `PluginIcon` : la même chose porte la
+   même forme au rail et dans le panneau.
    ============================================================================= */
 
 export type SettingIconName = "general" | "behavior" | "tools" | "providers" | "agents" | "mcp" | "plugins"
 
-const SETTING_SHAPES: Record<SettingIconName, () => JSX.Element> = {
-  /** Général : deux réglages — la forme universelle des préférences. */
-  general: () => (
-    <>
-      <path d="M4 8h16M4 16h16" />
-      <circle cx="9" cy="8" r="2.3" />
-      <circle cx="15" cy="16" r="2.3" />
-    </>
-  ),
-  /** Comportement : ce que le harnais fait sans demander — l'éclair dit « de lui-même ». */
-  behavior: () => <path d="M13 3L6 13h5l-1 8 7-10h-5z" />,
-  /** Outils : du code, ce que le formateur et le serveur de langage traitent. */
-  tools: () => (
-    <>
-      <path d="M9 7l-5 5 5 5" />
-      <path d="M15 7l5 5-5 5" />
-    </>
-  ),
-  /** Fournisseurs : une clé — ce qu'on y dépose. */
-  providers: () => (
-    <>
-      <circle cx="8" cy="8" r="4.5" />
-      <path d="M11.5 11.5L20 20" />
-      <path d="M20 20v-3.5h-3.5" />
-    </>
-  ),
-  /** Agents : la tête d'un exécutant — creux, antenne, deux yeux. */
-  agents: () => (
-    <>
-      <rect x="4" y="8" width="16" height="11" rx="3" />
-      <path d="M12 4.5v3.5" />
-      <path d="M9.5 13.5h.01M14.5 13.5h.01" />
-    </>
-  ),
-  /** Serveurs MCP : deux baies empilées, à la manière d'une machine. */
-  mcp: () => (
-    <>
-      <rect x="3" y="4.5" width="18" height="6.5" rx="2" />
-      <rect x="3" y="13" width="18" height="6.5" rx="2" />
-      <path d="M7 7.75h.01M7 16.25h.01" />
-    </>
-  ),
-  /** Plugins : le même dessin que `PluginIcon`, pour que la chose garde sa forme. */
-  plugins: () => (
-    <>
-      <path d="M9 3v6M15 3v6" />
-      <path d="M6 9h12v2a6 6 0 0 1-12 0z" />
-      <path d="M12 17v4" />
-    </>
-  ),
+const SETTING_SHAPES: Record<SettingIconName, Borrowed> = {
+  general: SlidersHorizontal,
+  behavior: Zap,
+  tools: Braces,
+  providers: KeyRound,
+  agents: Bot,
+  mcp: Server,
+  plugins: Puzzle,
 }
 
 /** L'icône d'une section du panneau de réglages. */
-export function SettingIcon(props: { name: SettingIconName; size?: number }) {
-  return <Glyph size={props.size ?? 13}>{SETTING_SHAPES[props.name]()}</Glyph>
+export function SettingIcon(props: { name: SettingIconName; size?: IconSize }) {
+  const size = () => props.size ?? 16
+  const Shape = SETTING_SHAPES[props.name]
+  return <Shape size={size()} strokeWidth={strokeFor(size())} class="glyph" />
 }

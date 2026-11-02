@@ -210,7 +210,7 @@ export function Picker(props: {
         <span class="pick-label">{shown()}</span>
         {/* Un chevron de menu pointe vers le bas en toutes circonstances : `open` est un pliage, pas
             un menu — on passe donc la valeur qui donne la pointe vers le bas. */}
-        <ChevronIcon size={12} open={true} />
+        <ChevronIcon size={16} open={true} />
       </button>
 
       <Show when={open()}>
@@ -471,9 +471,9 @@ export function FolderPicker(props: {
         ref={(element) => (trigger = element)}
         onClick={() => (open() ? close() : show())}
       >
-        <FolderIcon size={14} />
+        <FolderIcon size={16} />
         <span class="folder-name">{folderLabel(props.value, props.placeholder ?? "server directory")}</span>
-        <ChevronIcon size={12} open={true} />
+        <ChevronIcon size={16} open={true} />
       </button>
 
       <Show when={open()}>
@@ -518,10 +518,10 @@ export function FolderPicker(props: {
                   onMouseEnter={() => setActive(index())}
                   onClick={() => pick(choice.path)}
                 >
-                  <FolderIcon size={14} />
+                  <FolderIcon size={16} />
                   <span class="folder-row-name">{choice.name}</span>
                   <Show when={choice.current}>
-                    <CheckIcon size={13} />
+                    <CheckIcon size={16} />
                   </Show>
                 </div>
               )}

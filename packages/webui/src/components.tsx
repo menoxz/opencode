@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
 import {
   answersComplete,
   boundLines,
@@ -44,7 +44,18 @@ import { markdownSpans, parseMarkdown, safeHref, type MdBlock, type MdInline } f
 import { addItem, draftFrom, removeItem, setItem, todoProgress, type ContractDraft, type ContractView, type TodoView } from "./plan"
 import { writeClipboard } from "./clipboard"
 import { formatChars, injectionLabel, share, sourceLabel, type Injections } from "./injections"
-import { CheckIcon, ChevronIcon, CopyIcon, CrossIcon, FolderIcon, PlusIcon, ThinkIcon, ToolIcon, toolHint } from "./icons"
+import {
+  CheckIcon,
+  ChevronIcon,
+  CopyIcon,
+  CrossIcon,
+  EllipsisIcon,
+  FolderIcon,
+  PlusIcon,
+  ThinkIcon,
+  ToolIcon,
+  toolHint,
+} from "./icons"
 import { toolIcon } from "./tool-icons"
 import { relativeTime } from "./time"
 
@@ -120,7 +131,7 @@ export function CopyButton(props: { text: string; label?: string }) {
 export function ShowMore(props: { hidden: number; expanded: boolean; onToggle: () => void }) {
   return (
     <button class="show-more" onClick={() => props.onToggle()}>
-      <ChevronIcon size={11} open={props.expanded} />
+      <ChevronIcon size={16} open={props.expanded} />
       <span>{props.expanded ? "Show less" : `Show ${props.hidden} more sessions`}</span>
     </button>
   )
@@ -186,7 +197,7 @@ export function WorkspaceGroup(props: {
             <FolderIcon size={16} />
           </span>
           <span class="ws-glyph ws-glyph-chev" aria-hidden="true">
-            <ChevronIcon size={14} open={Boolean(props.open)} />
+            <ChevronIcon size={16} open={Boolean(props.open)} />
           </span>
         </span>
         <Show when={props.renaming} fallback={<span class="workspace-label">{props.label}</span>}>
@@ -207,7 +218,7 @@ export function WorkspaceGroup(props: {
               aria-label="Folder actions"
               onClick={() => props.onMenu?.()}
             >
-              …
+              <EllipsisIcon size={16} />
             </button>
           }
         >
@@ -417,7 +428,7 @@ export function ContextInjections(props: {
       <button class="injections-head" onClick={() => props.onToggle()}>
         <span class="injections-title">{title()}</span>
         <span class="injections-meta">{meta()}</span>
-        <span class="tool-chev">{props.open ? "▾" : "▸"}</span>
+        <span class="tool-chev"><ChevronIcon size={16} open={props.open} /></span>
       </button>
       <Show when={props.open}>
         <Show
@@ -430,7 +441,7 @@ export function ContextInjections(props: {
                     {/* Le nom seul ne suffit pas : on déplie pour lire **le chemin entier** et le
                         contenu. C'est la réponse à « qu'est-ce qui a été injecté, et d'où ? ». */}
                     <button class="inj-source" onClick={() => void toggleSource(path)} title={path}>
-                      <span class="inj-chev">{openSource() === path ? "▾" : "▸"}</span>
+                      <span class="inj-chev"><ChevronIcon size={16} open={openSource() === path} /></span>
                       <span class="inj-path">{sourceLabel(path)}</span>
                     </button>
                     <Show when={openSource() === path}>
@@ -554,7 +565,7 @@ export function ToolLine(props: { tool: string; state: ToolState; open: boolean;
             <Show when={props.state.status === "error"}>{toolStatusLabel(props.state)}</Show>
           </span>
         </Show>
-        <span class="tool-chev">{props.open ? "▾" : "▸"}</span>
+        <span class="tool-chev"><ChevronIcon size={16} open={props.open} /></span>
       </button>
       <Show when={props.open}>
         <div class="tool-detail">
@@ -621,7 +632,7 @@ export function Reasoning(props: {
         </Show>
         <span>{props.live ? "thinking" : "Thinking"}</span>
         <Show when={formatDuration(props.durationMs)}>{(value) => <span class="reasoning-time">{value()}</span>}</Show>
-        <span class="tool-chev">{props.open ? "▾" : "▸"}</span>
+        <span class="tool-chev"><ChevronIcon size={16} open={props.open} /></span>
       </button>
       <Show when={props.open}>
         <p class="reasoning-text">{props.text}</p>
@@ -674,7 +685,7 @@ export function PatchLine(props: { files: string[]; open: boolean; onToggle: () 
       <button class="tool-line" onClick={() => props.onToggle()}>
         <span class="tool-name">patch</span>
         <span class="tool-title">{patchLabel(props)}</span>
-        <span class="tool-chev">{props.open ? "▾" : "▸"}</span>
+        <span class="tool-chev"><ChevronIcon size={16} open={props.open} /></span>
       </button>
       <Show when={props.open}>
         <ul class="patch-files">
@@ -1074,12 +1085,28 @@ export function ModifiedFiles(props: { docs: DocumentRef[] }) {
    s'affiche pas au repos.
    ============================================================================= */
 
-/** Le glyphe d'un état de todo — un signe, jamais un mot : la ligne doit rester une ligne. */
-const TODO_GLYPH: Record<TodoView["status"], string> = {
-  completed: "✓",
-  in_progress: "▸",
-  pending: "·",
-  cancelled: "✕",
+/**
+ * La marque d'un état de todo — une **forme**, jamais un caractère.
+ *
+ * `✓`, `▸`, `✕` étaient des glyphes de police : leur graisse et leur chasse dépendaient de la police
+ * du système, et `▸` n'est pas un chevron — c'est une puce qui lui ressemble, donc deux informations
+ * pour un même dessin. Les trois formes viennent maintenant du jeu d'icônes, au poids calculé
+ * (ADR-011). `pending` n'en porte aucune : une case vide dit déjà que rien n'est fait.
+ */
+function TodoMark(props: { status: TodoView["status"] }) {
+  return (
+    <Switch>
+      <Match when={props.status === "completed"}>
+        <CheckIcon size={16} />
+      </Match>
+      <Match when={props.status === "cancelled"}>
+        <CrossIcon size={16} />
+      </Match>
+      <Match when={props.status === "in_progress"}>
+        <ChevronIcon size={16} open={false} />
+      </Match>
+    </Switch>
+  )
 }
 
 export function TodoList(props: { todos: TodoView[] }) {
@@ -1139,7 +1166,7 @@ export function TodoList(props: { todos: TodoView[] }) {
                         off: todo.status === "cancelled",
                       }}
                     >
-                      {TODO_GLYPH[todo.status]}
+                      <TodoMark status={todo.status} />
                     </span>
                     <span class="plan-text">{todo.content}</span>
                     <Show when={todo.priority === "high"}>

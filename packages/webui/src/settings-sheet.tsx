@@ -538,7 +538,7 @@ export function PluginsSection(props: {
           <For each={props.plugins}>
             {(plugin) => (
               <li>
-                <PluginIcon size={13} />
+                <PluginIcon size={16} />
                 <span class="pl-name" title={plugin.hint}>
                   {plugin.label}
                 </span>

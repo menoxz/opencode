@@ -773,6 +773,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@opencode-ai/sdk": "workspace:*",
+        "lucide-solid": "1.65.0",
         "solid-js": "catalog:",
       },
       "devDependencies": {
@@ -3864,6 +3865,8 @@
     "lru.min": ["lru.min@1.1.4", "", {}, "sha512-DqC6n3QQ77zdFpCMASA1a3Jlb64Hv2N2DciFGkO/4L9+q/IpIAuRlKOvCXabtRW6cQf8usbmM6BE/TOPysCdIA=="],
 
     "lru_map": ["lru_map@0.4.1", "", {}, "sha512-I+lBvqMMFfqaV8CJCISjI3wbjmwVu/VyOoU7+qtu9d7ioW5klMgsTTiUOUp+DJvfTTzKXoPbyC6YfgkNcyPSOg=="],
+
+    "lucide-solid": ["lucide-solid@1.65.0", "", { "peerDependencies": { "solid-js": "^1.4.7" } }, "sha512-KZQqi/WlbQ/5f1TFaQ1EnNOOFi5YD70aLZkAUWb7E9SxS/KcO+UfkqEYNJeHT/CZTsnRQQ6vNA4tOS1lihu4lg=="],
 
     "luxon": ["luxon@3.6.1", "", {}, "sha512-tJLxrKJhO2ukZ5z0gyjY1zPh3Rh88Ej9P7jNrZiHMUXHae1yvI2imgOZtL1TO8TW6biMMKfTtAOoEJANgtWBMQ=="],
 

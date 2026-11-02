@@ -80,7 +80,11 @@ describe("ToolLine", () => {
   test("replié, le détail n'est pas rendu", () => {
     const { html, dispose } = mount(() => <ToolLine tool="read" state={completed} open={false} onToggle={() => {}} />)
     expect(html).not.toContain("src\npackage.json")
-    expect(html).toContain("▸")
+    // L'affordance de pli est une **forme**, plus un caractère : c'est la classe `open` qui porte
+    // l'état, la rotation étant faite en CSS (ADR-011). Deux glyphes de texte — `▸` et `▾` —
+    // étaient deux dessins à maintenir pour une information.
+    expect(html).toContain('class="chev"')
+    expect(html).not.toContain('class="chev open"')
     dispose()
   })
 
@@ -88,7 +92,7 @@ describe("ToolLine", () => {
     const { html, dispose } = mount(() => <ToolLine tool="read" state={completed} open={true} onToggle={() => {}} />)
     expect(html).toContain("ls -la")
     expect(html).toContain("package.json")
-    expect(html).toContain("▾")
+    expect(html).toContain('class="chev open"')
     dispose()
   })
 
@@ -177,7 +181,7 @@ describe("Reasoning", () => {
     // disait « thinking » pendant qu'elle travaillait (cf. `live`).
     expect(html).toContain("Thinking")
     expect(html).not.toContain("je pèse les options")
-    expect(html).toContain("▸")
+    expect(html).not.toContain('class="chev open"')
     dispose()
   })
 
@@ -192,7 +196,7 @@ describe("Reasoning", () => {
   test("dépliée, elle expose son texte", () => {
     const { html, dispose } = mount(() => <Reasoning text="je pèse les options" open={true} onToggle={() => {}} />)
     expect(html).toContain("je pèse les options")
-    expect(html).toContain("▾")
+    expect(html).toContain('class="chev open"')
     dispose()
   })
 
