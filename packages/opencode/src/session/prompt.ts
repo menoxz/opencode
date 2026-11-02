@@ -1939,8 +1939,15 @@ export const layer = Layer.effect(
                 )
               declaredIntent = TurnPlan.declaredIntent(outcome?.verdict ?? "no-plan", outcome?.plan)
             }
-            turnPlanCapsules.push(TurnPlan.instruction())
-            log.debug("turn plan protocol injected", {
+            // The protocol used to be restated here on every step. It is 378 tokens,
+            // paid on 70.5 steps per session = 26 616 tokens, while the tool schema
+            // already carries the whole text and sits in the cached prefix (see the
+            // capsule comment above: this tail is not cached). Measured 2026-11-02:
+            // the device costs ~98 700 tokens/session for ~6 650 of value, and this
+            // restatement alone was its second largest line. Restating a static
+            // instruction the model already holds in its cached tool description
+            // bought nothing.
+            log.debug("turn plan reconciled", {
               sessionID,
               capsules: turnPlanCapsules.length,
               declaredIntent,

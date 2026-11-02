@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { actionsEnabled, checkable, current, declare, normalize, samePlan } from "@/session/turn-plan"
+import { actionsEnabled, checkable, current, declare, instruction, normalize, samePlan } from "@/session/turn-plan"
 import * as Tool from "./tool"
 
 // Le parametre reste declare dans le schema : le deriver de la porte casse le typage Effect
@@ -33,7 +33,8 @@ export const TurnPlanTool = Tool.define<typeof Parameters, Metadata, never>(
   Effect.gen(function* () {
     return {
       description:
-        "Declare the next action before ending a turn that still leaves work open, and only when the batch changes: a plan already in force needs no new declaration and re-declaring it spends a whole step on a receipt. The plan is a prediction held in run state, never in the message history: the harness shows the real observation against `expect` at the head of the next turn, and a contradicting observation invalidates it. Each different declaration replaces the previous one. Never declare a plan you will not execute. Do not narrate the plan in your message; declare it here instead, in the same message as the calls it names.",
+        "Declare the bounded engagement for the current turn: the OUTCOME it delivers and the observation that proves the batch landed. Use it before ending a turn that still leaves work open, and only when the batch CHANGES.\n\n" +
+        instruction(),
       parameters: Parameters,
       execute: (params, ctx) =>
         Effect.gen(function* () {
