@@ -619,6 +619,17 @@ textarea {
      sessions suivent. En `margin`, et non en `padding` : un `padding` asymétrique sur le bouton du
      dossier décalait son texte de 3 px sous l'icône voisine (mesuré au lot 14). */
   margin-top: 8px;
+  /* La pastille de survol couvre **toute la ligne**, actions comprises — relevé sur les états de la
+     référence (2026-11-02) : son survol encadre le nom *et* les deux glyphes de droite d'un seul
+     rectangle. Le fond vivait sur `.workspace-main`, donc la pastille s'arrêtait avant eux et les
+     actions semblaient posées à côté de la ligne plutôt que dessus. */
+  border-radius: 6px;
+  padding-right: 2px;
+}
+
+.workspace:hover,
+.workspace.current {
+  background: var(--bg-2);
 }
 
 /* Le « … » du dossier suit la même règle que celui d'une session : sa place est réservée, il se
@@ -659,34 +670,48 @@ textarea {
   line-height: var(--lh-tight);
 }
 
-/* L'icône du dossier porte **deux états** : dossier replié, chevron déplié. Elle ne prend pas la
-   couleur du texte — c'est un état, pas un mot. Le chevron, lui, reçoit un contraste plus haut :
-   il indique que la ligne est ouverte, ce qui est une information, là où le dossier n'est qu'un
-   rappel de ce qu'est la ligne. */
+/* **Deux glyphes dans la même boîte**, un seul visible : le dossier au repos, le chevron `▸` au
+   survol, `▾` une fois déplié. Relevé sur les trois états de la référence (2026-11-02). Ils se
+   superposent en `grid` sur une seule cellule : le nom ne se décale donc jamais au passage de la
+   souris, alors que deux éléments successifs l'auraient poussé de la largeur du chevron. */
 .workspace-icon {
-  display: flex;
+  display: grid;
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
+  place-items: center;
   color: var(--text-3);
 }
 
+.workspace-icon > .ws-glyph {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workspace-icon > .ws-glyph-chev {
+  display: none;
+}
+
+.workspace:hover .workspace-icon > .ws-glyph-folder,
+.workspace.open .workspace-icon > .ws-glyph-folder {
+  display: none;
+}
+
+.workspace:hover .workspace-icon > .ws-glyph-chev,
+.workspace.open .workspace-icon > .ws-glyph-chev {
+  display: flex;
+}
+
 .workspace:hover .workspace-icon,
-.workspace-icon.open {
+.workspace.open .workspace-icon {
   color: var(--text-2);
 }
 
-/* Fond de la ligne au survol et sur le dossier courant : la référence marque la ligne qu'on vise
-   d'une pastille, pas seulement d'un texte plus clair. Sans fond, les deux actions qui s'y révèlent
-   (＋ et ⋯) apparaissaient sur le vide de la colonne. */
+/* Le fond de la ligne est porté par `.workspace` (voir plus haut), pas par son bouton : la pastille
+   doit englober les actions de droite. */
 .workspace:hover .workspace-main,
 .workspace.current .workspace-main {
   color: var(--text-1);
-  background: var(--bg-2);
-}
-
-.workspace-main {
-  border-radius: 6px;
 }
 
 .workspace .glyph {

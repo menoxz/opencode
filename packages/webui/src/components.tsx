@@ -174,29 +174,29 @@ export function WorkspaceGroup(props: {
   children?: unknown
 }) {
   return (
-    <div class="workspace" classList={{ current: Boolean(props.current) }}>
+    <div class="workspace" classList={{ current: Boolean(props.current), open: Boolean(props.open) }}>
       <button class="workspace-main" title={props.hint} onClick={() => props.onToggle()}>
-        {/* **Un seul signe, deux états** — relevé sur la référence (2026-11-02) : le dossier déplié
-            montre un chevron, le dossier replié montre son icône de dossier, au même endroit. Le
-            nôtre les affichait côte à côte, ce qui prenait 22 px au nom pour redire deux fois où
-            l'on est. Le chevron dit alors « ceci est ouvert », et son absence dit le reste. */}
+        {/* **Deux glyphes au même endroit**, un seul visible à la fois — relevé sur les états de la
+            référence (2026-11-02) : au repos la ligne montre son dossier, au survol le dossier laisse
+            la place à un chevron `▸`, et dépliée elle garde le chevron `▾`. J'affichais le dossier en
+            permanence et le chevron seulement une fois ouvert : rien n'annonçait donc, au survol,
+            que la ligne s'ouvre. Les deux occupent la même boîte, donc le nom ne bouge pas. */}
         <span class="workspace-icon" classList={{ open: Boolean(props.open) }}>
-          <Show when={props.open} fallback={<FolderIcon size={16} />}>
-            <ChevronIcon size={14} open />
-          </Show>
+          <span class="ws-glyph ws-glyph-folder" aria-hidden="true">
+            <FolderIcon size={16} />
+          </span>
+          <span class="ws-glyph ws-glyph-chev" aria-hidden="true">
+            <ChevronIcon size={14} open={Boolean(props.open)} />
+          </span>
         </span>
         <Show when={props.renaming} fallback={<span class="workspace-label">{props.label}</span>}>
           {props.children as never}
         </Show>
       </button>
-      <button
-        class="icon-btn workspace-new"
-        title="New session in this folder"
-        aria-label="New session in this folder"
-        onClick={() => props.onNew()}
-      >
-        <PlusIcon size={16} />
-      </button>
+      {/* Ordre des deux actions **relevé sur la référence** (2026-11-02) : le « … » d'abord, puis le
+          ⊕. Il était inversé, ce qui mettait le geste le plus rare (renommer) avant le plus courant
+          (ouvrir une session ici) — et les deux glyphes ne tombaient pas sous la même main que sur
+          l'écran auquel on compare. */}
       <Show when={props.onMenu}>
         <Show
           when={props.menuOpen}
@@ -218,6 +218,14 @@ export function WorkspaceGroup(props: {
           </span>
         </Show>
       </Show>
+      <button
+        class="icon-btn workspace-new"
+        title="New session in this folder"
+        aria-label="New session in this folder"
+        onClick={() => props.onNew()}
+      >
+        <PlusIcon size={16} />
+      </button>
     </div>
   )
 }
