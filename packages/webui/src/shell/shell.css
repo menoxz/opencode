@@ -121,14 +121,6 @@
   min-width: 0;
 }
 
-/* Le badge ne tient pas sur la ligne du wordmark (73 px pour 66 restants) : il occupe la sienne.
-   Une ligne séparée est préférable à un mot coupé. */
-.shell-brand-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-1) var(--space-2);
-}
 
 /* Le logo hérite de la couleur du texte : c'est ce qui lui permet de rester lisible si un jour la
    surface change, sans avoir à modifier l'asset. */
@@ -158,14 +150,22 @@
   letter-spacing: 0.02em;
 }
 
+/* La pastille porte la version du produit : c'est une information, pas une décoration. Elle se lit à
+   la taille du texte courant, avec un fond qui la détache du rail. */
+/* La pastille porte la version du produit : c'est une information, pas une décoration. Composée en
+   **bloc** sous le logotype — la rangée du rail fait 240 px utiles et le lockup en demande 263, donc
+   pastille plus grosse et même ligne sont incompatibles. Le bloc assumé vaut mieux qu'un mot coupé. */
 .shell-badge {
-  padding: 0 var(--space-2);
-  color: var(--text-3);
+  align-self: flex-start;
+  padding: var(--space-3) var(--space-5);
+  color: var(--text-1);
+  background: var(--wash-5);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-chip);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-display);
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
 }
 
 .shell-rail-note {
