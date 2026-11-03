@@ -19,7 +19,7 @@ export function Welcome(props: { copy: WelcomeCopy; onNewSession: () => void; on
       <h1 class="home-title">{props.copy.title}</h1>
       <p class="home-body">{props.copy.body}</p>
       <div class="home-actions">
-        <Button icon={<Icon name="plus" />} onClick={props.onNewSession}>
+        <Button icon={<Icon name="new-session" />} onClick={props.onNewSession}>
           {props.copy.primary}
         </Button>
         <Button variant="quiet" icon={<Icon name="folder-plus" />} onClick={() => props.onOpenFolder?.()}>

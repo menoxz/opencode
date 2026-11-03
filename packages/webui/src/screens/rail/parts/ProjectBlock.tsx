@@ -130,7 +130,7 @@ export function ProjectBlock(props: {
    * l'information dominante d'une colonne de navigation ; au survol, on est en train de viser cette
    * ligne pour l'ouvrir, et c'est le **sens du pli** qui devient l'information utile. Le remplacement
    * se fait en CSS (`:hover` et `:focus-within`) pour que le clavier voie exactement la même chose,
-   * et la rotation est animée : un triangle qui pivote se lit comme un mouvement, un triangle qui
+   * et la rotation est animée : un chevron qui pivote se lit comme un mouvement, un chevron qui
    * change de forme apparaîtrait d'un coup.
    */
   const leading = () => (

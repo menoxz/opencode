@@ -13,8 +13,9 @@
  *
  * Quatre règles, inchangées :
  *  - **un seul composant**, un nom par pictogramme : pas d'export par icône. Le nom est celui du
- *    **produit** (`sliders`, `caret`), pas celui de la bibliothèque (`sliders-horizontal`,
- *    `triangle-right`) — changer de fournisseur reste une modification de ce fichier ;
+ *    **produit** (`sliders`, `caret`, `new-session`), pas celui de la bibliothèque
+ *    (`sliders-horizontal`, `chevron-right`, `message-square-plus`) — changer de fournisseur reste
+ *    une modification de ce fichier ;
  *  - `color: currentColor` : la couleur vient de la ligne qui porte l'icône (`.ui-icon` dans
  *    `measures.css`), jamais du dessin ;
  *  - **aucune icône décorative** : chacune accompagne une action ou une appartenance ;
@@ -27,24 +28,24 @@
 import type { LucideIcon } from "lucide-solid"
 import ArrowLeft from "lucide-solid/icons/arrow-left"
 import ArrowUp from "lucide-solid/icons/arrow-up"
+import ChevronRight from "lucide-solid/icons/chevron-right"
 import ChevronsLeft from "lucide-solid/icons/chevrons-left"
 import Clock from "lucide-solid/icons/clock"
 import Copy from "lucide-solid/icons/copy"
 import Folder from "lucide-solid/icons/folder"
 import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
+import MessageSquarePlus from "lucide-solid/icons/message-square-plus"
 import Pencil from "lucide-solid/icons/pencil"
-import Plus from "lucide-solid/icons/plus"
 import Puzzle from "lucide-solid/icons/puzzle"
 import RefreshCw from "lucide-solid/icons/refresh-cw"
 import Search from "lucide-solid/icons/search"
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal"
 import Trash from "lucide-solid/icons/trash"
-import TriangleRight from "lucide-solid/icons/triangle-right"
 import { Dynamic } from "solid-js/web"
 
 export type IconName =
-  | "plus"
+  | "new-session"
   | "puzzle"
   | "clock"
   | "grid"
@@ -73,7 +74,12 @@ const STROKE = 2.1
 
 /** La correspondance entre le nom du produit et le dessin de la bibliothèque. */
 const GLYPHS: Record<IconName, LucideIcon> = {
-  plus: Plus,
+  /**
+   * Pas un `+` : le bouton crée une **conversation**, et un signe « ajouter » dit seulement qu'il se
+   * passe quelque chose. La bulle dit l'objet, le `+` dit l'action — et le `+` du dossier
+   * (`folder-plus`) garde son sens propre, celui d'ajouter un espace de travail.
+   */
+  "new-session": MessageSquarePlus,
   puzzle: Puzzle,
   clock: Clock,
   grid: LayoutGrid,
@@ -91,11 +97,16 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   trash: Trash,
   copy: Copy,
   /**
-   * Triangle de pli, pointe à **droite**. Il ne tourne pas dans son dessin : c'est le CSS qui le fait
-   * pivoter de 90° quand le dossier est ouvert (`rail-row.css`), parce qu'une rotation animée se lit
-   * comme un mouvement, alors qu'un second dessin apparaîtrait d'un coup.
+   * Le **sens du pli**, pas la nature de l'objet : un chevron, comme dans tout arbre de fichiers.
+   * Pointe à droite quand le groupe est replié, et c'est le CSS qui le fait pivoter de 90° à
+   * l'ouverture (`rail-row.css`) — une rotation animée se lit comme un mouvement, là où un second
+   * dessin apparaîtrait d'un coup. Le triangle plein qu'il remplace se lisait comme un « lecture »
+   * ou un avertissement à cette taille ; le chevron ne veut dire qu'une chose.
+   *
+   * La confusion qui avait fait écarter le chevron autrefois n'existe plus : « retour » est
+   * maintenant une flèche à hampe (`arrow-left`), pas un chevron.
    */
-  caret: TriangleRight,
+  caret: ChevronRight,
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

@@ -10,7 +10,7 @@
 
 /* ---- pli du dossier ----
 
-   Au repos : l'icône de dossier. Au survol ou au focus : un triangle qui dit le **sens du pli**,
+   Au repos : l'icône de dossier. Au survol ou au focus : un chevron qui dit le **sens du pli**,
    pointe à droite (replié) ou vers le bas (ouvert). Le remplacement est en CSS pour que le clavier
    obtienne le même rendu que la souris, et la rotation est animée — c'est elle qui distingue « je
    viens d'ouvrir » de « c'est ouvert ».
@@ -34,7 +34,7 @@
   justify-content: center;
 }
 
-/* Le triangle est en place mais invisible au repos : il garde sa boîte, donc aucun décalage. */
+/* Le chevron est en place mais invisible au repos : il garde sa boîte, donc aucun décalage. */
 .rail-disclose-caret {
   position: absolute;
   inset: 0;

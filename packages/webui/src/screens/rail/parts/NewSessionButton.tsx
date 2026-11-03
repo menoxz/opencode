@@ -10,7 +10,7 @@ import { Icon } from "../../../ui/icons"
  */
 export function NewSessionButton(props: { onClick?: () => void; disabled?: boolean }) {
   return (
-    <Button variant="primary" block icon={<Icon name="plus" />} disabled={props.disabled} onClick={props.onClick}>
+    <Button variant="primary" block icon={<Icon name="new-session" />} disabled={props.disabled} onClick={props.onClick}>
       New session
     </Button>
   )
