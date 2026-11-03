@@ -43,7 +43,7 @@ export function Brand(props: { size?: number }) {
   return (
     <>
       <Mark size={props.size ?? 20} />
-      <img class="brand-wordmark" src="/brand/opencodev2.svg" alt="opencodev2" width="126" height="18" />
+      <img class="brand-wordmark" src="/brand/opencode.svg" alt="opencode" width="101" height="18" />
     </>
   )
 }
