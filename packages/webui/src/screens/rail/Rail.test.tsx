@@ -50,8 +50,17 @@ function railProps(overrides: Record<string, unknown> = {}) {
   }
 }
 
+/**
+ * Clique la **cible réelle** d'une ligne.
+ *
+ * Depuis la correction d'accessibilité du 2026-11-03, le geste principal est un `<button
+ * class="ui-row-main">` à l'intérieur du conteneur `.ui-row` — cliquer le conteneur ne déclenche donc
+ * plus rien. Le helper traduit « cliquer la ligne » en « cliquer son bouton », pour que les tests
+ * expriment l'intention et pas la structure.
+ */
 const click = (element: Element | null) => {
-  element?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+  const target = element?.classList.contains("ui-row") ? (element.querySelector(".ui-row-main") ?? element) : element
+  target?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 }
 
 beforeEach(() => {
@@ -71,7 +80,7 @@ describe("Rail", () => {
   test("cliquer un projet le déplie et met aria-expanded à jour", () => {
     const { root, dispose } = mount(() => <Rail {...railProps()} />)
 
-    const project = root.querySelector(".rail-group > .ui-row")
+    const project = root.querySelector(".rail-group > .ui-row .ui-row-main") as HTMLElement
     expect(project?.getAttribute("aria-expanded")).toBe("false")
 
     click(project)
@@ -105,14 +114,25 @@ describe("Rail", () => {
     dispose()
   })
 
-  test("Entrée sur une ligne de session déclenche la même intention que le clic", () => {
+  /**
+   * `Entrée` ouvre une session — et c'est le **navigateur** qui le fait, pas mon code : le geste
+   * principal est un `<button>` natif. jsdom ne simule pas ce comportement (un `KeyboardEvent`
+   * synthétique ne produit pas de `click`), donc le test vérifie ce qui est réellement garanti ici :
+   * la cible est un bouton natif, et il porte l'intention de sélection. La preuve du clavier complet
+   * est celle du navigateur réel, relevée sur la page (voir le rapport).
+   */
+  test("la ligne de session est un bouton natif — donc Entrée et Espace l'activent", () => {
     const props = railProps()
     const { root, dispose } = mount(() => <Rail {...props} />)
 
     click(root.querySelector(".rail-group > .ui-row"))
-    const first = [...root.querySelectorAll(".ui-row.is-nested")][0]
-    first.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    const first = root.querySelector(".ui-row.is-nested .ui-row-main") as HTMLButtonElement
 
+    expect(first.tagName).toBe("BUTTON")
+    expect(first.disabled).toBe(false)
+    expect(first.tabIndex).toBeGreaterThanOrEqual(-1)
+
+    first.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     expect(props.onSelectSession).toHaveBeenCalledWith("s1")
     dispose()
   })
@@ -195,7 +215,7 @@ describe("Rail", () => {
     first.dispose()
 
     const second = mount(() => <Rail {...railProps()} />)
-    expect(second.root.querySelector(".rail-group > .ui-row")?.getAttribute("aria-expanded")).toBe("true")
+    expect(second.root.querySelector(".rail-group > .ui-row .ui-row-main")?.getAttribute("aria-expanded")).toBe("true")
     expect([...second.root.querySelectorAll(".ui-row-label")].map((n) => n.textContent)).toContain("Salut")
     second.dispose()
   })
@@ -232,10 +252,10 @@ describe("Rail", () => {
   test("la session active est marquée pour le lecteur d'écran", () => {
     const { root, dispose } = mount(() => <Rail {...railProps({ activeProjectId: "p1", activeSessionId: "s1" })} />)
 
-    const active = root.querySelector('.ui-row.is-nested[aria-current="true"]')
+    const active = root.querySelector('.ui-row.is-nested .ui-row-main[aria-current="true"]')
     expect(active?.textContent).toContain("Salut")
 
-    const owner = root.querySelector('.rail-group > .ui-row[aria-current="true"]')
+    const owner = root.querySelector('.rail-group > .ui-row > .ui-row-main[aria-current="true"]')
     expect(owner?.textContent).toContain("opencode-fork")
     dispose()
   })

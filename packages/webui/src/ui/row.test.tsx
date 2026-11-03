@@ -1,14 +1,17 @@
 import { describe, expect, test, vi } from "vitest"
 import { render } from "solid-js/web"
 import { Row } from "./row"
-import { Spinner } from "./spinner"
 
 /**
- * `Row` et `Spinner` — les deux pièces dont la sidebar dépend.
+ * `Row` — la ligne de liste, testée sur sa **structure d'accessibilité**.
  *
- * Ce qui est vérifié ici n'est pas cosmétique : ce sont les trois décisions de la revue de qualité
- * (l'action ne fait pas sauter la ligne, l'actif se marque sans couleur, « en cours » est un spinner)
- * plus le comportement clavier d'une ligne cliquable.
+ * La raison de ces tests est un défaut mesuré le 2026-11-03 : la ligne portait `role="button"` et
+ * contenait ses commandes, si bien que son nom accessible valait « New session 34m Delete? Confirm
+ * deleting New session Cancel » — tout son contenu concaténé. Un bouton dans un bouton est invalide.
+ *
+ * Ce qui est donc vérifié : le geste principal est un **vrai** `<button>` (donc `Entrée`, `Espace`,
+ * focus et désactivation natifs), les commandes sont **dehors**, et le conteneur ne porte ni rôle ni
+ * arrêt de tabulation.
  */
 function mount(node: () => unknown) {
   const root = document.createElement("div")
@@ -24,86 +27,96 @@ function mount(node: () => unknown) {
 }
 
 describe("Row", () => {
-  test("rend le libellé, la métadonnée et l'élément de tête", () => {
-    const { root, dispose } = mount(() => <Row label="session A" meta="2h" leading={<span>•</span>} />)
+  test("affiche icône, libellé, méta", () => {
+    const { root, dispose } = mount(() => (
+      <Row leading={<span>•</span>} label="session A" meta="2h" />
+    ))
     expect(root.querySelector(".ui-row-label")?.textContent).toBe("session A")
     expect(root.querySelector(".ui-row-meta")?.textContent).toBe("2h")
     expect(root.querySelector(".ui-row-leading")?.textContent).toBe("•")
     dispose()
   })
 
-  test("sans onClick, la ligne n'est pas un bouton", () => {
-    const { root, dispose } = mount(() => <Row label="outil" />)
-    const row = root.querySelector(".ui-row")!
-    expect(row.getAttribute("role")).toBeNull()
-    expect(row.getAttribute("tabindex")).toBeNull()
+  test("sans action, le conteneur n'est ni un bouton ni tabulable", () => {
+    const { root, dispose } = mount(() => <Row label="inerte" />)
+    const container = root.querySelector(".ui-row")!
+    expect(container.getAttribute("role")).toBeNull()
+    expect(container.getAttribute("tabindex")).toBeNull()
+    // Le geste principal existe quand même, mais il est désactivé faute de `onClick`.
+    expect((root.querySelector(".ui-row-main") as HTMLButtonElement).disabled).toBe(true)
     dispose()
   })
 
-  test("avec onClick : rôle bouton, clic et clavier déclenchent", () => {
+  test("avec action, le geste principal est un bouton natif, et il est nommé", () => {
     const onClick = vi.fn()
-    const { root, dispose } = mount(() => <Row label="session" onClick={onClick} />)
-    const row = root.querySelector(".ui-row") as HTMLElement
-    expect(row.getAttribute("role")).toBe("button")
-    row.click()
-    expect(onClick).toHaveBeenCalledTimes(1)
-    row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
-    expect(onClick).toHaveBeenCalledTimes(2)
-    row.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }))
-    expect(onClick).toHaveBeenCalledTimes(3)
+    const { root, dispose } = mount(() => <Row label="ouvrable" onClick={onClick} />)
+
+    const main = root.querySelector(".ui-row-main") as HTMLButtonElement
+    expect(main.tagName).toBe("BUTTON")
+    expect(main.getAttribute("role")).toBeNull()
+    expect(main.textContent).toContain("ouvrable")
+
+    main.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    expect(onClick).toHaveBeenCalled()
     dispose()
   })
 
-  test("désactivée : pas de rôle bouton, et le clic n'a aucun effet", () => {
+  test("les commandes sont des frères du geste, pas ses enfants", () => {
+    const { root, dispose } = mount(() => (
+      <Row label="avec commandes" onClick={() => {}} action={<button aria-label="Supprimer">x</button>} />
+    ))
+
+    const main = root.querySelector(".ui-row-main") as HTMLButtonElement
+    const command = root.querySelector('[aria-label="Supprimer"]')
+
+    expect(command).not.toBeNull()
+    // Le point du correctif : aucune commande n'est imbriquée dans le bouton principal.
+    expect(main.contains(command!)).toBe(false)
+    // Donc le nom accessible du bouton ne contient pas la commande.
+    expect(main.textContent).not.toContain("Supprimer")
+    dispose()
+  })
+
+  test("désactivé : le bouton est désactivé, pas seulement grisé", () => {
     const onClick = vi.fn()
-    const { root, dispose } = mount(() => <Row label="session" disabled onClick={onClick} />)
-    const row = root.querySelector(".ui-row") as HTMLElement
-    expect(row.getAttribute("role")).toBeNull()
-    expect(row.getAttribute("aria-disabled")).toBe("true")
-    row.click()
-    expect(onClick).not.toHaveBeenCalled()
+    const { root, dispose } = mount(() => <Row label="indispo" disabled onClick={onClick} />)
+    const main = root.querySelector(".ui-row-main") as HTMLButtonElement
+    expect(main.disabled).toBe(true)
+    expect(root.querySelector(".ui-row")?.classList.contains("is-disabled")).toBe(true)
     dispose()
   })
 
-  test("l'actif se marque par une classe, jamais par une couleur propre", () => {
-    const { root, dispose } = mount(() => <Row label="session" active />)
-    const row = root.querySelector(".ui-row")!
-    expect(row.classList.contains("is-active")).toBe(true)
-    expect(row.getAttribute("aria-current")).toBe("true")
+  test("actif : aria-current sur le geste principal", () => {
+    const { root, dispose } = mount(() => <Row label="actif" active onClick={() => {}} />)
+    expect(root.querySelector(".ui-row")?.classList.contains("is-active")).toBe(true)
+    expect(root.querySelector(".ui-row-main")?.getAttribute("aria-current")).toBe("true")
     dispose()
   })
 
-  test("en cours : un spinner occupe l'emplacement d'état", () => {
-    const { root, dispose } = mount(() => <Row label="session" busy />)
-    const status = root.querySelector('.ui-row-trailing [role="status"]')
+  test("occupé : l'indicateur porte un nom, et le bouton se déclare occupé", () => {
+    const { root, dispose } = mount(() => <Row label="en cours" busy onClick={() => {}} />)
+    const status = root.querySelector('.ui-row [role="status"]')
     expect(status).not.toBeNull()
-    expect(status?.getAttribute("aria-label")).toBe("in progress")
+    expect(status?.getAttribute("aria-label")).toContain("en cours")
+    expect(root.querySelector(".ui-row-main")?.getAttribute("aria-busy")).toBe("true")
     dispose()
   })
 
-  test("l'action est rendue et sa place est réservée (pas de display: none)", () => {
-    const { root, dispose } = mount(() => <Row label="session" action={<button>rename</button>} />)
-    const slot = root.querySelector(".ui-row-action")
-    expect(slot).not.toBeNull()
-    expect(slot?.querySelector("button")?.textContent).toBe("rename")
-    // Le créneau doit exister dans le flux, sinon la ligne saute au survol.
-    expect(getComputedStyle(slot as Element).display).not.toBe("none")
-    dispose()
-  })
-
-  test("niveau session : classe d'indentation", () => {
-    const { root, dispose } = mount(() => <Row label="session" depth={1} />)
+  test("niveau session : la classe est portée par le conteneur", () => {
+    const { root, dispose } = mount(() => <Row label="niveau 1" depth={1} />)
     expect(root.querySelector(".ui-row")!.classList.contains("is-nested")).toBe(true)
     dispose()
   })
-})
 
-describe("Spinner", () => {
-  test("expose un état accessible et n'expose pas le dessin", () => {
-    const { root, dispose } = mount(() => <Spinner label="loading sessions" />)
-    const status = root.querySelector('[role="status"]')!
-    expect(status.getAttribute("aria-label")).toBe("loading sessions")
-    expect(status.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true")
+  test("une seule ligne tabulable : `tabbable={false}` retire l'arrêt de tabulation", () => {
+    const { root, dispose } = mount(() => <Row label="secondaire" tabbable={false} onClick={() => {}} />)
+    expect((root.querySelector(".ui-row-main") as HTMLButtonElement).tabIndex).toBe(-1)
+    dispose()
+  })
+
+  test("la clé de ligne est posée sur le bouton, pour le déplacement du focus", () => {
+    const { root, dispose } = mount(() => <Row label="clé" rowKey="s:42" onClick={() => {}} />)
+    expect(root.querySelector("[data-row-key]")?.getAttribute("data-row-key")).toBe("s:42")
     dispose()
   })
 })

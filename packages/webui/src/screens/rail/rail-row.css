@@ -1,0 +1,109 @@
+/* Les commandes de ligne de la sidebar : renommer, supprimer, copier, et le bandeau hors ligne.
+
+   Extrait de `rail.css` le 2026-11-03 : ce fichier atteignait 318 lignes après l'ajout des actions,
+   contre un plafond de 250. La coupe suit la responsabilité — `rail.css` décrit la **structure** des
+   quatre zones, ce fichier décrit ce qu'on peut **faire** sur une ligne.
+
+   Elles vivent dans le créneau `action` de `ui/Row` : même hauteur, même alignement, et une place
+   réservée en opacité — la ligne ne bouge jamais sous le curseur. Elles se révèlent au survol **et**
+   au `focus-within`, donc au clavier aussi. */
+
+.rail-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Le résumé « Show N more sessions » / « Show less ». Il vit dans la colonne des sessions : il se lit
+   comme une commande, pas comme une ligne. */
+.rail-more {
+  padding: var(--space-1) var(--space-2) var(--space-2) var(--indent-session);
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: var(--fs-meta);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.rail-more:hover {
+  color: var(--text-2);
+}
+
+.rail-more:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 1px;
+}
+
+.rail-row-action {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.rail-row-action:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--wash-5);
+}
+
+/* Le seul ton coloré du rail : la suppression demandée. Il n'apparaît qu'après un premier clic. */
+.rail-row-action.is-danger:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.rail-row-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.rail-row-action:focus-visible,
+.rail-rename:focus-visible {
+  outline: 2px solid var(--text-3);
+  outline-offset: 1px;
+}
+
+/* « Delete? » : le mot doit être lu à côté du bouton, pas deviné. */
+.rail-confirm {
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+/* Le champ de renommage occupe la place du libellé, à la même hauteur : renommer ne déplace pas la
+   liste. */
+.rail-rename {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--row-h);
+  margin-left: var(--indent-session);
+  padding: 0 var(--space-3);
+  color: var(--text-1);
+  background: var(--wash-5);
+  border: 1px solid var(--text-3);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+}
+
+/* Le bandeau hors ligne : une phrase, pas une icône seule — et il pousse le contenu au lieu de le
+   recouvrir, pour qu'aucun projet ne passe dessous. */
+.rail-offline {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-1);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}

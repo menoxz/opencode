@@ -15,6 +15,9 @@
   justify-content: center;
   padding: var(--space-6);
   background: var(--overlay-1);
+  /* L'étage qui porte les feuilles coupe les événements pour ne pas intercepter l'application ; la
+     surface les rend explicitement, sinon une feuille ne serait pas cliquable. */
+  pointer-events: auto;
 }
 
 .ui-sheet {

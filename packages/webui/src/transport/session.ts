@@ -1,4 +1,4 @@
-import { getJSON, postJSON, TransportError } from "./client"
+import { deleteJSON, getJSON, patchJSON, postJSON, TransportError } from "./client"
 
 /**
  * Les messages d'une session — lecture, envoi, suppression d'une session.
@@ -107,10 +107,36 @@ export async function getSession(sessionId: string, signal?: AbortSignal): Promi
 }
 
 /**
- * Supprime une session. **Écriture destructive** : elle n'existe ici que pour que la preuve d'un
- * enchaînement complet (créer → vérifier → supprimer) puisse nettoyer derrière elle. Aucun écran ne
- * l'appelle aujourd'hui.
+ * Supprime une session. **Écriture destructive** : elle n'est appelée que derrière une confirmation
+ * en deux temps dans le rail (`parts/ProjectBlock.tsx`), jamais depuis un simple survol.
  */
 export async function deleteSession(sessionId: string, signal?: AbortSignal): Promise<void> {
-  await postJSON<unknown>(`/session/${encodeURIComponent(sessionId)}`, undefined, signal).catch(() => undefined)
+  await deleteJSON<unknown>(`/session/${encodeURIComponent(sessionId)}`, signal)
+}
+
+/**
+ * Renomme une session. `PATCH /session/{id}` accepte `title` (relevé sur l'OpenAPI le 2026-11-03 :
+ * `title, permission, time, goalState`).
+ *
+ * Un titre vide est refusé **ici** plutôt qu'envoyé : le serveur l'accepterait, et la ligne
+ * deviendrait muette dans le rail — un défaut qu'on ne peut plus cliquer puisqu'il n'a plus de nom.
+ */
+export async function renameSession(sessionId: string, title: string, signal?: AbortSignal): Promise<void> {
+  const clean = title.trim()
+  if (!clean) throw new TransportError("A session needs a name", `/session/${sessionId}`)
+  await patchJSON<unknown>(`/session/${encodeURIComponent(sessionId)}`, { title: clean }, signal)
+}
+
+/**
+ * Les sessions en cours de travail — `GET /session/status`.
+ *
+ * Mesuré le 2026-11-03 : la route rend `{}` sur une instance au repos. La **forme** d'une entrée
+ * occupée n'a donc pas été observée ; c'est pourquoi seule la **présence de la clé** est exploitée :
+ * une session dont l'identifiant apparaît est en cours, quel que soit le contenu. Inventer ici la
+ * forme d'un objet qu'on n'a pas vu produirait une interface qui se trompe en silence.
+ */
+export async function fetchBusySessionIds(signal?: AbortSignal): Promise<Set<string>> {
+  const raw = await getJSON<unknown>("/session/status", signal)
+  if (typeof raw !== "object" || raw === null) return new Set()
+  return new Set(Object.keys(raw as Record<string, unknown>).filter((key) => key.length > 0))
 }

@@ -21,6 +21,11 @@
 
 .app {
   display: grid;
+  /* Une **seule** rangée, déclarée : sans cela, l'étage des feuilles (`.app-overlay`) créait une
+     seconde rangée implicite de 0 px (`grid-template-rows` mesuré à « 917px 0px »). Inoffensif tant
+     que les feuilles sont en `position: fixed`, mais c'est une dette : la première surface positionnée
+     normalement atterrirait hors de la première rangée. */
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
   height: 100%;
   overflow: hidden;
@@ -78,11 +83,14 @@
 
 /* ---- rail ---- */
 
+/* Le rail occupe **toute la hauteur** : c'est une colonne pleine, pas un bloc qui flotte. `overflow`
+   est coupé ici parce que c'est le rail lui-même qui gère ses deux zones (la navigation défile, le
+   pied est ancré) ; un second défilement sur le parent produirait deux barres pour un seul contenu. */
 .app-rail {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden auto;
+  overflow: hidden;
   background: var(--bg-rail, var(--bg-1));
 }
 
@@ -146,11 +154,31 @@
 
 /* ---- surfaces flottantes ---- */
 
-/* Les feuilles (`ui/Sheet`) se posent ici. L'étage est réservé par la coquille, pas par l'écran :
-   sinon deux écrans se disputent le `z-index`. */
+/* Les feuilles (`ui/Sheet`) se posent ici. L'étage est **hors du flux de la grille** : il ne crée plus
+   de rangée, ne mesure plus rien, et laisse `grid-template-rows` à une seule ligne. `pointer-events`
+   est coupé sur l'étage et rendu sur les surfaces elles-mêmes : sans cela, un étage plein écran
+   invisible intercepterait tous les clics de l'application. */
 .app-overlay {
-  position: relative;
+  position: fixed;
+  inset: 0;
   z-index: 40;
+  pointer-events: none;
+}
+
+/* Le retour d'action : un succès bref, posé en bas à droite, sur son propre fond — sinon il se lit
+   comme une partie du contenu. Il ne prend pas le focus et ne bloque rien. */
+.app-notice {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 41;
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-1);
+  background: var(--wash-6);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
+  pointer-events: auto;
 }
 
 /* ---- le parcours de dossiers et la feuille Server ---- */

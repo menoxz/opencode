@@ -20,11 +20,19 @@ export type RailSession = {
   title: string
   /** Horodatage de dernière activité, en ms. */
   updatedAt: number
+  /** Une action tourne sur cette session (`GET /session/status`). */
+  busy: boolean
 }
 
 export type RailProject = {
   id: string
   name: string
+  /**
+   * Le dossier du projet, quand il est connaissable : c'est ce que « copier le chemin » copie et ce
+   * que « restreindre à ce dossier » filtre. `""` quand le serveur n'en donne aucun — on n'affiche
+   * alors pas l'action, plutôt que d'en inventer un.
+   */
+  path: string
   sessions: RailSession[]
 }
 
@@ -72,8 +80,12 @@ export function sessionTime(session: ApiSession): number {
  *
  * Ordre : projets par activité la plus récente, sessions par activité la plus récente. Un projet
  * sans session n'apparaît pas — une ligne qui ne s'ouvre sur rien est du bruit.
+ *
+ * `busyIds` est une **entrée supplémentaire** et non un calcul : le statut vient d'une autre route
+ * (`/session/status`), qui peut échouer sans que la liste échoue. Un ensemble vide est donc un cas
+ * normal, pas une erreur.
  */
-export function projectRail(sessions: ApiSession[], projects: ApiProject[]): RailProject[] {
+export function projectRail(sessions: ApiSession[], projects: ApiProject[], busyIds: ReadonlySet<string> = new Set()): RailProject[] {
   const byId = new Map<string, ApiProject>()
   for (const project of projects) byId.set(project.id, project)
 
@@ -92,10 +104,12 @@ export function projectRail(sessions: ApiSession[], projects: ApiProject[]): Rai
     out.push({
       id: key,
       name: projectName(project, bucket),
+      path: projectPath(project, bucket),
       sessions: ordered.map((session) => ({
         id: session.id,
         title: session.title?.trim() || UNTITLED,
         updatedAt: sessionTime(session),
+        busy: busyIds.has(session.id),
       })),
     })
   }
@@ -103,4 +117,16 @@ export function projectRail(sessions: ApiSession[], projects: ApiProject[]): Rai
   return out
     .sort((a, b) => (b.sessions[0]?.updatedAt ?? 0) - (a.sessions[0]?.updatedAt ?? 0))
     .slice(0, MAX_PROJECTS)
+}
+
+/**
+ * Le dossier d'un projet : son `worktree`, sinon le dossier d'une de ses sessions, sinon `""`.
+ *
+ * Le `worktree` racine (`/`) ne compte pas : c'est le projet « global » du serveur, il ne désigne
+ * aucun dossier de travail et « copier `/` » ne sert à rien.
+ */
+export function projectPath(project: ApiProject | undefined, sessions: ApiSession[]): string {
+  const worktree = project?.worktree ?? ""
+  if (worktree && baseName(worktree).length > 0) return worktree
+  return sessions.map((session) => session.directory ?? "").find((directory) => directory.length > 0) ?? ""
 }

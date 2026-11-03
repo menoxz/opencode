@@ -1,43 +1,57 @@
 /* `Row` — une ligne de liste (contrat §6).
 
-   Une seule structure pour trois densités : `leading` · libellé tronqué · `meta` à droite ·
-   `trailing` (état) · `action` révélée au survol. C'est ce qui empêche la sidebar de réinventer
-   trois lignes différentes.
+   Structure en deux éléments frères, et c'est une correction d'accessibilité : la ligne portait
+   `role="button"` et contenait les boutons d'action, donc son nom accessible devenait la concaténation
+   de tout son contenu (« New session 34m Delete? Confirm deleting New session Cancel », relevé le
+   2026-11-03). Des boutons dans un bouton sont invalides.
 
-   Deux règles encodées ici plutôt que laissées à l'appelant :
-   - **la hauteur ne change pas au survol** : l'action occupe sa place en opacité, jamais en
-     `display`, sinon la ligne saute sous le curseur ;
-   - **l'actif se marque par le fond et la graisse**, jamais par une teinte : l'accent est réservé à
-     l'erreur. */
+   Désormais : `.ui-row` est un conteneur inerte, `.ui-row-main` est un **vrai** bouton (le geste
+   principal) et `.ui-row-tail` porte les commandes. Le bouton étant natif, `Entrée`, `Espace`, le
+   focus et la désactivation ne demandent aucun code.
+
+   Deux invariants conservés : la hauteur ne change pas au survol (les commandes occupent leur place en
+   opacité), et l'actif se marque par le fond et la graisse, jamais par une teinte. */
 
 .ui-row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
   height: var(--row-h);
-  padding: 0 var(--space-3);
-  color: var(--text-2);
   border-radius: var(--radius-control);
-  font-size: var(--fs-note);
 }
 
-.ui-row.is-interactive {
+.ui-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  /* Le jeton, pas `inherit` : la valeur est la même que celle du conteneur, et le contrat de valeurs
+     refuse tout rayon littéral hors de `:root` — `inherit` en est un pour lui, à juste titre. */
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  text-align: left;
   cursor: pointer;
 }
 
-.ui-row.is-interactive:hover {
+.ui-row.is-interactive .ui-row-main:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
 
 /* Le focus se voit par un filet de gauche : pas de couleur d'accent, pas de halo. */
-.ui-row:focus-visible {
+.ui-row-main:focus-visible {
   outline: none;
   color: var(--text-1);
   box-shadow: inset 2px 0 0 var(--text-3);
 }
 
-.ui-row.is-active {
+.ui-row.is-active .ui-row-main {
   color: var(--text-1);
   background: var(--wash-5);
 }
@@ -46,15 +60,13 @@
   font-weight: 500;
 }
 
-.ui-row.is-disabled {
+.ui-row.is-disabled .ui-row-main {
   opacity: 0.5;
   cursor: default;
 }
 
-/* Niveau session : l'appartenance se lit par l'indentation, pas par la couleur. L'indent part du
-   bord de la ligne pour que le libellé d'une session tombe un cran à droite de celui de son projet,
-   quelle que soit la largeur de l'icône du projet. */
-.ui-row.is-nested {
+/* Niveau session : l'appartenance se lit par l'indentation, pas par la couleur. */
+.ui-row.is-nested .ui-row-main {
   padding-left: var(--indent-session);
 }
 
@@ -81,21 +93,27 @@
   font-variant-numeric: tabular-nums;
 }
 
-.ui-row-trailing {
+.ui-row-tail {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
+  gap: var(--space-1);
+  padding-right: var(--space-2);
 }
 
-/* Le créneau d'action tient sa place en opacité : la ligne ne bouge pas au survol. */
-.ui-row-action {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
+/* Les commandes tiennent leur place en opacité : sans cela, la ligne sauterait sous le curseur. Elles
+   se révèlent au survol **et** au focus, donc au clavier aussi. */
+.ui-row-tail > * {
   opacity: 0;
 }
 
-.ui-row.is-interactive:hover .ui-row-action,
-.ui-row:focus-within .ui-row-action {
+.ui-row:hover .ui-row-tail > *,
+.ui-row:focus-within .ui-row-tail > *,
+.ui-row-main:focus-visible ~ .ui-row-tail > * {
   opacity: 1;
+}
+
+.ui-row .ui-spinner {
+  flex: 0 0 auto;
+  color: var(--text-2);
 }

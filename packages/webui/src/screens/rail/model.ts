@@ -22,6 +22,12 @@ export type SessionEntry = {
 export type ProjectGroup = {
   id: string
   name: string
+  /**
+   * Le dossier du projet, quand il est connaissable. Facultatif parce que l'écran ne l'invente pas :
+   * une action qui copierait `""` serait un bouton mort, et `ProjectBlock` ne l'affiche que si la
+   * valeur existe. Renseigné par `domain/rail.ts` (`projectPath`).
+   */
+  path?: string
   sessions: SessionEntry[]
 }
 

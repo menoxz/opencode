@@ -37,7 +37,28 @@ export async function postJSON<T>(path: string, body: unknown, signal?: AbortSig
   return request<T>("POST", path, body, signal)
 }
 
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/** Une modification partielle — `PATCH /session/{id}` pour renommer, par exemple. */
+export async function patchJSON<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return request<T>("PATCH", path, body, signal)
+}
+
+/**
+ * Une suppression.
+ *
+ * Elle existe parce que la première version envoyait un `POST` sur la route de suppression : le
+ * serveur répondait, la session restait, et rien ne le signalait. Constaté en relisant l'OpenAPI
+ * (`session.delete` = `DELETE /session/{sessionID}`) le 2026-11-03.
+ */
+export async function deleteJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return request<T>("DELETE", path, undefined, signal)
+}
+
+async function request<T>(
+  method: "GET" | "POST" | "PATCH" | "DELETE",
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(path, {

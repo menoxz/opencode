@@ -19,7 +19,11 @@
 
 .rail {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  /* Toute la hauteur de la colonne : le parent est un `flex` de hauteur pleine, et le rail en est le
+     seul enfant. `min-height: 0` est ce qui autorise la zone de navigation à rétrécir quand la liste
+     est longue — sans lui, un `flex: 1` refuse de descendre sous la taille de son contenu. */
   height: 100%;
   min-height: 0;
 }
@@ -214,21 +218,8 @@
   gap: var(--space-1);
 }
 
-/* Le résumé vit dans la colonne des sessions : il se lit comme une commande, pas comme une ligne. */
-.rail-more {
-  padding: var(--space-1) var(--space-2) var(--space-2) var(--indent-session);
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-  font-family: inherit;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-
-.rail-more:hover {
-  color: var(--text-2);
-}
+/* Le résumé vit dans la colonne des sessions : il se lit comme une commande, pas comme une ligne.
+   Ses styles sont dans `rail-row.css`, avec les autres commandes de ligne. */
 
 /* ---- zone D : compte (ancrée) ---- */
 
@@ -272,6 +263,12 @@
   outline: 2px solid var(--text-3);
   outline-offset: 1px;
 }
+
+/* ---- commandes de ligne ----
+   Les styles des commandes d'une ligne (renommer, supprimer, copier) et du bandeau hors ligne vivent
+   dans `rail-row.css` : ce fichier-ci a atteint 318 lignes après leur ajout, contre un plafond de 250.
+   La coupe suit la responsabilité — la **structure** des zones ici, ce qu'on **fait** sur une ligne
+   là-bas. */
 
 /* ---- états obligatoires (§2.3) ----
    Les styles des états vide, erreur et chargement vivent dans `rail-states.css` : ce fichier-ci

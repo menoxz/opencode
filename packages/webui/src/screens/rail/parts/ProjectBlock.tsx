@@ -1,21 +1,26 @@
-import { For, Show } from "solid-js"
+import { For, Show, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
 import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type ProjectGroup } from "../model"
 import type { SessionEntry } from "../model"
+import { RenameField } from "./RenameField"
+import { RowAction } from "./RowAction"
 
 /**
- * `ProjectBlock` — un projet, ses sessions, et le résumé « Show N more sessions ».
+ * `ProjectBlock` — un projet, ses sessions, ses commandes, et le résumé « Show N more sessions ».
  *
- * Trois décisions de la conception sont appliquées ici, et une seule est visible :
- *  - **replié par défaut, sauf l'actif** (3-A) : `isCollapsed` le décide, pas ce composant ;
- *  - **trois sessions au plus**, puis un résumé — sinon un projet de vingt sessions repousse les
- *    autres hors de l'écran ;
- *  - **replié, un projet montre l'âge de sa session la plus récente** (référence DSH), jamais un
- *    nombre : ouvert, l'information est déjà sous les yeux.
+ * **Ce que la ligne porte maintenant** (2026-11-03), et pourquoi :
+ *  - un projet expose **« Restreindre à ce dossier »** (filtre le rail sur son arborescence) et
+ *    **« Copier le chemin »**. Les deux ne sont affichés que si le serveur donne un dossier : une
+ *    action qui copierait `""` ou qui filtrerait sur rien serait un bouton mort ;
+ *  - une session expose **renommer**, **copier l'identifiant** (le lien `#/s/<id>` se partage) et
+ *    **supprimer**. La suppression est en **deux temps** : le premier clic arme, le second exécute.
+ *    C'est une écriture destructive, elle ne doit pas partir d'un survol mal placé ;
+ *  - une session **occupée** (`/session/status`) montre l'indicateur d'activité et refuse le
+ *    renommage et la suppression : deux écritures concurrentes sur la même session n'ont pas de sens.
  *
- * `tabbable` vient du rail : il décide **quelle** ligne est l'arrêt de tabulation. La partie ne fait
- * que le transmettre — elle n'a pas à savoir où en est le focus.
+ * Les commandes sont dans le créneau `action` de `ui/Row`, révélé au survol **et au focus clavier**.
+ * Elles ne changent jamais la hauteur de la ligne : leur place est réservée en opacité.
  */
 export function ProjectBlock(props: {
   group: ProjectGroup
@@ -24,24 +29,95 @@ export function ProjectBlock(props: {
   openIds: readonly string[]
   expanded: boolean
   now: number
-  /** Une seule ligne tabulable par liste ; le rail décide laquelle. */
   tabbable: (key: string) => boolean
   onToggleProject: (id: string) => void
   onSelectSession: (id: string) => void
   onShowMore: (id: string) => void
   onShowLess: (id: string) => void
   onNewSession: () => void
+  onRename: (id: string, title: string) => void
+  onDelete: (id: string) => void
+  onCopy: (value: string, label: string) => void
+  onScope: (path: string) => void
 }) {
+  const [renamingId, setRenamingId] = createSignal<string>()
+  const [confirmingId, setConfirmingId] = createSignal<string>()
+
   const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds)
   const slice = () => sliceSessions(props.group, props.expanded, props.activeSessionId)
   const projectKey = () => `p:${props.group.id}`
-  /**
-   * Le compte vient de ce qui est **réellement affiché**, pas de `total − 3` : dès que la session
-   * active est épinglée, quatre lignes sont visibles et le libellé « Show 22 more » annonçait un de
-   * trop (mesuré : 25 au total, 4 montrées, libellé à 22). Un compteur qui ne compte pas ce qu'il dit
-   * est une petite erreur qui coûte la confiance dans le reste.
-   */
   const label = () => moreLabel(props.group.sessions.length - slice().shown.length, props.expanded)
+
+  const projectActions = () => {
+    // `Show` ne rétrécit pas le type de `props.group.path` : on lit une valeur sûre, et c'est elle
+    // que les rappels capturent. Un chemin vide ne produit aucune commande, pas un bouton mort.
+    const path = () => props.group.path ?? ""
+
+    return (
+      <div class="rail-row-actions">
+        <Show when={path()}>
+          <RowAction
+            icon="folder-plus"
+            label={`Scope to ${props.group.name}`}
+            title="Scope the rail to this folder"
+            onClick={() => props.onScope(path())}
+          />
+          <RowAction
+            icon="copy"
+            label={`Copy path of ${props.group.name}`}
+            title={path()}
+            onClick={() => props.onCopy(path(), "Path copied")}
+          />
+        </Show>
+      </div>
+    )
+  }
+
+  const sessionActions = (session: SessionEntry) => (
+    <div class="rail-row-actions">
+      <Show
+        when={confirmingId() === session.id}
+        fallback={
+          <>
+            <Show when={!session.busy}>
+              <RowAction
+                icon="pencil"
+                label={`Rename ${session.title}`}
+                onClick={() => {
+                  setRenamingId(session.id)
+                  setConfirmingId()
+                }}
+              />
+              <RowAction
+                icon="trash"
+                label={`Delete ${session.title}`}
+                danger
+                onClick={() => setConfirmingId(session.id)}
+              />
+            </Show>
+            <RowAction
+              icon="copy"
+              label={`Copy link to ${session.title}`}
+              title={`#/s/${session.id}`}
+              onClick={() => props.onCopy(`#/s/${session.id}`, "Session link copied")}
+            />
+          </>
+        }
+      >
+        <span class="rail-confirm">Delete?</span>
+        <RowAction
+          icon="trash"
+          label={`Confirm deleting ${session.title}`}
+          danger
+          onClick={() => {
+            setConfirmingId()
+            props.onDelete(session.id)
+          }}
+        />
+        <RowAction icon="back" label="Cancel" onClick={() => setConfirmingId()} />
+      </Show>
+    </div>
+  )
 
   return (
     <div class="rail-group">
@@ -53,7 +129,8 @@ export function ProjectBlock(props: {
         expanded={!collapsed()}
         rowKey={projectKey()}
         tabbable={props.tabbable(projectKey())}
-        title={props.group.name}
+        title={props.group.path || props.group.name}
+        action={projectActions()}
         onClick={() => props.onToggleProject(props.group.id)}
       />
 
@@ -69,23 +146,35 @@ export function ProjectBlock(props: {
             </p>
           }
         >
-          {/* Le groupe porte le nom de son projet : un lecteur d'écran annonce « groupe,
-              opencode-fork » en entrant dans les sessions, au lieu de les lire à la suite du reste
-              du rail sans dire à quoi elles appartiennent. */}
           <div class="rail-sessions" role="group" aria-label={props.group.name}>
             <For each={slice().shown}>
               {(session: SessionEntry) => (
-                <Row
-                  depth={1}
-                  label={session.title}
-                  meta={formatAgo(props.now, session.updatedAt)}
-                  busy={session.busy}
-                  active={session.id === props.activeSessionId}
-                  rowKey={`s:${session.id}`}
-                  tabbable={props.tabbable(`s:${session.id}`)}
-                  title={session.title}
-                  onClick={() => props.onSelectSession(session.id)}
-                />
+                <Show
+                  when={renamingId() === session.id}
+                  fallback={
+                    <Row
+                      depth={1}
+                      label={session.title}
+                      meta={formatAgo(props.now, session.updatedAt)}
+                      busy={session.busy}
+                      active={session.id === props.activeSessionId}
+                      rowKey={`s:${session.id}`}
+                      tabbable={props.tabbable(`s:${session.id}`)}
+                      title={session.title}
+                      action={sessionActions(session)}
+                      onClick={() => props.onSelectSession(session.id)}
+                    />
+                  }
+                >
+                  <RenameField
+                    value={session.title}
+                    onCommit={(title) => {
+                      setRenamingId()
+                      props.onRename(session.id, title)
+                    }}
+                    onCancel={() => setRenamingId()}
+                  />
+                </Show>
               )}
             </For>
 

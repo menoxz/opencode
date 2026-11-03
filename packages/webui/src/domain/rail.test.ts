@@ -1,5 +1,13 @@
 import { describe, expect, test } from "vitest"
-import { baseName, MAX_PROJECTS, MAX_SESSIONS_PER_PROJECT, projectName, projectRail, sessionTime } from "./rail"
+import {
+  baseName,
+  MAX_PROJECTS,
+  MAX_SESSIONS_PER_PROJECT,
+  projectName,
+  projectPath,
+  projectRail,
+  sessionTime,
+} from "./rail"
 import type { ApiProject, ApiSession } from "../transport/rail"
 
 /**
@@ -66,12 +74,44 @@ describe("sessionTime", () => {
   })
 })
 
+describe("projectPath", () => {
+  test("le worktree du projet", () => {
+    expect(projectPath(project("a", "C:/jeanluc/opencode-fork"), [])).toBe("C:/jeanluc/opencode-fork")
+  })
+
+  test("le worktree racine ne compte pas : il ne désigne aucun dossier de travail", () => {
+    const sessions = [session("s1", "global", 10, { directory: "C:\\jeanluc" })]
+    expect(projectPath(project("global", "/"), sessions)).toBe("C:\\jeanluc")
+  })
+
+  test("sans projet connu, le dossier d'une session", () => {
+    expect(projectPath(undefined, [session("s1", "x", 1, { directory: "C:/jeanluc/x" })])).toBe("C:/jeanluc/x")
+  })
+
+  test("aucun dossier connable : chaîne vide, jamais un chemin inventé", () => {
+    expect(projectPath(undefined, [])).toBe("")
+  })
+})
+
 describe("projectRail", () => {
   const projects = [project("p1", "C:/jeanluc/opencode-fork"), project("p2", "C:/jeanluc/MCP-server")]
 
-  test("regroupe par projet et nomme avec le dossier", () => {
-    const out = projectRail([session("s1", "p1", 10), session("s2", "p2", 20)], projects)
-    expect(out.map((entry) => entry.name)).toEqual(["MCP-server", "opencode-fork"])
+  test("marque les sessions occupées, et seulement celles-là", () => {
+    const out = projectRail([session("s1", "p1", 10), session("s2", "p1", 20)], projects, new Set(["s2"]))
+    expect(out[0].sessions.map((entry) => [entry.id, entry.busy])).toEqual([
+      ["s2", true],
+      ["s1", false],
+    ])
+  })
+
+  test("sans statut connu, aucune session n'est marquée occupée", () => {
+    const out = projectRail([session("s1", "p1", 10)], projects)
+    expect(out[0].sessions[0].busy).toBe(false)
+  })
+
+  test("chaque projet porte son dossier", () => {
+    const out = projectRail([session("s1", "p1", 10)], projects)
+    expect(out[0].path).toBe("C:/jeanluc/opencode-fork")
   })
 
   test("les projets sont triés par activité la plus récente", () => {

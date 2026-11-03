@@ -41,6 +41,16 @@ export function Rail(props: {
   onSelectSession: (id: string) => void
   onServer: () => void
   onHide: () => void
+  /** Renommer une session — `PATCH /session/{id}`. */
+  onRename?: (id: string, title: string) => void
+  /** Supprimer une session — `DELETE /session/{id}`, en deux temps dans l'interface. */
+  onDelete?: (id: string) => void
+  /** Copier dans le presse-papiers, avec retour visuel. */
+  onCopy?: (value: string, label: string) => void
+  /** Restreindre le rail à un dossier. */
+  onScope?: (path: string) => void
+  /** Le serveur ne répond plus : l'état est distinct d'une erreur de chargement. */
+  offline?: boolean
   scope?: string
   onClearScope?: () => void
   onRetry?: () => void
@@ -105,6 +115,11 @@ export function Rail(props: {
 
       <div class="rail-actions">
         <NewSessionButton onClick={props.onNewSession} disabled={props.state === "loading"} />
+        <Show when={props.offline}>
+          <p class="rail-offline" role="status">
+            Server unreachable — changes are paused.
+          </p>
+        </Show>
       </div>
 
       <nav
@@ -159,6 +174,10 @@ export function Rail(props: {
                   onShowMore={(id) => setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))}
                   onShowLess={(id) => setExpandedIds((current) => current.filter((entry) => entry !== id))}
                   onNewSession={props.onNewSession}
+                  onRename={(id, title) => props.onRename?.(id, title)}
+                  onDelete={(id) => props.onDelete?.(id)}
+                  onCopy={(value, label) => props.onCopy?.(value, label)}
+                  onScope={(path) => props.onScope?.(path)}
                 />
               )}
             </For>

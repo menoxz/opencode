@@ -1,8 +1,7 @@
 import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { Shell } from "./shell/Shell"
 import { Brand } from "./shell/Brand"
-import { FolderSheet } from "./shell/FolderSheet"
-import { ServerSheet } from "./shell/ServerSheet"
+import { AppOverlays } from "./shell/AppOverlays"
 import { Rail } from "./screens/rail/Rail"
 import { Home } from "./screens/home/Home"
 import { Thread } from "./screens/thread/Thread"
@@ -10,8 +9,10 @@ import { projectRail } from "./domain/rail"
 import { formatRoute, parseRoute, type Route } from "./domain/route"
 import { patchRailState, readRailState } from "./screens/rail/persist"
 import { isInside } from "./transport/folder"
-import { createSession, fetchRail } from "./transport/rail"
+import { fetchRail } from "./transport/rail"
+import { fetchBusySessionIds } from "./transport/session"
 import { fetchServerInfo } from "./transport/system"
+import { createRailActions } from "./screens/rail/actions"
 
 /**
  * Le point de composition — la coque porte deux zones, et trois responsabilités.
@@ -40,6 +41,12 @@ export default function App() {
   const initialHash = typeof location === "undefined" ? undefined : location.hash
   const [route, setRoute] = createSignal<Route>(parseRoute(initialHash))
   const [payload, { refetch }] = createResource(load)
+  /**
+   * Les sessions occupées. Ressource **séparée** de la liste : si `/session/status` échoue, le rail
+   * affiche ses sessions sans indicateur d'activité — il ne tombe pas en erreur pour un statut
+   * manquant. Un ensemble vide est donc un cas normal.
+   */
+  const [busy, { refetch: refetchBusy }] = createResource(() => fetchBusySessionIds().catch(() => new Set<string>()))
   const [serverInfo] = createResource(() => fetchServerInfo())
   const [sheet, setSheet] = createSignal<"folder" | "server">()
   /**
@@ -51,6 +58,10 @@ export default function App() {
   const [railHidden, setRailHidden] = createSignal(readRailState().hidden)
   const [scope, setScope] = createSignal<string | undefined>(readRailState().scope)
   const [failure, setFailure] = createSignal<string>()
+  /** Retour bref d'une action réussie (« Path copied ») : un échec va dans `failure`, un succès ici. */
+  const [notice, setNotice] = createSignal<string>()
+  /** `navigator.onLine` n'est qu'un indice ; il est complété par l'échec de chargement. */
+  const [online, setOnline] = createSignal(typeof navigator === "undefined" ? true : navigator.onLine !== false)
 
   createEffect(() => {
     patchRailState({ hidden: railHidden(), scope: scope() })
@@ -76,9 +87,20 @@ export default function App() {
     }
     window.addEventListener("hashchange", onHash)
     window.addEventListener("keydown", onKey)
+    /**
+     * Hors ligne : deux sources, parce qu'aucune ne suffit. `navigator.onLine` sait que la machine a
+     * perdu son réseau ; l'échec de chargement sait que le **serveur** ne répond plus alors que le
+     * réseau est bon. L'état affiché est la réunion des deux (voir `offline()`).
+     */
+    const onOnline = () => setOnline(true)
+    const onOffline = () => setOnline(false)
+    window.addEventListener("online", onOnline)
+    window.addEventListener("offline", onOffline)
     onCleanup(() => {
       window.removeEventListener("hashchange", onHash)
       window.removeEventListener("keydown", onKey)
+      window.removeEventListener("online", onOnline)
+      window.removeEventListener("offline", onOffline)
     })
   })
 
@@ -87,7 +109,7 @@ export default function App() {
   const groups = createMemo(() => {
     const root = scope()
     const scoped = root ? sessions().filter((session) => isInside(session.directory ?? "", root)) : sessions()
-    return projectRail(scoped, payload()?.projects ?? [])
+    return projectRail(scoped, payload()?.projects ?? [], busy() ?? new Set())
   })
 
   const activeSessionId = () => {
@@ -126,16 +148,23 @@ export default function App() {
     return cause instanceof Error ? cause.message : String(cause)
   }
 
-  const start = async () => {
-    setFailure()
-    try {
-      const session = await createSession({ title: "New session" })
-      await refetch()
-      go({ name: "thread", sessionId: session.id })
-    } catch (cause) {
-      setFailure(`Could not create a session — ${cause instanceof Error ? cause.message : String(cause)}`)
-    }
-  }
+  /** Hors ligne = réseau perdu **ou** serveur injoignable. Distinct d'une erreur de lecture. */
+  const offline = () => !online() || payload.error !== undefined
+
+  /**
+   * Les quatre écritures de la sidebar — créer, renommer, supprimer, copier — vivent dans
+   * `screens/rail/actions.ts`. Même forme, même exigence : un échec se voit dans le rail, un succès se
+   * dit une seconde. Les définir ici portait la composition à 281 lignes, au-dessus du plafond de 250.
+   */
+  const { start, rename, remove, copy } = createRailActions({
+    refetch,
+    refetchBusy: () => void refetchBusy(),
+    openSession: (id) => go({ name: "thread", sessionId: id }),
+    backHome: () => go({ name: "home" }),
+    currentSessionId: activeSessionId,
+    fail: (message) => setFailure(message),
+    notify: (message) => setNotice(message),
+  })
 
   return (
     <Shell
@@ -164,6 +193,11 @@ export default function App() {
           onSelectSession={(id) => go({ name: "thread", sessionId: id })}
           onServer={() => setSheet("server")}
           onHide={() => setRailHidden(true)}
+          onRename={(id, title) => void rename(id, title)}
+          onDelete={(id) => void remove(id)}
+          onCopy={(value, label) => void copy(value, label)}
+          onScope={(path) => setScope(path)}
+          offline={offline()}
           onRetry={() => {
             setFailure()
             void refetch()
@@ -171,29 +205,30 @@ export default function App() {
         />
       }
       overlay={
-        <>
-          <FolderSheet
-            open={sheet() === "folder"}
-            start={serverInfo()?.worktree ?? ""}
-            scope={scope()}
-            onClose={() => setSheet()}
-            onUse={(path) => {
+        <AppOverlays
+          notice={notice()}
+          folder={{
+            open: sheet() === "folder",
+            start: serverInfo()?.worktree ?? "",
+            scope: scope(),
+            onClose: () => setSheet(),
+            onUse: (path) => {
               setScope(path)
               setSheet()
-            }}
-            onClearScope={() => setScope()}
-          />
-          <ServerSheet
-            open={sheet() === "server"}
-            info={serverInfo()}
-            loading={serverInfo.loading}
-            sessions={payload()?.sessions.length ?? 0}
-            projects={payload()?.projects.length ?? 0}
-            scope={scope()}
-            onClearScope={() => setScope()}
-            onClose={() => setSheet()}
-          />
-        </>
+            },
+            onClearScope: () => setScope(),
+          }}
+          server={{
+            open: sheet() === "server",
+            info: serverInfo(),
+            loading: serverInfo.loading,
+            sessions: payload()?.sessions.length ?? 0,
+            projects: payload()?.projects.length ?? 0,
+            scope: scope(),
+            onClearScope: () => setScope(),
+            onClose: () => setSheet(),
+          }}
+        />
       }
     >
       <Show

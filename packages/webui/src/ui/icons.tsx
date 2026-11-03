@@ -27,6 +27,9 @@ export type IconName =
   | "back"
   | "send"
   | "refresh"
+  | "pencil"
+  | "trash"
+  | "copy"
 
 const PATHS: Record<IconName, string> = {
   plus: "M8 3.4v9.2M3.4 8h9.2",
@@ -51,6 +54,12 @@ const PATHS: Record<IconName, string> = {
   send: "M8 13V3.4M4.4 7 8 3.4 11.6 7",
   // Flèche circulaire : recharger. Le trait est interrompu pour rester lisible à 16 px.
   refresh: "M12.9 8a4.9 4.9 0 1 1-1.5-3.5M12.9 3.1v2.4h-2.4",
+  // Crayon : renommer. Corps oblique + pointe, lisible à 14 px.
+  pencil: "M10.6 2.9l2.5 2.5-7.3 7.3-3 .5.5-3z",
+  // Corbeille : supprimer. Couvercle, corps, deux traits intérieurs.
+  trash: "M3.2 4.8h9.6M6.4 4.8V3.4h3.2v1.4M4.6 4.8l.6 8.1h5.6l.6-8.1M6.9 7.2v3.4M9.1 7.2v3.4",
+  // Deux feuilles : copier.
+  copy: "M5.6 5.6h6.8v7.2H5.6zM3.6 10.4V3.2h7.2",
 }
 
 export function Icon(props: { name: IconName; size?: number }) {
