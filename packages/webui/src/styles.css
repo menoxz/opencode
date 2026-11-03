@@ -205,7 +205,7 @@ textarea {
   gap: 8px;
   padding: 8px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-2);
   color: var(--text-2);
   font-size: var(--fs-base);
@@ -213,7 +213,7 @@ textarea {
 
 .rail-button:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .rail-button.active {
@@ -248,7 +248,7 @@ textarea {
   font-weight: 500;
   /* Le liseré : une surface éclairée par le haut, pas un aplat. C'est ce qui sépare un bouton
      primaire d'une zone de fond sans recourir à une couleur. */
-  box-shadow: inset 0 1px 0 #ffffff14;
+  box-shadow: inset 0 1px 0 var(--wash-6);
   transition: background 120ms ease;
 }
 
@@ -278,7 +278,7 @@ textarea {
   margin-left: 8px;
   padding: 2px 4px;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   color: var(--text-3);
   font-size: var(--fs-meta);
   letter-spacing: 0.06em;
@@ -317,7 +317,7 @@ textarea {
   gap: 8px;
   width: 100%;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-base);
   text-align: left;
@@ -325,7 +325,7 @@ textarea {
 
 .rail-entry:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 /* La ligne du libellé porte désormais les deux gestes — plus de chevron à faire tourner : les
@@ -383,13 +383,13 @@ textarea {
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-3);
 }
 
 .icon-btn:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .ws-input {
@@ -397,7 +397,7 @@ textarea {
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-2);
   color: var(--text-1);
   font-size: var(--fs-base);
@@ -449,7 +449,7 @@ textarea {
   width: 100%;
   padding: 0 8px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-base);
   text-align: left;
@@ -457,7 +457,7 @@ textarea {
 
 .folder-browse-row:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .folder-browse-row svg {
@@ -503,14 +503,14 @@ textarea {
   gap: 8px;
   margin-left: 12px;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-3);
   font-size: var(--fs-note);
 }
 
 .show-more:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .show-more .glyph {
@@ -530,7 +530,7 @@ textarea {
   width: 100%;
   text-align: left;
   padding: 8px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-note);
   line-height: var(--lh-tight);
@@ -539,7 +539,7 @@ textarea {
 
 .nav-head:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .nav-head .glyph {
@@ -578,7 +578,7 @@ textarea {
   width: 100%;
   text-align: left;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-base);
   line-height: var(--lh-tight);
@@ -586,7 +586,7 @@ textarea {
 
 .nav-item:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 /* Inerte : elle le montre et ne répond pas — pas de clic qui ne ferait rien. */
@@ -638,13 +638,13 @@ textarea {
 .ghost {
   color: var(--text-2);
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--fs-base);
 }
 
 .ghost:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .ghost.bordered {
@@ -676,7 +676,7 @@ textarea {
      référence (2026-11-02) : son survol encadre le nom *et* les deux glyphes de droite d'un seul
      rectangle. Le fond vivait sur `.workspace-main`, donc la pastille s'arrêtait avant eux et les
      actions semblaient posées à côté de la ligne plutôt que dessus. */
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   padding-right: 2px;
 }
 
@@ -834,7 +834,7 @@ textarea {
      dossiers — le pas y est le même des deux côtés. À 28 px, quatre titres sur deux lignes de texte
      se lisaient comme un bloc ; l'air entre eux est ce qui les sépare, pas leur indentation. */
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   font-size: var(--fs-base);
   line-height: var(--lh-normal);
@@ -937,7 +937,7 @@ textarea {
   height: 12px;
   border: 2px solid var(--line-2);
   border-top-color: var(--text-2);
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   animation: row-mark-spin 0.9s linear infinite;
 }
 
@@ -1033,35 +1033,35 @@ textarea {
   min-width: 148px;
   padding: 4px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-2);
   /* Une ombre, parce que le menu flotte au-dessus du fil : sans elle, ses bords se confondent avec
      les lignes qu'il recouvre. */
-  box-shadow: 0 10px 24px #00000066;
+  box-shadow: 0 10px 24px var(--shadow-1);
 }
 
 .row-menu-item {
   padding: 8px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-base);
   text-align: left;
 }
 
 .row-menu-item:hover {
-  background: #ffffff0f;
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
 .row-menu-item.danger:hover {
-  color: #f85149;
+  color: var(--danger);
 }
 
 .rename {
   width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-2);
 }
 
@@ -1085,7 +1085,7 @@ textarea {
   border: 1px solid var(--line-2);
   border-radius: var(--radius-control);
   background: var(--bluish-800);
-  box-shadow: 0 8px 24px #00000059;
+  box-shadow: 0 8px 24px var(--shade-3);
   pointer-events: none;
 }
 
@@ -1201,18 +1201,18 @@ textarea {
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
 
 .tj-toggle:hover {
-  background: #ffffff0f;
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
 .tj-toggle.active {
-  background: #ffffff14;
+  background: var(--wash-6);
   color: var(--text-1);
 }
 
@@ -1221,8 +1221,8 @@ textarea {
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
-  border-radius: 8px;
-  background: #ffffff0a;
+  border-radius: var(--radius-control);
+  background: var(--wash-3);
   color: var(--text-3);
 }
 
@@ -1268,7 +1268,7 @@ textarea {
   position: absolute;
   top: 0;
   height: 9px;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   min-width: 2px;
 }
 
@@ -1310,20 +1310,20 @@ textarea {
   align-items: baseline;
   gap: 8px;
   padding: 4px 0 4px 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
   cursor: pointer;
 }
 
 .tj-row:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
 }
 
 /* La ligne ouverte dans le panneau. Elle reste marquée pendant qu'on lit son détail : c'est le lien
    entre les deux colonnes — sans elle, on ne saurait plus de quelle ligne on lit le détail. */
 .tj-row.is-selected {
-  background: #ffffff12;
+  background: var(--wash-5);
 }
 
 /* La marge teintée : elle dit le genre d'un coup d'œil, sans lire le badge. */
@@ -1331,7 +1331,7 @@ textarea {
   flex: none;
   align-self: stretch;
   width: 3px;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
 }
 
 .row-user .tj-mark {
@@ -1347,7 +1347,7 @@ textarea {
 }
 
 .row-error .tj-mark {
-  background: #f85149;
+  background: var(--danger);
 }
 
 .tj-bullet {
@@ -1358,25 +1358,25 @@ textarea {
 .tj-badge {
   flex: none;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   font-size: var(--fs-meta);
   font-weight: 600;
   letter-spacing: 0.06em;
 }
 
 .badge-user {
-  color: var(--fam-ask);
-  background: #7c5cff1f;
+  color: var(--text-2);
+  background: var(--fam-ask-wash);
 }
 
 .badge-assistant {
-  color: var(--fam-read);
-  background: #4d7cfe1f;
+  color: var(--info);
+  background: var(--fam-read-wash);
 }
 
 .badge-tool {
-  color: var(--fam-shell);
-  background: #3fb9501f;
+  color: var(--ok);
+  background: var(--fam-shell-wash);
 }
 
 .tj-content {
@@ -1566,8 +1566,8 @@ textarea {
   padding: 8px 12px;
   max-height: 320px;
   overflow: auto;
-  border-radius: 8px;
-  background: #ffffff0a;
+  border-radius: var(--radius-control);
+  background: var(--wash-3);
   color: var(--text-2);
   font-family: var(--mono);
   font-size: var(--fs-meta);
@@ -1616,18 +1616,18 @@ textarea {
 
 .trace-filter {
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
 
 .trace-filter:hover {
-  background: #ffffff0f;
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
 .trace-filter.active {
-  background: var(--grad-active);
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
@@ -1683,19 +1683,19 @@ textarea {
 
 /* La couleur dit l'issue, et **seulement** l'issue. */
 .tone-error {
-  color: #f85149;
+  color: var(--danger);
 }
 
 .tone-warning {
-  color: var(--fam-write);
+  color: var(--warn);
 }
 
 .tone-success {
-  color: var(--fam-shell);
+  color: var(--ok);
 }
 
 .tone-suggestion {
-  color: var(--fam-read);
+  color: var(--info);
 }
 
 .trace-empty {
@@ -1721,19 +1721,19 @@ textarea {
 .rail-nav .nav-item {
   flex: 1;
   padding: 8px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--fs-meta);
   color: var(--text-2);
   text-align: center;
 }
 
 .rail-nav .nav-item:hover {
-  background: #ffffff0f;
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
 .rail-nav .nav-item.active {
-  background: var(--grad-active);
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
@@ -1878,7 +1878,7 @@ textarea {
   max-width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--bg-2);
   color: var(--text-3);
   font-size: var(--fs-note);
@@ -1886,7 +1886,7 @@ textarea {
 }
 
 .folder-trigger:hover {
-  background: #ffffff0a;
+  background: var(--wash-3);
   color: var(--text-2);
 }
 
@@ -1910,9 +1910,9 @@ textarea {
   z-index: 40;
   padding: 8px;
   border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--bg-1);
-  box-shadow: 0 14px 34px #00000059;
+  box-shadow: 0 14px 34px var(--shade-3);
 }
 
 .folder-list {
@@ -1925,14 +1925,14 @@ textarea {
   align-items: center;
   gap: 8px;
   padding: 8px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-3);
   font-size: var(--fs-base);
   cursor: pointer;
 }
 
 .folder-row.is-active {
-  background: #ffffff0f;
+  background: var(--wash-4);
 }
 
 .folder-row-name {
@@ -2025,7 +2025,7 @@ textarea {
 .home-composer {
   padding: 12px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--bg-1);
 }
 
@@ -2115,16 +2115,16 @@ textarea {
   color: var(--text-3);
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
 }
 
 .copy-icon:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .copy-icon.done {
-  color: var(--brand-3);
+  color: var(--text-1);
 }
 
 .copy-icon.failed {
@@ -2147,13 +2147,13 @@ textarea {
      même densité. Elle était restée à 3px alors que ses deux jumelles sont passées à 1px. */
   padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-3);
   font-size: var(--fs-base);
 }
 
 .injections-head:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
   color: var(--text-2);
 }
 
@@ -2201,7 +2201,7 @@ textarea {
 /* Barre de proportion : trois pixels suffisent à montrer qui prend la place. */
 .inj-bar {
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--line-1);
   overflow: hidden;
 }
@@ -2253,7 +2253,7 @@ textarea {
   gap: 8px;
   padding: 4px 8px;
   border: 1px solid var(--line-1);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--text-2);
   font-size: var(--fs-base);
 }
@@ -2262,7 +2262,7 @@ textarea {
   width: 22px;
   height: 22px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .chip-name {
@@ -2297,13 +2297,13 @@ textarea {
      à chaque entrée. Mesuré : 3+3+2 = 8px entre deux appels, ramenés à 2px. */
   padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-base);
 }
 
 .tool-line:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
   color: var(--text-1);
 }
 
@@ -2529,7 +2529,7 @@ textarea {
   max-height: 280px;
   overflow: auto;
   background: var(--bg-1);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-family: var(--mono);
   font-size: var(--fs-note);
@@ -2562,13 +2562,13 @@ textarea {
   text-align: left;
   padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-3);
   font-size: var(--fs-base);
 }
 
 .reasoning-line:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
   color: var(--text-2);
 }
 
@@ -2610,14 +2610,14 @@ textarea {
   text-align: left;
   padding: 2px 8px;
   margin-left: -6px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-3);
   font-size: var(--fs-note);
   font-variant-numeric: tabular-nums;
 }
 
 .step-head:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
   color: var(--text-2);
 }
 
@@ -2688,11 +2688,11 @@ textarea {
   color: var(--text-2);
   background: transparent;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .tool-reveal:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
 }
 
 /* Un patch est un contenu : les fichiers changés, jamais un état interne. */
@@ -2750,7 +2750,7 @@ textarea {
   padding: 16px 16px;
   background: var(--bg-1);
   border: 1px solid var(--line-2);
-  border-left: 2px solid var(--brand-1);
+  border-left: 2px solid var(--text-1);
   border-radius: var(--radius);
 }
 
@@ -2789,16 +2789,16 @@ textarea {
   text-align: left;
   background: transparent;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .question-option:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
 }
 
 .question-option.picked {
-  border-color: var(--brand-1);
-  background: var(--grad-active);
+  border-color: var(--text-1);
+  background: var(--wash-4);
 }
 
 .question-label {
@@ -2818,7 +2818,7 @@ textarea {
   color: var(--text-1);
   background: var(--bg-0);
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .question-actions {
@@ -2843,18 +2843,18 @@ textarea {
   color: var(--text-3);
   background: transparent;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   white-space: nowrap;
 }
 
 .copy:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
   color: var(--text-2);
 }
 
 .copy.done {
-  color: var(--brand-3);
-  border-color: var(--brand-3);
+  color: var(--text-1);
+  border-color: var(--text-1);
 }
 
 .copy.failed {
@@ -2943,7 +2943,7 @@ textarea {
 }
 
 .composer-input::selection {
-  background: var(--brand-1);
+  background: var(--text-1);
   color: transparent;
 }
 
@@ -2958,12 +2958,12 @@ textarea {
    soulignement d'un lien est admis, il ne change pas les métriques. */
 .mk-plain { color: var(--text-1); }
 .mk-marker { color: var(--text-3); }
-.mk-heading { color: var(--brand-3); }
-.mk-code { color: var(--brand-3); }
+.mk-heading { color: var(--text-1); }
+.mk-code { color: var(--text-1); }
 .mk-block { color: var(--text-2); }
 .mk-quote { color: var(--text-2); }
-.mk-link { color: var(--brand-1); text-decoration: underline; }
-.mk-strong { color: var(--brand-1); }
+.mk-link { color: var(--text-1); text-decoration: underline; }
+.mk-strong { color: var(--text-1); }
 .mk-em { color: var(--text-2); }
 
 /* ---- Le badge de type d'un document (§14) ----
@@ -2979,17 +2979,17 @@ textarea {
   font-weight: 600;
   letter-spacing: 0.03em;
   text-align: center;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
 }
 
-.doc-code { color: var(--fam-read); background: #4d7cfe1f; }
-.doc-markup { color: var(--fam-goal); background: #ff8f401f; }
+.doc-code { color: var(--info); background: var(--fam-read-wash); }
+.doc-markup { color: var(--text-2); background: var(--fam-goal-wash); }
 .doc-style { color: var(--fam-search); background: #22d3ee1f; }
-.doc-data { color: var(--fam-write); background: #f7ad311f; }
-.doc-docs { color: var(--text-2); background: #ffffff14; }
-.doc-shell { color: var(--fam-shell); background: #3fb9501f; }
+.doc-data { color: var(--warn); background: #f7ad311f; }
+.doc-docs { color: var(--text-2); background: var(--wash-6); }
+.doc-shell { color: var(--ok); background: var(--fam-shell-wash); }
 .doc-media { color: var(--fam-web); background: #a371f71f; }
-.doc-other { color: var(--text-3); background: #ffffff0f; }
+.doc-other { color: var(--text-3); background: var(--wash-4); }
 
 .docs-list li {
   align-items: center;
@@ -3011,7 +3011,7 @@ textarea {
   padding: 12px 12px;
   background: var(--bg-1);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 
 .pending {
@@ -3058,12 +3058,12 @@ textarea {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   color: var(--text-2);
 }
 
 .attach:hover {
-  background: #ffffff0f;
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
@@ -3079,7 +3079,7 @@ textarea {
 
 .primary {
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--text-1);
   color: var(--bg-0);
   font-size: var(--fs-base);
@@ -3117,7 +3117,7 @@ textarea {
 }
 
 .composer-picks .pick-trigger:hover {
-  background: #ffffff0f;
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
@@ -3135,7 +3135,7 @@ textarea {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--text-1);
   color: var(--bg-0);
 }
@@ -3250,14 +3250,14 @@ textarea {
   gap: 12px;
   width: 100%;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   text-align: left;
   font-size: var(--fs-note);
   color: var(--text-1);
 }
 
 .suggest-row.is-active {
-  background: #ffffff0f;
+  background: var(--wash-4);
 }
 
 .suggest-name {
@@ -3326,7 +3326,7 @@ textarea {
   margin: 0;
   padding: 8px 12px;
   background: var(--bg-0);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
   color: var(--text-2);
@@ -3395,7 +3395,7 @@ textarea {
 .sheet-scrim {
   position: fixed;
   inset: 0;
-  background: #00000073;
+  background: var(--overlay-1);
   z-index: 20;
 }
 
@@ -3410,7 +3410,7 @@ textarea {
   flex-direction: column;
   background: var(--bg-1);
   border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   z-index: 21;
   overflow: hidden;
 }
@@ -3587,14 +3587,14 @@ textarea {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #ffffff14;
+  background: var(--wash-6);
   background-clip: content-box;
   border: 3px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: #ffffff2e;
+  background: var(--overlay-2);
 }
 
 /* Les rails et les coins restent transparents : le fond du bloc doit passer au travers, sinon la
@@ -3671,7 +3671,7 @@ textarea {
   gap: 8px;
   width: 100%;
   padding: 8px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-3);
   font-size: var(--fs-note);
   text-align: left;
@@ -3691,7 +3691,7 @@ textarea {
 
 .sheet-tab:hover {
   color: var(--text-1);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .sheet-tab.active {
@@ -3750,8 +3750,8 @@ textarea {
   min-width: 0;
   padding: 8px 8px;
   border: 1px solid var(--line-1);
-  border-radius: 8px;
-  background: #0000001a;
+  border-radius: var(--radius-control);
+  background: var(--shade-2);
   color: var(--text-1);
   font-size: var(--fs-base);
 }
@@ -3797,7 +3797,7 @@ textarea {
   position: absolute;
   inset: 0;
   border: 1px solid var(--line-2);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg-2);
   transition: background 0.12s;
 }
@@ -3809,7 +3809,7 @@ textarea {
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--text-3);
   transition: transform 0.12s, background 0.12s;
 }
@@ -3851,8 +3851,8 @@ textarea {
   width: 100%;
   padding: 8px 8px;
   border: 1px solid var(--line-1);
-  border-radius: 8px;
-  background: #0000001a;
+  border-radius: var(--radius-control);
+  background: var(--shade-2);
   color: var(--text-1);
   font-size: var(--fs-base);
   text-align: left;
@@ -3881,9 +3881,9 @@ textarea {
   position: fixed;
   z-index: 60;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-1);
-  box-shadow: 0 14px 36px #000000a6;
+  box-shadow: 0 14px 36px var(--shadow-2);
 }
 
 .pick-filter {
@@ -3934,7 +3934,7 @@ textarea {
   align-items: center;
   gap: 8px;
   padding: 8px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-base);
   cursor: default;
@@ -4032,15 +4032,15 @@ textarea {
   gap: 4px;
   padding: 12px;
   border: 1px solid var(--line-1);
-  border-radius: 8px;
-  background: #00000014;
+  border-radius: var(--radius-control);
+  background: var(--shade-1);
   color: var(--text-1);
   text-align: left;
 }
 
 .prov-tile:hover {
   border-color: var(--line-2);
-  background: #ffffff08;
+  background: var(--wash-2);
 }
 
 .prov-tile:focus-visible {
@@ -4072,7 +4072,7 @@ textarea {
 .prov-dot {
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: currentColor;
 }
 
@@ -4156,7 +4156,7 @@ textarea {
   max-height: 16rem;
   overflow-y: auto;
   border: 1px solid var(--line-1);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .prov-model {
@@ -4195,13 +4195,13 @@ textarea {
 .sheet-err {
   margin: 0 0 8px;
   padding: 4px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--fs-note);
 }
 
 .sheet-ok {
   color: var(--text-2);
-  background: #ffffff0a;
+  background: var(--wash-3);
 }
 
 .sheet-err {
@@ -4353,7 +4353,7 @@ textarea {
   max-width: var(--measure);
   margin: 0 auto;
   border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--bg-1);
   overflow: hidden;
 }
@@ -4381,7 +4381,7 @@ textarea {
 }
 
 .plan-head:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
   color: var(--text-1);
 }
 
@@ -4458,7 +4458,7 @@ textarea {
 
 /* Fait : le texte s'éteint, mais reste lisible — on doit pouvoir relire ce qui a été fait. */
 .plan-item.st-completed .plan-glyph {
-  color: var(--fam-shell);
+  color: var(--ok);
 }
 
 .plan-item.st-completed .plan-text {
@@ -4477,7 +4477,7 @@ textarea {
 
 /* Le hors-périmètre : ce qui ne sera **pas** fait. Il se lit comme une exclusion. */
 .plan-item.out .plan-glyph {
-  color: #f85149;
+  color: var(--danger);
 }
 
 .plan-body {
@@ -4514,7 +4514,7 @@ textarea {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   font-size: var(--fs-meta);
   line-height: 1;
   /* Le glyphe est **dans** la case et n'en sort jamais : c'est la case qui porte l'état. */
@@ -4531,8 +4531,8 @@ textarea {
 /* En cours : la case est **vide mais allumée**. Le travail qui se fait se distingue du travail
    qui reste, sans se confondre avec celui qui est fini. */
 .todo-box.doing {
-  border-color: #4c8dff;
-  color: #4c8dff;
+  border-color: var(--info);
+  color: var(--info);
 }
 
 .todo-box.off {
@@ -4551,14 +4551,14 @@ textarea {
 .plan-progress {
   height: 3px;
   margin: 0 12px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   background: var(--line-1);
   overflow: hidden;
 }
 
 .plan-progress-fill {
   height: 100%;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   background: var(--text-2);
   transition: width 0.2s ease;
 }
@@ -4588,7 +4588,7 @@ textarea {
   width: 100%;
   padding: 4px 8px;
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--bg-0);
   color: var(--text-1);
   font: inherit;
@@ -4644,7 +4644,7 @@ textarea {
 
 .plan-save {
   padding: 4px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--text-1);
   color: var(--bg-0);
   font-size: var(--fs-note);
@@ -4709,11 +4709,11 @@ textarea {
 }
 
 .files-total .add {
-  color: var(--fam-shell);
+  color: var(--ok);
 }
 
 .files-total .del {
-  color: #f85149;
+  color: var(--danger);
 }
 
 .files-list {
@@ -4730,7 +4730,7 @@ textarea {
   align-items: baseline;
   gap: 8px;
   padding: 2px 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
   font-size: var(--fs-note);
   color: var(--text-2);
 }
@@ -4742,7 +4742,7 @@ textarea {
 }
 
 .file-row.is-openable:hover {
-  background: #ffffff08;
+  background: var(--wash-2);
 }
 
 .file-chevron {
@@ -4785,8 +4785,8 @@ textarea {
   padding: 8px 8px;
   max-height: 320px;
   overflow: auto;
-  border-radius: 8px;
-  background: #ffffff08;
+  border-radius: var(--radius-control);
+  background: var(--wash-2);
   font-family: var(--mono);
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
@@ -4812,12 +4812,12 @@ textarea {
 
 .dl-add .dl-sign,
 .dl-add .dl-text {
-  color: var(--fam-shell);
+  color: var(--ok);
 }
 
 .dl-del .dl-sign,
 .dl-del .dl-text {
-  color: #f85149;
+  color: var(--danger);
 }
 
 .dl-hunk .dl-text,
@@ -4896,18 +4896,18 @@ textarea {
 
 .view-item {
   padding: 4px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: var(--fs-note);
   color: var(--text-2);
 }
 
 .view-item:hover {
-  background: #ffffff0f;
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
 .view-item.active {
-  background: var(--grad-active);
+  background: var(--wash-4);
   color: var(--text-1);
 }
 
@@ -4956,8 +4956,8 @@ textarea {
 
 .trace-tag {
   padding: 2px 8px;
-  border-radius: 4px;
-  background: #ffffff14;
+  border-radius: var(--radius-chip);
+  background: var(--wash-6);
   color: var(--text-2);
   font-size: var(--fs-meta);
 }
@@ -5033,9 +5033,9 @@ textarea {
 .trace-error {
   margin: 8px 0 0;
   padding: 8px 8px;
-  border-radius: 8px;
-  background: #f851491a;
-  color: var(--fam-error, #f85149);
+  border-radius: var(--radius-control);
+  background: var(--danger-wash);
+  color: var(--danger);
   font-size: var(--fs-meta);
   overflow-wrap: anywhere;
 }
@@ -5066,11 +5066,11 @@ textarea {
   display: flex;
   gap: 8px;
   padding: 2px 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
 }
 
 .log-row:nth-child(odd) {
-  background: #ffffff05;
+  background: var(--wash-1);
 }
 
 .log-time {
@@ -5152,11 +5152,11 @@ textarea {
   font-family: var(--mono);
   /* Relatif **exprès** : un extrait de code se met à l'échelle de son contexte (dans un titre, il
      suit le titre). `0.9em` plutôt que `0.92em` — un rapport rond se retient et se discute. */
-  font-size: 0.9em;
-  color: var(--brand-3);
+  font-size: var(--fs-note);
+  color: var(--text-1);
   background: var(--bg-0);
   border: 1px solid var(--line-1);
-  border-radius: 4px;
+  border-radius: var(--radius-chip);
 }
 
 .md-block {
@@ -5201,7 +5201,7 @@ textarea {
 }
 
 .md-link {
-  color: var(--brand-1);
+  color: var(--text-1);
   text-decoration: none;
 }
 
@@ -5212,7 +5212,7 @@ textarea {
 .md-image {
   display: block;
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .md-table-wrap {
@@ -5393,7 +5393,7 @@ textarea {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, #ffffff14, transparent);
+  background: linear-gradient(90deg, transparent, var(--wash-6), transparent);
   animation: sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
@@ -5507,4 +5507,42 @@ textarea {
   min-width: 0;
   color: var(--text-2);
   font-size: var(--fs-meta);
+}
+
+/* =============================================================================
+   Jetons de lavis, d'ombre et d'état — ajoutés le 2026-11-03 (ADR-014, étape 1).
+
+   Ces valeurs existaient déjà, écrites en dur dans les règles : un voile blanc translucide ne se
+   relit pas, on ne sait pas si deux blocs partagent le même. Rapatriées ici, elles se comparent.
+
+   Les trois rôles d'état tranchent un mélange qui coûtait cher : une **famille d'outil** teinte une
+   icône, un **état** teinte un mot. Tant que les deux partageaient les mêmes jetons, cinq teintes
+   cohabitaient au même poids — c'est le défaut F1 de l'état des lieux.
+   ============================================================================= */
+:root {
+  --wash-1: #ffffff05;
+  --wash-2: #ffffff08;
+  --wash-3: #ffffff0a;
+  --wash-4: #ffffff0f;
+  --wash-5: #ffffff12;
+  --wash-6: #ffffff14;
+  --overlay-1: #00000073;
+  --overlay-2: #ffffff2e;
+  --shade-1: #00000014;
+  --shade-2: #0000001a;
+  --shade-3: #00000059;
+  --shadow-1: #00000066;
+  --shadow-2: #000000a6;
+  --fam-read-wash: #4d7cfe1f;
+  --fam-shell-wash: #3fb9501f;
+  --fam-goal-wash: #ff8f401f;
+  --fam-ask-wash: #7c5cff1f;
+  --danger-wash: #f851491a;
+  --info: var(--fam-read);
+  --ok: var(--fam-shell);
+  --warn: var(--attention);
+  /* Posés à l'exécution par SessionRow (mesure du survol) : le défaut vit ici, sinon le jeton est
+     référencé sans être défini et le repli masque l'absence. */
+  --row-scroll: 3s;
+  --row-shift: 0px;
 }
