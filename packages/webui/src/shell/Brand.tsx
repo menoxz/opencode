@@ -1,3 +1,5 @@
+import { WordmarkV2 } from "./wordmark-v2"
+
 /**
  * `Brand` — la marque opencode telle qu'elle existe dans le dépôt.
  *
@@ -41,7 +43,10 @@ export function Brand(props: { size?: number }) {
   return (
     <>
       <Mark size={props.size ?? 20} />
-      <img class="brand-wordmark" src="/brand/opencode-wordmark.svg" alt="opencode" />
+      {/* Le wordmark **v2** du projet : `packages/ui/src/v2/components/wordmark-v2.tsx`, copié tel
+          quel. Il porte le « v2 » — l'asset `opencode-wordmark-dark.svg` s'arrête à « opencode ».
+          C'est un SVG à `currentColor`, donc il suit la couleur du texte sans retouche. */}
+      <WordmarkV2 class="brand-wordmark" />
     </>
   )
 }
