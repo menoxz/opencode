@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync, statSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, test } from "vitest"
 
@@ -17,7 +17,23 @@ import { describe, expect, test } from "vitest"
  * Règle de partage : les valeurs nues n'ont le droit d'exister que dans un bloc `:root`, où elles
  * sont **définies une fois et nommées**. Partout ailleurs, on référence.
  */
-const CSS = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8")
+/**
+ * Tous les CSS du paquet, pas seulement `styles.css` : une primitive de `ui/` porte ses propres
+ * règles, et un contrat qui ne lirait que le fichier historique laisserait la porte ouverte
+ * exactement là où les nouvelles surfaces naissent.
+ */
+function cssFiles(dir: string, out: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    const full = resolve(dir, entry)
+    if (statSync(full).isDirectory()) cssFiles(full, out)
+    else if (entry.endsWith(".css")) out.push(full)
+  }
+  return out
+}
+
+const SOURCES = cssFiles(resolve(process.cwd(), "src"))
+if (SOURCES.length === 0) throw new Error("aucun CSS trouvé : le contrat ne balaie rien")
+const CSS = SOURCES.map((file) => readFileSync(file, "utf8")).join("\n")
 
 /** Retire les blocs `:root { … }` (accolades équilibrées) : c'est le seul endroit où une valeur vit. */
 function outsideRoot(css: string): string {
