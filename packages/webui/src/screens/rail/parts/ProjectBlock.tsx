@@ -63,31 +63,36 @@ export function ProjectBlock(props: {
             </p>
           }
         >
-          <For each={slice().shown}>
-            {(session: SessionEntry) => (
-              <Row
-                depth={1}
-                label={session.title}
-                meta={formatAgo(props.now, session.updatedAt)}
-                busy={session.busy}
-                active={session.id === props.activeSessionId}
-                rowKey={`s:${session.id}`}
-                tabbable={props.tabbable(`s:${session.id}`)}
-                title={session.title}
-                onClick={() => props.onSelectSession(session.id)}
-              />
-            )}
-          </For>
+          {/* Le groupe porte le nom de son projet : un lecteur d'écran annonce « groupe,
+              opencode-fork » en entrant dans les sessions, au lieu de les lire à la suite du reste
+              du rail sans dire à quoi elles appartiennent. */}
+          <div class="rail-sessions" role="group" aria-label={props.group.name}>
+            <For each={slice().shown}>
+              {(session: SessionEntry) => (
+                <Row
+                  depth={1}
+                  label={session.title}
+                  meta={formatAgo(props.now, session.updatedAt)}
+                  busy={session.busy}
+                  active={session.id === props.activeSessionId}
+                  rowKey={`s:${session.id}`}
+                  tabbable={props.tabbable(`s:${session.id}`)}
+                  title={session.title}
+                  onClick={() => props.onSelectSession(session.id)}
+                />
+              )}
+            </For>
 
-          <Show when={label()}>
-            <button
-              class="rail-more"
-              aria-expanded={props.expanded ? "true" : "false"}
-              onClick={() => (props.expanded ? props.onShowLess(props.group.id) : props.onShowMore(props.group.id))}
-            >
-              {label()}
-            </button>
-          </Show>
+            <Show when={label()}>
+              <button
+                class="rail-more"
+                aria-expanded={props.expanded ? "true" : "false"}
+                onClick={() => (props.expanded ? props.onShowLess(props.group.id) : props.onShowMore(props.group.id))}
+              >
+                {label()}
+              </button>
+            </Show>
+          </div>
         </Show>
       </Show>
     </div>

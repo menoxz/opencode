@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+import { Show, createEffect } from "solid-js"
 import { Icon } from "../../../ui/icons"
 
 /**
@@ -26,6 +26,18 @@ export function WorkspaceHeader(props: {
   onNewProject?: () => void
   onHide: () => void
 }) {
+  let input: HTMLInputElement | undefined
+
+  /**
+   * Le champ prend le focus **à l'ouverture**. Relevé le 2026-11-03 : `⌘K` affichait bien le champ,
+   * mais le focus restait sur la page — il fallait tabuler pour écrire, ce qui annule l'intérêt du
+   * raccourci. Le focus est posé après le rendu, jamais avant (`queueMicrotask`) : au moment de
+   * l'effet, l'élément n'existe pas encore.
+   */
+  createEffect(() => {
+    if (props.searching) queueMicrotask(() => input?.focus())
+  })
+
   return (
     <div class="rail-nav-head-group">
       <div class="rail-nav-head">
@@ -59,6 +71,7 @@ export function WorkspaceHeader(props: {
           }
         >
           <input
+            ref={input}
             class="rail-search"
             type="search"
             placeholder="Filter sessions"

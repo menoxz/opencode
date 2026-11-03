@@ -132,12 +132,18 @@ describe("Rail", () => {
     dispose()
   })
 
-  test("⌘K ouvre la recherche, comme l'annonce l'infobulle de la loupe", () => {
+  test("⌘K ouvre la recherche, y place le focus, et le champ est nommé", async () => {
     const { root, dispose } = mount(() => <Rail {...railProps()} />)
 
     expect(root.querySelector("input.rail-search")).toBeNull()
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }))
-    expect(root.querySelector("input.rail-search")).not.toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const input = root.querySelector("input.rail-search") as HTMLInputElement
+    expect(input).not.toBeNull()
+    // Le focus, et pas seulement l'affichage : sans lui, le raccourci oblige à tabuler pour écrire.
+    expect(document.activeElement).toBe(input)
+    expect(input.getAttribute("aria-label")).toBe("Filter sessions")
     dispose()
   })
 
@@ -192,6 +198,16 @@ describe("Rail", () => {
     expect(second.root.querySelector(".rail-group > .ui-row")?.getAttribute("aria-expanded")).toBe("true")
     expect([...second.root.querySelectorAll(".ui-row-label")].map((n) => n.textContent)).toContain("Salut")
     second.dispose()
+  })
+
+  test("les sessions dépliées sont un groupe nommé par son projet", () => {
+    const { root, dispose } = mount(() => <Rail {...railProps()} />)
+    click(root.querySelector(".rail-group > .ui-row"))
+
+    const group = root.querySelector('.rail-sessions[role="group"]')
+    expect(group?.getAttribute("aria-label")).toBe("opencode-fork")
+    expect(group?.querySelectorAll(".ui-row.is-nested").length).toBe(2)
+    dispose()
   })
 
   test("l'état d'erreur affiche le message et une reprise", () => {
