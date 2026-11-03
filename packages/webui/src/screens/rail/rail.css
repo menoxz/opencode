@@ -1,0 +1,208 @@
+/* La sidebar — quatre zones (SIDEBAR-CONCEPTION.md §2.1).
+
+   Règle : aucune valeur nue. Couleur, taille, rayon et espacement viennent des jetons ;
+   `styles.contract.test.ts` balaie ce fichier comme les autres.
+
+   Les hauteurs sont celles du document de conception, exprimées en jetons d'espacement :
+   identité 56 px (`--space-6` + rembourrage), action 40 px, ligne 32 px, compte 44 px. */
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- zone A : identité (fixe) ---- */
+
+.rail-identity {
+  flex: 0 0 auto;
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.rail-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+
+.rail-brand-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* La pastille porte la version : elle accompagne le logotype, elle ne le recompose pas. */
+.rail-version {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-1);
+  background: var(--wash-4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-note);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ---- zone B : action + outils (fixe) ---- */
+
+.rail-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-2) var(--space-3);
+}
+
+.rail-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--space-7);
+  color: var(--bg-0);
+  background: var(--text-1);
+  border: 0;
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-note);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* ---- zone C : navigation (défile) ---- */
+
+.rail-nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+
+.rail-nav-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+
+.rail-nav-title {
+  flex: 1 1 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rail-nav-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.rail-icon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.rail-icon-button:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+/* La recherche occupe la ligne entière quand elle est ouverte : à 280 px, un champ et un titre ne
+   cohabitent pas. */
+.rail-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-1);
+  background: var(--bg-0);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-note);
+  font-family: inherit;
+}
+
+.rail-search:focus {
+  border-color: var(--text-3);
+  outline: none;
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.rail-more {
+  padding-left: var(--space-5);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.rail-more:hover {
+  color: var(--text-2);
+}
+
+/* ---- zone D : compte (ancrée) ---- */
+
+.rail-footer {
+  flex: 0 0 auto;
+  padding: var(--space-2);
+  border-top: 1px solid var(--line-1);
+}
+
+/* ---- états obligatoires (§2.3) ---- */
+
+.rail-empty {
+  padding: var(--space-3) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
+.rail-empty-action {
+  padding: 0;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  font-size: var(--fs-meta);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.rail-error {
+  padding: var(--space-2);
+  color: var(--danger);
+  font-size: var(--fs-meta);
+}
+
+/* Squelettes de chargement : aucune animation (ADR-013 §1). */
+.rail-skeleton {
+  height: var(--space-8);
+  margin: var(--space-1) var(--space-2);
+  background: var(--wash-3);
+  border-radius: var(--radius-chip);
+}

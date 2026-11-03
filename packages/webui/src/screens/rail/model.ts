@@ -1,0 +1,86 @@
+/**
+ * Le modèle de la sidebar — **pur**, sans réactivité (ADR-014 : `model.ts` décide du contenu).
+ *
+ * Décisions de conception qu'il porte, et qui ne doivent pas fuir dans le rendu :
+ *  - un projet est **replié sauf l'actif** (décision 3-A) : c'est une règle, donc une fonction ;
+ *  - au-delà de trois sessions, on résume par « Show N more sessions » — la liste ne doit pas
+ *    repousser les autres projets hors de l'écran ;
+ *  - le filtre est insensible à la casse **et aux accents** : chercher « depuis » doit trouver
+ *    « Dépenses ».
+ */
+
+export type SessionEntry = {
+  id: string
+  title: string
+  /** Horodatage de dernière activité, en ms. */
+  updatedAt: number
+  /** Une action tourne : la ligne montre un spinner (décision 1 validée). */
+  busy?: boolean
+}
+
+export type ProjectGroup = {
+  id: string
+  name: string
+  sessions: SessionEntry[]
+}
+
+/** Nombre de sessions montrées avant le résumé. */
+export const VISIBLE_SESSIONS = 3
+
+/** Minuscules sans diacritiques : « Dépenses » → « depenses ». */
+export function fold(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+}
+
+/** Filtre les projets et leurs sessions. Un projet dont aucune session ne correspond reste visible si son nom correspond. */
+export function filterProjects(groups: ProjectGroup[], query: string): ProjectGroup[] {
+  const needle = fold(query.trim())
+  if (!needle) return groups
+  const out: ProjectGroup[] = []
+  for (const group of groups) {
+    const nameHit = fold(group.name).includes(needle)
+    const sessions = group.sessions.filter((session) => fold(session.title).includes(needle))
+    if (nameHit || sessions.length > 0) out.push({ ...group, sessions: nameHit ? group.sessions : sessions })
+  }
+  return out
+}
+
+/** Vrai si le projet est replié. Replié par défaut, sauf l'actif (décision 3-A). */
+export function isCollapsed(group: ProjectGroup, activeProjectId: string | undefined, openIds: readonly string[]): boolean {
+  if (openIds.includes(group.id)) return false
+  return group.id !== activeProjectId
+}
+
+export type Slice = {
+  shown: SessionEntry[]
+  hiddenCount: number
+}
+
+/** Découpe les sessions d'un projet ouvert : trois visibles, le reste résumé. */
+export function sliceSessions(group: ProjectGroup, expanded: boolean): Slice {
+  if (expanded || group.sessions.length <= VISIBLE_SESSIONS) {
+    return { shown: group.sessions, hiddenCount: 0 }
+  }
+  return { shown: group.sessions.slice(0, VISIBLE_SESSIONS), hiddenCount: group.sessions.length - VISIBLE_SESSIONS }
+}
+
+/** Temps relatif court : `now`, `3m`, `2h`, `1d`, `2w`. */
+export function formatAgo(now: number, at: number): string {
+  const minutes = Math.max(0, Math.round((now - at) / 60000))
+  if (minutes < 1) return "now"
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.round(hours / 24)
+  if (days < 7) return `${days}d`
+  return `${Math.round(days / 7)}w`
+}
+
+/** Le compteur d'un projet replié : nombre de sessions, jamais quand il est ouvert. */
+export function collapsedCount(group: ProjectGroup, collapsed: boolean): string | undefined {
+  if (!collapsed || group.sessions.length === 0) return undefined
+  return String(group.sessions.length)
+}

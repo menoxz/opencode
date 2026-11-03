@@ -1,43 +1,52 @@
 import { Shell } from "./shell/Shell"
 import { Brand } from "./shell/Brand"
 import { Panel } from "./ui/panel"
+import { Rail } from "./screens/rail/Rail"
 
 /**
- * Le point de composition de l'application — état zéro assumé (2026-11-03).
+ * Le point de composition — état zéro assumé (2026-11-03).
  *
- * Tout l'écran historique a été supprimé : l'architecture précédente n'était pas réparable pièce par
- * pièce. Ce qui reste ici n'est pas une maquette de produit : c'est **la coquille** (ADR-015), montée
- * avec ses zones, et un contenu qui dit où en est la reconstruction.
+ * La coquille (ADR-015) porte quatre zones ; ce fichier n'en remplit qu'une : le rail. Le contenu
+ * reste un panneau d'explication tant qu'aucun écran n'est écrit.
  *
- * Les zones `rail`, `header`, `content`, `footer` sont les seuls points d'accroche : chaque écran à
- * écrire en remplira une, sans jamais redéfinir le cadre.
+ * Ce que la coque fournit au rail et que le rail ne peut pas produire lui-même : l'**identité**
+ * (`Brand` vit dans `shell/`, et un écran n'a pas le droit d'importer `shell/`), et les données.
+ * Aujourd'hui il n'existe pas de couche `transport/` : le rail reçoit donc une liste vide, et rend
+ * son **état vide** — qui est un des cinq états obligatoires de la conception, pas un bouchon.
  */
 export default function App() {
   return (
     <Shell
       rail={
-        <div class="shell-rail">
-          <div class="shell-brand">
-            <Brand size={22} />
-            <span class="shell-badge">v2</span>
-          </div>
-          <p class="shell-rail-note">
-            Le rail accueillera les projets, les sessions et les outils. Aucun écran n'est encore écrit.
-          </p>
-        </div>
+        <Rail
+          identity={
+            <div class="rail-brand">
+              <div class="rail-brand-row">
+                <Brand size={22} />
+              </div>
+              <span class="rail-version">v2</span>
+            </div>
+          }
+          groups={[]}
+          state="ready"
+          account="local"
+          onNewSession={() => {}}
+          onSelectSession={() => {}}
+          onToggleProject={() => {}}
+          onShowMore={() => {}}
+          onSettings={() => {}}
+        />
       }
       header={<span class="shell-title">Webui — reconstruction</span>}
     >
       <Panel title="Coquille en place">
         <p class="shell-note">
-          L'interface précédente a été supprimée en entier le 2026-11-03. Les quatre zones de la
-          coquille sont posées : <code>rail</code> 280 px, <code>header</code> 48 px,
-          <code>content</code> à 780 px de lecture, <code>footer</code> libre, et un étage réservé aux
-          feuilles.
+          L'interface précédente a été supprimée en entier le 2026-11-03. La coquille porte ses quatre
+          zones, et le rail est écrit : identité, action principale, outils, navigation, compte.
         </p>
         <p class="shell-note">
-          Les écrans se réécrivent dans <code>src/screens/</code>, sur les primitives de
-          <code> src/ui/</code>, selon <code>src/screens/AGENTS.md</code>.
+          Il ne manque que la couche de données : sans <code>transport/</code>, le rail affiche son
+          état vide — un des cinq états prévus, pas un bouchon.
         </p>
       </Panel>
     </Shell>
