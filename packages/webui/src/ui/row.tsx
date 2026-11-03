@@ -42,7 +42,12 @@ export function Row(props: {
   tabbable?: boolean
   /** Infobulle **native** ; à réserver au cas où `tip` est absent (un chemin, une valeur brute). */
   title?: string
-  onClick?: () => void
+  /**
+   * L'événement est transmis, et pas seulement l'intention : une ligne doit pouvoir distinguer un
+   * clic **pointeur** d'une activation **clavier** (`event.detail > 0`), les deux n'ayant pas le
+   * même effet sur le focus.
+   */
+  onClick?: (event: MouseEvent) => void
 }) {
   const interactive = () => typeof props.onClick === "function" && !props.disabled
   const tipId = createUniqueId()
@@ -142,7 +147,7 @@ export function Row(props: {
         aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}
         aria-busy={props.busy ? "true" : undefined}
         title={props.tip ? undefined : props.title}
-        onClick={() => props.onClick?.()}
+        onClick={(event) => props.onClick?.(event)}
       >
         <Show when={props.leading}>
           <span class="ui-row-leading">{props.leading}</span>

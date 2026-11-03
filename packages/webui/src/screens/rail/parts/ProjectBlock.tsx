@@ -156,7 +156,20 @@ export function ProjectBlock(props: {
         tabbable={props.tabbable(projectKey())}
         title={props.group.path || props.group.name}
         action={projectActions()}
-        onClick={() => props.onToggleProject(props.group.id)}
+        onClick={(event) => {
+          props.onToggleProject(props.group.id)
+          /**
+           * Un clic pointeur ne doit pas laisser la ligne en focus : le dossier se replie, et la
+           * ligne continuait d'afficher l'anneau de focus et la flèche de survol sur un groupe qu'on
+           * venait de fermer. Relevé le 2026-11-03 : `document.activeElement` restait le bouton.
+           *
+           * `detail > 0` est ce qui sépare les deux gestes : un clic souris arrive avec un numéro de
+           * clic, une activation clavier (Entrée, Espace) arrive avec `0`. Au clavier on **garde** le
+           * focus — le retirer ferait repartir la tabulation du début du document, et l'utilisateur
+           * perdrait la ligne qu'il vient de plier.
+           */
+          if (event.detail > 0) (event.currentTarget as HTMLElement | null)?.blur()
+        }}
       />
 
       <Show when={!collapsed()}>
