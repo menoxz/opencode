@@ -76,47 +76,97 @@ export function sessionTime(session: ApiSession): number {
 }
 
 /**
- * Regroupe les sessions par projet, trie, et borne.
+ * Un dossier sans session n'apparaît que s'il a bougé dans cette fenêtre : au-delà, la ligne ne
+ * désigne plus un espace de travail, seulement un vestige. Trente jours, parce que c'est l'ordre de
+ * grandeur d'un projet qu'on reprend — pas une session qu'on rouvre.
+ */
+export const RECENT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
+
+/**
+ * La clé d'un espace de travail : **un dossier**, normalisé.
  *
- * Ordre : projets par activité la plus récente, sessions par activité la plus récente. Un projet
- * sans session n'apparaît pas — une ligne qui ne s'ouvre sur rien est du bruit.
+ * C'est le correctif du 2026-11-03, et il est mesuré : sur la machine réelle, les 189 sessions
+ * portaient **toutes le même `projectID`** alors que leurs `directory` différaient (`C:\jeanluc` 141,
+ * `app_manager` 32, `boutik` 8, `intégrationATD` 8). Grouper par projet repliait donc quatre dossiers
+ * en une seule ligne « jeanluc », et la sidebar ne montrait plus qu'un espace de travail. Le dossier
+ * est ce que l'utilisateur voit ; l'identifiant de projet est une clé interne.
+ */
+export function workspaceKey(path: string): string {
+  return path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()
+}
+
+/**
+ * Regroupe les sessions **par dossier**, y ajoute les dossiers que le serveur connaît comme espaces de
+ * travail, trie et borne.
+ *
+ * Ordre : par activité la plus récente (session, sinon projet). Un dossier **sans session** apparaît
+ * s'il a bougé dans `RECENT_WINDOW_MS` — c'est ce qui fait vivre une sidebar où l'on vient d'ouvrir
+ * un dossier et où l'on n'a pas encore de session dedans.
  *
  * `busyIds` est une **entrée supplémentaire** et non un calcul : le statut vient d'une autre route
  * (`/session/status`), qui peut échouer sans que la liste échoue. Un ensemble vide est donc un cas
  * normal, pas une erreur.
  */
-export function projectRail(sessions: ApiSession[], projects: ApiProject[], busyIds: ReadonlySet<string> = new Set()): RailProject[] {
-  const byId = new Map<string, ApiProject>()
-  for (const project of projects) byId.set(project.id, project)
+export function projectRail(
+  sessions: ApiSession[],
+  projects: ApiProject[],
+  busyIds: ReadonlySet<string> = new Set(),
+  now: number = Date.now(),
+): RailProject[] {
+  type Draft = { key: string; path: string; name: string; bucket: ApiSession[]; time: number }
 
-  const buckets = new Map<string, ApiSession[]>()
+  const drafts = new Map<string, Draft>()
+
+  const ensure = (path: string, fallback: string, time: number): Draft => {
+    const key = workspaceKey(path) || `id:${fallback}`
+    const found = drafts.get(key)
+    if (found) {
+      found.time = Math.max(found.time, time)
+      return found
+    }
+    const draft: Draft = { key, path, name: baseName(path) || fallback, bucket: [], time }
+    drafts.set(key, draft)
+    return draft
+  }
+
+  // 1. Ce que le serveur tient pour un espace de travail. Le projet « global » (`worktree: "/"`) n'en
+  //    est pas un : il ne désigne aucun dossier, et « copier / » ne sert à rien.
+  for (const project of projects) {
+    const path = project.worktree ?? ""
+    if (!path || baseName(path).length === 0) continue
+    const updated = project.time?.updated
+    ensure(path, projectName(project, []), Number.isFinite(updated) ? (updated as number) : 0)
+  }
+
+  // 2. Les sessions, rattachées à leur dossier — jamais à leur projet.
   for (const session of sessions) {
-    const key = session.projectID ?? `dir:${session.directory ?? ""}`
-    const bucket = buckets.get(key)
-    if (bucket) bucket.push(session)
-    else buckets.set(key, [session])
+    const time = sessionTime(session)
+    const path = session.directory ?? ""
+    const draft = path
+      ? ensure(path, UNKNOWN_PROJECT, time)
+      : ensure(`?project=${session.projectID ?? ""}`, UNKNOWN_PROJECT, time)
+    draft.bucket.push(session)
+    draft.time = Math.max(draft.time, time)
   }
 
-  const out: RailProject[] = []
-  for (const [key, bucket] of buckets) {
-    const project = byId.get(key)
-    const ordered = [...bucket].sort((a, b) => sessionTime(b) - sessionTime(a)).slice(0, MAX_SESSIONS_PER_PROJECT)
-    out.push({
-      id: key,
-      name: projectName(project, bucket),
-      path: projectPath(project, bucket),
-      sessions: ordered.map((session) => ({
-        id: session.id,
-        title: session.title?.trim() || UNTITLED,
-        updatedAt: sessionTime(session),
-        busy: busyIds.has(session.id),
-      })),
-    })
-  }
-
-  return out
-    .sort((a, b) => (b.sessions[0]?.updatedAt ?? 0) - (a.sessions[0]?.updatedAt ?? 0))
+  return [...drafts.values()]
+    .filter((draft) => draft.bucket.length > 0 || draft.time >= now - RECENT_WINDOW_MS)
+    .sort((a, b) => b.time - a.time)
     .slice(0, MAX_PROJECTS)
+    .map((draft) => ({
+      id: draft.key,
+      name: draft.name,
+      path: draft.path,
+      sessions: [...draft.bucket]
+        .sort((a, b) => sessionTime(b) - sessionTime(a))
+        .slice(0, MAX_SESSIONS_PER_PROJECT)
+        .map((session) => ({
+          id: session.id,
+          title: session.title?.trim() || UNTITLED,
+          updatedAt: sessionTime(session),
+          busy: busyIds.has(session.id),
+        })),
+    }))
 }
 
 /**

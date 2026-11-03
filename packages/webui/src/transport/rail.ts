@@ -24,6 +24,12 @@ export type ApiProject = {
   id: string
   /** Chemin du dépôt ; son dernier segment est le nom affiché. */
   worktree?: string
+  /**
+   * Dernière activité connue du projet. Sert à dater un dossier **sans session** : sans elle, un
+   * espace de travail récemment utilisé serait indistinguable d'un vestige, et le rail devrait soit
+   * tout montrer, soit tout cacher.
+   */
+  time?: { created?: number; updated?: number }
 }
 
 export type RailPayload = {
@@ -53,7 +59,15 @@ function narrowProject(raw: unknown): ApiProject | undefined {
   if (typeof raw !== "object" || raw === null) return undefined
   const value = raw as Record<string, unknown>
   if (typeof value.id !== "string") return undefined
-  return { id: value.id, worktree: typeof value.worktree === "string" ? value.worktree : undefined }
+  const time = typeof value.time === "object" && value.time !== null ? (value.time as Record<string, unknown>) : {}
+  return {
+    id: value.id,
+    worktree: typeof value.worktree === "string" ? value.worktree : undefined,
+    time: {
+      created: typeof time.created === "number" ? time.created : undefined,
+      updated: typeof time.updated === "number" ? time.updated : undefined,
+    },
+  }
 }
 
 function asArray(raw: unknown, path: string): unknown[] {

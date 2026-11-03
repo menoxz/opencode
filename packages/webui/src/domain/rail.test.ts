@@ -109,14 +109,35 @@ describe("projectRail", () => {
     expect(out[0].sessions[0].busy).toBe(false)
   })
 
-  test("chaque projet porte son dossier", () => {
-    const out = projectRail([session("s1", "p1", 10)], projects)
+  test("chaque dossier porte son chemin", () => {
+    const out = projectRail([session("s1", "p1", 10, { directory: "C:/jeanluc/opencode-fork" })], projects)
     expect(out[0].path).toBe("C:/jeanluc/opencode-fork")
   })
 
-  test("les projets sont triés par activité la plus récente", () => {
-    const out = projectRail([session("s1", "p1", 50), session("s2", "p2", 20)], projects)
+  test("les dossiers sont triés par activité la plus récente", () => {
+    const out = projectRail(
+      [
+        session("s1", "p1", 50, { directory: "C:/jeanluc/opencode-fork" }),
+        session("s2", "p1", 20, { directory: "C:/jeanluc/MCP-server" }),
+      ],
+      projects,
+    )
     expect(out[0].name).toBe("opencode-fork")
+  })
+
+  /**
+   * Le défaut mesuré le 2026-11-03 : 189 sessions, **un seul `projectID`**, quatre dossiers. Grouper
+   * par projet repliait tout en une ligne, et la sidebar ne montrait plus qu'un espace de travail.
+   */
+  test("un même projet, deux dossiers, deux lignes", () => {
+    const out = projectRail(
+      [
+        session("s1", "meme-projet", 20, { directory: "C:\\jeanluc" }),
+        session("s2", "meme-projet", 10, { directory: "C:\\jeanluc\\opencode-fork" }),
+      ],
+      [],
+    )
+    expect(out.map((entry) => entry.name).sort()).toEqual(["jeanluc", "opencode-fork"])
   })
 
   test("les sessions sont triées de la plus récente à la plus ancienne", () => {
@@ -124,9 +145,22 @@ describe("projectRail", () => {
     expect(out[0].sessions.map((entry) => entry.id)).toEqual(["neuf", "vieux"])
   })
 
-  test("un projet sans session n'apparaît pas", () => {
-    const out = projectRail([session("s1", "p1", 10)], projects)
-    expect(out.map((entry) => entry.id)).toEqual(["p1"])
+  test("un dossier sans session n'apparaît pas s'il n'a pas bougé depuis trente jours", () => {
+    const now = Date.UTC(2026, 10, 3)
+    const out = projectRail([], [project("p1", "C:/jeanluc/opencode-fork")], new Set(), now)
+    expect(out).toHaveLength(0)
+  })
+
+  test("un dossier sans session apparaît s'il a bougé récemment", () => {
+    const now = Date.UTC(2026, 10, 3)
+    const out = projectRail(
+      [],
+      [{ id: "p1", worktree: "C:/jeanluc/opencode-fork", time: { updated: now - 86_400_000 } }],
+      new Set(),
+      now,
+    )
+    expect(out.map((entry) => entry.name)).toEqual(["opencode-fork"])
+    expect(out[0].sessions).toEqual([])
   })
 
   test("une session sans projet est groupée par son dossier, pas perdue", () => {
