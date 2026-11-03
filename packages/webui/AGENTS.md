@@ -67,6 +67,26 @@ se discute dans l'ADR, pas dans un import.
 Une règle sans test est une intention. Toute règle ajoutée ici **crée ou référence** son test, sinon
 elle n'entre pas dans ce fichier.
 
+## Barre de qualité visuelle — avant de committer
+
+Une **mesure dit qu'un objet tient**, pas qu'il est bon. `overflow: 0`, `typecheck` vert et un test
+passant sont des contrôles d'intégrité ; ils laissent passer un logo coupé, invisible ou composé de
+deux dessins incompatibles — constaté quatre fois le 2026-11-03 (art ASCII décalé, wordmark à
+`opacity 0.11`, suffixe en police système collé au logotype, badge tronqué).
+
+⇒ Avant de committer un changement visuel, trois choses, puis le commit :
+
+1. **Énoncer les critères qualité avant de regarder** — « le logotype officiel est intact », « rien ne
+   déborde de son conteneur », « un seul accent », « ça se lit à cette taille ».
+2. **Les vérifier sur une capture lue**, jamais sur les seuls nombres. Si la capture n'est pas
+   lisible à l'échelle de la page, capture **l'élément** (`take_screenshot` avec `uid`).
+3. **Dire ce qui gêne encore**, même si ça passe — c'est cette phrase qui distingue « livré » de
+   « je signerais ».
+
+Un logotype ne se recompose pas : le modifier (suffixe typographié, filtre, art ASCII) est un choix
+graphique, pas une implémentation. La version d'un produit se porte à côté de la marque, dans une
+pastille, pas dans son dessin.
+
 ## Interdits
 
 - Toucher `packages/opencode/src` depuis ici. Une route manquante se traite côté serveur, jamais par
