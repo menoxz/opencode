@@ -86,10 +86,36 @@ suffisent, dans cet ordre :
 Ces trois travaux sont exactement les défauts F1, F2, F3 de `ETAT-DES-LIEUX.md` — la référence ne
 change pas la liste de travail, elle lui donne des valeurs cibles.
 
-## Ce que je n'ai pas relevé
+## Comparaison écran contre écran
 
-Les feuilles du **frontend de conversation** DSH ne contiennent que 64 jetons : la mise en page
-réelle (rail, fil, composeur) y est faite en classes utilitaires, non en jetons. Pour comparer écran
-contre écran, il faudra **capturer l'application** — or elle n'expose pas de CDP et son serveur
-interne rend 401. La comparaison restera donc au niveau du **système** (couleurs, échelles, rayons),
-pas du pixel, tant qu'une capture d'écran de DSH n'est pas ajoutée au dossier.
+Capture de l'application fournie par l'utilisateur le 2026-11-03 (fil actif, session
+« actuellement opencodev2 bug », 23 tours). Comparaison **structurelle** : proportions et hiérarchie,
+pas de px absolus — la capture n'est pas au même facteur d'échelle que la sonde de la webui.
+
+| Zone | DSH | webui (relevé du 2026-11-03) | Verdict |
+|---|---|---|---|
+| **Rail** | 15,0 % de la largeur (≈265 / 1770) | 19,4 % (280 / 1440) | DSH donne **25 % de moins** au rail ; la webui mange la largeur du contenu |
+| **Rangées du rail** | icône + libellé, hauteur généreuse, un seul niveau par défaut ; le temps relatif est aligné à droite, en gris | mêmes informations, rangées plus serrées, badges et chevrons en plus | DSH obtient la même lecture avec moins d'objets |
+| **En-tête du fil** | titre de session, puis **pastilles de statut** (`Agent Team`, `Standard mode`) | pas d'équivalent : le mode est dans le composeur | à reprendre : l'état du contexte se lit en haut |
+| **Onglets** | `Chat` / `Trajectory` / `…` — l'onglet actif est souligné, le reste est gris | `Chat` / `Trajectory`, au même poids, sans issue pour le reste | DSH **désencombre par le `…`** et marque l'actif par un soulignement, pas par un fond |
+| **Hiérarchie du fil** | **deux niveaux par la couleur** : les lignes `Think` / `Pwsh` sont grises, une ligne, tronquées ; les paragraphes de prose sont blancs | blocs encadrés, badges, plusieurs lignes par événement | **c'est l'écart le plus important** : DSH hiérarchise par la luminance, la webui par des bordures |
+| **Composeur** | carte flottante, arrondie, détachée du fil, avec une pastille `Full access` à gauche | barre collée au bas, bordure pleine largeur | DSH sépare l'action du contenu, la webui les confond |
+| **Métriques** | présentes en pied (`23 turns 543 steps · 189 tok/s · 239M tok · Cache hit 98% · 76%`), en gris très pâle, une seule ligne | présentes aussi, mais **au même poids visuel que le reste** | **correction de F4** : on ne les supprime pas, **on les éteint** |
+| **Accent** | un seul : l'action d'envoi et le soulignement de l'onglet actif | cinq teintes chromatiques | confirme le système de jetons |
+
+### Deux corrections que la capture impose
+
+1. **F4 — les métriques du pied ne sont pas à supprimer.** DSH les garde. Ce qui les rend inoffensives
+   est leur **extinction** : gris pâle, une ligne, taille la plus petite de l'échelle. Le défaut de la
+   webui n'est donc pas leur présence, c'est leur **poids**. Objectif corrigé : la même information,
+   au niveau de gris le plus bas, sur une seule ligne.
+2. **La hiérarchie par la couleur, pas par les cadres.** Sur DSH, ce qui s'est passé (outil, réflexion)
+   est gris et d'une ligne ; ce qui en résulte est blanc. Aucune bordure, aucun fond, aucun badge
+   n'est nécessaire. C'est reproductible chez nous sans toucher à la structure des données : deux
+   niveaux de gris de texte, une troncature, et la disparition des encadrés.
+
+### Ce qui reste hors d'atteinte
+
+Les px absolus (hauteurs de rangée, rayons, paddings) ne se relèvent pas sur une capture mise à
+l'échelle. Ils se liront dans les 64 jetons du frontend (`index-BNyAYEM7.css`) déjà extraits, ou dans
+une capture à la même largeur que la sonde.
