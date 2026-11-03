@@ -1,0 +1,205 @@
+/* Les contrôles de l'agent et le choix de l'agent dans la saisie.
+
+   Extrait de `thread.css` le 2026-11-03 (plafond de 250 lignes). La coupe suit la responsabilité :
+   ce fichier décrit **une décision demandée à l'utilisateur** — question, permission, choix d'agent —
+   là où `thread-steps.css` décrit une exécution et `thread.css` la structure de l'écran.
+
+   Un seul principe de forme : une carte, parce que ce n'est pas du contenu à lire mais une décision à
+   prendre, et qu'elle doit se distinguer du fil. L'accent chromatique reste réservé à l'erreur, donc
+   « Deny » n'est pas rouge : refuser n'est pas une faute (ADR-013). */
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--thread-copy);
+  padding: var(--space-4);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-panel);
+}
+
+.control-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.control-kind {
+  color: var(--text-1);
+  font-size: var(--fs-note);
+  font-weight: 500;
+}
+
+.control-scope,
+.control-note {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.control-dismiss {
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: var(--fs-meta);
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+}
+
+.control-dismiss:hover {
+  color: var(--text-1);
+}
+
+.control-question-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.control-question-head {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-transform: uppercase;
+}
+
+.control-question-text {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-base);
+  line-height: var(--lh-normal);
+}
+
+.control-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.control-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  text-align: left;
+  cursor: pointer;
+}
+
+.control-option:hover {
+  color: var(--text-1);
+  background: var(--wash-2);
+}
+
+/* Le choix retenu se lit à sa bordure et au fond, pas à une teinte : un seul accent dans l'interface. */
+.control-option.is-picked {
+  color: var(--text-1);
+  background: var(--wash-3);
+  border-color: var(--text-3);
+}
+
+.control-option-note {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.control-patterns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.control-pattern {
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.control-reply {
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  color: var(--text-1);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  cursor: pointer;
+}
+
+.control-reply:hover {
+  background: var(--wash-5);
+}
+
+.control-reply:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.control-reply.is-quiet {
+  color: var(--text-2);
+  background: transparent;
+  border-color: transparent;
+}
+
+.control-reply.is-quiet:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+/* ---- le choix de l'agent, dans la saisie ----
+
+   Un rang de pastilles, pas un `<select>` : les conventions du paquet interdisent le `<select>` natif,
+   et un menu serait plus lent qu'un clic pour deux ou trois agents. Atteignable au clavier
+   (`aria-pressed` par pastille), et le défaut est toujours visible comme une pastille. */
+
+.composer-agents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.composer-agent {
+  height: var(--space-7);
+  padding: 0 var(--space-3);
+  color: var(--text-3);
+  background: transparent;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.composer-agent:hover {
+  color: var(--text-1);
+  background: var(--wash-2);
+}
+
+.composer-agent.is-picked {
+  color: var(--text-1);
+  background: var(--wash-3);
+  border-color: var(--text-3);
+}

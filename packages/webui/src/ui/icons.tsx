@@ -34,6 +34,11 @@ import ChevronsLeft from "lucide-solid/icons/chevrons-left"
 import Clock from "lucide-solid/icons/clock"
 import Copy from "lucide-solid/icons/copy"
 import Ellipsis from "lucide-solid/icons/ellipsis"
+import Bot from "lucide-solid/icons/bot"
+import Globe from "lucide-solid/icons/globe"
+import ListTodo from "lucide-solid/icons/list-todo"
+import Shield from "lucide-solid/icons/shield"
+import Terminal from "lucide-solid/icons/terminal"
 import Folder from "lucide-solid/icons/folder"
 import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
@@ -71,6 +76,11 @@ export type IconName =
   | "more"
   | "restore"
   | "stop"
+  | "terminal"
+  | "globe"
+  | "bot"
+  | "list"
+  | "shield"
 
 /**
  * Le poids du trait : **2,1** sur la grille de 24 de Lucide, soit 1,575 px rendus à 18 px.
@@ -139,6 +149,16 @@ const GLYPHS: Record<IconName, LucideIcon> = {
    * une main dirait « attends » — qui est exactement ce que l'agent ne fait pas.
    */
   stop: Square,
+  /**
+   * Les cinq familles d'outils du fil (`screens/thread/model.ts#toolIcon`). Une icône par **famille**,
+   * pas par outil : il y a plus de cinquante outils dans le harnais, et une icône par nom serait une
+   * planche de pictogrammes que personne n'apprend. Huit familles se reconnaissent d'un coup d'œil.
+   */
+  terminal: Terminal,
+  globe: Globe,
+  bot: Bot,
+  list: ListTodo,
+  shield: Shield,
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

@@ -21,6 +21,11 @@ export type ThreadTurn = {
   role: "user" | "assistant"
   text: string
   steps: StepView[]
+  /**
+   * Les raisonnements du tour, **repliés** à l'écran. Utiles (ils expliquent parfois une impasse) mais
+   * jamais au repos : ils doublent la longueur du fil quand ils sont ouverts.
+   */
+  reasoning: string[]
   /** Horodatage de création, en ms ; 0 si le serveur ne le donne pas. */
   at: number
   /** Une étape tourne encore dans ce tour : le rendu peut dire « en cours ». */
@@ -51,6 +56,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
     const steps = message.parts.flatMap((part) =>
       part.kind === "step" ? [{ ...part, elapsedMs: elapsed(part, now) }] : [],
     )
+    const reasoning = message.parts.flatMap((part) => (part.kind === "reasoning" ? [part.text.trim()] : []))
 
     if (!text && steps.length === 0) continue
 
@@ -59,6 +65,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
       role: message.role,
       text,
       steps,
+      reasoning: reasoning.filter((value) => value.length > 0),
       at: message.created ?? 0,
       streaming: steps.some((step) => step.state === "running" || step.state === "pending"),
     })

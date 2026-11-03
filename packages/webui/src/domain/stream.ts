@@ -21,14 +21,30 @@ export type StepPart = {
   tool: string
   state: StepState
   title: string
-  detail?: string
+  /**
+   * Ce qui a été **demandé** à l'outil, résumé en une ligne (`npm test`, un chemin, un motif). La forme
+   * brute (`{command: "npm test"}`) se lit comme un objet, pas comme un ordre : elle n'aide personne.
+   */
+  input?: string
+  /**
+   * Ce que l'outil a **rendu** — ou son erreur. Distinct de l'entrée par construction : c'est la
+   * demande de l'utilisateur (`docs/web-ui/STREAM-CONTENU.md` §3.1), et un seul champ pour les deux
+   * rendait un `edit` et un `bash` interchangeables à l'écran.
+   */
+  output?: string
   startedAt?: number
   endedAt?: number
 }
 
 export type TextPart = { kind: "text"; id: string; text: string }
 
-export type ThreadPart = TextPart | StepPart
+/**
+ * Le brouillon du modèle. **Utile, mais jamais au repos** : il explique parfois une impasse, et il
+ * double la longueur du fil quand il est ouvert. Il n'entre donc dans l'état que pour être replié.
+ */
+export type ReasoningPart = { kind: "reasoning"; id: string; text: string }
+
+export type ThreadPart = TextPart | StepPart | ReasoningPart
 
 export type StreamMessage = {
   id: string
@@ -124,12 +140,44 @@ export function stepState(status: unknown): StepState {
 }
 
 /**
+ * Le résumé d'entrée d'un outil : **une** ligne utile, par famille.
+ *
+ * L'ordre des clés est l'ordre de pertinence, pas l'ordre alphabétique : ce qui décide de lire la
+ * sortie est `command` pour un shell, `filePath` pour une lecture, `pattern` pour une recherche.
+ * Un outil inconnu retombe sur le premier champ texte de son entrée, puis sur ses clés — jamais sur
+ * `JSON.stringify` entier, qui remplit la ligne pour ne rien dire.
+ */
+export function summarizeInput(tool: string, input: unknown): string | undefined {
+  const value = record(input)
+  if (!value) return undefined
+
+  const pick = (keys: readonly string[]): string | undefined => {
+    for (const key of keys) {
+      const candidate = value[key]
+      if (typeof candidate === "string" && candidate.trim().length > 0) return candidate.trim()
+      if (Array.isArray(candidate) && candidate.length > 0) return candidate.filter((entry) => typeof entry === "string").join(" ")
+    }
+    return undefined
+  }
+
+  const summary =
+    pick(["command", "filePath", "path", "pattern", "url", "query", "description", "prompt"]) ??
+    pick(Object.keys(value).sort())
+
+  if (!summary) return undefined
+  return summary.length > 160 ? `${summary.slice(0, 157)}…` : summary
+}
+
+/**
  * Une partie brute → une partie affichable, ou rien.
  *
- * Le raisonnement (`reasoning`) n'entre **pas** : c'est le brouillon du modèle, il double la longueur
- * du fil pour une information qui ne se relit pas (mesuré le 2026-11-03 : 1 800 mots pour deux
- * paragraphes de réponse). `step-start`, `step-finish`, `patch` et `file` n'ont pas non plus de rendu
- * dans le fil : ils décrivent une mécanique, pas un échange.
+ * Ce qui n'entre pas, et pourquoi c'est une décision (`docs/web-ui/STREAM-CONTENU.md` §2.2) :
+ * `step-start`/`step-finish` (comptabilité), `snapshot`, `compaction`, `resource`, `symbol`, `agent` et
+ * `subtask` (mécanique interne), `patch` (déjà dans la sortie de l'éditeur), `retry` (l'état du fil
+ * le dit mieux).
+ *
+ * `reasoning` **entre**, mais pour être replié : c'est le seul endroit où l'on peut vérifier qu'un
+ * agent n'a pas inventé une contrainte, et il ne coûte rien tant qu'il est fermé.
  */
 export function toPart(raw: unknown, sessionID: string, messageID: string): ThreadPart | undefined {
   const part = record(raw)
@@ -141,19 +189,26 @@ export function toPart(raw: unknown, sessionID: string, messageID: string): Thre
     return { kind: "text", id, text: text(part.text) ?? "" }
   }
 
+  if (part.type === "reasoning") {
+    const value = text(part.text) ?? ""
+    return value.trim().length === 0 ? undefined : { kind: "reasoning", id, text: value }
+  }
+
   if (part.type !== "tool") return undefined
 
   const state = record(part.state) ?? {}
   const time = record(state.time) ?? {}
-  const detail = text(state.output) ?? text(state.error)
+  const tool = text(part.tool) ?? "tool"
   return {
     kind: "step",
     id,
     callID: text(part.callID) ?? id,
-    tool: text(part.tool) ?? "tool",
+    tool,
     state: stepState(state.status),
-    title: text(state.title) ?? text(part.tool) ?? "tool",
-    detail,
+    title: text(state.title) ?? tool,
+    input: summarizeInput(tool, state.input),
+    // La sortie n'existe qu'une fois l'exécution finie ; l'erreur prend sa place quand elle a échoué.
+    output: text(state.output) ?? text(state.error),
     startedAt: typeof time.start === "number" ? time.start : undefined,
     endedAt: typeof time.end === "number" ? time.end : undefined,
     // `sessionID`/`messageID` ne sont pas stockés sur la partie : la réduction les reçoit de l'événement,

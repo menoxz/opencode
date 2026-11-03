@@ -1,22 +1,26 @@
 import { Show } from "solid-js"
 import type { StepView } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
-import { streamCopy } from "../model"
+import { Icon } from "../../../ui/icons"
+import { streamCopy, toolIcon } from "../model"
 
 /**
- * `StepLine` — une étape d'exécution du harnais, sur une ligne.
+ * `StepLine` — une étape d'exécution du harnais : ce qui a été demandé, ce qui a été rendu, et l'état.
  *
- * C'est la pièce qui répond à « qu'est-ce qu'il fait, là ? ». Trois exigences :
+ * **Entrée et sortie sont deux blocs distincts**, et c'est la correction du 2026-11-03 : un seul champ
+ * `detail` rendait un `bash` et un `edit` interchangeables, et l'argument — ce qu'on a demandé — était
+ * invisible. Un utilisateur qui vérifie un agent lit d'abord l'entrée (« a-t-il lu le bon fichier ? »),
+ * puis la sortie (« qu'a-t-il obtenu ? »).
  *
- * 1. **l'état se lit sans couleur** — un signe distinct par état (point creux, anneau, coche, croix),
- *    parce qu'un fil où tout est gris sauf l'erreur (ADR-013) ne peut pas coder l'état par la teinte ;
- * 2. **la durée est dite** — un outil qui a pris 40 s et un outil qui a pris 40 ms ne se lisent pas
- *    pareil, et c'est souvent ce qui explique le temps d'attente ;
- * 3. **le détail est replié** — la sortie d'un `bash` fait quarante lignes ; elle est là, derrière un
- *    clic, jamais au repos. La ligne tient en une hauteur de rangée.
+ * Trois exigences, et rien de décoratif :
+ *  - **l'état est porté par un signe**, pas par une couleur : quatre états, un signe chacun (`queued`,
+ *    `running`, `done`, `failed`), parce que l'accent chromatique est réservé à l'erreur (ADR-013) ;
+ *  - **la durée est dite** — un outil de 40 s et un outil de 40 ms ne se lisent pas pareil ;
+ *  - **le détail est replié** : la sortie d'un `bash` fait quarante lignes, elle est là derrière un
+ *    clic, jamais au repos. La ligne tient une hauteur de rangée.
  *
- * Le mouvement (l'anneau) est **lié à un état qui finit** : il tourne tant que `running` dure, et
- * rien d'autre ne bouge au repos (ADR-013 §1).
+ * La rotation de l'anneau est **liée à un état qui finit** : elle tourne tant que `running` dure
+ * (ADR-013 §1).
  */
 export function StepLine(props: { step: StepView }) {
   const copy = streamCopy()
@@ -25,6 +29,7 @@ export function StepLine(props: { step: StepView }) {
     <details class="step" classList={{ [`is-${props.step.state}`]: true }}>
       <summary class="step-head">
         <span class="step-mark" aria-hidden="true" />
+        <Icon name={toolIcon(props.step.tool)} size={16} />
         <span class="step-tool">{props.step.tool}</span>
         <span class="step-title">{props.step.title}</span>
         <span class="step-state">{copy.stepState[props.step.state]}</span>
@@ -32,9 +37,21 @@ export function StepLine(props: { step: StepView }) {
           <span class="step-time">{formatDuration(props.step.elapsedMs)}</span>
         </Show>
       </summary>
-      <Show when={props.step.detail}>
-        <pre class="step-detail">{props.step.detail}</pre>
-      </Show>
+
+      <div class="step-blocks">
+        <Show when={props.step.input}>
+          <div class="step-block is-input">
+            <span class="step-block-label">{copy.input}</span>
+            <pre class="step-block-body">{props.step.input}</pre>
+          </div>
+        </Show>
+        <Show when={props.step.output}>
+          <div class="step-block is-output" classList={{ "is-failed": props.step.state === "failed" }}>
+            <span class="step-block-label">{copy.output}</span>
+            <pre class="step-block-body">{props.step.output}</pre>
+          </div>
+        </Show>
+      </div>
     </details>
   )
 }

@@ -1,0 +1,192 @@
+/* Les étapes d'exécution du fil : entrée, sortie, et quatre états.
+
+   Extrait de `thread.css` le 2026-11-03 (il dépassait 490 lignes pour un plafond de 250). La coupe
+   suit la responsabilité : `thread.css` décrit la **structure** de l'écran (en-tête, corps, saisie),
+   ce fichier décrit **une exécution** et ce qu'elle a produit.
+
+   La règle qui gouverne tout : l'état se lit à un **signe**, jamais à une couleur. L'accent
+   chromatique est réservé à l'erreur (ADR-013), donc `pending`, `running` et `executed` ne se
+   distinguent pas par la teinte — et le seul mouvement du fichier est l'anneau de `running`, lié à un
+   état qui finit. */
+
+.turn-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.step {
+  border-radius: var(--radius-control);
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-h);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-note);
+  list-style: none;
+  cursor: pointer;
+}
+
+.step-head::-webkit-details-marker {
+  display: none;
+}
+
+.step-head:hover {
+  background: var(--wash-2);
+}
+
+/* Le signe de l'état : un point creux (en attente), un anneau incomplet qui tourne (en cours), un
+   point plein (fait), une croix (échec). Quatre formes, quatre états, aucune couleur d'accent. */
+.step-mark {
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1.5px solid var(--text-3);
+  border-radius: var(--radius-pill);
+}
+
+.step.is-running .step-mark {
+  border-color: var(--text-2);
+  border-top-color: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step.is-running .step-mark {
+    animation: step-spin 900ms linear infinite;
+  }
+}
+
+@keyframes step-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.step.is-executed .step-mark {
+  background: var(--text-3);
+  border-color: var(--text-3);
+}
+
+.step.is-failed .step-mark {
+  border-color: var(--danger);
+  background:
+    linear-gradient(45deg, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%);
+}
+
+.step-tool {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+}
+
+.step-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.step-state,
+.step-time {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.step.is-failed .step-state {
+  color: var(--danger);
+}
+
+/* ---- entrée et sortie : deux blocs, jamais un flux unique ----
+
+   C'est la correction du 2026-11-03. L'entrée porte un fond plus clair (`--wash-2`), la sortie un fond
+   plein et un filet : deux natures, deux surfaces. Un `bash` et un `edit` ne se ressemblent donc plus,
+   et « ce que j'ai demandé » se distingue de « ce que j'ai obtenu » sans lire le contenu. */
+
+.step-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.step-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.step-block.is-input {
+  background: var(--wash-2);
+}
+
+.step-block.is-output {
+  background: var(--bg-2);
+  border: 1px solid var(--line-1);
+}
+
+/* Une sortie d'échec emprunte le ton de l'erreur : c'est le seul cas où un bloc crie. */
+.step-block.is-output.is-failed {
+  border-color: var(--danger);
+}
+
+.step-block-label {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-transform: uppercase;
+}
+
+.step-block-body {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- raisonnement replié ----
+
+   Utile, jamais au repos : une ligne au repos, le texte au dépliage. Il ne prend donc pas la place de
+   la réponse, et il reste vérifiable quand un agent semble avoir inventé une contrainte. */
+
+.turn-reasoning {
+  border-left: 2px solid var(--line-2);
+  padding-left: var(--space-4);
+}
+
+.turn-reasoning-head {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  list-style: none;
+  cursor: pointer;
+}
+
+.turn-reasoning-head::-webkit-details-marker {
+  display: none;
+}
+
+.turn-reasoning-head:hover {
+  color: var(--text-2);
+}
+
+.turn-reasoning-body {
+  margin: var(--space-2) 0 0;
+  color: var(--text-3);
+  font-size: var(--fs-note);
+  line-height: var(--lh-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

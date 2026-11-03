@@ -80,12 +80,50 @@ describe("Turn — les états d'exécution", () => {
     settled.dispose()
   })
 
-  test("le détail d'étape est replié : il vit dans un <details>, pas au repos", () => {
-    const [turn] = threadTurns([{ ...message([step("a", "executed")]), parts: [{ ...step("a", "executed"), detail: "42 passed" }] }], 2000)
+  test("l'entrée et la sortie sont deux blocs distincts, repliés dans le <details>", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          ...message([step("a", "executed")]),
+          parts: [{ ...step("a", "executed"), input: "npm test", output: "42 passed" }],
+        },
+      ],
+      2000,
+    )
     const { root, dispose } = mount(() => <Turn turn={turn} />)
     const details = root.querySelector("details.step") as HTMLDetailsElement
     expect(details.open).toBe(false)
-    expect(details.querySelector(".step-detail")?.textContent).toBe("42 passed")
+
+    const blocks = [...root.querySelectorAll(".step-block")]
+    expect(blocks.map((node) => node.className)).toEqual(["step-block is-input", "step-block is-output"])
+    expect(root.querySelector(".step-block.is-input .step-block-body")?.textContent).toBe("npm test")
+    expect(root.querySelector(".step-block.is-output .step-block-body")?.textContent).toBe("42 passed")
+    expect([...root.querySelectorAll(".step-block-label")].map((node) => node.textContent)).toEqual(["Input", "Output"])
+    dispose()
+  })
+
+  test("une sortie en échec prend le ton de l'erreur, une sortie normale non", () => {
+    const failed = threadTurns([{ ...message([step("a", "failed")]), parts: [{ ...step("a", "failed"), input: "npm test", output: "1 failed" }] }], 2000)[0]
+    const { root, dispose } = mount(() => <Turn turn={failed} />)
+    expect(root.querySelector(".step-block.is-output")?.className).toContain("is-failed")
+    dispose()
+  })
+
+  test("le raisonnement est replié et n'occupe qu'une ligne au repos", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          ...message([{ kind: "reasoning", id: "r1", text: "il faut d'abord lire le fichier" }, { kind: "text", id: "t1", text: "Voilà." }]),
+          role: "assistant",
+        },
+      ],
+      2000,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    const details = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.querySelector(".turn-reasoning-head")?.textContent).toBe("Reasoning · 31 characters")
+    expect(details.querySelector(".turn-reasoning-body")?.textContent).toBe("il faut d'abord lire le fichier")
     dispose()
   })
 })

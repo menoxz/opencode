@@ -1,13 +1,15 @@
 import { For, Show } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
-import { threadCopy } from "../model"
+import { streamCopy, threadCopy } from "../model"
 import { StepLine } from "./StepLine"
 
 /**
  * `Turn` — un message du fil : qui parle, ce qui a été exécuté, et le texte.
  *
  * Trois décisions de densité :
- *  - **le raisonnement n'arrive pas ici** (il n'entre même pas dans l'état, `domain/stream.ts`) ;
+ *  - **le raisonnement est là mais replié** : il occupe une ligne au repos (« Reasoning · N
+ *    characters ») et se déplie en texte gris. Utile pour vérifier un agent qui invente une
+ *    contrainte ; inutile pour relire une réponse ;
  *  - **les étapes sont une ligne chacune**, dans l'ordre, avec leur état : c'est la trajectoire de
  *    l'agent, et c'est ce qui rend un tour long compréhensible plutôt qu'inquiétant ;
  *  - **utilisateur et assistant se distinguent par le fond et la graisse**, jamais par une couleur :
@@ -15,6 +17,7 @@ import { StepLine } from "./StepLine"
  */
 export function Turn(props: { turn: ThreadTurn }) {
   const copy = threadCopy()
+  const live = streamCopy()
 
   return (
     <article class="turn" classList={{ "is-user": props.turn.role === "user" }}>
@@ -34,6 +37,15 @@ export function Turn(props: { turn: ThreadTurn }) {
       <Show when={props.turn.text}>
         <p class="turn-text">{props.turn.text}</p>
       </Show>
+
+      <For each={props.turn.reasoning}>
+        {(reasoning) => (
+          <details class="turn-reasoning">
+            <summary class="turn-reasoning-head">{live.reasoning(reasoning.length)}</summary>
+            <p class="turn-reasoning-body">{reasoning}</p>
+          </details>
+        )}
+      </For>
     </article>
   )
 }

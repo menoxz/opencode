@@ -1,10 +1,12 @@
 /**
  * La copie du fil — **pure**, comme celle de l'accueil, et pour la même raison : c'est ici qu'un test
- * peut refuser le retour du vocabulaire interne à l'écran (`busy`, `part`, `transport`, `sse`…).
+ * peut refuser le retour du vocabulaire interne à l'écran (`busy`, `part`, `token`…).
  *
  * Ce que l'écran doit dire, en trois lignes : ce qu'est un message, ce qui se passe pendant l'envoi,
  * et ce qui se passe quand le serveur refuse. Rien de plus : un fil n'a pas de plaquette.
  */
+
+import type { IconName } from "../../ui/icons"
 
 export type ThreadCopy = {
   send: string
@@ -46,6 +48,10 @@ export const INTERNAL_WORDS = ["busy", "part", "parts", "token", "tokens", "guar
  */
 export type StreamCopy = {
   stepState: Record<"pending" | "running" | "executed" | "failed", string>
+  /** Les deux étiquettes qui distinguent **ce qu'on a demandé** de **ce qui a été rendu**. */
+  input: string
+  output: string
+  reasoning: (chars: number) => string
   connected: string
   reconnecting: string
   retrying: string
@@ -72,6 +78,9 @@ export function streamCopy(): StreamCopy {
       executed: "done",
       failed: "failed",
     },
+    input: "Input",
+    output: "Output",
+    reasoning: (chars) => `Reasoning · ${chars} characters`,
     connected: "Live",
     reconnecting: "Reconnecting…",
     retrying: "Retrying…",
@@ -94,4 +103,30 @@ export function streamCopy(): StreamCopy {
 export function hasInternalWord(text: string): boolean {
   const words = text.toLowerCase().match(/[a-z_]+/g) ?? []
   return words.some((word) => (INTERNAL_WORDS as readonly string[]).includes(word))
+}
+
+/**
+ * L'icône d'une **famille** d'outils, pas d'un outil : il y a plus de cinquante outils dans le
+ * harnais, et une icône par nom serait une planche de pictogrammes que personne n'apprend. Huit
+ * familles suffisent à reconnaître « ce qui a été exécuté » d'un coup d'œil, et l'inconnu a la sienne
+ * plutôt que rien — une ligne sans icône se lit comme un défaut de rendu.
+ *
+ * La table est ordonnée : le premier préfixe qui correspond gagne, donc `read` avant `rea` si les
+ * deux existaient un jour.
+ */
+export function toolIcon(tool: string): IconName {
+  const name = tool.toLowerCase()
+  const families: ReadonlyArray<readonly [readonly string[], IconName]> = [
+    [["bash", "shell", "pty", "exec"], "terminal"],
+    [["read", "grep", "glob", "list", "find", "search"], "search"],
+    [["edit", "write", "patch", "multiedit", "apply"], "pencil"],
+    [["fetch", "web", "browser", "http"], "globe"],
+    [["task", "subagent", "agent", "delegate"], "bot"],
+    [["todo", "plan", "goal"], "list"],
+    [["question", "permission", "ask", "confirm"], "shield"],
+  ]
+  for (const [prefixes, icon] of families) {
+    if (prefixes.some((prefix) => name.includes(prefix))) return icon
+  }
+  return "puzzle"
 }

@@ -4254,3 +4254,46 @@ réducteur (`stream.test.ts`), pas par une capture.
 **Pas de sélecteur de modèle** : le seul point d'entrée qui liste les modèles rend les clés d'API des
 fournisseurs en clair (605 602 octets). Le corps du prompt accepte `agent` (OpenAPI), donc l'agent se
 choisit et le modèle reste au serveur.
+
+## Lot suivant — contenu du flux : catégories, entrée/sortie, icônes (livré)
+
+**Demande** : distinguer entrée et sortie d'un outil, recenser tout ce que le harnais streame, classer
+utile / non utile, décider l'affichage de chaque contenu utile (icône, animation, états), implémenter.
+
+**Recensement, par le code** : `rg -U 'BusEvent\.define\(\s*"([a-z0-9._-]+)"'` + `SyncEvent.define` ⇒
+**47 événements** ; `rg 'type: Schema\.Literal\("([a-z-]+)"\)'` sur `message-v2.ts` ⇒ **14 types de
+parties**. Tableau complet, catégories et affichage décidé : `docs/web-ui/STREAM-CONTENU.md`.
+
+**Décisions**
+- **Entrée et sortie sont deux blocs** : le champ unique `detail` rendait un `bash` et un `edit`
+  interchangeables et cachait l'argument. Entrée = `--wash-2`, sortie = `--bg-2` + filet ; une sortie
+  en échec prend `--danger`.
+- **`reasoning` entre dans l'état, mais replié** : utile pour vérifier un agent qui invente une
+  contrainte, inutile au repos (il double la longueur du fil).
+- **Huit familles d'icônes**, pas une par outil : `terminal`, `search`, `pencil`, `globe`, `bot`,
+  `list`, `shield`, `puzzle`. Une icône par nom (50+ outils) serait une planche à apprendre.
+- **Quatre états, pas trois** : `error` existe côté serveur ; l'afficher comme « executed » empêcherait
+  de décider s'il faut relancer.
+- **`thread.css` coupé en trois** (il dépassait 490 lignes pour un plafond de 250) : `thread.css`
+  (structure), `thread-steps.css` (exécution), `thread-controls.css` (décisions de l'utilisateur).
+
+**Mesuré — page réelle, session `ses_e629f3bd…`**
+```
+étapes rendues                     196
+étapes avec Input ET Output        195
+étiquettes                         ["Input","Output"]
+surfaces distinctes                input rgba(255,255,255,0.03) / output rgb(44,44,46) → true
+raisonnements                     156 `details`, tous fermés (open: false)
+icônes de famille                 svg présent sur chaque étape
+états observés                    done, failed
+```
+
+**Preuve**
+```
+tsgo --noEmit   : exit 0
+vitest (webui)  : 18 fichiers / 177 tests, exit 0
+capture         : captures/2026-11-03/58-etape-entree-sortie.png
+référence       : digest sourcé de 8 composeurs d'agents (Vercel AI Elements, Claude Code, Cursor,
+                  Copilot Chat, Zed, Codex CLI, Cline, Warp) — ce qui revient partout : Entrée envoie,
+                  pièces jointes en puces, sélecteur de modèle dans le pied, arrêt pendant le tour.
+```
