@@ -1,14 +1,13 @@
-import { Match, Switch, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { Shell } from "./shell/Shell"
 import { AppOverlays } from "./shell/AppOverlays"
 import { AppRail } from "./shell/AppRail"
-import { Archived } from "./screens/archived/Archived"
 import { Home } from "./screens/home/Home"
 import { Thread } from "./screens/thread/Thread"
 import { projectRail } from "./domain/rail"
 import { formatRoute, parseRoute, type Route } from "./domain/route"
 import { patchRailState, readRailState } from "./screens/rail/persist"
-import { archiveRows, archiveTotals } from "./screens/archived/model"
+import { archiveRows, archiveTotals } from "./domain/archived"
 import { destroySessions } from "./shell/archive"
 import { isInside } from "./transport/folder"
 import { fetchRail } from "./transport/rail"
@@ -55,7 +54,7 @@ export default function App() {
    */
   const [busy, { refetch: refetchBusy }] = createResource(() => fetchBusySessionIds().catch(() => new Set<string>()))
   const [serverInfo] = createResource(() => fetchServerInfo())
-  const [sheet, setSheet] = createSignal<"folder" | "server">()
+  const [sheet, setSheet] = createSignal<"folder" | "server" | "archived">()
   /**
    * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
    * effets de session. `patchRailState` écrit **un** champ sans écraser les autres — le rail possède
@@ -247,7 +246,7 @@ export default function App() {
           onOpenFolder={() => setSheet("folder")}
           onSelectSession={(id) => go({ name: "thread", sessionId: id })}
           onServer={() => setSheet("server")}
-          onArchived={() => go({ name: "archived" })}
+          onArchived={() => setSheet("archived")}
           onHide={() => setRailHidden(true)}
           onRename={(id, title) => void rename(id, title)}
           onDelete={(id) => void remove(id)}
@@ -284,38 +283,31 @@ export default function App() {
             onClearScope: () => setScope(),
             onClose: () => setSheet(),
           }}
+          archived={{
+            open: sheet() === "archived",
+            state: payload.loading ? "loading" : payload.error ? "error" : "ready",
+            error: message(),
+            rows: shelved(),
+            totals: shelvedTotals(),
+            onClose: () => setSheet(),
+            onRetry: () => {
+              setFailure()
+              void refetch()
+            },
+            onRestore: restore,
+            onRestoreAll: restoreAll,
+            onOpenSession: (id) => {
+              setSheet()
+              go({ name: "thread", sessionId: id })
+            },
+            onDestroy: destroy,
+          }}
         />
       }
     >
-      <Switch>
-        {/* L'archive avant la session ouverte : c'est une destination, elle ne se referme pas parce
-            qu'une session est active derrière elle. */}
-        <Match when={route().name === "archived"}>
-          <Archived
-            state={payload.loading ? "loading" : payload.error ? "error" : "ready"}
-            error={message()}
-            rows={shelved()}
-            totals={shelvedTotals()}
-            onBack={() => go({ name: "home" })}
-            onRetry={() => {
-              setFailure()
-              void refetch()
-            }}
-            onRestore={restore}
-            onRestoreAll={restoreAll}
-            onOpenSession={(id) => go({ name: "thread", sessionId: id })}
-            onDestroy={destroy}
-          />
-        </Match>
-
-        <Match when={activeSessionId()}>
-          <Thread sessionId={activeSessionId() as string} title={activeTitle()} onBack={() => go({ name: "home" })} />
-        </Match>
-
-        <Match when={true}>
-          <Home onNewSession={start} onOpenFolder={() => setSheet("folder")} />
-        </Match>
-      </Switch>
+      <Show when={activeSessionId()} fallback={<Home onNewSession={start} onOpenFolder={() => setSheet("folder")} />}>
+        <Thread sessionId={activeSessionId() as string} title={activeTitle()} onBack={() => go({ name: "home" })} />
+      </Show>
     </Shell>
   )
 }

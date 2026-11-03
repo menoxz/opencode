@@ -8,7 +8,7 @@ import {
   nameFromKey,
   sessionsLabel,
   type ArchiveSource,
-} from "./model"
+} from "./archived"
 
 /**
  * L'archive, tenue par des cas réels : une clé qui résout, une clé qui ne résout plus, deux clés pour

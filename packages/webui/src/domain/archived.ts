@@ -1,16 +1,21 @@
 /**
- * Le modèle de l'écran `Archived` — **pur**, sans réactivité (ADR-014 : `model.ts` décide du contenu).
+ * La projection de l'archive — **pure**, partagée par la feuille et ses tests.
  *
- * Ce qu'il tranche, et pourquoi :
+ * Elle a quitté `screens/` le 2026-11-03 : l'archive est devenue une **feuille modale**, et
+ * `screens/AGENTS.md` dit explicitement qu'une feuille modale n'est pas un écran. Le contenu qui
+ * décide quoi montrer reste donc dans `domain/`, où il est testable sans DOM, et la surface
+ * (`shell/ArchivedSheet.tsx`) ne fait que le rendre.
+ *
+ * Ce qu'elle tranche, et pourquoi :
  *  - **une entrée d'archive peut ne plus résoudre**. L'archive ne stocke qu'une clé de dossier ; si ce
  *    dossier n'a plus de session et n'a pas bougé depuis trente jours, la projection du rail ne le
- *    produit plus. L'écran ne doit pas pour autant l'oublier : il montre la ligne en « missing » et
- *    laisse la retirer. Une liste qui perd silencieusement ses entrées est un mensonge par omission ;
+ *    produit plus. La feuille ne doit pas pour autant l'oublier : elle montre la ligne en « missing »
+ *    et laisse la retirer. Une liste qui perd silencieusement ses entrées est un mensonge par omission ;
  *  - **l'ordre est l'activité**, pas l'ordre d'archivage : on cherche ce qui a bougé, comme dans le
  *    rail. Les clés irrésolues passent en dernier — elles n'ont pas d'activité à comparer ;
- *  - **l'âge se dit en clair** (« 3 weeks ago »), là où le rail écrit `3w`. La raison n'est pas
- *    l'élégance : sur cet écran on décide de restaurer ou de supprimer définitivement, et un `3w` de
- *    rail se lit trop vite pour une décision irréversible.
+ *  - **l'âge se dit en clair** (« 3 weeks ago »), là où le rail écrit `3w`. Sur cette surface on
+ *    décide de restaurer ou de supprimer définitivement, et un `3w` se lit trop vite pour une décision
+ *    irréversible.
  */
 
 export type ArchiveSession = {
@@ -21,8 +26,8 @@ export type ArchiveSession = {
 }
 
 /**
- * Ce que l'écran a besoin de savoir d'un dossier — **structurellement**, sans importer le modèle du
- * rail : deux écrans ne partagent pas un type, ils partagent une forme (cf. `screens/AGENTS.md`).
+ * Ce dont la projection a besoin d'un dossier — **structurellement**, sans importer le modèle du rail :
+ * deux surfaces ne partagent pas un type, elles partagent une forme.
  */
 export type ArchiveSource = {
   id: string
@@ -77,14 +82,7 @@ export function archiveRows(archived: readonly string[], groups: readonly Archiv
       (max, session) => (max === undefined || session.updatedAt > max ? session.updatedAt : max),
       undefined,
     )
-    rows.push({
-      key,
-      name: group.name,
-      path: group.path ?? "",
-      sessions,
-      lastActivity,
-      missing: false,
-    })
+    rows.push({ key, name: group.name, path: group.path ?? "", sessions, lastActivity, missing: false })
   }
 
   return rows.sort((a, b) => {
@@ -110,7 +108,7 @@ export function foldersLabel(count: number): string {
   return count === 1 ? "1 folder" : `${count} folders`
 }
 
-/** La ligne de synthèse de l'en-tête : ce qu'on possède, en deux nombres comparables. */
+/** La ligne de synthèse : ce qu'on possède, en deux nombres comparables. */
 export function archiveSummary(totals: ArchiveTotals): string {
   if (totals.folders === 0) return "Nothing archived"
   return `${foldersLabel(totals.folders)} · ${sessionsLabel(totals.sessions)}`

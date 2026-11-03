@@ -11,34 +11,27 @@
  * chaîne, ce qui rend le routage testable sans DOM.
  */
 
-export type Route = { name: "home" } | { name: "thread"; sessionId: string } | { name: "archived" }
+export type Route = { name: "home" } | { name: "thread"; sessionId: string }
 
 const THREAD = /^#?\/s\/([A-Za-z0-9_-]+)$/
-/**
- * L'archive est une **adresse**, pas un panneau : `#/archived`.
- *
- * Elle a gagné le droit d'être une route le jour où les dossiers archivés ont quitté la sidebar. Un
- * état qui n'a plus aucune entrée visible ne s'atteint plus par un signal interne : il lui faut une
- * URL qu'on puisse mettre en favori, recharger, et partager — c'est exactement ce que la feuille
- * modale ne savait pas faire.
- */
-const ARCHIVED = /^#?\/archived\/?$/
 
 /**
  * Lit un fragment. Tout ce qui n'est pas une route connue tombe sur l'accueil — jamais sur un écran
  * vide : une URL tronquée à la main doit ramener quelque part d'utile, pas afficher du blanc.
+ *
+ * **`#/archived` n'existe pas, et c'est une décision.** L'archive a été une route pendant une heure le
+ * 2026-11-03, puis elle est redevenue une **feuille modale** : elle ne prend pas la place du chat, donc
+ * elle n'a pas d'adresse. Une route pour une feuille donnerait deux façons d'ouvrir la même surface et
+ * un bouton retour qui ferme ce qu'on croyait quitter.
  */
 export function parseRoute(hash: string | undefined): Route {
   if (!hash) return { name: "home" }
-  const trimmed = hash.trim()
-  if (ARCHIVED.test(trimmed)) return { name: "archived" }
-  const match = THREAD.exec(trimmed)
+  const match = THREAD.exec(hash.trim())
   if (match) return { name: "thread", sessionId: match[1] }
   return { name: "home" }
 }
 
 /** Le fragment d'une route, prêt à être affecté à `location.hash`. */
 export function formatRoute(route: Route): string {
-  if (route.name === "thread") return `#/s/${route.sessionId}`
-  return route.name === "archived" ? "#/archived" : "#/"
+  return route.name === "thread" ? `#/s/${route.sessionId}` : "#/"
 }

@@ -1,46 +1,26 @@
-/* L'écran des dossiers archivés (`#/archived`).
+/* La feuille des dossiers archivés — ouverte depuis le pied du rail, par-dessus le chat.
 
-   Une visite, pas une liste de plus : une colonne de lecture centrée, un dossier par carte, et rien
-   qui pulse au repos (ADR-013 §1). Les cartes sont séparées par un **filet**, pas par une ombre — la
-   densité par défaut est une ligne (packages/webui/AGENTS.md), et l'ombre est réservée aux surfaces
-   qui flottent au-dessus du contenu. */
+   Elle n'a pas de mise en page de page : `ui/sheet` fournit déjà le cadre, le voile, l'en-tête, le
+   défilement du corps et le pied. Ce fichier ne décrit que l'intérieur — une barre de synthèse, une
+   liste de dossiers, leurs faits, et les deux états qui ne sont pas des listes.
 
-.archived {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  width: 100%;
-  max-width: var(--measure);
-  margin: 0 auto;
-  padding: var(--space-7) var(--gutter) var(--space-8);
-}
+   Deux règles de forme, héritées d'ADR-013 et de packages/webui/AGENTS.md : rien ne pulse au repos, et
+   une carte n'a pas d'ombre — l'ombre est réservée à ce qui flotte au-dessus du contenu, or ici tout
+   est déjà dans une feuille. */
 
-/* ---- tête ---- */
-
-.archived-head {
+.archived-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-/* Le retour est au-dessus du titre, dans le sens de la lecture : on recule avant de lire. */
-.archived-nav {
-  display: flex;
-}
+/* ---- barre de synthèse ---- */
 
-.archived-title-row {
+.archived-toolbar {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-5);
-}
-
-.archived-title {
-  margin: 0;
-  color: var(--text-1);
-  font-size: var(--fs-display);
-  font-weight: 600;
-  line-height: var(--lh-tight);
+  gap: var(--space-4);
 }
 
 .archived-summary {
@@ -50,46 +30,54 @@
   line-height: var(--lh-normal);
 }
 
-/* ---- les cartes ---- */
+/* ---- la liste ---- */
 
-.archived-rows {
+.archived-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  background: var(--line-1);
-  border: 1px solid var(--line-1);
-  border-radius: var(--radius-panel);
-  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.archived-folder {
+/* Un filet entre deux dossiers, pas une bordure autour de chacun : le cadre appartient à la feuille. */
+.archived-entry {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-5);
-  background: var(--bg-0);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line-1);
 }
 
-/* Un dossier dont la clé ne résout plus : on le montre, mais il ne prétend pas être un dossier. */
-.archived-folder.is-missing {
-  background: var(--wash-1);
+.archived-entry:first-child {
+  padding-top: 0;
 }
 
-.archived-folder-head {
+.archived-entry:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* Une clé qui ne résout plus : la ligne reste, mais elle ne se présente pas comme un dossier vivant. */
+.archived-entry.is-missing .archived-entry-name {
+  color: var(--text-2);
+}
+
+.archived-entry-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-5);
 }
 
-.archived-folder-id {
+.archived-entry-id {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
 }
 
-.archived-folder-name {
+.archived-entry-name {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -100,9 +88,9 @@
   line-height: var(--lh-tight);
 }
 
-/* Le chemin en monospace : c'est ce qu'on copie, ce qu'on compare, et il ne se réécrit pas. Il est
-   tronqué plutôt que replié — deux lignes de chemin poussent les faits hors de la carte. */
-.archived-folder-path {
+/* Le chemin est en monospace : c'est ce qu'on compare et ce qu'on copie. Il se tronque plutôt que de
+   se replier — deux lignes de chemin pousseraient les faits hors de la ligne. */
+.archived-entry-path {
   margin: 0;
   overflow: hidden;
   color: var(--text-3);
@@ -113,11 +101,11 @@
   white-space: nowrap;
 }
 
-.archived-folder-actions {
+.archived-entry-actions {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 /* La purge est une commande **de texte**, pas un bouton plein : elle doit se voir, pas se viser par
@@ -157,10 +145,11 @@
 
 /* ---- faits et dépliant ---- */
 
-.archived-folder-facts {
+.archived-entry-facts {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .archived-facts-text {
@@ -185,7 +174,10 @@
   color: var(--text-1);
 }
 
+/* L'avertissement **précède** le second clic, il ne le suit pas : il occupe donc sa propre ligne
+   dans les faits, et `flex-wrap` empêche qu'il écrase le dépliant quand la feuille est étroite. */
 .archived-warn {
+  flex-basis: 100%;
   color: var(--danger);
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
@@ -238,14 +230,14 @@
   font-size: var(--fs-meta);
 }
 
-/* ---- états ---- */
+/* ---- états : vide, erreur, chargement ---- */
 
 .archived-empty {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-4);
-  padding: var(--space-6);
+  padding: var(--space-5);
   background: var(--wash-1);
   border: 1px solid var(--line-1);
   border-radius: var(--radius-panel);
@@ -260,7 +252,6 @@
 
 .archived-empty-note {
   margin: 0;
-  max-width: var(--measure);
   color: var(--text-3);
   font-size: var(--fs-note);
   line-height: var(--lh-prose);
@@ -273,11 +264,11 @@
   line-height: var(--lh-normal);
 }
 
-/* Trois lignes grises pendant la lecture : la place est tenue, donc rien ne saute à l'arrivée des
+/* Deux lignes grises pendant la lecture : la place est tenue, donc rien ne saute à l'arrivée des
    données. Elles ne pulsent pas — une animation liée à rien est du bruit (ADR-013 §1). */
 .archived-skeleton {
-  height: 96px;
+  height: var(--space-8);
+  margin-bottom: var(--space-3);
   background: var(--wash-1);
-  border: 1px solid var(--line-1);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-control);
 }

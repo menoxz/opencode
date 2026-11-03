@@ -29,12 +29,9 @@ describe("parseRoute", () => {
     expect(parseRoute("  #/s/ses_x  ")).toEqual({ name: "thread", sessionId: "ses_x" })
   })
 
-  test("l'archive est une route à part entière", () => {
-    expect(parseRoute("#/archived")).toEqual({ name: "archived" })
-    expect(parseRoute("/archived")).toEqual({ name: "archived" })
-    expect(parseRoute("#/archived/")).toEqual({ name: "archived" })
-    // Pas une session, pas un dossier nommé « archived » : c'est un écran, il a une adresse.
-    expect(parseRoute("#/archived/x")).toEqual({ name: "home" })
+  test("l'archive n'est pas une route : c'est une feuille, donc une URL inconnue", () => {
+    // Décision du 2026-11-03 : l'archive ne prend pas la place du chat, elle s'ouvre par-dessus.
+    expect(parseRoute("#/archived")).toEqual({ name: "home" })
   })
 })
 
@@ -46,7 +43,5 @@ describe("formatRoute", () => {
       name: "thread",
       sessionId: "ses_1",
     })
-    expect(formatRoute({ name: "archived" })).toBe("#/archived")
-    expect(parseRoute(formatRoute({ name: "archived" }))).toEqual({ name: "archived" })
   })
 })

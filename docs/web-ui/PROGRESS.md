@@ -4124,21 +4124,30 @@ Deux tours de vérification ont échoué : une clé `opencode-go` **expirée** (
 expired… ») puis un DNS transitoire (`getaddrinfo ENOTFOUND api.commandcode.ai`). L'UI affiche
 désormais ces échecs (lot 25) — ce qui a d'ailleurs rendu le diagnostic immédiat.
 
-## Lot suivant — l'archive est un écran, pas une ligne du rail (livré)
+## Lot suivant — l'archive : une feuille modale, pas un écran (livré)
 
-**La règle, énoncée par l'utilisateur** : l'intérêt d'une archive est de ne pas mettre quelque chose
-au premier plan ; un dossier archivé n'a donc rien à faire dans la sidebar. Ce qui l'a précédée dans
-ce même chantier — un dossier archivé gardé sous un intitulé « Archived », puis un « … » sur sa ligne
-pour le restaurer — était une erreur de conception, pas un réglage à ajuster : elle rendait visible
-ce qu'on venait de ranger.
+**Deux règles, énoncées par l'utilisateur, dans cet ordre** : (1) l'intérêt d'une archive est de ne pas
+mettre quelque chose au premier plan, donc un dossier archivé n'a rien à faire dans la sidebar ;
+(2) l'archive ne doit pas **prendre la place du chat** — c'est une modale.
+
+La première a corrigé une erreur de conception : garder les archivés sous un intitulé « Archived » puis
+offrir un « … » sur leur ligne rendait visible ce qu'on venait de ranger. La seconde a corrigé la
+correction : en faire une route `#/archived` remplaçait la conversation par une liste, alors qu'une
+archive est une **visite courte** qu'on doit pouvoir faire sans quitter ce qu'on lisait. Les deux
+tentatives sont donc dans l'historique, et la dernière seule est en place.
 
 ### Ce qui est livré
 
 - **Le rail retire les archivés, sans les mentionner.** `Rail.filtered()` exclut les clés archivées ;
   aucune section, aucun intitulé, aucune ligne atténuée.
 - **Une porte permanente dans le pied** : `Archived`, icône d'archive, au-dessus de `Server`. Elle
-  navigue vers `#/archived` — une **route**, pas un panneau : favori, rechargement, bouton retour.
-  La feuille `Settings` disparaît, faute de contenu.
+  ouvre une **feuille modale** (`shell/ArchivedSheet.tsx`, `ui/Sheet`) : le chat reste monté derrière
+  le voile, `Échap` ferme, le focus revient au pied, la tabulation est piégée. Aucune adresse — une
+  feuille n'est pas une destination, et une route pour elle donnerait deux façons d'ouvrir la même
+  surface plus un bouton retour qui ferme ce qu'on croyait quitter.
+- **L'archive est une capacité, pas un écran** : sa surface vit dans `shell/`, sa projection pure dans
+  `domain/archived.ts` — `screens/AGENTS.md` range explicitement une feuille modale hors des écrans,
+  et la règle a été suivie au lieu d'être contournée.
 - **L'écran `#/archived`** (`screens/archived/`) expose les trois capacités que l'archivage réclame
   dans ce harnais, et rien de plus :
   1. **Restaurer** un dossier — un clic, sans confirmation : le geste défait un geste ;
@@ -4155,13 +4164,16 @@ ce qu'on venait de ranger.
 ### Mesures — page réelle, serveur 4096, UI 5180, cache vidé
 
 ```
-pied du rail, clic sur « Archived »      → location.hash = "#/archived"
-archiver « intégrationATD » par son « … » → rail 10 → 9 dossiers, « intégrationATD » absent
-écran d'archive                          → carte « intégrationATD », « 1 folder · 8 sessions »
-1er clic sur « Delete sessions »          → « Delete 8 sessions? », classe .is-armed,
-                                            avertissement affiché, **0 requête DELETE émise**
-clic sur « Restore »                      → dossier de retour dans le rail, état vide,
-                                            localStorage.archived = [], notice « Folder restored »
+pied du rail, clic sur « Archived »        → feuille modale 880 × 199, aria-modal="true",
+                                             focus dedans (« Close »), hash INCHANGÉ
+conversation ouverte devant (172 nœuds)     → 172 nœuds pendant et après : le chat n'est pas remplacé
+Échap                                       → feuille fermée, focus rendu au bouton du pied,
+                                             conversation intacte, même hash
+archiver « jeanluc » par son « … »          → absent du rail, présent dans la feuille
+                                             (« 1 folder · 25 sessions · 8 hours ago »)
+1er clic sur « Delete sessions »            → « Delete 25 sessions? », .is-armed, avertissement,
+                                             **0 requête DELETE émise**
+clic sur « Restore »                        → entrée disparue, état vide, localStorage.archived = []
 ```
 
 ### Preuve
@@ -4169,8 +4181,8 @@ clic sur « Restore »                      → dossier de retour dans le rail, 
 ```
 tsgo --noEmit          : exit 0
 vitest (webui)         : 17 fichiers / 170 tests, exit 0
-capture                : docs/web-ui/captures/2026-11-03/55-archive-ecran.png
-fichiers               : aucun > 250 lignes (archived.css = 244, la plus longue)
+captures               : captures/2026-11-03/56-archive-modale.png (feuille ouverte, état armé)
+fichiers               : aucun > 250 lignes (shell/archived.css = 232, la plus longue)
 ```
 
 ### Ce qui n'est pas prouvé, et pourquoi
@@ -4184,7 +4196,8 @@ l'écran. Le geste réel reste donc à faire, une fois, à la main.
 
 ### Ce qui me gêne encore
 
-Les trois commandes de la ligne d'archive (`Restore`, `Delete sessions`) sont trois cibles de même
-poids visuel quand la carte est large ; sur un écran étroit, `archive.css` n'a pas encore de point de
-rupture et le chemin en monospace se tronque avant les libellés.
+Dans la feuille, l'avertissement de purge partage la ligne des faits quand la place le permet : sur une
+fenêtre étroite il passe à la ligne (`flex-wrap`), mais il n'a pas encore de retrait propre et se lit
+comme la suite de « 25 sessions · 8 hours ago ». Et la feuille n'a pas d'état de progression visible
+pendant une purge de plusieurs dizaines de sessions : seul le libellé du bouton passe à « Deleting… ».
 

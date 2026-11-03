@@ -1,10 +1,11 @@
 import { For, Show, createSignal } from "solid-js"
-import { Button } from "../../../ui/button"
-import { Icon } from "../../../ui/icons"
-import { formatSpan, sessionsLabel, type ArchiveRow } from "../model"
+import { Button } from "../ui/button"
+import { Icon } from "../ui/icons"
+import { formatSpan, sessionsLabel, type ArchiveRow } from "../domain/archived"
 
 /**
- * `ArchiveFolder` — un dossier archivé, avec ce qu'il faut pour décider de son sort.
+ * `ArchiveEntry` — un dossier archivé, dans la feuille. Rend un `<li>` : la feuille le place dans une
+ * liste, et une liste de cartes sans `li` n'existe pas pour un lecteur d'écran.
  *
  * Les trois capacités que l'archivage réclame dans ce harnais, et pourquoi elles sont là :
  *
@@ -21,7 +22,7 @@ import { formatSpan, sessionsLabel, type ArchiveRow } from "../model"
  * Une clé qui ne résout plus n'a **rien** à restaurer ni à purger : elle ne montre que « Forget », qui
  * retire la référence morte du stockage. Cacher cette ligne-là rendrait l'archive menteuse.
  */
-export function ArchiveFolder(props: {
+export function ArchiveEntry(props: {
   row: ArchiveRow
   now: number
   onRestore: (key: string) => void
@@ -34,6 +35,7 @@ export function ArchiveFolder(props: {
   const [running, setRunning] = createSignal(false)
 
   const ids = () => props.row.sessions.map((session) => session.id)
+
   const facts = () => {
     const count = sessionsLabel(props.row.sessions.length)
     return props.row.lastActivity === undefined ? count : `${count} · ${formatSpan(props.now, props.row.lastActivity)}`
@@ -54,19 +56,19 @@ export function ArchiveFolder(props: {
   }
 
   return (
-    <section class="archived-folder" classList={{ "is-missing": props.row.missing }} aria-label={props.row.name}>
-      <div class="archived-folder-head">
-        <div class="archived-folder-id">
-          <h2 class="archived-folder-name">
+    <li class="archived-entry" classList={{ "is-missing": props.row.missing }}>
+      <div class="archived-entry-head">
+        <div class="archived-entry-id">
+          <h3 class="archived-entry-name">
             <Icon name="folder" size={16} />
             <span>{props.row.name}</span>
-          </h2>
-          <p class="archived-folder-path" title={props.row.path}>
+          </h3>
+          <p class="archived-entry-path" title={props.row.path}>
             {props.row.path}
           </p>
         </div>
 
-        <div class="archived-folder-actions">
+        <div class="archived-entry-actions">
           <Show
             when={!props.row.missing}
             fallback={
@@ -105,7 +107,7 @@ export function ArchiveFolder(props: {
         </div>
       </div>
 
-      <div class="archived-folder-facts">
+      <div class="archived-entry-facts">
         <span class="archived-facts-text">{props.row.missing ? "No such folder on the server" : facts()}</span>
         <Show when={props.row.sessions.length > 0}>
           <button
@@ -138,6 +140,6 @@ export function ArchiveFolder(props: {
           </For>
         </ul>
       </Show>
-    </section>
+    </li>
   )
 }

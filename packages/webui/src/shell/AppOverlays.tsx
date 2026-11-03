@@ -1,7 +1,9 @@
 import { Show } from "solid-js"
+import { ArchivedSheet } from "./ArchivedSheet"
 import { FolderSheet } from "./FolderSheet"
 import { ServerSheet } from "./ServerSheet"
 import type { ServerInfo } from "../transport/system"
+import type { ArchiveRow, ArchiveTotals } from "../domain/archived"
 
 /**
  * `AppOverlays` — l'étage des surfaces flottantes : le retour d'action et les deux feuilles.
@@ -32,10 +34,23 @@ export function AppOverlays(props: {
     onClose: () => void
   }
   /**
-   * Les réglages ont été retirés le 2026-11-03 : leur seul contenu était la liste des dossiers
-   * archivés, maintenant que ces dossiers restent dans le rail et s'y restaurent. Une feuille vide
-   * n'est pas une feuille — c'est un bouton qui ment.
+   * L'archive, en feuille : elle s'ouvre **par-dessus** la conversation et ne la remplace pas. Elle
+   * possède sa propre projection (`domain/archived.ts`) et ses trois gestes — restaurer, purger,
+   * relire —, que la coque exécute.
    */
+  archived: {
+    open: boolean
+    state: "loading" | "ready" | "error"
+    error?: string
+    rows: ArchiveRow[]
+    totals: ArchiveTotals
+    onClose: () => void
+    onRetry: () => void
+    onRestore: (key: string) => void
+    onRestoreAll: () => void
+    onOpenSession: (id: string) => void
+    onDestroy: (key: string, ids: string[]) => Promise<void>
+  }
 }) {
   return (
     <>
@@ -63,6 +78,20 @@ export function AppOverlays(props: {
         scope={props.server.scope}
         onClearScope={() => props.server.onClearScope()}
         onClose={() => props.server.onClose()}
+      />
+
+      <ArchivedSheet
+        open={props.archived.open}
+        state={props.archived.state}
+        error={props.archived.error}
+        rows={props.archived.rows}
+        totals={props.archived.totals}
+        onClose={() => props.archived.onClose()}
+        onRetry={() => props.archived.onRetry()}
+        onRestore={(key) => props.archived.onRestore(key)}
+        onRestoreAll={() => props.archived.onRestoreAll()}
+        onOpenSession={(id) => props.archived.onOpenSession(id)}
+        onDestroy={(key, ids) => props.archived.onDestroy(key, ids)}
       />
     </>
   )
