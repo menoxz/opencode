@@ -17,6 +17,9 @@
   /* Le rayon de la surface de contenu sur son bord gauche. Deux fois le pas de rayon des panneaux
      (12 px) : à 12 l'arrondi se lit comme un adoucissement de coin, pas comme une surface posée. */
   --rail-radius: 24px;
+  /* Le wordmark ASCII du rail. 50 colonnes dans 248 px utiles : 7 px de corps monospace donnent
+     ~4,2 px par caractère, soit 210 px. Une taille de jeton, jamais un `font-size` littéral. */
+  --fs-wordmark: 7px;
 }
 
 .app {
@@ -119,6 +122,19 @@
 .brand-mark {
   flex: 0 0 auto;
   color: var(--text-1);
+}
+
+/* Le wordmark ASCII (`packages/opencode/src/cli/logo.ts`). `pre` est obligatoire : c'est un dessin en
+   colonnes, toute fusion d'espaces le détruit. `letter-spacing: 0` aussi, sinon les blocs se
+   chevauchent. */
+.brand-wordmark {
+  margin: 0;
+  color: var(--text-1);
+  font-family: var(--mono);
+  font-size: var(--fs-wordmark);
+  line-height: 1.05;
+  letter-spacing: 0;
+  white-space: pre;
 }
 
 .shell-brand-name {
