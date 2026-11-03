@@ -1,0 +1,53 @@
+/* Le socle du document — ce que l'ancien `styles.css` portait en plus des jetons, et qui manque.
+
+   Constaté à l'écran le 2026-11-03, juste après la purge : `body` n'avait plus ni fond ni couleur, donc
+   la page s'affichait en noir sur blanc alors que le thème est sombre. Les jetons existaient, rien ne
+   les appliquait — défaut invisible au typecheck, au build et aux tests.
+
+   Ce fichier ne contient **que** cela : le fond, le texte, la police, la taille de racine et le
+   conteneur. Tout le reste appartient aux écrans. */
+
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-0);
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: var(--fs-base);
+  line-height: var(--lh-normal, 1.5);
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+  font-size: var(--fs-note);
+}
+
+/* La coquille de l'état zéro : une seule colonne de lecture, centrée. */
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: var(--measure, 780px);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+}
+
+.shell-note {
+  margin: 0;
+  color: var(--text-2);
+}

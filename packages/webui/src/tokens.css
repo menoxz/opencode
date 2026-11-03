@@ -1,0 +1,162 @@
+/* Le système de jetons — la seule partie du code historique conservée telle quelle.
+
+   Mesurée, pas décorative : palette `neutral-bluish` relevée dans l'application DeepSeek Harness,
+   rôles `--bg-*` / `--text-*` / `--line-*`, échelle d'espacement et de rayons fermées (ADR-011),
+   tailles de police en `rem` pour respecter le réglage du navigateur.
+
+   Le reste de l'ancien `styles.css` (4 400 lignes de règles pour des écrans supprimés le
+   2026-11-03) n'est pas repris : chaque écran neuf apporte sa feuille, à côté de ses composants.
+
+   3 blocs `:root` extraits de `styles.css` à `7601a8cca`. */
+:root {
+
+  /* L'echelle typographique — en rem, donc elle suit le reglage de taille de police du
+     navigateur (un utilisateur qui agrandit la police agrandit aussi l'interface ; en px
+     fixes, ce reglage etait ignore partout).
+     Le contenu primaire vaut exactement la taille du `body` : au-dela de quatre niveaux, on
+     ne voit plus une hierarchie, on voit du bruit. Mesure avant correction : 8 valeurs en px
+     distinctes, 56 declarations, base de fait a 12,5 px et plus petit texte a 10,5 px -- le
+     contenu etait rendu SOUS la taille du document, faute d'echelle. */
+  --fs-title: 1rem;
+  --fs-base: 0.875rem;
+  --fs-note: 0.8125rem;
+  --fs-meta: 0.75rem;
+  /* Le **titre de page** est le seul niveau au-dessus du contenu : il ne se range pas dans la
+     hiérarchie de lecture, il la coiffe. Mesuré le 2026-10-15 : il vivait en `1.5rem` nu, à côté
+     d'une échelle en jetons — une valeur qu'on ne retrouvait pas, donc qu'on ne pouvait pas discuter. */
+  --fs-display: 1.5rem;
+
+  /* L'échelle d'**interlignage** — trois valeurs pour du texte, une pour les glyphes.
+     Mesuré le 2026-10-15 : sept valeurs distinctes pour du texte (1.25, 1.3, 1.5, 1.55, 1.6, 1.75),
+     dont quatre paires voisines — 1.3 et 1.25, 1.55 et 1.5 — qui ne se distinguaient pas à l'œil
+     mais qu'aucun raisonnement ne séparait non plus. Le symptôme arrive formulé « ce n'est pas
+     conventionnel », et c'est exactement ce qu'il est : trois valeurs suffisent.
+       - `--lh-tight`  : une **ligne** d'interface (une rangée, un libellé) — jamais deux lignes ;
+       - `--lh-normal` : du texte **dense** (une liste, une saisie) ;
+       - `--lh-prose`  : de la **prose** qui se lit (markdown, description).
+     Le `1` reste des valeurs **nues**, pour les glyphes : un chevron ou une croix n'a pas
+     d'interlignage, il a une hauteur de ligne qui ne doit rien ajouter à la boîte. */
+  --lh-tight: 1.25;
+  --lh-normal: 1.5;
+  --lh-prose: 1.6;
+  /* Échelle `neutral-bluish` de DSH, relevée telle quelle */
+  --bluish-50: #f9fafb;
+  --bluish-200: #e1e5ee;
+  --bluish-400: #adb2b8;
+  --bluish-600: #81858c;
+  --bluish-650: #8c9697;
+  --bluish-700: #61666b;
+  --bluish-800: #353638;
+  --bluish-850: #2c2c2e;
+  --bluish-875: #232324;
+  --bluish-900: #1b1b1c;
+  --bluish-950: #151517;
+
+  /* Alias du thème sombre DSH : bg-base → 950, layer-1 → 875, layer-2 → 850 */
+  --bg-0: var(--bluish-950);
+  --bg-1: var(--bluish-875);
+  --bg-2: var(--bluish-850);
+
+  /* Le rail est **plus sombre que le contenu**. Relevé sur la référence (2026-11-02) : sa colonne se
+     détache en creux, alors que la nôtre était au même ton que le fil — donc la frontière ne se lisait
+     qu'au filet, et une colonne de navigation ressemblait à une première colonne de contenu.
+     Il descend d'un cran **sous** `--bg-0`, ce qui n'existait pas dans la rampe : la valeur est
+     interpolée dans la même famille bleu-gris, comme l'a été `--bluish-650` pour le texte. */
+  --bg-rail: #101011;
+
+  /* Bordures : blanc translucide chez DSH, pas des hex opaques */
+  --line-1: #ffffff0f;
+  --line-2: #ffffff1f;
+
+  /* label-primary → bluish-50 ; label-caption → bluish-650
+     La teinte relevée chez DSH (bluish-600 #81858c) ne passe pas le seuil AA
+     (4,5:1) sur les deux fonds de panneau : 4,24:1 sur bg-1, 3,76:1 sur bg-2.
+     Aucun texte de l'interface n'atteint 24 px, donc le seuil est 4,5 partout.
+     bluish-650 est un pas interpolé dans la même famille bleu-gris : 6,01:1,
+     5,18:1, 4,60:1 sur bg-0/bg-1/bg-2. */
+  --text-1: var(--bluish-50);
+  --text-2: var(--bluish-400);
+  --text-3: var(--bluish-650);
+
+  /* États : tons médians des familles statiques DSH (green-400, red-400, amber-400) */
+  --danger: #f25a5a;
+  --attention: #f7ad31;
+
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --gutter: 24px;
+  --measure: 780px;
+
+  /* ---- Contrat de valeurs (ADR-011) ----
+     Ces deux échelles sont **fermées** : toute valeur d'espacement ou de rayon hors de ces listes
+     est un défaut, pas une variante. `src/tokens.test.ts` échoue sur la première qui apparaît.
+
+     Ce que la mesure a montré avant ce contrat (2026-11-02) : 447 déclarations d'espacement sur
+     **24** valeurs distinctes, et 82 rayons sur **13** valeurs. Le rythme était donc choisi écran
+     par écran — et une valeur qui n'existe qu'une fois ne se discute pas, elle s'obéit.
+
+     Échelle d'espacement : 4 px de base. `2` existe pour les retraits optiques à l'intérieur d'un
+     contrôle (le jour d'un filet de 1 px). Rien entre `32` et `48` : au-delà de 32 px on est dans
+     une respiration de section, et 40 ne s'y distingue pas de 48. */
+  --space-0: 0px;
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+
+  /* Rayons : quatre familles, pas treize valeurs. `0` garde la règle « boré à bord » des panneaux ;
+     `4` une pastille en ligne ; `8` une commande ; `12` une surface flottante. */
+  --radius-chip: 4px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-pill: 999px;
+  --radius: var(--radius-panel);
+}
+
+:root {
+  --fam-read: #4d7cfe;
+  --fam-write: #f7ad31;
+  --fam-shell: #3fb950;
+  --fam-search: #22d3ee;
+  --fam-web: #a371f7;
+  --fam-subagent: #2dd4bf;
+  --fam-ask: #7c5cff;
+  --fam-plan: #8b949e;
+  --fam-skill: #f778ba;
+  --fam-goal: #ff8f40;
+  --fam-todo: #6f7a92;
+  --fam-generic: #6f7a92;
+}
+
+:root {
+  --wash-1: #ffffff05;
+  --wash-2: #ffffff08;
+  --wash-3: #ffffff0a;
+  --wash-4: #ffffff0f;
+  --wash-5: #ffffff12;
+  --wash-6: #ffffff14;
+  --overlay-1: #00000073;
+  --overlay-2: #ffffff2e;
+  --shade-1: #00000014;
+  --shade-2: #0000001a;
+  --shade-3: #00000059;
+  --shadow-1: #00000066;
+  --shadow-2: #000000a6;
+  --fam-read-wash: #4d7cfe1f;
+  --fam-shell-wash: #3fb9501f;
+  --fam-goal-wash: #ff8f401f;
+  --fam-ask-wash: #7c5cff1f;
+  --danger-wash: #f851491a;
+  --info: var(--fam-read);
+  --ok: var(--fam-shell);
+  --warn: var(--attention);
+  /* Posés à l'exécution par SessionRow (mesure du survol) : le défaut vit ici, sinon le jeton est
+     référencé sans être défini et le repli masque l'absence. */
+  --row-scroll: 3s;
+  --row-shift: 0px;
+}

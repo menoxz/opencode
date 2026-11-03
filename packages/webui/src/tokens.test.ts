@@ -20,7 +20,7 @@ const RADIUS = [0, 4, 8, 12, 999]
  * n'a pas le schéma `file` et `fileURLToPath` lève « The URL must be of scheme file ». Le script
  * `test` s'exécute depuis `packages/webui`, d'où `src/styles.css`.
  */
-const CSS = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8")
+const CSS = readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8")
 
 /** Une déclaration d'espacement : `padding`, `margin`, `gap` et leurs variantes par côté. */
 const SPACING = /^\s*(?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)?\s*:\s*([^;]+);/gm

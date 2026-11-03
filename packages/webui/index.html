@@ -14,16 +14,10 @@
       href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/src/styles.css" />
-    <!-- Les primitives de `ui/` portent leurs propres règles. Les oublier ici ne casse **rien
-         visiblement dans la console** : la feuille n'est simplement jamais chargée, et la modale de
-         réglages s'affiche sans cadre — mesuré le 2026-11-03 : 56 px de large, 2 307 px de haut.
-         Aucun test jsdom ne pouvait le voir : les tests lisent le HTML, pas la cascade. -->
+    <link rel="stylesheet" href="/src/base.css" />
+    <link rel="stylesheet" href="/src/tokens.css" />
+    
     <link rel="stylesheet" href="/src/ui/ui.css" />
-    <!-- La feuille de l'écran de réglages (ADR-014 : chaque écran possède son CSS). Même piège que
-         ci-dessus : un fichier oublié ici ne casse rien visiblement dans la console, il livre un
-         écran sans règles. -->
-    <link rel="stylesheet" href="/src/screens/settings/settings.css" />
   </head>
   <body>
     <div id="root"></div>
