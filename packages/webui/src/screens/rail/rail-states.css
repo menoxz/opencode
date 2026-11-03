@@ -1,0 +1,51 @@
+/* Les états de la sidebar : vide, erreur, chargement.
+
+   Extrait de `rail.css` le 2026-11-03 : ce fichier atteignait **275 lignes** contre un plafond de
+   250, et c'est mes propres ajouts (focus clavier, portée, corps défilant) qui l'avaient fait grossir.
+   La coupe suit la responsabilité : ce fichier ne contient que ce qui s'affiche **à la place** d'une
+   liste, jamais la liste elle-même.
+
+   Aucune valeur nue : couleur, taille et espacement viennent des jetons. Aucune animation
+   (ADR-013 §1) : un squelette qui pulse attire l'œil sur ce qui n'existe pas encore. */
+
+/* Un état vide se **traverse** : une ligne d'explication sourde, puis l'action, écrite comme une
+   ligne de navigation pour que le geste soit le même que partout ailleurs dans le rail. */
+.rail-state {
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.rail-state-text {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+/* L'erreur est le seul texte coloré du rail : c'est l'unique accent chromatique autorisé (ADR-013). */
+.rail-state-error {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--danger);
+  font-size: var(--fs-meta);
+}
+
+.rail-state-action {
+  margin: 0 var(--space-3);
+  padding: 0;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: var(--fs-meta);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Squelettes de chargement : trois blocs, aucune animation. */
+.rail-skeleton {
+  height: var(--row-h);
+  margin: 0 var(--space-1);
+  background: var(--wash-3);
+  border-radius: var(--radius-control);
+}

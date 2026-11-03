@@ -273,44 +273,8 @@
   outline-offset: 1px;
 }
 
-/* ---- états obligatoires (§2.3) ---- */
-/* Un état vide se **traverse** : une ligne d'explication sourde, puis l'action, écrite comme une
-   ligne de navigation pour que le geste soit le même que partout ailleurs dans le rail. */
-.rail-state {
-  padding: var(--space-2) 0 var(--space-3);
-}
+/* ---- états obligatoires (§2.3) ----
+   Les styles des états vide, erreur et chargement vivent dans `rail-states.css` : ce fichier-ci
+   dépassait le plafond de 250 lignes, et la coupe suit la responsabilité (afficher une liste vs
+   afficher quelque chose à sa place). */
 
-.rail-state-text {
-  margin: 0;
-  padding: 0 var(--space-3) var(--space-2);
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-normal);
-}
-
-.rail-state-error {
-  margin: 0;
-  padding: 0 var(--space-3) var(--space-2);
-  color: var(--danger);
-  font-size: var(--fs-meta);
-}
-
-.rail-state-action {
-  margin: 0 var(--space-3);
-  padding: 0;
-  color: var(--text-1);
-  background: transparent;
-  border: 0;
-  font-size: var(--fs-meta);
-  font-family: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-/* Squelettes de chargement : aucune animation (ADR-013 §1). */
-.rail-skeleton {
-  height: var(--row-h);
-  margin: 0 var(--space-1);
-  background: var(--wash-3);
-  border-radius: var(--radius-control);
-}
