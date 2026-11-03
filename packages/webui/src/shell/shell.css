@@ -14,6 +14,9 @@
   --header-h: 48px;
   /* La largeur de lecture : au-delà, la prose d'un modèle devient pénible à suivre. */
   --measure: 780px;
+  /* Le rayon de la surface de contenu sur son bord gauche. Deux fois le pas de rayon des panneaux
+     (12 px) : à 12 l'arrondi se lit comme un adoucissement de coin, pas comme une surface posée. */
+  --rail-radius: 24px;
 }
 
 .app {
@@ -66,8 +69,8 @@
      c'est la couleur du parent (`--bg-rail`) qui apparaît dessous. Sans ce fond, l'arrondi ne se
      verrait pas — deux surfaces de même couleur ne montrent pas de joint. */
   background: var(--bg-0);
-  border-top-left-radius: var(--radius-panel);
-  border-bottom-left-radius: var(--radius-panel);
+  border-top-left-radius: var(--rail-radius);
+  border-bottom-left-radius: var(--rail-radius);
 }
 
 .app-content > * {
