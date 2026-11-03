@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
-import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup } from "../model"
+import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type ProjectGroup } from "../model"
 import type { SessionEntry } from "../model"
 
 /**
@@ -35,7 +35,13 @@ export function ProjectBlock(props: {
   const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds)
   const slice = () => sliceSessions(props.group, props.expanded, props.activeSessionId)
   const projectKey = () => `p:${props.group.id}`
-  const label = () => moreLabel(props.group.sessions.length - VISIBLE_SESSIONS, props.expanded)
+  /**
+   * Le compte vient de ce qui est **réellement affiché**, pas de `total − 3` : dès que la session
+   * active est épinglée, quatre lignes sont visibles et le libellé « Show 22 more » annonçait un de
+   * trop (mesuré : 25 au total, 4 montrées, libellé à 22). Un compteur qui ne compte pas ce qu'il dit
+   * est une petite erreur qui coûte la confiance dans le reste.
+   */
+  const label = () => moreLabel(props.group.sessions.length - slice().shown.length, props.expanded)
 
   return (
     <div class="rail-group">
