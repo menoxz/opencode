@@ -49,6 +49,16 @@ export function Rail(props: {
   onCopy?: (value: string, label: string) => void
   /** Restreindre le rail à un dossier. */
   onScope?: (path: string) => void
+  /**
+   * Dossiers archivés — clés de dossier (`workspaceKey`). Le rail les **retire** de sa liste ; il ne
+   * les connaît pas autrement, et c'est voulu : l'archive appartient à la coque, qui la montre dans
+   * les réglages. Un rail qui garderait sa propre copie pourrait diverger de ce qu'on peut restaurer.
+   */
+  archived?: readonly string[]
+  /** Archiver un dossier : il disparaît du rail, rien n'est supprimé sur le serveur. */
+  onArchive?: (id: string) => void
+  /** Ouvrir les réglages (pied de la sidebar). */
+  onSettings: () => void
   /** Le serveur ne répond plus : l'état est distinct d'une erreur de chargement. */
   offline?: boolean
   scope?: string
@@ -80,7 +90,11 @@ export function Rail(props: {
     patchRailState({ open: nextOpen, closed: nextClosed })
   }
 
-  const filtered = () => filterProjects(props.groups, query())
+  const filtered = () =>
+    filterProjects(
+      props.groups.filter((group) => !(props.archived ?? []).includes(group.id)),
+      query(),
+    )
   const filtering = () => query().trim().length > 0
   const visible = () => props.state === "ready" && filtered().length > 0
 
@@ -188,6 +202,7 @@ export function Rail(props: {
                   onDelete={(id) => props.onDelete?.(id)}
                   onCopy={(value, label) => props.onCopy?.(value, label)}
                   onScope={(path) => props.onScope?.(path)}
+                  onArchive={(id) => props.onArchive?.(id)}
                 />
               )}
             </For>
@@ -195,7 +210,7 @@ export function Rail(props: {
         </div>
       </nav>
 
-      <RailFooter onServer={props.onServer} />
+      <RailFooter onServer={props.onServer} onSettings={props.onSettings} />
     </div>
   )
 }

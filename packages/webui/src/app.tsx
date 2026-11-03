@@ -48,7 +48,7 @@ export default function App() {
    */
   const [busy, { refetch: refetchBusy }] = createResource(() => fetchBusySessionIds().catch(() => new Set<string>()))
   const [serverInfo] = createResource(() => fetchServerInfo())
-  const [sheet, setSheet] = createSignal<"folder" | "server">()
+  const [sheet, setSheet] = createSignal<"folder" | "server" | "settings">()
   /**
    * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
    * effets de session. `patchRailState` écrit **un** champ sans écraser les autres — le rail possède
@@ -57,6 +57,11 @@ export default function App() {
    */
   const [railHidden, setRailHidden] = createSignal(readRailState().hidden)
   const [scope, setScope] = createSignal<string | undefined>(readRailState().scope)
+  /**
+   * Les dossiers archivés : des **clés** de dossier, pas des noms. La coque les possède parce que
+   * deux surfaces les regardent — le rail, qui les retire, et les réglages, qui les restaurent.
+   */
+  const [archived, setArchived] = createSignal<string[]>(readRailState().archived)
   const [failure, setFailure] = createSignal<string>()
   /** Retour bref d'une action réussie (« Path copied ») : un échec va dans `failure`, un succès ici. */
   const [notice, setNotice] = createSignal<string>()
@@ -64,7 +69,7 @@ export default function App() {
   const [online, setOnline] = createSignal(typeof navigator === "undefined" ? true : navigator.onLine !== false)
 
   createEffect(() => {
-    patchRailState({ hidden: railHidden(), scope: scope() })
+      patchRailState({ hidden: railHidden(), scope: scope(), archived: archived() })
   })
 
   const go = (next: Route) => {
@@ -197,6 +202,9 @@ export default function App() {
           onDelete={(id) => void remove(id)}
           onCopy={(value, label) => void copy(value, label)}
           onScope={(path) => setScope(path)}
+          archived={archived()}
+          onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}
+          onSettings={() => setSheet("settings")}
           offline={offline()}
           onRetry={() => {
             setFailure()
@@ -224,6 +232,21 @@ export default function App() {
             sessions: payload()?.sessions.length ?? 0,
             projects: payload()?.projects.length ?? 0,
             scope: scope(),
+            onClearScope: () => setScope(),
+            onClose: () => setSheet(),
+          }}
+          settings={{
+            open: sheet() === "settings",
+            archived: archived().map((id) => {
+              const group = groups().find((entry) => entry.id === id)
+              return {
+                id,
+                name: group?.name ?? id.split("/").filter(Boolean).pop() ?? id,
+                path: group?.path ?? "",
+              }
+            }),
+            scope: scope(),
+            onRestore: (id) => setArchived((current) => current.filter((entry) => entry !== id)),
             onClearScope: () => setScope(),
             onClose: () => setSheet(),
           }}

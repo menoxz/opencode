@@ -22,13 +22,20 @@ export type RailState = {
   open: string[]
   /** Projets repliés par un geste explicite : prioritaire sur la règle « l'actif est ouvert ». */
   closed: string[]
+  /**
+   * Dossiers **archivés** : retirés du rail, jamais du serveur. On garde la clé du dossier
+   * (`workspaceKey`, donc insensible à la casse et au séparateur) et non son nom : deux dossiers
+   * peuvent porter le même dernier segment, et un renommage de dossier ne doit pas ressusciter une
+   * archive. Restaurable depuis les réglages — c'est ce qui distingue l'archivage d'une suppression.
+   */
+  archived: string[]
   hidden: boolean
 }
 
 export const RAIL_STORAGE_KEY = "opencodev2.rail.v1"
 
 export function defaultRailState(): RailState {
-  return { scope: undefined, open: [], closed: [], hidden: false }
+  return { scope: undefined, open: [], closed: [], archived: [], hidden: false }
 }
 
 /** Lit une chaîne de stockage. Ne jette jamais. */
@@ -53,12 +60,15 @@ export function parseRailState(raw: string | null | undefined): RailState {
     ? record.closed.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 100)
     : []
   const hidden = record.hidden === true
+  const archived = Array.isArray(record.archived)
+    ? record.archived.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 200)
+    : []
 
-  return { scope, open, closed, hidden }
+  return { scope, open, closed, archived, hidden }
 }
 
 export function serializeRailState(state: RailState): string {
-  return JSON.stringify({ scope: state.scope, open: state.open, closed: state.closed, hidden: state.hidden })
+  return JSON.stringify({ scope: state.scope, open: state.open, closed: state.closed, archived: state.archived, hidden: state.hidden })
 }
 
 /** Lecture du stockage local, tolérante à son absence (jsdom, navigation privée). */

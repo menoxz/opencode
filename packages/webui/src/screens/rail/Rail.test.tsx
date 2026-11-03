@@ -44,6 +44,7 @@ function railProps(overrides: Record<string, unknown> = {}) {
     onNewSession: vi.fn(),
     onSelectSession: vi.fn(),
     onServer: vi.fn(),
+    onSettings: vi.fn(),
     onHide: vi.fn(),
     onRetry: vi.fn(),
     ...overrides,

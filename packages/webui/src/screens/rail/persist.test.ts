@@ -24,12 +24,17 @@ describe("parseRailState", () => {
       scope: "C:/jeanluc",
       open: ["p1", "p2"],
       closed: [],
+      archived: [],
       hidden: true,
     })
   })
 
   test("lit les projets repliés explicitement", () => {
     expect(parseRailState('{"open":[],"closed":["p9"]}').closed).toEqual(["p9"])
+  })
+
+  test("lit les dossiers archivés, et jette les entrées inutilisables", () => {
+    expect(parseRailState('{"archived":["c:/jeanluc/opencode-fork","",null,3]}').archived).toEqual(["c:/jeanluc/opencode-fork"])
   })
 
   test("ignore les champs du mauvais type au lieu de tout perdre", () => {
@@ -52,7 +57,7 @@ describe("parseRailState", () => {
 
 describe("serializeRailState", () => {
   test("aller-retour stable", () => {
-    const state = { scope: "C:/x", open: ["p1"], closed: ["p2"], hidden: false }
+    const state = { scope: "C:/x", open: ["p1"], closed: ["p2"], archived: ["c:/jeanluc/boutik"], hidden: false }
     expect(parseRailState(serializeRailState(state))).toEqual(state)
   })
 

@@ -26,6 +26,7 @@
  */
 
 import type { LucideIcon } from "lucide-solid"
+import Archive from "lucide-solid/icons/archive"
 import ArrowLeft from "lucide-solid/icons/arrow-left"
 import ArrowUp from "lucide-solid/icons/arrow-up"
 import ChevronRight from "lucide-solid/icons/chevron-right"
@@ -40,6 +41,7 @@ import Pencil from "lucide-solid/icons/pencil"
 import Puzzle from "lucide-solid/icons/puzzle"
 import RefreshCw from "lucide-solid/icons/refresh-cw"
 import Search from "lucide-solid/icons/search"
+import Settings from "lucide-solid/icons/settings"
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal"
 import Trash from "lucide-solid/icons/trash"
 import { Dynamic } from "solid-js/web"
@@ -60,6 +62,8 @@ export type IconName =
   | "pencil"
   | "trash"
   | "copy"
+  | "archive"
+  | "settings"
   | "caret"
 
 /**
@@ -96,6 +100,10 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   pencil: Pencil,
   trash: Trash,
   copy: Copy,
+  // Boîte d'archive : un couvercle et un corps. Ne dit « supprimer » à personne, et se distingue de
+  // la corbeille au premier regard — c'est le point, puisque le dossier reste restaurable.
+  archive: Archive,
+  settings: Settings,
   /**
    * Le **sens du pli**, pas la nature de l'objet : un chevron, comme dans tout arbre de fichiers.
    * Pointe à droite quand le groupe est replié, et c'est le CSS qui le fait pivoter de 90° à

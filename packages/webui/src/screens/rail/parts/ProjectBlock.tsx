@@ -42,6 +42,8 @@ export function ProjectBlock(props: {
   onDelete: (id: string) => void
   onCopy: (value: string, label: string) => void
   onScope: (path: string) => void
+  /** Retirer ce dossier du rail. Le serveur n'est pas touché : le dossier reste restaurable. */
+  onArchive: (id: string) => void
 }) {
   const [renamingId, setRenamingId] = createSignal<string>()
   const [confirmingId, setConfirmingId] = createSignal<string>()
@@ -72,6 +74,17 @@ export function ProjectBlock(props: {
             onClick={() => props.onCopy(path(), "Path copied")}
           />
         </Show>
+        {/*
+          Archiver n'est pas supprimer : la commande est donc disponible même sans chemin connu, et
+          elle ne demande pas de confirmation. Le geste est réversible en un clic depuis les réglages,
+          et une boîte de dialogue pour un geste réversible est du bruit.
+        */}
+        <RowAction
+          icon="archive"
+          label={`Archive ${props.group.name}`}
+          title="Remove from the rail — restorable in Settings"
+          onClick={() => props.onArchive(props.group.id)}
+        />
       </div>
     )
   }
