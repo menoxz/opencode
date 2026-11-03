@@ -15,6 +15,10 @@
   /* La cible de clic d'une commande du rail : 28 px, et non les 24 px du minimum WCAG 2.5.8. Trois
      commandes tiennent dans 280 px (3 × 28 + 2 × 4 = 92), et la marge sert aux mains imprécises. */
   --rail-icon-btn: 28px;
+  /* L'écart entre deux zones — identité, action, navigation, compte. Mesuré le 2026-11-03 : les quatre
+     zones se touchaient à 12 px, ce qui faisait de la colonne un empilement de lignes plutôt qu'un
+     sommaire. Un seul pas d'échelle (24 px) les sépare sans filet : la règle de forme tient toujours. */
+  --rail-zone-gap: var(--space-6);
 }
 
 .rail {
@@ -32,7 +36,9 @@
 
 .rail-identity {
   flex: 0 0 auto;
-  padding: var(--space-5) var(--space-4) var(--space-4);
+  /* Pas de marge basse : l'écart vers la zone suivante est porté par elle seule, pour que les quatre
+     zones se lisent sur une seule mesure au lieu de deux qui s'additionnent sans se voir. */
+  padding: var(--space-5) var(--space-4) 0;
 }
 
 .rail-brand {
@@ -74,7 +80,7 @@
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--space-1);
-  padding: 0 var(--space-4) var(--space-4);
+  padding: var(--rail-zone-gap) var(--space-4) 0;
 }
 
 /* ---- zone C : navigation ----
@@ -88,17 +94,20 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-3);
   min-height: 0;
   overflow: hidden;
-  padding: 0 var(--space-4) var(--space-3);
+  padding: var(--rail-zone-gap) var(--space-4) 0;
 }
 
 .rail-body {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-1);
+  /* L'écart entre deux projets, et non entre deux sessions : dedans, `.rail-group` garde 2 px, donc
+     les sessions d'un dossier restent un bloc et les dossiers se détachent. Mesuré à 2 px, deux
+     projets se lisaient comme une seule liste continue. */
+  gap: var(--space-5);
   min-height: 0;
   /* `overflow-x: hidden` en plus de `overflow-y: auto` : aucun élément du rail ne doit pouvoir créer
      une barre **horizontale**. Mesuré le 2026-11-03 : une infobulle en `position: fixed` restait
@@ -234,7 +243,7 @@
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--rail-zone-gap) var(--space-4) var(--space-4);
 }
 
 /* Les initiales du compte, dans une pastille ronde : une icône générique ne dit pas qui est
