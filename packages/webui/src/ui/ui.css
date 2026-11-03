@@ -6,6 +6,29 @@
    Les largeurs sont des plafonds de lecture, pas des mesures d'élément : elles ne viennent pas de
    l'échelle d'espacement, qui exprime des écarts, pas des longueurs de ligne. */
 
+/* ---------- Mesures de ligne (contrat §6) ---------- */
+
+/* La hauteur d'une ligne de liste est une **mesure de composant**, pas un espacement : elle ne
+   vient donc pas de l'échelle d'espacement, qui exprime des écarts. 36 px est la valeur relevée sur
+   la référence (DSH) : une ligne porte une icône de 16 px et se lit d'un seul regard ; 48 px — la
+   valeur précédente — donnait trois lignes de moins par hauteur de rail sans rien gagner en
+   lisibilité. */
+:root {
+  --row-h: 36px;
+  /* La boîte de l'icône de tête : la largeur qui aligne tous les libellés d'une même zone. */
+  --icon-box: 16px;
+  /* Une session s'indente d'un cran sous son projet : boîte d'icône + gouttière + un pas. Les trois
+     termes sont nommés pour que l'alignement se discute, au lieu d'être un 56 px magique. */
+  --indent-session: 56px;
+}
+
+.ui-icon {
+  display: block;
+  flex: 0 0 auto;
+  /* Le pictogramme est plus sourd que son libellé : il guide, il ne parle pas. */
+  color: var(--text-3);
+}
+
 /* ---------- Panel ---------- */
 
 .ui-panel {
@@ -185,10 +208,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: var(--space-8);
-  padding: 0 var(--space-2);
+  height: var(--row-h);
+  padding: 0 var(--space-3);
   color: var(--text-2);
-  border-radius: var(--radius-chip);
+  border-radius: var(--radius-control);
   font-size: var(--fs-note);
 }
 
@@ -223,9 +246,11 @@
   cursor: default;
 }
 
-/* Niveau session : l'appartenance au projet se lit par l'indentation, pas par la couleur. */
+/* Niveau session : l'appartenance au projet se lit par l'indentation, pas par la couleur. L'indent
+   part du bord de la ligne pour que le libellé d'une session tombe un cran à droite de celui de son
+   projet, quelle que soit la largeur de l'icône du projet. */
 .ui-row.is-nested {
-  padding-left: var(--space-5);
+  padding-left: var(--indent-session);
 }
 
 .ui-row-leading {

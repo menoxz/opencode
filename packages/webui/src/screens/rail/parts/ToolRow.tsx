@@ -1,11 +1,13 @@
+import { Icon, type IconName } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
 
 /**
- * `ToolRow` — une surface qu'on ouvre (plugins, tâches automatisées), en zone B (décision 2-A).
+ * `ToolRow` — une surface qu'on ouvre (plugins, tâches automatisées, le reste), en zone B.
  *
- * Pas d'icône : le jeu d'icônes du dépôt a été supprimé avec le reste le 2026-11-03, et en inventer
- * un ici produirait des glyphes qui ne correspondraient à rien. Le libellé seul tient à 280 px.
+ * L'icône vient de `ui/icons` : la référence marque chaque ligne par un pictogramme, et une colonne
+ * de navigation qui n'affiche que des mots se lit comme une liste de texte sans hiérarchie. Le nom de
+ * l'icône est passé par l'appelant, pas choisi ici : la partie affiche, elle ne décide pas.
  */
-export function ToolRow(props: { label: string; onClick?: () => void }) {
-  return <Row label={props.label} depth={0} onClick={props.onClick} />
+export function ToolRow(props: { label: string; icon: IconName; onClick?: () => void }) {
+  return <Row leading={<Icon name={props.icon} />} label={props.label} onClick={props.onClick} />
 }

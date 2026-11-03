@@ -79,8 +79,15 @@ export function formatAgo(now: number, at: number): string {
   return `${Math.round(days / 7)}w`
 }
 
-/** Le compteur d'un projet replié : nombre de sessions, jamais quand il est ouvert. */
-export function collapsedCount(group: ProjectGroup, collapsed: boolean): string | undefined {
+/**
+ * Ce qu'un projet replié montre à droite : l'âge de sa session la plus récente.
+ *
+ * C'est la référence (DSH) qui tranche ce point : elle affiche `21d`, pas le nombre de sessions. La
+ * raison tient : replié, ce qu'on cherche est « est-ce que ce projet a bougé », pas « combien de
+ * conversations il contient » — le nombre ne se compare pas d'un projet à l'autre, l'âge si.
+ */
+export function collapsedMeta(group: ProjectGroup, collapsed: boolean, now: number): string | undefined {
   if (!collapsed || group.sessions.length === 0) return undefined
-  return String(group.sessions.length)
+  const latest = group.sessions.reduce((max, session) => (session.updatedAt > max ? session.updatedAt : max), group.sessions[0].updatedAt)
+  return formatAgo(now, latest)
 }

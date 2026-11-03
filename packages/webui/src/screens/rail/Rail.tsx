@@ -63,8 +63,9 @@ export function Rail(props: {
       {/* zone B — action principale, puis les outils (décision 2-A) */}
       <div class="rail-actions">
         <NewSessionButton onClick={props.onNewSession} disabled={props.state === "loading"} />
-        <ToolRow label="Plugins" />
-        <ToolRow label="Automation tasks" />
+        <ToolRow label="Plugins" icon="puzzle" />
+        <ToolRow label="Automation tasks" icon="clock" />
+        <ToolRow label="More" icon="grid" />
       </div>
 
       {/* zone C — navigation, seule zone qui défile */}

@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js"
+import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
-import { collapsedCount, formatAgo, isCollapsed, sliceSessions, type ProjectGroup } from "../model"
+import { collapsedMeta, formatAgo, isCollapsed, sliceSessions, type ProjectGroup } from "../model"
 import type { SessionEntry } from "../model"
 
 /**
@@ -10,7 +11,8 @@ import type { SessionEntry } from "../model"
  *  - **replié par défaut, sauf l'actif** (3-A) : `isCollapsed` le décide, pas ce composant ;
  *  - **trois sessions au plus**, puis un résumé — sinon un projet de vingt sessions repousse les
  *    autres hors de l'écran ;
- *  - **le compteur n'apparaît que replié** : ouvert, le nombre est déjà sous les yeux.
+ *  - **replié, un projet montre l'âge de sa session la plus récente** (référence DSH), jamais un
+ *    nombre : ouvert, l'information est déjà sous les yeux.
  *
  * Le résumé est volontairement **aligné sur l'indentation des sessions** et en `--text-3` : il vit
  * dans la même colonne qu'elles, et doit se lire comme une commande, pas comme une session — c'est
@@ -34,8 +36,9 @@ export function ProjectBlock(props: {
   return (
     <div class="rail-group">
       <Row
+        leading={<Icon name="folder" />}
         label={props.group.name}
-        meta={collapsedCount(props.group, collapsed())}
+        meta={collapsedMeta(props.group, collapsed(), props.now)}
         active={props.group.id === props.activeProjectId}
         title={props.group.name}
         onClick={() => props.onToggleProject(props.group.id)}

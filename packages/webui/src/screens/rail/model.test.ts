@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { collapsedCount, filterProjects, fold, formatAgo, isCollapsed, sliceSessions, type ProjectGroup } from "./model"
+import { collapsedMeta, filterProjects, fold, formatAgo, isCollapsed, sliceSessions, type ProjectGroup } from "./model"
 
 /**
  * Le modèle de la sidebar. Rien de visuel ici : ce sont les règles de la conception, et elles se
@@ -88,15 +88,26 @@ describe("formatAgo", () => {
   })
 })
 
-describe("collapsedCount", () => {
-  const project = group("a", "Projet", ["1", "2"])
+describe("collapsedMeta", () => {
+  const now = 10_000_000
+  const project: ProjectGroup = {
+    id: "a",
+    name: "Projet",
+    sessions: [
+      { id: "a-0", title: "récente", updatedAt: now - 2 * 3_600_000 },
+      { id: "a-1", title: "ancienne", updatedAt: now - 30 * 86_400_000 },
+    ],
+  }
 
-  test("compteur seulement quand replié", () => {
-    expect(collapsedCount(project, true)).toBe("2")
-    expect(collapsedCount(project, false)).toBeUndefined()
+  test("l'âge de la session la plus récente, jamais un nombre", () => {
+    expect(collapsedMeta(project, true, now)).toBe("2h")
   })
 
-  test("aucun compteur pour un projet vide", () => {
-    expect(collapsedCount(group("b", "Vide", []), true)).toBeUndefined()
+  test("rien quand le projet est ouvert : les sessions sont sous les yeux", () => {
+    expect(collapsedMeta(project, false, now)).toBeUndefined()
+  })
+
+  test("aucun âge pour un projet vide", () => {
+    expect(collapsedMeta(group("b", "Vide", []), true, now)).toBeUndefined()
   })
 })

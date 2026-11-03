@@ -17,9 +17,6 @@
   /* Le rayon de la surface de contenu sur son bord gauche. Deux fois le pas de rayon des panneaux
      (12 px) : à 12 l'arrondi se lit comme un adoucissement de coin, pas comme une surface posée. */
   --rail-radius: 24px;
-  /* Le wordmark ASCII du rail. 50 colonnes dans 248 px utiles : 7 px de corps monospace donnent
-     ~4,2 px par caractère, soit 210 px. Une taille de jeton, jamais un `font-size` littéral. */
-  --fs-wordmark: 7px;
 }
 
 .app {
@@ -101,26 +98,7 @@
   z-index: 40;
 }
 
-/* ---- ce que l'état zéro affiche dans les zones ---- */
-
-.shell-rail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
-}
-
-.shell-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-1);
-  /* Sans cela, marque + wordmark + badge dépassent de 59 px et le texte se coupe en silence :
-     mesuré le 2026-11-03, `scrollWidth` 315 pour `clientWidth` 256. */
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
+/* ---- la marque, portée par le rail ---- */
 
 /* Le logo hérite de la couleur du texte : c'est ce qui lui permet de rester lisible si un jour la
    surface change, sans avoir à modifier l'asset. */
@@ -129,53 +107,18 @@
   color: var(--text-1);
 }
 
-/* Le wordmark est un SVG (`public/brand/opencode-wordmark.svg`), pas de l'art ASCII : ses blocs
-   exigent des cellules entières, ce qu'un navigateur ne garantit pas. Hauteur sur un pas de
-   l'échelle, largeur automatique pour respecter le rapport 641 × 115 de l'asset. */
-/* Le wordmark v2 est un SVG autonome (`public/brand/opencodev2.svg`) : 8 tracés, rapport 720 x 129.
-   18 px de haut donnent 100 px de large — lisible dans les 276 px utiles du rail, et net à tout zoom
-   puisque c'est du vectoriel. Les attributs width/height de l'image évitent tout décalage de mise en
-   page pendant le chargement. */
+/* Le wordmark est un SVG (`public/brand/opencode.svg`), pas de l'art ASCII : ses blocs exigent des
+   cellules entières, ce que le navigateur ne garantit pas. Sa hauteur vient de l'échelle, sa largeur
+   est automatique pour respecter le rapport de l'asset. Les attributs width/height de l'image
+   évitent tout décalage de mise en page pendant le chargement. */
 .brand-wordmark {
   display: block;
   flex: 0 0 auto;
   height: var(--space-5);
   width: auto;
 }
-.shell-brand-name {
-  color: var(--text-1);
-  font-family: var(--font);
-  font-size: var(--fs-title);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
 
-/* La pastille porte la version du produit : c'est une information, pas une décoration. Elle se lit à
-   la taille du texte courant, avec un fond qui la détache du rail. */
-/* La pastille porte la version du produit : c'est une information, pas une décoration. Composée en
-   **bloc** sous le logotype — la rangée du rail fait 240 px utiles et le lockup en demande 263, donc
-   pastille plus grosse et même ligne sont incompatibles. Le bloc assumé vaut mieux qu'un mot coupé. */
-/* La pastille porte la **version** du produit, et rien d'autre. Elle est dimensionnée pour tenir sur
-   la ligne du logotype : c'est un lockup, donc les trois pièces se règlent ensemble.
-   Budget de la rangée : 252 px utiles = marque 20 + 8 + logotype 89,3 + 8 + pastille ≈ 36 = 161 px. */
-.shell-badge {
-  padding: var(--space-1) var(--space-2);
-  color: var(--text-1);
-  background: var(--wash-4);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-chip);
-  font-size: var(--fs-note);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.shell-rail-note {
-  margin: 0;
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-  line-height: 1.5;
-}
+/* ---- ce que l'état zéro affiche dans la colonne principale ---- */
 
 .shell-title {
   color: var(--text-1);
@@ -186,7 +129,7 @@
 .shell-note {
   margin: 0 0 var(--space-3);
   color: var(--text-2);
-  line-height: 1.6;
+  line-height: var(--lh-prose);
 }
 
 .shell-note:last-child {
