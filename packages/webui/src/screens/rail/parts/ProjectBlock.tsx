@@ -28,6 +28,8 @@ export function ProjectBlock(props: {
   activeProjectId?: string
   activeSessionId?: string
   openIds: readonly string[]
+  /** Projets repliés explicitement : prioritaire sur « l'actif est ouvert ». */
+  closedIds: readonly string[]
   expanded: boolean
   now: number
   tabbable: (key: string) => boolean
@@ -44,7 +46,7 @@ export function ProjectBlock(props: {
   const [renamingId, setRenamingId] = createSignal<string>()
   const [confirmingId, setConfirmingId] = createSignal<string>()
 
-  const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds)
+  const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds, props.closedIds)
   const slice = () => sliceSessions(props.group, props.expanded, props.activeSessionId)
   const projectKey = () => `p:${props.group.id}`
   const label = () => moreLabel(props.group.sessions.length - slice().shown.length, props.expanded)

@@ -18,14 +18,17 @@
 
 export type RailState = {
   scope?: string
+  /** Projets ouverts par un geste explicite. */
   open: string[]
+  /** Projets repliés par un geste explicite : prioritaire sur la règle « l'actif est ouvert ». */
+  closed: string[]
   hidden: boolean
 }
 
 export const RAIL_STORAGE_KEY = "opencodev2.rail.v1"
 
 export function defaultRailState(): RailState {
-  return { scope: undefined, open: [], hidden: false }
+  return { scope: undefined, open: [], closed: [], hidden: false }
 }
 
 /** Lit une chaîne de stockage. Ne jette jamais. */
@@ -46,13 +49,16 @@ export function parseRailState(raw: string | null | undefined): RailState {
   const open = Array.isArray(record.open)
     ? record.open.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 100)
     : []
+  const closed = Array.isArray(record.closed)
+    ? record.closed.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 100)
+    : []
   const hidden = record.hidden === true
 
-  return { scope, open, hidden }
+  return { scope, open, closed, hidden }
 }
 
 export function serializeRailState(state: RailState): string {
-  return JSON.stringify({ scope: state.scope, open: state.open, hidden: state.hidden })
+  return JSON.stringify({ scope: state.scope, open: state.open, closed: state.closed, hidden: state.hidden })
 }
 
 /** Lecture du stockage local, tolérante à son absence (jsdom, navigation privée). */

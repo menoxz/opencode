@@ -68,6 +68,15 @@ describe("isCollapsed", () => {
   test("un projet ouvert manuellement le reste", () => {
     expect(isCollapsed(project, undefined, ["a"])).toBe(false)
   })
+
+  test("replié explicitement : prioritaire sur la règle de l'actif", () => {
+    // Le défaut signalé le 2026-11-03 : un projet actif ne pouvait plus être replié d'un clic.
+    expect(isCollapsed(project, "a", [], ["a"])).toBe(true)
+  })
+
+  test("replié explicitement l'emporte même s'il figure aussi dans les ouverts", () => {
+    expect(isCollapsed(project, "a", ["a"], ["a"])).toBe(true)
+  })
 })
 
 describe("sliceSessions", () => {

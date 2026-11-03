@@ -23,8 +23,13 @@ describe("parseRailState", () => {
     expect(parseRailState('{"scope":"C:/jeanluc","open":["p1","p2"],"hidden":true}')).toEqual({
       scope: "C:/jeanluc",
       open: ["p1", "p2"],
+      closed: [],
       hidden: true,
     })
+  })
+
+  test("lit les projets repliés explicitement", () => {
+    expect(parseRailState('{"open":[],"closed":["p9"]}').closed).toEqual(["p9"])
   })
 
   test("ignore les champs du mauvais type au lieu de tout perdre", () => {
@@ -47,7 +52,7 @@ describe("parseRailState", () => {
 
 describe("serializeRailState", () => {
   test("aller-retour stable", () => {
-    const state = { scope: "C:/x", open: ["p1"], hidden: false }
+    const state = { scope: "C:/x", open: ["p1"], closed: ["p2"], hidden: false }
     expect(parseRailState(serializeRailState(state))).toEqual(state)
   })
 

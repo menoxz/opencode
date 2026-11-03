@@ -59,27 +59,36 @@ export function Rail(props: {
   const [query, setQuery] = createSignal("")
   const [searching, setSearching] = createSignal(false)
   const [openIds, setOpenIds] = createSignal<string[]>(readRailState().open)
+  const [closedIds, setClosedIds] = createSignal<string[]>(readRailState().closed)
   const [expandedIds, setExpandedIds] = createSignal<string[]>([])
   const [focusKey, setFocusKey] = createSignal<string>()
 
+  /**
+   * Bascule un projet. L'état est **explicite** des deux côtés : ouvrir retire de `closed`, replier
+   * retire de `open`. Sans les deux listes, un projet devenu actif se rouvrait tout seul et le clic
+   * n'avait plus d'effet visible — c'est le défaut signalé le 2026-11-03.
+   */
   const toggleProject = (id: string) => {
-    setOpenIds((current) => {
-      const next = current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]
-      patchRailState({ open: next })
-      return next
-    })
+    const group = props.groups.find((entry) => entry.id === id)
+    const collapsed = group ? isCollapsed(group, props.activeProjectId, openIds(), closedIds()) : true
+
+    const nextOpen = collapsed ? [...openIds().filter((entry) => entry !== id), id] : openIds().filter((entry) => entry !== id)
+    const nextClosed = collapsed ? closedIds().filter((entry) => entry !== id) : [...closedIds().filter((entry) => entry !== id), id]
+
+    setOpenIds(nextOpen)
+    setClosedIds(nextClosed)
+    patchRailState({ open: nextOpen, closed: nextClosed })
   }
 
   const filtered = () => filterProjects(props.groups, query())
   const filtering = () => query().trim().length > 0
   const visible = () => props.state === "ready" && filtered().length > 0
-  const opened = () => (props.activeProjectId ? [...openIds(), props.activeProjectId] : openIds())
 
   const rowKeys = () => {
     const keys: string[] = []
     for (const group of filtered()) {
       keys.push(`p:${group.id}`)
-      if (isCollapsed(group, props.activeProjectId, opened())) continue
+      if (isCollapsed(group, props.activeProjectId, openIds(), closedIds())) continue
       const slice = sliceSessions(group, expandedIds().includes(group.id) || filtering())
       for (const session of slice.shown) keys.push(`s:${session.id}`)
     }
@@ -165,7 +174,8 @@ export function Rail(props: {
                   group={group}
                   activeProjectId={props.activeProjectId}
                   activeSessionId={props.activeSessionId}
-                  openIds={opened()}
+                  openIds={openIds()}
+                  closedIds={closedIds()}
                   expanded={expandedIds().includes(group.id) || filtering()}
                   now={now}
                   tabbable={tabbable}

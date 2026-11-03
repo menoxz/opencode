@@ -55,12 +55,24 @@ export function filterProjects(groups: ProjectGroup[], query: string): ProjectGr
   return out
 }
 
-/** Vrai si le projet est replié. Replié par défaut, sauf l'actif (décision 3-A). */
+/**
+ * Vrai si le projet est replié.
+ *
+ * Ordre de priorité, et il a changé le 2026-11-03 : **le geste de l'utilisateur passe avant la
+ * règle de l'actif**. Un projet ouvert par défaut parce qu'une de ses sessions est affichée ne
+ * pouvait plus être replié d'un clic — mesuré : `aria-expanded` restait `false` puis `true` sans
+ * jamais se refermer depuis le fil. Désormais :
+ *  1. `closedIds` : un projet **explicitement** replié le reste ;
+ *  2. `openIds` : un projet explicitement ouvert le reste ;
+ *  3. sinon, ouvert seulement s'il est le projet actif (décision 3-A).
+ */
 export function isCollapsed(
   group: ProjectGroup,
   activeProjectId: string | undefined,
   openIds: readonly string[],
+  closedIds: readonly string[] = [],
 ): boolean {
+  if (closedIds.includes(group.id)) return true
   if (openIds.includes(group.id)) return false
   return group.id !== activeProjectId
 }

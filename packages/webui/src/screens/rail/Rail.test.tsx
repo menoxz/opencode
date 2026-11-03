@@ -230,6 +230,22 @@ describe("Rail", () => {
     dispose()
   })
 
+  test("le projet actif peut être replié : le geste passe avant la règle de l'actif", () => {
+    // Le défaut signalé le 2026-11-03 : depuis le fil, le projet actif se rouvrait aussitôt.
+    const { root, dispose } = mount(() => <Rail {...railProps({ activeProjectId: "p1", activeSessionId: "s1" })} />)
+
+    const project = root.querySelector(".rail-group > .ui-row .ui-row-main") as HTMLElement
+    expect(project.getAttribute("aria-expanded")).toBe("true")
+
+    click(project)
+    expect(project.getAttribute("aria-expanded")).toBe("false")
+    expect(root.querySelectorAll(".ui-row.is-nested")).toHaveLength(0)
+
+    click(project)
+    expect(project.getAttribute("aria-expanded")).toBe("true")
+    dispose()
+  })
+
   test("l'état d'erreur affiche le message et une reprise", () => {
     const props = railProps({ state: "error" as const, error: "HTTP 500 on GET /session" })
     const { root, dispose } = mount(() => <Rail {...props} />)

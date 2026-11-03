@@ -27,20 +27,20 @@
   border-radius: var(--radius-control);
 }
 
-/* **Plus aucun cadre de ligne** depuis le 2026-11-03. Trois effets ont été retirés, chacun après
-   mesure, parce qu'ils se lisaient tous comme une bordure sur un fond presque noir :
+/* **Retour visuel au survol : un fond, pas un cadre.** Historique du 2026-11-03, parce que la
+   différence est subtile et qu'elle a été ratée deux fois : un fond à 4 % de blanc *avec* un filet
+   `inset` de 2 px se lit comme une bordure de sélection ; le même fond **sans** filet se lit comme une
+   ligne survolée. Les filets ont été retirés ; le fond revient, parce qu'un survol sans aucun retour
+   ne se distingue pas d'un élément inerte.
 
-   - le fond de survol (4 % de blanc) ;
-   - le fond de la ligne **active** (7 % de blanc) — c'est lui qui dessinait le rectangle autour du
-     dossier ouvert et de la session ouverte ;
-   - le filet `inset` de 2 px au focus clavier.
+   Deux tons seulement : survol 4 % (`--wash-3`), actif 7 % (`--wash-5`) — l'actif reste plus marqué
+   que le survol, sans couleur d'accent (ADR-013). */
+.ui-row.is-interactive:hover {
+  background: var(--wash-3);
+}
 
-   Ce qui reste pour dire où l'on est : le libellé passe à `--text-1` et en graisse 500 sur la ligne
-   active, et le focus clavier **souligne** le libellé. Un soulignement dit « focus » sans encadrer la
-   ligne ; c'est aussi le seul repère qui subsiste pour WCAG 2.4.7, et il ne s'affiche qu'au clavier. */
-
-.ui-row.is-interactive:hover .ui-row-main {
-  color: var(--text-1);
+.ui-row.is-active {
+  background: var(--wash-5);
 }
 
 .ui-row-main {
