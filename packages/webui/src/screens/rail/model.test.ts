@@ -85,6 +85,24 @@ describe("sliceSessions", () => {
   test("sous le seuil, aucun résumé", () => {
     expect(sliceSessions(group("b", "Petit", ["1", "2"]), false).hiddenCount).toBe(0)
   })
+
+  test("la session active reste visible même au-delà des trois", () => {
+    // Le défaut mesuré : replier une liste faisait disparaître la session qu'on lisait.
+    const slice = sliceSessions(big, false, "a-4")
+    expect(slice.shown.map((entry) => entry.id)).toContain("a-4")
+    expect(slice.shown).toHaveLength(4)
+    expect(slice.hiddenCount).toBe(1)
+  })
+
+  test("une active déjà dans la tranche n'est pas dupliquée", () => {
+    const slice = sliceSessions(big, false, "a-1")
+    expect(slice.shown.filter((entry) => entry.id === "a-1")).toHaveLength(1)
+    expect(slice.shown).toHaveLength(3)
+  })
+
+  test("déplié, l'active ne change rien au compte", () => {
+    expect(sliceSessions(big, true, "a-4").shown).toHaveLength(5)
+  })
 })
 
 describe("formatAgo", () => {

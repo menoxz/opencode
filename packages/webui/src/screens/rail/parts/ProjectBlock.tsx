@@ -33,7 +33,7 @@ export function ProjectBlock(props: {
   onNewSession: () => void
 }) {
   const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds)
-  const slice = () => sliceSessions(props.group, props.expanded)
+  const slice = () => sliceSessions(props.group, props.expanded, props.activeSessionId)
   const projectKey = () => `p:${props.group.id}`
   const label = () => moreLabel(props.group.sessions.length - VISIBLE_SESSIONS, props.expanded)
 

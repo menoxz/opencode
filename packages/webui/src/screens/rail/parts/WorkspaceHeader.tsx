@@ -27,6 +27,7 @@ export function WorkspaceHeader(props: {
   onHide: () => void
 }) {
   let input: HTMLInputElement | undefined
+  let loupe: HTMLButtonElement | undefined
 
   /**
    * Le champ prend le focus **à l'ouverture**. Relevé le 2026-11-03 : `⌘K` affichait bien le champ,
@@ -47,7 +48,13 @@ export function WorkspaceHeader(props: {
             <>
               <span class="rail-nav-title">Workspaces</span>
               <div class="rail-nav-tools">
-                <button class="rail-icon-button" title="Search (⌘K)" aria-label="Search" onClick={props.onToggleSearch}>
+                <button
+                  ref={loupe}
+                  class="rail-icon-button"
+                  title="Search (⌘K)"
+                  aria-label="Search"
+                  onClick={props.onToggleSearch}
+                >
                   <Icon name="search" />
                 </button>
                 <button
@@ -79,7 +86,12 @@ export function WorkspaceHeader(props: {
             value={props.query}
             onInput={(event) => props.onQuery(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key === "Escape") props.onToggleSearch()
+              if (event.key !== "Escape") return
+              event.preventDefault()
+              props.onToggleSearch()
+              // Le focus revient **à l'ouvreur** : une recherche fermée au clavier qui renvoie le
+              // focus au document oblige à repartir du début de la page (WCAG 2.4.3).
+              queueMicrotask(() => loupe?.focus())
             }}
           />
         </Show>

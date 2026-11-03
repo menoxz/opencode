@@ -64,15 +64,25 @@ export type Slice = {
   hiddenCount: number
 }
 
-/** Découpe les sessions d'un projet ouvert : trois visibles, le reste résumé. */
-export function sliceSessions(group: ProjectGroup, expanded: boolean): Slice {
+/**
+ * Découpe les sessions d'un projet ouvert : trois visibles, le reste résumé.
+ *
+ * **L'active est toujours montrée**, même au-delà des trois. Sans cette règle, replier une liste
+ * faisait disparaître la session qu'on est en train de lire : le rail ne disait plus où l'on est, et
+ * il fallait déplier pour le retrouver. Elle est ajoutée à sa place naturelle (à la fin de la tranche
+ * visible), pas en tête : l'ordre reste celui de l'activité.
+ */
+export function sliceSessions(group: ProjectGroup, expanded: boolean, activeId?: string): Slice {
   if (expanded || group.sessions.length <= VISIBLE_SESSIONS) {
     return { shown: group.sessions, hiddenCount: 0 }
   }
-  return {
-    shown: group.sessions.slice(0, VISIBLE_SESSIONS),
-    hiddenCount: group.sessions.length - VISIBLE_SESSIONS,
+
+  const shown = group.sessions.slice(0, VISIBLE_SESSIONS)
+  if (activeId && !shown.some((session) => session.id === activeId)) {
+    const active = group.sessions.find((session) => session.id === activeId)
+    if (active) shown.push(active)
   }
+  return { shown, hiddenCount: group.sessions.length - shown.length }
 }
 
 /** Temps relatif court : `now`, `3m`, `2h`, `1d`, `2w`. */
