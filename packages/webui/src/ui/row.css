@@ -12,6 +12,14 @@
    Deux invariants conservés : la hauteur ne change pas au survol (les commandes occupent leur place en
    opacité), et l'actif se marque par le fond et la graisse, jamais par une teinte. */
 
+:root {
+  /* Le déplacement du défilement de libellé. Il est **rempli à l'exécution** par `ui/row.tsx` (mesure
+     `scrollWidth - clientWidth`), mais il est déclaré ici pour deux raisons : le contrat de valeurs
+     exige que tout `var()` utilisé soit défini quelque part, et une valeur de repli évite qu'une
+     animation sans mesure ne calcule `calc(-1 * )` — donc rien. */
+  --shift: 0px;
+}
+
 .ui-row {
   display: flex;
   align-items: center;
@@ -19,18 +27,20 @@
   border-radius: var(--radius-control);
 }
 
-/* Le fond appartient au **conteneur**, pas au bouton : au survol, la ligne s'éclaire sur toute sa
-   largeur, y compris la place que prennent les actions quand elles apparaissent. Posé sur
-   `.ui-row-main`, le fond s'arrêterait net devant les icônes, et la ligne se lirait en deux morceaux.
-   `:focus-within` reçoit le même fond : au clavier, les commandes apparaissent comme au survol, et
-   sans repère de fond elles sembleraient surgir de nulle part. */
-.ui-row.is-interactive:hover,
-.ui-row:focus-within {
-  background: var(--wash-3);
-}
+/* **Plus aucun cadre de ligne** depuis le 2026-11-03. Trois effets ont été retirés, chacun après
+   mesure, parce qu'ils se lisaient tous comme une bordure sur un fond presque noir :
 
-.ui-row.is-active {
-  background: var(--wash-5);
+   - le fond de survol (4 % de blanc) ;
+   - le fond de la ligne **active** (7 % de blanc) — c'est lui qui dessinait le rectangle autour du
+     dossier ouvert et de la session ouverte ;
+   - le filet `inset` de 2 px au focus clavier.
+
+   Ce qui reste pour dire où l'on est : le libellé passe à `--text-1` et en graisse 500 sur la ligne
+   active, et le focus clavier **souligne** le libellé. Un soulignement dit « focus » sans encadrer la
+   ligne ; c'est aussi le seul repère qui subsiste pour WCAG 2.4.7, et il ne s'affiche qu'au clavier. */
+
+.ui-row.is-interactive:hover .ui-row-main {
+  color: var(--text-1);
 }
 
 .ui-row-main {
@@ -59,11 +69,19 @@
   color: var(--text-1);
 }
 
-/* Le focus se voit par un filet de gauche : pas de couleur d'accent, pas de halo. */
+/* Le focus clavier se voit par un **soulignement du libellé**, pas par un cadre. Le filet `inset` de
+   la version précédente dessinait une barre verticale au bord gauche de la ligne, qui se lisait comme
+   une bordure de sélection. Le soulignement est aussi explicite, et il n'encadre rien. */
 .ui-row-main:focus-visible {
   outline: none;
   color: var(--text-1);
-  box-shadow: inset 2px 0 0 var(--text-3);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.ui-row-main:focus-visible .ui-row-label-text {
+  text-decoration: inherit;
 }
 
 .ui-row.is-active .ui-row-main {
@@ -73,7 +91,6 @@
 .ui-row.is-active .ui-row-label {
   font-weight: 500;
 }
-
 .ui-row.is-disabled .ui-row-main {
   opacity: 0.5;
   cursor: default;
@@ -98,6 +115,88 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.ui-row-label-text {
+  display: inline-block;
+  /* Aucune transition : le déplacement est porté par l'animation, qui gère sa propre courbe. */
+  will-change: transform;
+}
+
+/* ---- défilement du libellé tronqué ----
+
+   Il ne défile que si le texte **déborde réellement** : `data-overflow` est posé par mesure
+   (`scrollWidth - clientWidth`), jamais supposé. Un titre court qui oscillerait attirerait l'œil pour
+   rien, et un aller-retour permanent dans une colonne de navigation fatigue.
+
+   Le mouvement est **alterné** avec deux paliers (12 % au début, 12 % à la fin) : le texte marque un
+   temps d'arrêt à chaque extrémité, sinon la lecture du début et de la fin devient impossible.
+
+   Rien n'est animé si l'utilisateur demande moins de mouvement : le libellé reste tronqué avec ses
+   points de suspension, et l'infobulle donne le titre complet. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-row:hover .ui-row-label[data-overflow="true"] .ui-row-label-text,
+  .ui-row:focus-within .ui-row-label[data-overflow="true"] .ui-row-label-text {
+    animation: ui-marquee 6s ease-in-out infinite alternate;
+  }
+}
+
+.ui-row:hover .ui-row-label[data-overflow="true"],
+.ui-row:focus-within .ui-row-label[data-overflow="true"] {
+  /* Pendant le défilement, les points de suspension n'ont plus de sens : ils masqueraient justement
+     le texte qu'on fait défiler. */
+  text-overflow: clip;
+}
+
+@keyframes ui-marquee {
+  0%,
+  12% {
+    transform: translateX(0);
+  }
+  88%,
+  100% {
+    transform: translateX(calc(-1 * var(--shift, 0px)));
+  }
+}
+
+/* ---- infobulle dessinée ----
+
+   Elle remplace l'infobulle native, qui ne peut pas être stylée et dont le délai comme la position
+   échappent au contrôle. Position fixe : elle échappe au `overflow` du rail, sinon elle serait coupée
+   au bord de la colonne. Aucune couleur d'accent, un rayon et un filet pris aux jetons. */
+
+.ui-tip {
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: 260px;
+  padding: var(--space-3);
+  color: var(--text-2);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-tip {
+    animation: ui-tip-in 120ms ease-out both;
+  }
+}
+
+@keyframes ui-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* La méta reste **un cran sous** le libellé : 13 contre 14. Deux informations de même poids dans une

@@ -1,0 +1,51 @@
+/* La barre de défilement — une convention de l'interface, pas un réglage du navigateur.
+
+   Sans habillage, le rail et le contenu affichent deux barres système différentes (Windows dessine
+   une gouttière claire à flèches, Chromium une barre grise épaisse), et l'une des deux déborde de la
+   palette. Ici, une seule définition, avec les jetons : piste invisible, pouce en `--line-2`, rayon
+   `--radius-pill`, largeur d'un pas de 8.
+
+   Deux familles de propriétés, parce qu'aucune ne couvre tous les moteurs :
+   - `scrollbar-width` / `scrollbar-color` (standard, Firefox et Chromium récents) ;
+   - `::-webkit-scrollbar*` (Chromium et Safari plus anciens).
+
+   Le pouce s'éclaircit au survol : c'est le seul état, il ne s'anime pas — une barre qui pulse
+   attire l'œil sur un défaut de mise en page plutôt que sur le contenu. */
+
+:root {
+  /* La largeur du pouce : un pas de l'échelle (--space-2 = 4 px) de chaque côté, donc 8 px au total
+     une fois la bordure transparente retirée. Plus fin, la barre devient insaisissable. */
+  --scrollbar-size: var(--space-2);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+::-webkit-scrollbar {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* La bordure transparente, avec `background-clip: content-box`, rétrécit le pouce sans changer sa
+   zone cliquable : le pouce paraît fin, la cible reste large. */
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

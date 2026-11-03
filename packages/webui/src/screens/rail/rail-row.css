@@ -66,6 +66,56 @@
   }
 }
 
+/* ---- contenu de l'infobulle de session ----
+
+   Elle porte ce que la ligne ne peut pas dire : le titre entier, l'âge en clair, l'état, et
+   l'identifiant. Le contenu d'une infobulle qui répète la ligne ne rend service à personne. */
+
+.rail-tip {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.rail-tip-title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-note);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+  /* Un titre de session peut être long : on coupe à trois lignes plutôt que d'étirer la bulle hors
+     de l'écran. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rail-tip-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.rail-tip-facts dt {
+  color: var(--text-3);
+}
+
+.rail-tip-facts dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
+/* L'identifiant se lit en chasse fixe et se tronque par la droite : c'est son préfixe qui distingue
+   deux sessions, pas sa fin. */
+.rail-tip-id {
+  overflow: hidden;
+  font-family: var(--mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .rail-row-actions {
   display: flex;
   flex: 0 0 auto;

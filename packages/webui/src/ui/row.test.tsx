@@ -119,4 +119,53 @@ describe("Row", () => {
     expect(root.querySelector("[data-row-key]")?.getAttribute("data-row-key")).toBe("s:42")
     dispose()
   })
+
+  test("l'infobulle s'ouvre après un délai, se lie au bouton, et Échap la ferme", async () => {
+    vi.useFakeTimers()
+    const { root, dispose } = mount(() => (
+      <Row label="session longue" onClick={() => {}} tip={<span class="probe">détail</span>} />
+    ))
+    const main = root.querySelector(".ui-row-main") as HTMLButtonElement
+    const container = root.querySelector(".ui-row") as HTMLElement
+
+    container.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+    // Le délai existe pour qu'une souris qui traverse n'ouvre rien.
+    expect(root.querySelector(".ui-tip")).toBeNull()
+
+    vi.advanceTimersByTime(400)
+    // L'infobulle est rendue dans `document.body` (portail) : elle ne doit pas appartenir au
+    // conteneur défilant, sinon elle crée une barre horizontale dans le rail.
+    const tip = document.body.querySelector(".ui-tip")
+    expect(tip).not.toBeNull()
+    expect(root.contains(tip)).toBe(false)
+    expect(tip?.getAttribute("role")).toBe("tooltip")
+    // Le lien lecteur d'écran : le bouton décrit par l'infobulle.
+    expect(main.getAttribute("aria-describedby")).toBe(tip?.id)
+
+    container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    expect(document.body.querySelector(".ui-tip")).toBeNull()
+    expect(main.getAttribute("aria-describedby")).toBeNull()
+
+    vi.useRealTimers()
+    dispose()
+  })
+
+  test("sans `tip`, aucune infobulle dessinée et le title natif reste", () => {
+    const { root, dispose } = mount(() => <Row label="brut" onClick={() => {}} title="chemin brut" />)
+    const main = root.querySelector(".ui-row-main") as HTMLButtonElement
+    expect(main.getAttribute("title")).toBe("chemin brut")
+    expect(root.querySelector(".ui-tip")).toBeNull()
+    dispose()
+  })
+
+  test("le débordement est mesuré, jamais supposé", () => {
+    // jsdom n'a pas de mise en page : `scrollWidth === clientWidth === 0`, donc pas de débordement.
+    // Ce test fixe le **contrat** (un attribut posé par mesure), pas la valeur observée en navigateur —
+    // celle-ci est relevée sur la page réelle.
+    const { root, dispose } = mount(() => <Row label="court" onClick={() => {}} />)
+    const label = root.querySelector(".ui-row-label")
+    expect(label?.getAttribute("data-overflow")).toBe("false")
+    expect(label?.querySelector(".ui-row-label-text")?.textContent).toBe("court")
+    dispose()
+  })
 })

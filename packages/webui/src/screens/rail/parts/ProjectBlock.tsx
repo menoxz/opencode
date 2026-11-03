@@ -5,6 +5,7 @@ import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type P
 import type { SessionEntry } from "../model"
 import { RenameField } from "./RenameField"
 import { RowAction } from "./RowAction"
+import { SessionTip } from "./SessionTip"
 
 /**
  * `ProjectBlock` — un projet, ses sessions, ses commandes, et le résumé « Show N more sessions ».
@@ -182,7 +183,9 @@ export function ProjectBlock(props: {
                       active={session.id === props.activeSessionId}
                       rowKey={`s:${session.id}`}
                       tabbable={props.tabbable(`s:${session.id}`)}
-                      title={session.title}
+                      // Pas de `title` natif : l'infobulle dessinée le remplace, et deux bulles
+                      // superposées (native + dessinée) sont pires qu'aucune.
+                      tip={<SessionTip session={session} now={props.now} />}
                       action={sessionActions(session)}
                       onClick={() => props.onSelectSession(session.id)}
                     />

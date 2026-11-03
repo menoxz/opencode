@@ -1,22 +1,23 @@
-import { Show } from "solid-js"
+import { Show, createEffect, createSignal, createUniqueId, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
+import { Portal } from "solid-js/web"
 import { Spinner } from "./spinner"
 
 /**
  * `Row` — une ligne de liste (contrat §6).
  *
- * **Structure revue le 2026-11-03**, et c'est une correction d'accessibilité, pas un goût : la ligne
- * portait `role="button"` et **contenait** les boutons d'action (renommer, supprimer, copier). Relevé
- * dans l'arbre d'accessibilité, le nom de la ligne valait alors « New session 34m Delete? Confirm
- * deleting New session Cancel » — la concaténation de tout ce qu'elle contient. Des boutons dans un
- * bouton sont invalides, et le nom devient illisible.
+ * Trois comportements vivent ici plutôt que chez chaque appelant, parce qu'ils demandent la même
+ * mécanique et qu'ils dérivent au premier oubli :
  *
- * D'où deux éléments frères : un vrai `<button>` pour le **geste principal** (ouvrir la ligne), et les
- * commandes à côté. Le bouton est natif, donc `Entrée`/`Espace`, le focus et la désactivation
- * fonctionnent sans code ; les commandes ne sont plus des enfants du geste principal.
- *
- * Le reste du contrat est inchangé : `leading` · libellé tronqué · `meta` à droite · `trailing` ·
- * `action`, et une hauteur qui ne change jamais au survol.
+ * 1. **Bouton natif pour le geste principal.** La ligne contenait `role="button"` et ses commandes :
+ *    son nom accessible valait « New session 34m Delete? Confirm deleting New session Cancel ».
+ *    Désormais un vrai `<button>` et les commandes à côté (mesuré le 2026-11-03).
+ * 2. **Défilement du libellé tronqué au survol.** Un titre de session long ne se lit pas ; il se
+ *    devine. Le libellé ne défile que s'il **déborde réellement** : mesuré par différence
+ *    `scrollWidth - clientWidth`, jamais supposé. Sinon un titre court oscillerait pour rien.
+ * 3. **Infobulle dessinée** (`tip`), au survol **et au focus**, après un délai. Le délai évite
+ *    qu'une infobulle traverse l'écran quand la souris passe ; le focus ouvre la même, sinon le
+ *    clavier n'aurait pas l'information. `aria-describedby` la relie au bouton, `Échap` la ferme.
  */
 export function Row(props: {
   leading?: JSX.Element
@@ -25,6 +26,8 @@ export function Row(props: {
   trailing?: JSX.Element
   /** Commandes de la ligne, révélées au survol et au focus. */
   action?: JSX.Element
+  /** Contenu de l'infobulle. Absent : pas d'infobulle dessinée (le `title` natif suffit). */
+  tip?: JSX.Element
   active?: boolean
   disabled?: boolean
   /** Une action tourne : la ligne le montre et n'est pas actionnable. */
@@ -37,15 +40,69 @@ export function Row(props: {
   rowKey?: string
   /** Faux pour toutes les lignes sauf une : modèle ARIA des listes, un seul arrêt de tabulation. */
   tabbable?: boolean
+  /** Infobulle **native** ; à réserver au cas où `tip` est absent (un chemin, une valeur brute). */
   title?: string
   onClick?: () => void
 }) {
   const interactive = () => typeof props.onClick === "function" && !props.disabled
+  const tipId = createUniqueId()
+
+  const [overflowing, setOverflowing] = createSignal(false)
+  const [tipOpen, setTipOpen] = createSignal(false)
+  const [anchor, setAnchor] = createSignal({ top: 0, left: 0 })
+
+  let row: HTMLDivElement | undefined
+  let label: HTMLSpanElement | undefined
+  let timer: number | undefined
 
   /**
-   * Le nom accessible est **composé explicitement**. Sans lui, il vaut le texte concaténé des enfants :
-   * relevé le 2026-11-03, « New session38m » — libellé et âge collés, sans séparateur. Un lecteur
-   * d'écran doit entendre deux informations distinctes, et savoir qu'une action tourne.
+   * Mesure le débordement et publie le déplacement à faire (`--shift`) : la largeur du texte moins
+   * la place visible, plus une respiration de 12 px pour que la fin du titre ne colle pas au bord.
+   */
+  const measure = () => {
+    if (!label) return
+    const shift = label.scrollWidth - label.clientWidth
+    setOverflowing(shift > 2)
+    label.style.setProperty("--shift", `${Math.max(0, shift + 12)}px`)
+    label.dataset.overflow = shift > 2 ? "true" : "false"
+  }
+
+  onMount(() => {
+    measure()
+    // La largeur du libellé change quand les commandes apparaissent : on remesure à chaque
+    // redimensionnement plutôt que de figer une valeur prise au repos. `ResizeObserver` n'existe pas
+    // sous jsdom : sans ce garde, tous les tests de ligne échoueraient sur une API d'affichage.
+    if (typeof ResizeObserver !== "function") return
+    const observer = new ResizeObserver(() => measure())
+    if (label) observer.observe(label)
+    if (row) observer.observe(row)
+    onCleanup(() => observer.disconnect())
+  })
+
+  // Le texte ou la méta change (renommage, nouvelle session) : la mesure doit suivre.
+  createEffect(() => {
+    props.label
+    props.meta
+    queueMicrotask(measure)
+  })
+
+  const openTip = () => {
+    if (!props.tip || !row) return
+    const rect = row.getBoundingClientRect()
+    setAnchor({ top: rect.top, left: rect.right })
+    timer = window.setTimeout(() => setTipOpen(true), 350)
+  }
+
+  const closeTip = () => {
+    window.clearTimeout(timer)
+    setTipOpen(false)
+  }
+
+  onCleanup(() => window.clearTimeout(timer))
+
+  /**
+   * Le nom accessible est **composé explicitement** : sans lui, il vaut le texte concaténé des
+   * enfants — relevé « New session38m », libellé et âge collés sans séparateur.
    */
   const accessibleName = () => {
     const parts = [props.label]
@@ -56,12 +113,21 @@ export function Row(props: {
 
   return (
     <div
+      ref={row}
       class="ui-row"
       classList={{
         "is-active": props.active,
         "is-disabled": props.disabled,
         "is-nested": props.depth === 1,
         "is-interactive": interactive(),
+        "is-overflowing": overflowing(),
+      }}
+      onMouseEnter={openTip}
+      onMouseLeave={closeTip}
+      onFocusIn={openTip}
+      onFocusOut={closeTip}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") closeTip()
       }}
     >
       <button
@@ -71,16 +137,21 @@ export function Row(props: {
         tabindex={interactive() ? (props.tabbable === false ? -1 : 0) : undefined}
         disabled={!interactive()}
         aria-label={accessibleName()}
+        aria-describedby={tipOpen() ? tipId : undefined}
         aria-current={props.active ? "true" : undefined}
         aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}
         aria-busy={props.busy ? "true" : undefined}
-        title={props.title}
+        title={props.tip ? undefined : props.title}
         onClick={() => props.onClick?.()}
       >
         <Show when={props.leading}>
           <span class="ui-row-leading">{props.leading}</span>
         </Show>
-        <span class="ui-row-label">{props.label}</span>
+        <span ref={label} class="ui-row-label">
+          {/* Le texte est dans un élément **interne** : c'est lui qu'on translate pour le défilement.
+              Translater le cadre lui-même déplacerait aussi sa zone de découpe, et rien ne défilerait. */}
+          <span class="ui-row-label-text">{props.label}</span>
+        </span>
         <Show when={props.busy}>
           <Spinner label={`${props.label} — in progress`} />
         </Show>
@@ -94,6 +165,24 @@ export function Row(props: {
           {props.trailing}
           {props.action}
         </span>
+      </Show>
+
+      <Show when={tipOpen() && props.tip}>
+        {/* **Portail obligatoire.** L'infobulle est en `position: fixed`, mais un descendant d'un
+            conteneur qui défile reste compté dans son débordement : mesuré le 2026-11-03, la bulle
+            ajoutait 280 px de débordement horizontal à `.rail-body`, donc une barre de défilement
+            juste au-dessus du pied du rail, visible au survol. Rendue dans `document.body`, elle
+            n'appartient plus à aucun conteneur défilant. */}
+        <Portal>
+          <div
+            class="ui-tip"
+            role="tooltip"
+            id={tipId}
+            style={{ top: `${anchor().top}px`, left: `${anchor().left + 8}px` }}
+          >
+            {props.tip}
+          </div>
+        </Portal>
       </Show>
     </div>
   )
