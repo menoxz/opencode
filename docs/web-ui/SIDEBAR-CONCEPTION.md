@@ -204,3 +204,31 @@ Je recommande **A** : c'est l'action qui manque le plus souvent quand on a 8 pro
 **Rien ne sera implémenté avant votre réponse sur ces quatre points.** Dès qu'ils sont tranchés, je
 construis `ui/Row` avec son test, puis la sidebar écran par écran (zones A → D), avec capture lue et
 revue de qualité à chaque étape.
+
+---
+
+## 5. Décisions validées — 2026-11-03
+
+Les quatre points du §4 sont tranchés par l'utilisateur :
+
+| # | Décision retenue | Conséquence sur la conception |
+|---|---|---|
+| 1 | **Spinner** pour « en cours » (et non un point) — « c'est ce qui est visuellement le plus attaché au principe d'une action en cours » | le mouvement porte l'information ; `ui/Spinner` remplace le point gris prévu au §4.1-B |
+| 2 | **A** — outils en zone B, sous l'action | la zone D ne porte que le compte et les réglages |
+| 3 | **A** — projets repliés sauf le dernier actif | pas d'état persisté en v1 ; à revoir (§4.3-C) si le besoin se confirme |
+| 4 | **A** — recherche intégrée, filtre au vol, `⌘K` | `ui/Field` requis dans l'en-tête de la zone C |
+
+Conséquence corrigée au §2.3 : l'état « en cours » n'est pas un point de 6 px mais un `Spinner` de
+12 px, monté uniquement pendant l'action (ADR-013 §1 : une animation est liée à un état qui doit finir).
+
+---
+
+## 6. État d'implémentation
+
+| Pièce | État | Preuve |
+|---|---|---|
+| `ui/Spinner` | **fait** | `src/ui/spinner.tsx`, testé (état accessible, dessin masqué, mouvement lié à l'état) |
+| `ui/Row` | **fait** | `src/ui/row.tsx`, 8 tests : libellé/méta/tête, rôle bouton, clic + Entrée + Espace, désactivé, actif, spinner, créneau d'action réservé, indentation |
+| `Sidebar` (zone A→D) | **non commencé** | dépend de `ui/Field` pour la recherche (décision 4) |
+
+Vérification au moment de l'écriture : `tsgo --noEmit` 0, `vitest` **5 fichiers / 31 tests**, `build` 0.
