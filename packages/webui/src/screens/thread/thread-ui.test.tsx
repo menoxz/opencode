@@ -1,0 +1,181 @@
+import { beforeEach, describe, expect, test, vi } from "vitest"
+import { render } from "solid-js/web"
+import { Turn } from "./parts/Turn"
+import { Composer } from "./parts/Composer"
+import { QuestionCard } from "./parts/QuestionCard"
+import { PermissionCard } from "./parts/PermissionCard"
+import type { StreamMessage } from "../../domain/stream"
+import { threadTurns } from "../../domain/thread"
+
+/**
+ * Le rendu du fil vivant, tenu par le DOM : les **quatre** états d'une étape, le bouton qui devient
+ * « Stop » pendant un tour, et les deux contrôles de l'agent.
+ *
+ * Ces tests existent parce que jsdom peut les porter : ils vérifient des états produits par des props,
+ * pas une course d'événements réseau. Ce qu'ils ne prouvent pas — la connexion réelle, la reconnexion,
+ * le rendu à l'échelle — est relevé sur la page, et le rapport le dit.
+ */
+
+function mount(node: () => unknown) {
+  const root = document.createElement("div")
+  document.body.appendChild(root)
+  const dispose = render(node as () => never, root)
+  return {
+    root,
+    dispose: () => {
+      dispose()
+      root.remove()
+    },
+  }
+}
+
+const step = (id: string, state: "pending" | "running" | "executed" | "failed") => ({
+  kind: "step" as const,
+  id,
+  callID: id,
+  tool: "bash",
+  state,
+  title: "npm test",
+  startedAt: 1000,
+  endedAt: state === "running" || state === "pending" ? undefined : 1600,
+})
+
+const message = (parts: StreamMessage["parts"]): StreamMessage => ({ id: "m1", role: "assistant", parts })
+
+beforeEach(() => {
+  document.body.innerHTML = ""
+})
+
+describe("Turn — les états d'exécution", () => {
+  test("chaque état a sa classe et son mot, et la durée d'un pas fini est affichée", () => {
+    const [turn] = threadTurns([message([step("a", "pending"), step("b", "running"), step("c", "executed"), step("d", "failed")])], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    const classes = [...root.querySelectorAll(".step")].map((node) => node.className)
+    expect(classes[0]).toContain("is-pending")
+    expect(classes[1]).toContain("is-running")
+    expect(classes[2]).toContain("is-executed")
+    expect(classes[3]).toContain("is-failed")
+
+    const states = [...root.querySelectorAll(".step-state")].map((node) => node.textContent)
+    expect(states).toEqual(["queued", "running", "done", "failed"])
+
+    // Une étape finie dit sa durée (600 ms) ; une étape en cours ou en attente dit le temps écoulé
+    // depuis `now` (2 200 − 1 000 = 1 200 ms, donc « 1s »).
+    const times = [...root.querySelectorAll(".step-time")].map((node) => node.textContent)
+    expect(times).toEqual(["1s", "1s", "0.6s", "0.6s"])
+    dispose()
+  })
+
+  test("un tour en cours porte la pastille de direct, un tour fini non", () => {
+    const running = threadTurns([message([step("a", "running")])], 2000)[0]
+    const done = threadTurns([message([step("b", "executed")])], 2000)[0]
+
+    const live = mount(() => <Turn turn={running} />)
+    expect(live.root.querySelector(".turn-live")).not.toBeNull()
+    live.dispose()
+
+    const settled = mount(() => <Turn turn={done} />)
+    expect(settled.root.querySelector(".turn-live")).toBeNull()
+    settled.dispose()
+  })
+
+  test("le détail d'étape est replié : il vit dans un <details>, pas au repos", () => {
+    const [turn] = threadTurns([{ ...message([step("a", "executed")]), parts: [{ ...step("a", "executed"), detail: "42 passed" }] }], 2000)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    const details = root.querySelector("details.step") as HTMLDetailsElement
+    expect(details.open).toBe(false)
+    expect(details.querySelector(".step-detail")?.textContent).toBe("42 passed")
+    dispose()
+  })
+})
+
+describe("Composer", () => {
+  test("pendant un tour, « Send » cède la place à « Stop », et le clic arrête", () => {
+    const onStop = vi.fn()
+    const { root, dispose } = mount(() => (
+      <Composer busy agents={[]} onAgent={vi.fn()} onSend={vi.fn()} onStop={onStop} />
+    ))
+
+    const buttons = [...root.querySelectorAll("button")].map((node) => node.textContent?.trim())
+    expect(buttons).toContain("Stop")
+    expect(buttons).not.toContain("Send")
+
+    ;(root.querySelector(".ui-button") as HTMLButtonElement).click()
+    expect(onStop).toHaveBeenCalledTimes(1)
+    dispose()
+  })
+
+  test("le choix de l'agent est un rang de boutons, et le défaut est sélectionné", () => {
+    const onAgent = vi.fn()
+    const { root, dispose } = mount(() => (
+      <Composer
+        agents={[
+          { name: "build", description: "d", mode: "primary" },
+          { name: "plan", description: "d", mode: "primary" },
+        ]}
+        onAgent={onAgent}
+        onSend={vi.fn()}
+        onStop={vi.fn()}
+      />
+    ))
+
+    const chips = [...root.querySelectorAll(".composer-agent")]
+    expect(chips.map((node) => node.textContent)).toEqual(["Default agent", "build", "plan"])
+    expect(chips[0].getAttribute("aria-pressed")).toBe("true")
+
+    ;(chips[1] as HTMLButtonElement).click()
+    expect(onAgent).toHaveBeenCalledWith("build")
+    dispose()
+  })
+})
+
+describe("contrôles de l'agent", () => {
+  test("une question rend ses options et renvoie les réponses indexées", () => {
+    const onReply = vi.fn()
+    const { root, dispose } = mount(() => (
+      <QuestionCard
+        request={{
+          id: "q1",
+          sessionID: "s1",
+          questions: [{ question: "Quel dossier ?", multiple: false, options: [{ label: "a" }, { label: "b" }] }],
+        }}
+        onReply={onReply}
+        onReject={vi.fn()}
+      />
+    ))
+
+    const options = [...root.querySelectorAll(".control-option")]
+    expect(options.map((node) => node.textContent?.trim())).toEqual(["a", "b"])
+
+    // Rien de coché : l'action est refusée tant qu'une réponse manque.
+    const submit = [...root.querySelectorAll("button")].find((node) => node.textContent?.trim() === "Answer") as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+
+    ;(options[1] as HTMLButtonElement).click()
+    expect(submit.disabled).toBe(false)
+    submit.click()
+    expect(onReply).toHaveBeenCalledWith("q1", [["b"]])
+    dispose()
+  })
+
+  test("une permission montre sa portée et renvoie once / always / reject", () => {
+    const onReply = vi.fn()
+    const { root, dispose } = mount(() => (
+      <PermissionCard
+        request={{ id: "p1", sessionID: "s1", permission: "bash", patterns: ["rm -rf build"], always: [] }}
+        onReply={onReply}
+      />
+    ))
+
+    expect(root.querySelector(".control-question-text")?.textContent).toBe("bash")
+    expect([...root.querySelectorAll(".control-pattern")].map((node) => node.textContent)).toEqual(["rm -rf build"])
+
+    const replies = [...root.querySelectorAll(".control-reply")] as HTMLButtonElement[]
+    expect(replies.map((node) => node.textContent?.trim())).toEqual(["Allow once", "Always allow", "Deny"])
+
+    replies[2].click()
+    expect(onReply).toHaveBeenCalledWith("p1", "reject")
+    dispose()
+  })
+})

@@ -4201,3 +4201,56 @@ fenêtre étroite il passe à la ligne (`flex-wrap`), mais il n'a pas encore de 
 comme la suite de « 25 sessions · 8 hours ago ». Et la feuille n'a pas d'état de progression visible
 pendant une purge de plusieurs dizaines de sessions : seul le libellé du bouton passe à « Deleting… ».
 
+
+## Lot suivant — le chat en temps réel (livré)
+
+**La demande** : l'écran de chat doit streamer en temps réel ce que font l'agent et le harnais, montrer
+chaque sortie d'exécution avec ses états, exposer les contrôles agent↔utilisateur (question,
+permission), et offrir une saisie pensée pour fichiers, dépôts, modèles et agents.
+
+**Décision d'architecture** : `docs/adr/ADR-016-chat-temps-reel.md` — SSE natif sur `/event` plutôt
+que polling (latence, deltas, états exacts), un seul abonnement possédé par la coquille, et un
+réducteur pur `domain/stream.ts` testable sans DOM.
+
+### Ce qui est livré
+
+- `transport/events.ts` : `EventSource`, cadres illisibles ignorés, reconnexion native, source
+  injectable pour les tests.
+- `domain/stream.ts` : frontière `toStreamEvent` (tout le reste est ignoré), réduction par session,
+  `withHistory` qui fusionne l'historique REST **sous** le flux au lieu de l'écraser.
+- `shell/live.ts` : **une** connexion pour l'application, un état par session, fermeture quand le
+  dernier écran se désabonne.
+- `domain/thread.ts` : projection en tours **avec étapes** (`pending`/`running`/`executed`/`failed`)
+  et durée par étape.
+- `screens/thread/` : `StepLine` (état porté par un signe, pas par une couleur), `QuestionCard`,
+  `PermissionCard`, `Composer` (agent + Stop), `ThreadHead` (état du direct), `Thread` câblé.
+- `transport/interactions.ts` (permission + question), `transport/agents.ts` (1 171 386 octets réduits
+  à `name`/`description`/`mode`).
+
+### Mesures — page réelle, serveur 4096, UI 5180, cache vidé
+
+```
+session ouverte (jeanluc / ses_e629f3bd…)  → label « Live » (donc `server.connected` reçu par SSE)
+fil rendu                                  → 33 tours, 196 étapes
+états observés dans l'historique réel      → « done » et « failed » (classes is-executed / is-failed)
+saisie                                     → champ présent, 9 agents proposés (Default, build, …)
+```
+
+### Preuve
+
+```
+tsgo --noEmit   : exit 0
+vitest (webui)  : 18 fichiers / 175 tests, exit 0
+capture         : captures/2026-11-03/57-chat-temps-reel.png
+```
+
+### Ce qui n'est pas prouvé, et pourquoi
+
+Les états `pending` et `running` **n'ont pas été observés en direct** : ils n'apparaissent que pendant
+un tour, et déclencher un tour réel consomme le budget de l'utilisateur sur une session existante.
+Ils sont prouvés par le rendu (`thread-ui.test.tsx` : quatre classes, quatre mots, durées) et par le
+réducteur (`stream.test.ts`), pas par une capture.
+
+**Pas de sélecteur de modèle** : le seul point d'entrée qui liste les modèles rend les clés d'API des
+fournisseurs en clair (605 602 octets). Le corps du prompt accepte `agent` (OpenAPI), donc l'agent se
+choisit et le modèle reste au serveur.

@@ -44,6 +44,7 @@ import RefreshCw from "lucide-solid/icons/refresh-cw"
 import Search from "lucide-solid/icons/search"
 import Settings from "lucide-solid/icons/settings"
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal"
+import Square from "lucide-solid/icons/square"
 import Trash from "lucide-solid/icons/trash"
 import Undo2 from "lucide-solid/icons/undo-2"
 import { Dynamic } from "solid-js/web"
@@ -69,6 +70,7 @@ export type IconName =
   | "caret"
   | "more"
   | "restore"
+  | "stop"
 
 /**
  * Le poids du trait : **2,1** sur la grille de 24 de Lucide, soit 1,575 px rendus à 18 px.
@@ -131,6 +133,12 @@ const GLYPHS: Record<IconName, LucideIcon> = {
    * chose — remettre un dossier dans le rail ne redemande rien au serveur.
    */
   restore: Undo2,
+  /**
+   * **Arrêter** un tour en cours. Un carré plein est la convention de l'enregistrement et de la
+   * lecture depuis des décennies : il dit « ça s'arrête ici », là où une croix dirait « fermer » et
+   * une main dirait « attends » — qui est exactement ce que l'agent ne fait pas.
+   */
+  stop: Square,
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

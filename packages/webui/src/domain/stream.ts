@@ -1,0 +1,464 @@
+/**
+ * L'état d'un fil vivant — **pur**, sans Solid ni DOM (ADR-016).
+ *
+ * Ce fichier fait une seule chose : réduire un événement du serveur en un état affichable. Il est
+ * pur pour deux raisons mesurables : il se teste sans navigateur, et il ne dépend d'aucune
+ * réactivité, donc un événement qui arrive pendant un rendu ne peut pas produire de boucle.
+ *
+ * Les formes viennent du serveur, pas d'une supposition — `session/message-v2.ts:684-739`,
+ * `session/status.ts:34-48`, `permission/index.ts:41-84`, `question/index.ts:58-93`. Le contrat est
+ * vérifié à la frontière (`toStreamEvent`) et **tout le reste est ignoré** : un flux qui laisse entrer
+ * des formes inconnues casse le rendu à la première version du serveur qui change.
+ */
+
+export type StepState = "pending" | "running" | "executed" | "failed"
+
+/** Un appel d'outil : la seule chose du fil qui ait des états — c'est une exécution, pas un texte. */
+export type StepPart = {
+  kind: "step"
+  id: string
+  callID: string
+  tool: string
+  state: StepState
+  title: string
+  detail?: string
+  startedAt?: number
+  endedAt?: number
+}
+
+export type TextPart = { kind: "text"; id: string; text: string }
+
+export type ThreadPart = TextPart | StepPart
+
+export type StreamMessage = {
+  id: string
+  role: "user" | "assistant"
+  created?: number
+  parts: ThreadPart[]
+}
+
+export type ChatStatus = "idle" | "busy" | "retry"
+
+export type PermissionRequest = {
+  id: string
+  sessionID: string
+  permission: string
+  patterns: string[]
+  always: string[]
+}
+
+export type QuestionOption = { label: string; description?: string }
+
+export type QuestionInfo = {
+  question: string
+  header?: string
+  options: QuestionOption[]
+  multiple: boolean
+}
+
+export type QuestionRequest = { id: string; sessionID: string; questions: QuestionInfo[] }
+
+export type ChatState = {
+  sessionId: string
+  order: string[]
+  messages: Record<string, StreamMessage>
+  status: ChatStatus
+  /** Message de la reprise automatique du serveur (`status.type === "retry"`). */
+  retry?: string
+  connected: boolean
+  permissions: PermissionRequest[]
+  questions: QuestionRequest[]
+}
+
+export function emptyChatState(sessionId: string): ChatState {
+  return {
+    sessionId,
+    order: [],
+    messages: {},
+    status: "idle",
+    connected: false,
+    permissions: [],
+    questions: [],
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Frontière : forme brute → événement normalisé                       */
+/* ------------------------------------------------------------------ */
+
+export type StreamEvent =
+  | { type: "connection"; connected: boolean }
+  | { type: "message"; sessionID: string; id: string; role: "user" | "assistant"; created?: number }
+  | { type: "part"; sessionID: string; messageID: string; part: ThreadPart }
+  | { type: "delta"; sessionID: string; messageID: string; partID: string; delta: string }
+  | { type: "part-removed"; sessionID: string; messageID: string; partID: string }
+  | { type: "message-removed"; sessionID: string; messageID: string }
+  | { type: "status"; sessionID: string; status: ChatStatus; detail?: string }
+  | { type: "permission-added"; request: PermissionRequest }
+  | { type: "permission-cleared"; sessionID: string; requestID: string }
+  | { type: "question-added"; request: QuestionRequest }
+  | { type: "question-cleared"; sessionID: string; requestID: string }
+  | { type: "ignored" }
+
+const IGNORED: StreamEvent = { type: "ignored" }
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : []
+}
+
+/** `completed` du serveur se lit « executed » à l'écran : c'est le passé de l'exécution, pas son état. */
+export function stepState(status: unknown): StepState {
+  if (status === "pending") return "pending"
+  if (status === "running") return "running"
+  if (status === "completed") return "executed"
+  if (status === "error") return "failed"
+  return "pending"
+}
+
+/**
+ * Une partie brute → une partie affichable, ou rien.
+ *
+ * Le raisonnement (`reasoning`) n'entre **pas** : c'est le brouillon du modèle, il double la longueur
+ * du fil pour une information qui ne se relit pas (mesuré le 2026-11-03 : 1 800 mots pour deux
+ * paragraphes de réponse). `step-start`, `step-finish`, `patch` et `file` n'ont pas non plus de rendu
+ * dans le fil : ils décrivent une mécanique, pas un échange.
+ */
+export function toPart(raw: unknown, sessionID: string, messageID: string): ThreadPart | undefined {
+  const part = record(raw)
+  if (!part) return undefined
+  const id = text(part.id) ?? ""
+  if (id.length === 0) return undefined
+
+  if (part.type === "text") {
+    return { kind: "text", id, text: text(part.text) ?? "" }
+  }
+
+  if (part.type !== "tool") return undefined
+
+  const state = record(part.state) ?? {}
+  const time = record(state.time) ?? {}
+  const detail = text(state.output) ?? text(state.error)
+  return {
+    kind: "step",
+    id,
+    callID: text(part.callID) ?? id,
+    tool: text(part.tool) ?? "tool",
+    state: stepState(state.status),
+    title: text(state.title) ?? text(part.tool) ?? "tool",
+    detail,
+    startedAt: typeof time.start === "number" ? time.start : undefined,
+    endedAt: typeof time.end === "number" ? time.end : undefined,
+    // `sessionID`/`messageID` ne sont pas stockés sur la partie : la réduction les reçoit de l'événement,
+    // et les garder ici en double créerait deux vérités pour une même donnée.
+  }
+}
+
+export function narrowPermission(raw: unknown): PermissionRequest | undefined {
+  const value = record(raw)
+  if (!value) return undefined
+  const id = text(value.id)
+  const sessionID = text(value.sessionID)
+  if (!id || !sessionID) return undefined
+  return {
+    id,
+    sessionID,
+    permission: text(value.permission) ?? "permission",
+    patterns: strings(value.patterns),
+    always: strings(value.always),
+  }
+}
+
+export function narrowQuestion(raw: unknown): QuestionRequest | undefined {
+  const value = record(raw)
+  if (!value) return undefined
+  const id = text(value.id)
+  const sessionID = text(value.sessionID)
+  if (!id || !sessionID) return undefined
+  const questions = Array.isArray(value.questions) ? value.questions : []
+  return {
+    id,
+    sessionID,
+    questions: questions.flatMap((entry) => {
+      const question = record(entry)
+      const asked = text(question?.question)
+      if (!question || !asked) return []
+      const options = Array.isArray(question.options) ? question.options : []
+      return [
+        {
+          question: asked,
+          header: text(question.header),
+          multiple: question.multiple === true,
+          options: options.flatMap((option) => {
+            const value = record(option)
+            const label = text(value?.label)
+            return !value || !label ? [] : [{ label, description: text(value.description) }]
+          }),
+        },
+      ]
+    }),
+  }
+}
+
+/** Normalise un message (`data: {...}` du flux) en événement. Tout le reste devient `ignored`. */
+export function toStreamEvent(raw: unknown): StreamEvent {
+  const envelope = record(raw)
+  if (!envelope) return IGNORED
+  const type = text(envelope.type)
+  if (!type) return IGNORED
+
+  if (type === "server.connected") return { type: "connection", connected: true }
+  if (type === "server.heartbeat") return IGNORED
+
+  const properties = record(envelope.properties) ?? {}
+
+  switch (type) {
+    case "message.updated": {
+      const info = record(properties.info)
+      const id = text(info?.id)
+      const sessionID = text(properties.sessionID)
+      if (!info || !id || !sessionID) return IGNORED
+      const time = record(info.time)
+      return {
+        type: "message",
+        sessionID,
+        id,
+        role: info.role === "user" ? "user" : "assistant",
+        created: typeof time?.created === "number" ? time.created : undefined,
+      }
+    }
+
+    case "message.part.updated": {
+      const sessionID = text(properties.sessionID)
+      const raw = record(properties.part)
+      const messageID = text(raw?.messageID)
+      if (!sessionID || !raw || !messageID) return IGNORED
+      const part = toPart(raw, sessionID, messageID)
+      return part ? { type: "part", sessionID, messageID, part } : IGNORED
+    }
+
+    case "message.part.delta": {
+      const sessionID = text(properties.sessionID)
+      const messageID = text(properties.messageID)
+      const partID = text(properties.partID)
+      const delta = text(properties.delta)
+      if (!sessionID || !messageID || !partID || delta === undefined) return IGNORED
+      return { type: "delta", sessionID, messageID, partID, delta }
+    }
+
+    case "message.part.removed": {
+      const sessionID = text(properties.sessionID)
+      const messageID = text(properties.messageID)
+      const partID = text(properties.partID)
+      if (!sessionID || !messageID || !partID) return IGNORED
+      return { type: "part-removed", sessionID, messageID, partID }
+    }
+
+    case "message.removed": {
+      const sessionID = text(properties.sessionID)
+      const messageID = text(properties.messageID)
+      if (!sessionID || !messageID) return IGNORED
+      return { type: "message-removed", sessionID, messageID }
+    }
+
+    case "session.status": {
+      const sessionID = text(properties.sessionID)
+      const status = record(properties.status)
+      if (!sessionID) return IGNORED
+      const kind = status?.type
+      if (kind !== "idle" && kind !== "busy" && kind !== "retry") return IGNORED
+      return { type: "status", sessionID, status: kind, detail: text(status?.message) }
+    }
+
+    case "session.idle": {
+      const sessionID = text(properties.sessionID)
+      return sessionID ? { type: "status", sessionID, status: "idle" } : IGNORED
+    }
+
+    case "permission.asked": {
+      const request = narrowPermission(properties)
+      return request ? { type: "permission-added", request } : IGNORED
+    }
+
+    case "permission.replied": {
+      const sessionID = text(properties.sessionID)
+      const requestID = text(properties.requestID)
+      return sessionID && requestID ? { type: "permission-cleared", sessionID, requestID } : IGNORED
+    }
+
+    case "question.asked": {
+      const request = narrowQuestion(properties)
+      return request ? { type: "question-added", request } : IGNORED
+    }
+
+    case "question.replied":
+    case "question.rejected": {
+      const sessionID = text(properties.sessionID)
+      const requestID = text(properties.requestID)
+      return sessionID && requestID ? { type: "question-cleared", sessionID, requestID } : IGNORED
+    }
+
+    default:
+      return IGNORED
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Réduction                                                          */
+/* ------------------------------------------------------------------ */
+
+function touch(state: ChatState, messageID: string): ChatState {
+  if (state.order.includes(messageID)) return state
+  return { ...state, order: [...state.order, messageID] }
+}
+
+function putMessage(state: ChatState, message: StreamMessage): ChatState {
+  const next = touch(state, message.id)
+  const existing = next.messages[message.id]
+  return {
+    ...next,
+    messages: {
+      ...next.messages,
+      [message.id]: {
+        id: message.id,
+        role: message.role,
+        created: message.created ?? existing?.created,
+        parts: existing?.parts ?? message.parts,
+      },
+    },
+  }
+}
+
+function updatePart(state: ChatState, messageID: string, partID: string, change: (part: ThreadPart) => ThreadPart | undefined): ChatState {
+  const message = state.messages[messageID]
+  if (!message) return state
+  let found = false
+  const parts = message.parts.flatMap((part) => {
+    if (part.id !== partID) return [part]
+    const next = change(part)
+    found = true
+    return next ? [next] : []
+  })
+  if (!found) return state
+  return { ...state, messages: { ...state.messages, [messageID]: { ...message, parts } } }
+}
+
+/**
+ * Applique un événement. Retourne **le même objet** quand rien ne change : un rendu qui reçoit un état
+ * identique ne se recalcule pas, et un flux qui envoie des battements toutes les 10 s n'allume donc
+ * aucun travail.
+ */
+export function applyEvent(state: ChatState, event: StreamEvent): ChatState {
+  switch (event.type) {
+    case "ignored":
+      return state
+
+    case "connection":
+      return state.connected === event.connected ? state : { ...state, connected: event.connected }
+
+    case "message": {
+      if (event.sessionID !== state.sessionId) return state
+      return putMessage(state, { id: event.id, role: event.role, created: event.created, parts: [] })
+    }
+
+    case "part": {
+      if (event.sessionID !== state.sessionId) return state
+      const message = state.messages[event.messageID]
+      const base: StreamMessage = message ?? { id: event.messageID, role: "assistant", parts: [] }
+      const parts = base.parts.some((part) => part.id === event.part.id)
+        ? base.parts.map((part) => (part.id === event.part.id ? event.part : part))
+        : [...base.parts, event.part]
+      const next = touch(state, event.messageID)
+      return { ...next, messages: { ...next.messages, [event.messageID]: { ...base, parts } } }
+    }
+
+    case "delta": {
+      if (event.sessionID !== state.sessionId) return state
+      return updatePart(state, event.messageID, event.partID, (part) =>
+        part.kind === "text" ? { ...part, text: part.text + event.delta } : part,
+      )
+    }
+
+    case "part-removed": {
+      if (event.sessionID !== state.sessionId) return state
+      return updatePart(state, event.messageID, event.partID, () => undefined)
+    }
+
+    case "message-removed": {
+      if (event.sessionID !== state.sessionId) return state
+      if (!state.messages[event.messageID]) return state
+      const messages = { ...state.messages }
+      delete messages[event.messageID]
+      return { ...state, messages, order: state.order.filter((id) => id !== event.messageID) }
+    }
+
+    case "status": {
+      if (event.sessionID !== state.sessionId) return state
+      if (state.status === event.status && state.retry === event.detail) return state
+      return { ...state, status: event.status, retry: event.detail }
+    }
+
+    case "permission-added": {
+      if (event.request.sessionID !== state.sessionId) return state
+      if (state.permissions.some((entry) => entry.id === event.request.id)) return state
+      return { ...state, permissions: [...state.permissions, event.request] }
+    }
+
+    case "permission-cleared": {
+      if (event.sessionID !== state.sessionId) return state
+      const permissions = state.permissions.filter((entry) => entry.id !== event.requestID)
+      return permissions.length === state.permissions.length ? state : { ...state, permissions }
+    }
+
+    case "question-added": {
+      if (event.request.sessionID !== state.sessionId) return state
+      if (state.questions.some((entry) => entry.id === event.request.id)) return state
+      return { ...state, questions: [...state.questions, event.request] }
+    }
+
+    case "question-cleared": {
+      if (event.sessionID !== state.sessionId) return state
+      const questions = state.questions.filter((entry) => entry.id !== event.requestID)
+      return questions.length === state.questions.length ? state : { ...state, questions }
+    }
+  }
+}
+
+/**
+ * Pose l'historique lu par `GET /session/{id}/message` **sous** ce qui est déjà arrivé par le flux.
+ *
+ * L'ordre compte : entre l'ouverture de la page et la réponse de l'historique, un tour a pu commencer.
+ * Écraser l'état vivant par l'historique perdrait ce tour ; fusionner garde les deux, et les messages
+ * déjà présents (même `id`) ne sont pas remplacés — le flux est plus récent que la requête.
+ */
+export function withHistory(state: ChatState, history: StreamMessage[]): ChatState {
+  let next = state
+  const missing = history.filter((message) => !state.messages[message.id])
+  for (const message of missing) next = putMessage(next, message)
+
+  const known = new Set(history.map((message) => message.id))
+  const leading = history.map((message) => message.id)
+  const trailing = next.order.filter((id) => !known.has(id))
+  const order = [...leading, ...trailing].filter((id, index, all) => all.indexOf(id) === index)
+  return { ...next, order, status: next.status }
+}
+
+/** Le fil dans l'ordre : ce que l'écran parcourt. */
+export function orderedMessages(state: ChatState): StreamMessage[] {
+  return state.order.flatMap((id) => {
+    const message = state.messages[id]
+    return message ? [message] : []
+  })
+}
+
+/** Y a-t-il quelque chose à décider ? Sert à l'en-tête et au défilement automatique. */
+export function needsAttention(state: ChatState): boolean {
+  return state.permissions.length > 0 || state.questions.length > 0
+}

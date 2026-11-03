@@ -1,4 +1,5 @@
 import { deleteJSON, getJSON, patchJSON, postJSON, TransportError } from "./client"
+import { toPart, type StreamMessage } from "../domain/stream"
 
 /**
  * Les messages d'une session — lecture, envoi, suppression d'une session.
@@ -94,10 +95,65 @@ export async function listMessages(sessionId: string, signal?: AbortSignal): Pro
     .filter((message): message is ApiMessage => message !== undefined)
 }
 
-/** Envoie un message. **Écriture** : ne part que d'un geste de l'utilisateur. */
-export async function sendPrompt(sessionId: string, text: string, signal?: AbortSignal): Promise<void> {
+/**
+ * L'historique, projeté **par le même réducteur que le flux** (`domain/stream.ts#toPart`).
+ *
+ * Sans ça, un tour rechargé et un tour arrivé en direct auraient deux formes différentes : celui de
+ * l'historique perdrait ses états d'outil, ou les afficherait avec d'autres règles. Une seule fonction
+ * de forme, deux sources — c'est la seule façon d'éviter que les deux divergent au premier changement.
+ */
+export async function listStreamMessages(sessionId: string, signal?: AbortSignal): Promise<StreamMessage[]> {
   const path = `/session/${encodeURIComponent(sessionId)}/message`
-  await postJSON<unknown>(path, { parts: [{ type: "text", text }] }, signal)
+  const raw = await getJSON<unknown>(path, signal)
+  const list = Array.isArray(raw) ? raw : []
+
+  return list.flatMap((entry) => {
+    if (typeof entry !== "object" || entry === null) return []
+    const message = entry as { info?: { id?: unknown; role?: unknown; time?: { created?: unknown } }; parts?: unknown }
+    const id = typeof message.info?.id === "string" ? message.info.id : ""
+    if (!id) return []
+    const parts = Array.isArray(message.parts) ? message.parts : []
+    return [
+      {
+        id,
+        role: message.info?.role === "user" ? ("user" as const) : ("assistant" as const),
+        created: typeof message.info?.time?.created === "number" ? message.info.time.created : undefined,
+        parts: parts.flatMap((part) => {
+          const projected = toPart(part, sessionId, id)
+          return projected ? [projected] : []
+        }),
+      },
+    ]
+  })
+}
+
+/** Envoie un message. **Écriture** : ne part que d'un geste de l'utilisateur. */
+export async function sendPrompt(
+  sessionId: string,
+  text: string,
+  options: { agent?: string } = {},
+  signal?: AbortSignal,
+): Promise<void> {
+  const path = `/session/${encodeURIComponent(sessionId)}/message`
+  /**
+   * Le corps accepte `agent` — relevé dans l'OpenAPI du serveur le 2026-11-03
+   * (`requestBody.schema.properties.agent: {type: "string"}`), pas supposé. Le champ n'est envoyé que
+   * s'il est choisi : une chaîne vide ferait retomber le serveur sur son défaut sans qu'on sache
+   * lequel, alors qu'une absence est explicite.
+   */
+  const body: Record<string, unknown> = { parts: [{ type: "text", text }] }
+  if (options.agent) body.agent = options.agent
+  await postJSON<unknown>(path, body, signal)
+}
+
+/**
+ * Interrompt le tour en cours — `POST /session/{id}/abort`.
+ *
+ * Nécessaire dès qu'une réponse arrive en flux : sans lui, un agent parti sur une mauvaise piste ne
+ * s'arrête qu'en fermant l'onglet, et le tour continue sur le serveur.
+ */
+export async function abortSession(sessionId: string, signal?: AbortSignal): Promise<void> {
+  await postJSON<unknown>(`/session/${encodeURIComponent(sessionId)}/abort`, {}, signal)
 }
 
 /** Une session seule — utile quand la route nomme un identifiant absent de la liste. */

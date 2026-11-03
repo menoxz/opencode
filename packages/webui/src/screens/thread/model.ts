@@ -37,6 +37,60 @@ export function threadCopy(): ThreadCopy {
 /** Les mots qui n'ont rien à faire à l'écran. Comparaison sur des mots entiers, sans casse. */
 export const INTERNAL_WORDS = ["busy", "part", "parts", "token", "tokens", "guard", "injection", "transport", "sse", "sdk"] as const
 
+/**
+ * La copie du **fil vivant** : ce que l'écran dit pendant qu'il se passe quelque chose.
+ *
+ * Trois états d'exécution ont été demandés (`pending`, `running`, `executed`) ; il y en a **quatre**
+ * à l'écran, parce qu'un outil peut échouer et qu'un échec affiché comme un succès est la seule
+ * information qui empêche de décider s'il faut relancer (ADR-016 décision 4).
+ */
+export type StreamCopy = {
+  stepState: Record<"pending" | "running" | "executed" | "failed", string>
+  connected: string
+  reconnecting: string
+  retrying: string
+  stop: string
+  stopped: string
+  agent: string
+  agentDefault: string
+  permissionTitle: string
+  permissionOnce: string
+  permissionAlways: string
+  permissionReject: string
+  permissionPatterns: (count: number) => string
+  questionTitle: string
+  questionSend: string
+  questionSkip: string
+  questionMultiple: string
+}
+
+export function streamCopy(): StreamCopy {
+  return {
+    stepState: {
+      pending: "queued",
+      running: "running",
+      executed: "done",
+      failed: "failed",
+    },
+    connected: "Live",
+    reconnecting: "Reconnecting…",
+    retrying: "Retrying…",
+    stop: "Stop",
+    stopped: "Stopped",
+    agent: "Agent",
+    agentDefault: "Default agent",
+    permissionTitle: "Permission required",
+    permissionOnce: "Allow once",
+    permissionAlways: "Always allow",
+    permissionReject: "Deny",
+    permissionPatterns: (count) => (count === 1 ? "1 path" : `${count} paths`),
+    questionTitle: "The agent is asking",
+    questionSend: "Answer",
+    questionSkip: "Dismiss",
+    questionMultiple: "Pick one or more",
+  }
+}
+
 export function hasInternalWord(text: string): boolean {
   const words = text.toLowerCase().match(/[a-z_]+/g) ?? []
   return words.some((word) => (INTERNAL_WORDS as readonly string[]).includes(word))

@@ -1,94 +1,83 @@
 import { describe, expect, test } from "vitest"
-import { lastIsAssistant, threadTurns } from "./thread"
-import type { ApiMessage } from "../transport/session"
+import { formatDuration, lastIsAssistant, threadTurns } from "./thread"
+import type { StreamMessage } from "./stream"
 
 /**
- * La projection du fil. Le cas qui a motivé ces tests est mesuré : le dernier message d'une session
- * réelle porte **14 parties**, dont un raisonnement de 1 800 mots pour deux paragraphes de réponse.
- * Afficher tout doublerait la longueur du fil sans rien ajouter à la décision.
+ * La projection du fil, tenue par les cas qui ont un sens à l'écran : un tour sans étape, un tour qui
+ * n'est qu'une exécution, une étape en cours (donc un tour « streaming »), et une durée lisible.
  */
-const message = (role: "user" | "assistant", parts: Array<{ type: string; text?: string }>, created = 1): ApiMessage => ({
-  info: { id: `msg-${role}-${created}`, role, time: { created } },
+
+const text = (id: string, value: string) => ({ kind: "text" as const, id, text: value })
+
+const step = (id: string, state: "pending" | "running" | "executed" | "failed", start = 1000, end?: number) => ({
+  kind: "step" as const,
+  id,
+  callID: id,
+  tool: "bash",
+  state,
+  title: "npm test",
+  startedAt: start,
+  endedAt: end,
+})
+
+const message = (id: string, role: "user" | "assistant", parts: StreamMessage["parts"], created = 0): StreamMessage => ({
+  id,
+  role,
+  created,
   parts,
 })
 
 describe("threadTurns", () => {
-  test("garde le texte, dans l'ordre, avec le rôle", () => {
-    const turns = threadTurns([
-      message("user", [{ type: "text", text: "bonjour" }], 1),
-      message("assistant", [{ type: "text", text: "voici" }], 2),
-    ])
-    expect(turns.map((turn) => [turn.role, turn.text])).toEqual([
-      ["user", "bonjour"],
-      ["assistant", "voici"],
-    ])
-  })
-
-  test("le raisonnement n'est pas affiché", () => {
-    const turns = threadTurns([
-      message("assistant", [
-        { type: "reasoning", text: "je réfléchis longuement" },
-        { type: "text", text: "la réponse" },
-      ]),
-    ])
+  test("un message utilisateur devient un tour, sans étape", () => {
+    const turns = threadTurns([message("m1", "user", [text("p1", "Bonjour")], 5)], 0)
     expect(turns).toHaveLength(1)
-    expect(turns[0].text).toBe("la réponse")
+    expect(turns[0]).toMatchObject({ id: "m1", role: "user", text: "Bonjour", steps: [], at: 5, streaming: false })
   })
 
-  test("les appels d'outils sont comptés, pas déroulés", () => {
-    const turns = threadTurns([
-      message("assistant", [
-        { type: "tool", text: "bash" },
-        { type: "tool", text: "read" },
-        { type: "text", text: "fait" },
-      ]),
-    ])
-    expect(turns[0].tools).toBe(2)
-    expect(turns[0].text).toBe("fait")
-  })
-
-  test("un tour sans texte mais avec des outils reste : l'action a eu lieu", () => {
-    const turns = threadTurns([message("assistant", [{ type: "tool" }])])
+  test("un tour sans texte mais avec une étape est conservé : une action a eu lieu", () => {
+    const turns = threadTurns([message("m1", "assistant", [step("s1", "executed", 1000, 1400)])], 0)
     expect(turns).toHaveLength(1)
     expect(turns[0].text).toBe("")
-    expect(turns[0].tools).toBe(1)
+    expect(turns[0].steps).toHaveLength(1)
+    expect(turns[0].steps[0].elapsedMs).toBe(400)
   })
 
-  test("un tour sans texte ni outil disparaît", () => {
-    expect(threadTurns([message("assistant", [{ type: "step-start" }])])).toEqual([])
+  test("un tour sans texte ni étape disparaît : il n'informe de rien", () => {
+    expect(threadTurns([message("m1", "assistant", [])], 0)).toEqual([])
   })
 
-  test("plusieurs textes dans un message sont joints", () => {
-    const turns = threadTurns([
-      message("assistant", [
-        { type: "text", text: "premier" },
-        { type: "text", text: "second" },
-      ]),
-    ])
-    expect(turns[0].text).toBe("premier\n\nsecond")
+  test("une étape en cours rend le tour « streaming » et sa durée court jusqu'à `now`", () => {
+    // `now` est passé : une projection qui lit l'horloge ne se teste pas.
+    const turns = threadTurns([message("m1", "assistant", [step("s1", "running", 1000)])], 2500)
+    expect(turns[0].streaming).toBe(true)
+    expect(turns[0].steps[0].elapsedMs).toBe(1500)
   })
 
-  test("les textes vides ne produisent pas de ligne", () => {
-    expect(threadTurns([message("user", [{ type: "text", text: "   " }])])).toEqual([])
+  test("les textes d'un même tour sont joints, sans perdre l'ordre", () => {
+    const turns = threadTurns([message("m1", "assistant", [text("p1", "un"), text("p2", "deux")])], 0)
+    expect(turns[0].text).toBe("un\n\ndeux")
   })
 
-  test("un horodatage manquant donne 0, jamais NaN", () => {
-    const turns = threadTurns([{ info: { id: "a", role: "user" }, parts: [{ type: "text", text: "x" }] }])
-    expect(turns[0].at).toBe(0)
+  test("un texte vide ou blanc ne produit pas de tour", () => {
+    expect(threadTurns([message("m1", "assistant", [text("p1", "   ")])], 0)).toEqual([])
   })
 })
 
 describe("lastIsAssistant", () => {
-  test("vrai quand la dernière ligne est une réponse", () => {
-    const turns = threadTurns([
-      message("user", [{ type: "text", text: "q" }]),
-      message("assistant", [{ type: "text", text: "r" }]),
-    ])
-    expect(lastIsAssistant(turns)).toBe(true)
-  })
-
-  test("faux sur un fil vide ou qui finit par l'utilisateur", () => {
+  test("vrai seulement si le dernier tour est celui de l'assistant", () => {
+    const user = threadTurns([message("m1", "user", [text("p1", "a")])], 0)
+    const assistant = threadTurns([message("m2", "assistant", [text("p2", "b")])], 0)
+    expect(lastIsAssistant(user)).toBe(false)
+    expect(lastIsAssistant(assistant)).toBe(true)
     expect(lastIsAssistant([])).toBe(false)
-    expect(lastIsAssistant(threadTurns([message("user", [{ type: "text", text: "q" }])]))).toBe(false)
+  })
+})
+
+describe("formatDuration", () => {
+  test("millisecondes courtes, secondes, minutes", () => {
+    expect(formatDuration(undefined)).toBe("")
+    expect(formatDuration(400)).toBe("0.4s")
+    expect(formatDuration(12_000)).toBe("12s")
+    expect(formatDuration(64_000)).toBe("1m 04s")
   })
 })

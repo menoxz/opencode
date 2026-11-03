@@ -1,82 +1,173 @@
-import { For, Show, createMemo, createResource, createSignal } from "solid-js"
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import { threadTurns } from "../../domain/thread"
-import { listMessages, sendPrompt } from "../../transport/session"
+import type { ChatState } from "../../domain/stream"
+import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
+import { listAgents, type AgentSummary } from "../../transport/agents"
+import { listPermissions, listQuestions, rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
+import { chatState, hydrateChat, patchChat, subscribeChat } from "../../shell/live"
 import { Composer } from "./parts/Composer"
+import { PermissionCard } from "./parts/PermissionCard"
+import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
 import { ThreadHead } from "./parts/ThreadHead"
 import { Turn } from "./parts/Turn"
 
 /**
- * `Thread` — le fil d'une session : **assembleur**, aucun JSX de contenu (ADR-014 règle 5).
+ * `Thread` — le fil d'une session, **en direct** (ADR-016).
  *
- * Ce que l'écran possède : la lecture des messages, l'envoi, et l'état de l'envoi. Ce qu'il ne
- * possède pas : la route (elle vient de la coque), le titre (il vient du rail), la décision de ce qui
- * s'affiche (elle est dans `domain/thread.ts`).
+ * Ce que l'écran possède : l'accrochage à l'état vivant, la lecture initiale de l'historique, l'envoi,
+ * l'arrêt, et la résolution des contrôles. Ce qu'il ne possède pas : la connexion (elle appartient à
+ * la coquille, `shell/live.ts`), la forme des événements (`domain/stream.ts`), ni ce qui s'affiche
+ * (`domain/thread.ts`).
  *
- * Deux détails qui font la différence entre « ça marche » et « c'est maniable » :
- *  - **le défilement suit le dernier message** après un envoi, sinon on répond sans voir sa réponse ;
- *  - **un échec d'envoi ne vide pas la saisie** (`Composer` ne l'efface qu'après un `true`), et le
- *    message d'erreur s'affiche **au-dessus** du champ, là où le regard est déjà.
+ * Trois comportements qui font la différence entre « ça marche » et « c'est maniable » :
+ *  - **le défilement suit le fil** tant qu'on est en bas ; si l'utilisateur est remonté lire, on ne
+ *    l'arrache pas à sa lecture — c'est la règle qu'un fil qui saute en permanence rend impossible ;
+ *  - **un échec d'envoi ne vide pas la saisie** (`Composer` ne l'efface qu'après un `true`) ;
+ *  - **les contrôles de l'agent sont dans le flux**, après le dernier tour : question et permission
+ *    s'affichent là où le regard est déjà, et disparaissent quand le serveur confirme la réponse.
  */
 export function Thread(props: { sessionId: string; title?: string; onBack: () => void }) {
-  const [messages, { refetch }] = createResource(() => props.sessionId, (id) => listMessages(id))
+  const [state, setState] = createSignal<ChatState>(chatState(props.sessionId))
+  const [agents, setAgents] = createSignal<AgentSummary[]>([])
+  const [agent, setAgent] = createSignal<string>()
   const [failure, setFailure] = createSignal<string>()
-  const turns = createMemo(() => threadTurns(messages() ?? []))
   let body: HTMLDivElement | undefined
 
+  const turns = () => threadTurns(Object.values(state().messages).length ? ordered(state()) : [])
+  const ordered = (current: ChatState) =>
+    current.order.flatMap((id) => (current.messages[id] ? [current.messages[id]] : []))
+
+  const nearBottom = () => {
+    if (!body) return true
+    return body.scrollHeight - body.scrollTop - body.clientHeight < 160
+  }
+
   const scrollToEnd = () => queueMicrotask(() => body?.scrollTo({ top: body.scrollHeight }))
+
+  onMount(() => {
+    const stop = subscribeChat(props.sessionId, (next) => {
+      const follow = nearBottom()
+      setState(next)
+      if (follow) scrollToEnd()
+    })
+    onCleanup(stop)
+
+    void listStreamMessages(props.sessionId)
+      .then((history) => hydrateChat(props.sessionId, history))
+      .catch((cause: unknown) => setFailure(`Could not load this session — ${message(cause)}`))
+
+    /**
+     * Les contrôles **déjà en attente** au chargement. Le flux ne rejoue pas le passé : sans ces deux
+     * lectures, une page ouverte sur un agent bloqué n'afficherait rien — le même défaut que celui
+     * corrigé pour le fil, et la même raison de le corriger ici.
+     */
+    void Promise.all([listPermissions(), listQuestions()])
+      .then(([permissions, questions]) => {
+        patchChat(props.sessionId, (current) => ({
+          ...current,
+          permissions: merge(current.permissions, permissions),
+          questions: merge(current.questions, questions),
+        }))
+      })
+      .catch(() => undefined)
+
+    void listAgents()
+      .then(setAgents)
+      .catch(() => setAgents([]))
+  })
 
   const send = async (text: string): Promise<boolean> => {
     setFailure()
     try {
-      await sendPrompt(props.sessionId, text)
-      await refetch()
+      await sendPrompt(props.sessionId, text, { agent: agent() })
       scrollToEnd()
       return true
     } catch (cause) {
-      setFailure(`Could not send — ${cause instanceof Error ? cause.message : String(cause)}`)
+      setFailure(`Could not send — ${message(cause)}`)
       return false
     }
   }
 
-  const reload = () => {
-    setFailure()
-    // `refetch()` d'une ressource Solid rend la valeur **ou** une promesse selon l'état du cache :
-    // on ne chaîne donc pas dessus, on défile après résolution du signal `turns`.
-    void refetch()
-    scrollToEnd()
+  const stop = () => {
+    void abortSession(props.sessionId).catch((cause: unknown) => setFailure(`Could not stop — ${message(cause)}`))
   }
 
-  const loadError = () => {
-    const cause = messages.error as Error | undefined
-    return cause?.message ?? String(messages.error ?? "")
+  const resolvePermission = (id: string, reply: "once" | "always" | "reject") => {
+    // Résolution **optimiste** : la carte disparaît tout de suite, et le flux la retirerait de toute
+    // façon. Un bouton qui reste actif pendant l'aller-retour invite à cliquer deux fois.
+    patchChat(props.sessionId, (current) => ({ ...current, permissions: current.permissions.filter((entry) => entry.id !== id) }))
+    void replyPermission(id, reply).catch((cause: unknown) => setFailure(`Could not answer — ${message(cause)}`))
   }
+
+  const answerQuestion = (id: string, answers: string[][]) => {
+    patchChat(props.sessionId, (current) => ({ ...current, questions: current.questions.filter((entry) => entry.id !== id) }))
+    void replyQuestion(id, answers).catch((cause: unknown) => setFailure(`Could not answer — ${message(cause)}`))
+  }
+
+  const dismissQuestion = (id: string) => {
+    patchChat(props.sessionId, (current) => ({ ...current, questions: current.questions.filter((entry) => entry.id !== id) }))
+    void rejectQuestion(id).catch((cause: unknown) => setFailure(`Could not dismiss — ${message(cause)}`))
+  }
+
+  const busy = () => state().status !== "idle" || turns().some((turn) => turn.streaming)
 
   return (
     <div class="thread">
-      <ThreadHead title={props.title} onBack={() => props.onBack()} onRefresh={reload} />
+      <ThreadHead
+        title={props.title}
+        status={state().status}
+        connected={state().connected}
+        retry={state().retry}
+        onBack={() => props.onBack()}
+        onRefresh={() => {
+          void listStreamMessages(props.sessionId)
+            .then((history) => hydrateChat(props.sessionId, history))
+            .catch((cause: unknown) => setFailure(`Could not load this session — ${message(cause)}`))
+        }}
+      />
 
       <div class="thread-body" ref={body}>
-        <Show when={messages.loading}>
-          <p class="thread-note">Loading messages…</p>
+        <Show when={failure()}>
+          <p class="thread-error">{failure()}</p>
         </Show>
 
-        <Show when={messages.error}>
-          <p class="thread-error">Could not load this session — {loadError()}</p>
-        </Show>
-
-        <Show when={!messages.loading && !messages.error && turns().length === 0}>
+        <Show when={turns().length === 0 && !failure()}>
           <ThreadEmpty />
         </Show>
 
         <For each={turns()}>{(turn) => <Turn turn={turn} />}</For>
+
+        <For each={state().questions}>
+          {(request) => (
+            <QuestionCard request={request} onReply={answerQuestion} onReject={dismissQuestion} />
+          )}
+        </For>
+
+        <For each={state().permissions}>
+          {(request) => <PermissionCard request={request} onReply={resolvePermission} />}
+        </For>
       </div>
 
-      <Show when={failure()}>
-        <p class="thread-error">{failure()}</p>
-      </Show>
-
-      <Composer disabled={messages.loading} onSend={send} />
+      <Composer
+        busy={busy()}
+        agents={agents()}
+        agent={agent()}
+        onAgent={setAgent}
+        onSend={send}
+        onStop={stop}
+      />
     </div>
   )
+}
+
+function message(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+/** Fusionne les contrôles lus par REST dans ceux déjà arrivés par le flux, sans doublon. */
+function merge<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const known = new Set(current.map((entry) => entry.id))
+  const added = incoming.filter((entry) => !known.has(entry.id))
+  return added.length === 0 ? current : [...current, ...added]
 }

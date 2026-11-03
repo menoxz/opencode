@@ -1,0 +1,42 @@
+import { getJSON } from "./client"
+
+/**
+ * Les agents disponibles — `GET /agent`.
+ *
+ * **Réduit à la lecture.** La route rend 1 171 386 octets (mesuré le 2026-11-03) : elle porte, pour
+ * chaque agent, ses permissions complètes, sa température, ses options de fournisseur. L'écran n'a
+ * besoin que de trois choses pour proposer un choix : un nom, une description, un mode. Tout le reste
+ * reste sur le serveur — un client qui embarque un mégaoctet pour remplir un `<select>` a un problème
+ * de conception, pas de bande passante.
+ *
+ * `hidden` existe dans la réponse : un agent masqué n'a pas à apparaître dans un choix.
+ */
+export type AgentSummary = {
+  name: string
+  description: string
+  /** `primary` (on lui parle), `subagent` (il est appelé), `all`. */
+  mode: string
+}
+
+function narrow(raw: unknown): AgentSummary | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined
+  const value = raw as Record<string, unknown>
+  const name = typeof value.name === "string" ? value.name : ""
+  if (name.length === 0) return undefined
+  if (value.hidden === true) return undefined
+  return {
+    name,
+    description: typeof value.description === "string" ? value.description : "",
+    mode: typeof value.mode === "string" ? value.mode : "primary",
+  }
+}
+
+/** Les agents qu'on peut adresser — les sous-agents ne se choisissent pas depuis le fil. */
+export async function listAgents(signal?: AbortSignal): Promise<AgentSummary[]> {
+  const raw = await getJSON<unknown>("/agent", signal)
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map(narrow)
+    .filter((agent): agent is AgentSummary => agent !== undefined)
+    .filter((agent) => agent.mode !== "subagent")
+}
