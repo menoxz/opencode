@@ -16,7 +16,8 @@
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   font-family: inherit;
-  font-size: var(--fs-note);
+  /* 14, pas 13 : une commande se lit au même cran que la ligne qu'elle commande. */
+  font-size: var(--fs-base);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;

@@ -11,17 +11,20 @@
    `styles.contract.test.ts` balaie tous les CSS du paquet. */
 
 :root {
-  /* Une commande : la hauteur commune au bouton et aux barres de zone. */
-  --control-h: 36px;
-  /* Une ligne de liste : assez pour une icône de 16 px et une ligne de texte, pas plus. Relevé sur
-     la référence (DSH) ; 48 px — la valeur précédente — donnait trois lignes de moins par hauteur
-     de rail sans rien gagner en lisibilité. */
-  --row-h: 36px;
-  /* La boîte de l'icône de tête : c'est elle qui aligne tous les libellés d'une même zone. */
-  --icon-box: 16px;
-  /* Une session s'indente d'un cran sous son projet : boîte d'icône + gouttière + un pas. Les trois
-     termes sont nommés pour que l'alignement se discute, au lieu d'être un 56 px magique. */
-  --indent-session: 56px;
+  /* Une commande : la hauteur commune au bouton et aux barres de zone. 40 px = 5 pas de 8 ; 36 était
+     sous la taille qui laisse respirer un libellé de 14 px avec son icône. */
+  --control-h: 40px;
+  /* Une ligne de liste : assez pour une icône de 18 px et une ligne de texte de 14 px, plus 8 px de
+     respiration. 36 px datait d'une époque où le libellé faisait 13 px et l'icône 16 — mesuré trop
+     petit le 2026-11-03, sur la colonne qu'on lit le plus. */
+  --row-h: 40px;
+  /* La boîte de l'icône de tête : c'est elle qui aligne tous les libellés d'une même zone. 18 px est
+     le cran au-dessus de 16, qui restait lisible mais étroit à côté d'un libellé de 14. */
+  --icon-box: 18px;
+  /* Une session s'indente d'un cran sous son projet : boîte d'icône + gouttière + un pas. Recalculé
+     avec l'icône à 18 : 18 + 8 + 16 = 42, arrondi à 48 sur la grille de 8. Les 56 px précédents
+     venaient de la même formule avec une icône de 16 — et volaient 8 px au libellé, qui tronque. */
+  --indent-session: 48px;
 }
 
 /* ---------- Icon ---------- */

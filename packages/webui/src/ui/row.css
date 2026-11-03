@@ -34,7 +34,9 @@
      refuse tout rayon littéral hors de `:root` — `inherit` en est un pour lui, à juste titre. */
   border-radius: var(--radius-control);
   font-family: inherit;
-  font-size: var(--fs-note);
+  /* Un libellé de navigation se lit à 14, pas à 13 : c'est la colonne qu'on parcourt toute la journée
+     et la mesure du 2026-11-03 l'a qualifiée de trop petite. */
+  font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
 }
@@ -86,10 +88,12 @@
   text-overflow: ellipsis;
 }
 
+/* La méta reste **un cran sous** le libellé : 13 contre 14. Deux informations de même poids dans une
+   ligne se disputent le regard ; l'âge est secondaire, il doit se lire sans réclamer l'attention. */
 .ui-row-meta {
   flex: 0 0 auto;
   color: var(--text-3);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-note);
   font-variant-numeric: tabular-nums;
 }
 

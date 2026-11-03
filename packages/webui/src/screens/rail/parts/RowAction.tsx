@@ -39,7 +39,7 @@ export function RowAction(props: {
         if (event.key === "Enter" || event.key === " ") event.stopPropagation()
       }}
     >
-      <Icon name={props.icon} size={14} />
+      <Icon name={props.icon} size={16} />
     </button>
   )
 }

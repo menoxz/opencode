@@ -50,17 +50,18 @@
   min-width: 0;
 }
 
-/* La pastille porte la version : elle accompagne le logotype, elle ne le recompose pas. */
+/* La pastille porte la version : elle accompagne le logotype, elle ne le recompose pas. 13 px comme
+   la méta des lignes — une pastille illisible n'identifie rien. */
 .rail-version {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  height: var(--space-5);
+  height: var(--space-6);
   padding: 0 var(--space-2);
   color: var(--text-1);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-chip);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-note);
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -161,11 +162,12 @@
 
 /* Casse de phrase, pas capitales : « Workspaces » est un titre de section, pas une étiquette de
    formulaire. Les capitales espacées de la version précédente criaient plus fort que les projets
-   qu'elles annoncent. */
+   qu'elles annoncent. 14 px comme les lignes qu'il introduit : un titre plus petit que sa liste est
+   une hiérarchie à l'envers. */
 .rail-nav-title {
   flex: 1 1 auto;
   color: var(--text-3);
-  font-size: var(--fs-note);
+  font-size: var(--fs-base);
 }
 
 .rail-nav-tools {

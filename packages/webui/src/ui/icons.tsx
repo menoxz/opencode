@@ -5,13 +5,16 @@
  * 2026-11-03, et une colonne de navigation qui n'affiche que des mots se lit comme une liste de
  * texte sans hiérarchie — la référence (DSH) marque chaque ligne par un pictogramme.
  *
+ * **Taille par défaut : 18 px.** Mesuré le 2026-11-03 : à 16 px, à côté d'un libellé de 14 px, le
+ * pictogramme se lit comme une puce plutôt que comme un repère. Le tracé reste sur la grille de 16
+ * (viewBox), seule la taille rendue change — l'épaisseur du trait suit, donc rien ne s'épaissit.
+ *
  * Quatre règles, et c'est tout :
- *  - **un seul composant**, un nom par pictogramme : pas d'export par icône, donc rien à importer
- *    au cas par cas ;
+ *  - **un seul composant**, un nom par pictogramme : pas d'export par icône ;
  *  - `stroke: currentColor` : la couleur vient de la ligne qui porte l'icône, jamais du fichier ;
  *  - **aucune icône décorative** : chacune accompagne une action ou une appartenance ;
- *  - tracé sur la grille de 16 avec 1,4 de trait : à 16 px, un trait plus fin disparaît sur un fond
- *    sombre, un trait plus épais bouche les contre-formes (mesuré sur `sliders`, illisible à 1,8).
+ *  - trait à 1,4 sur la grille de 16 : plus fin, il disparaît sur un fond sombre ; plus épais, il
+ *    bouche les contre-formes (mesuré sur `sliders`, illisible à 1,8).
  */
 
 export type IconName =
@@ -63,7 +66,7 @@ const PATHS: Record<IconName, string> = {
 }
 
 export function Icon(props: { name: IconName; size?: number }) {
-  const size = () => props.size ?? 16
+  const size = () => props.size ?? 18
 
   return (
     <svg
