@@ -49,20 +49,22 @@
   background: var(--bg-rail, var(--bg-1));
 }
 
+/* Les rangées sont **nommées par position**, pas par ordre d'arrivée. Sans cela, retirer le header
+   fait glisser le contenu dans la rangée `auto` du haut : il ne fait plus que la hauteur de son
+   texte (mesuré 231 px pour une fenêtre de 1 376), et la rangée flexible reste vide. Défaut constaté
+   le 2026-11-03, invisible tant que le header était monté. */
 .app-header {
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: var(--space-4);
   height: var(--header-h);
   padding: 0 var(--space-5);
-  /* Même surface que le rail, et **aucun filet** entre les deux : ils forment une seule barre en L.
-     La séparation avec le contenu est portée par l'arrondi du contenu, pas par un trait. */
   background: var(--bg-rail, var(--bg-1));
 }
 
-/* Le contenu est la **seule** zone qui défile, et sa largeur de lecture est centrée : un écran ne
-   pose donc ni marge ni `max-width`, il remplit ce cadre. */
 .app-content {
+  grid-row: 2;
   min-height: 0;
   overflow-y: auto;
   /* Le contenu est une **surface posée** sur le rail : ses deux coins gauches s'arrondissent, et
@@ -73,13 +75,17 @@
   border-bottom-left-radius: var(--rail-radius);
 }
 
+/* Le cadre de lecture, appliqué à l'enfant direct : l'écran n'a rien à poser lui-même. `min-height`
+   à 100 % laisse un écran court se centrer verticalement au lieu de flotter en haut de la fenêtre. */
 .app-content > * {
   max-width: var(--measure);
+  min-height: 100%;
   margin: 0 auto;
-  padding: var(--space-4) var(--space-5) var(--space-6);
+  padding: var(--space-8) var(--space-6);
 }
 
 .app-footer {
+  grid-row: 3;
   padding: var(--space-3) var(--space-5) var(--space-4);
   border-top: 1px solid var(--line-1);
 }
@@ -116,22 +122,4 @@
   flex: 0 0 auto;
   height: var(--space-5);
   width: auto;
-}
-
-/* ---- ce que l'état zéro affiche dans la colonne principale ---- */
-
-.shell-title {
-  color: var(--text-1);
-  font-size: var(--fs-note);
-  font-weight: 500;
-}
-
-.shell-note {
-  margin: 0 0 var(--space-3);
-  color: var(--text-2);
-  line-height: var(--lh-prose);
-}
-
-.shell-note:last-child {
-  margin-bottom: 0;
 }

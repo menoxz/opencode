@@ -1,6 +1,7 @@
 import { For, Show, createSignal } from "solid-js"
 import type { JSX } from "solid-js"
 import { filterProjects, type ProjectGroup } from "./model"
+import { NavStates } from "./parts/NavStates"
 import { NewSessionButton } from "./parts/NewSessionButton"
 import { ProjectBlock } from "./parts/ProjectBlock"
 import { RailFooter } from "./parts/RailFooter"
@@ -10,14 +11,18 @@ import { WorkspaceHeader } from "./parts/WorkspaceHeader"
 /**
  * `Rail` — **assembleur** de la sidebar (ADR-014 §C règle 5, conception dans SIDEBAR-CONCEPTION.md).
  *
- * Il ne rend aucun contenu : il compose quatre zones et possède la seule chose qui lui appartienne
- * vraiment — l'état de présentation du rail : recherche ouverte ou non, filtre courant, projets
- * dépliés, projets dont on a demandé « Show more ». Cet état est local par nature (screens/AGENTS.md :
- * « ce qui est ouvert, replié, sélectionné, filtré »), et il ne fuit ni dans `model.ts` ni dans une
- * partie.
+ * Il compose quatre zones et ne dessine rien : squelettes, état vide et bandeau d'erreur vivent dans
+ * `parts/NavStates.tsx`, les lignes dans `ui/Row`. Ce qui lui appartient en propre est l'état de
+ * présentation du rail — recherche ouverte, filtre courant, projets dépliés, projets dont on a
+ * demandé « Show more ». Cet état est local par nature (screens/AGENTS.md : « ce qui est ouvert,
+ * replié, sélectionné, filtré ») et il ne fuit ni dans `model.ts` ni dans une partie.
  *
  * L'identité (zone A) est **fournie par la coque** : la marque vit dans `shell/`, et un écran n'a pas
  * le droit d'importer `shell/`.
+ *
+ * `now` est capté une fois au montage, pas à chaque rendu : dans Solid le corps d'un composant
+ * s'exécute une seule fois, et un `Date.now()` appelé dans le JSX ferait changer tous les libellés
+ * relatifs à chaque frappe dans le champ de recherche.
  */
 export function Rail(props: {
   identity: JSX.Element
@@ -37,6 +42,7 @@ export function Rail(props: {
   onSettings: () => void
   onRetry?: () => void
 }) {
+  const now = Date.now()
   const [query, setQuery] = createSignal("")
   const [searching, setSearching] = createSignal(false)
   const [openIds, setOpenIds] = createSignal<string[]>([])
@@ -44,20 +50,14 @@ export function Rail(props: {
 
   const filtered = () => filterProjects(props.groups, query())
   const filtering = () => query().trim().length > 0
+  const visible = () => props.state === "ready" && filtered().length > 0
 
-  const toggle = (id: string) => {
-    props.onToggleProject(id)
-    setOpenIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]))
-  }
-
-  const showMore = (id: string) => {
-    props.onShowMore(id)
-    setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))
-  }
+  /** L'actif est toujours déplié (décision 3-A) : c'est une donnée, pas un état local. */
+  const opened = () => (props.activeProjectId ? [...openIds(), props.activeProjectId] : openIds())
 
   return (
     <div class="rail">
-      {/* zone A — identité */}
+      {/* zone A — identité, fournie par la coque */}
       <div class="rail-identity">{props.identity}</div>
 
       {/* zone B — action principale, puis les outils (décision 2-A) */}
@@ -85,59 +85,42 @@ export function Rail(props: {
           }}
         />
 
-        <Show when={props.state === "loading"}>
-          <div class="rail-skeleton" />
-          <div class="rail-skeleton" />
-          <div class="rail-skeleton" />
-        </Show>
+        <NavStates
+          state={props.state}
+          error={props.error}
+          empty={props.state === "ready" && filtered().length === 0}
+          filtering={filtering()}
+          query={query()}
+          onRetry={props.onRetry}
+          onOpenFolder={props.onOpenFolder}
+          onClear={() => setQuery("")}
+        />
 
-        <Show when={props.state === "error"}>
-          <p class="rail-error">
-            {props.error ?? "could not load workspaces"}{" "}
-            <button class="rail-empty-action" onClick={() => props.onRetry?.()}>
-              retry
-            </button>
-          </p>
-        </Show>
-
-        <Show when={props.state === "ready"}>
-          <Show
-            when={filtered().length > 0}
-            fallback={
-              <p class="rail-empty">
-                <Show
-                  when={filtering()}
-                  fallback={
-                    <>
-                      No workspace yet —{" "}
-                      <button class="rail-empty-action" onClick={() => props.onOpenFolder?.()}>
-                        open a folder
-                      </button>
-                    </>
-                  }
-                >
-                  nothing matches “{query()}”.
-                </Show>
-              </p>
-            }
-          >
-            <For each={filtered()}>
-              {(group) => (
-                <ProjectBlock
-                  group={group}
-                  activeProjectId={props.activeProjectId}
-                  activeSessionId={props.activeSessionId}
-                  openIds={[...openIds(), ...(props.activeProjectId ? [props.activeProjectId] : [])]}
-                  expanded={expandedIds().includes(group.id) || filtering()}
-                  now={Date.now()}
-                  onToggleProject={toggle}
-                  onSelectSession={props.onSelectSession}
-                  onShowMore={showMore}
-                  onNewSession={() => props.onNewSession()}
-                />
-              )}
-            </For>
-          </Show>
+        <Show when={visible()}>
+          <For each={filtered()}>
+            {(group) => (
+              <ProjectBlock
+                group={group}
+                activeProjectId={props.activeProjectId}
+                activeSessionId={props.activeSessionId}
+                openIds={opened()}
+                expanded={expandedIds().includes(group.id) || filtering()}
+                now={now}
+                onToggleProject={(id) => {
+                  props.onToggleProject(id)
+                  setOpenIds((current) =>
+                    current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
+                  )
+                }}
+                onSelectSession={props.onSelectSession}
+                onShowMore={(id) => {
+                  props.onShowMore(id)
+                  setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))
+                }}
+                onNewSession={() => props.onNewSession()}
+              />
+            )}
+          </For>
         </Show>
       </nav>
 

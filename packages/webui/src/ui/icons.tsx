@@ -1,15 +1,17 @@
 /**
- * `Icon` — le jeu d'icônes de l'interface, tracé en 16 × 16 sur une grille de 16.
+ * `Icon` — le jeu de pictogrammes de l'interface, tracé en 16 × 16 sur une grille de 16.
  *
- * Il existe parce que la sidebar en a besoin d'un : la référence (DSH) marque chaque ligne par un
- * pictogramme, et une colonne de navigation qui n'affiche que des mots se lit comme une liste de
- * texte sans hiérarchie. Le jeu précédent a été supprimé avec le reste le 2026-11-03 ; celui-ci est
- * écrit à la main, donc il n'y a **aucune dépendance** d'icônes à ajouter.
+ * Il est écrit à la main pour deux raisons : le jeu précédent a été supprimé avec le reste le
+ * 2026-11-03, et une colonne de navigation qui n'affiche que des mots se lit comme une liste de
+ * texte sans hiérarchie — la référence (DSH) marque chaque ligne par un pictogramme.
  *
- * Trois règles :
- *  - un seul composant, un nom par pictogramme : pas d'export par icône ;
- *  - `stroke` à `currentColor`, donc la couleur vient de la ligne qui la porte, jamais du fichier ;
- *  - aucune icône décorative : chacune accompagne une action ou une appartenance.
+ * Quatre règles, et c'est tout :
+ *  - **un seul composant**, un nom par pictogramme : pas d'export par icône, donc rien à importer
+ *    au cas par cas ;
+ *  - `stroke: currentColor` : la couleur vient de la ligne qui porte l'icône, jamais du fichier ;
+ *  - **aucune icône décorative** : chacune accompagne une action ou une appartenance ;
+ *  - tracé sur la grille de 16 avec 1,4 de trait : à 16 px, un trait plus fin disparaît sur un fond
+ *    sombre, un trait plus épais bouche les contre-formes (mesuré sur `sliders`, illisible à 1,8).
  */
 
 export type IconName =
@@ -22,23 +24,24 @@ export type IconName =
   | "search"
   | "sliders"
   | "collapse"
-  | "sparkle"
-  | "person"
 
 const PATHS: Record<IconName, string> = {
-  plus: "M8 3.25v9.5M3.25 8h9.5",
-  // Pièce de puzzle : un carré, une bosse à droite, une en bas.
+  plus: "M8 3.4v9.2M3.4 8h9.2",
+  // Pièce de puzzle : carré à bosse, une à droite, une en bas.
   puzzle:
-    "M5.25 3.5h2.1a1.15 1.15 0 1 1 2.3 0h1.1v2.1a1.15 1.15 0 1 0 0 2.3v2.1h-2.1a1.15 1.15 0 1 1-2.3 0h-1.1V7.9a1.15 1.15 0 1 0 0-2.3z",
-  clock: "M8 2.6a5.4 5.4 0 1 0 0 10.8A5.4 5.4 0 0 0 8 2.6zM8 5.2v3.1l2.1 1.25",
-  grid: "M3.1 3.1h4v4h-4zM8.9 3.1h4v4h-4zM3.1 8.9h4v4h-4zM8.9 8.9h4v4h-4z",
-  folder: "M2.6 5.6A1.5 1.5 0 0 1 4.1 4.1h2.1l1.2 1.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4.8a1.5 1.5 0 0 1-1.5 1.5H4.1a1.5 1.5 0 0 1-1.5-1.5z",
-  "folder-plus": "M2.6 5.6A1.5 1.5 0 0 1 4.1 4.1h2.1l1.2 1.5h4.5a1.5 1.5 0 0 1 1.5 1.5v4.8a1.5 1.5 0 0 1-1.5 1.5H4.1a1.5 1.5 0 0 1-1.5-1.5zM8 7.6v3.2M6.4 9.2h3.2",
-  search: "M7.2 2.8a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.4 10.4l3 3",
-  sliders: "M2.6 5.5h10.8M2.6 10.5h10.8M6.2 5.5a1.2 1.2 0 1 0 0-.01zM9.8 10.5a1.2 1.2 0 1 0 0-.01z",
-  collapse: "M6.2 3v10M12.6 6.2 9.8 8l2.8 1.8",
-  sparkle: "M8 2.4l1.35 3.5 3.5 1.35-3.5 1.35L8 12.1 6.65 8.6 3.15 7.25l3.5-1.35z",
-  person: "M8 2.9a2.35 2.35 0 1 0 0 4.7 2.35 2.35 0 0 0 0-4.7zM3.6 13.2a4.4 4.4 0 0 1 8.8 0",
+    "M5.3 3.6h2.1a1.2 1.2 0 0 1 2.4 0h1.1v2.1a1.2 1.2 0 0 0 0 2.4v2.3H8.6a1.2 1.2 0 0 0-2.4 0H5.3V8.1a1.2 1.2 0 0 1 0-2.4z",
+  clock: "M8 2.7a5.3 5.3 0 1 0 0 10.6A5.3 5.3 0 0 0 8 2.7zM8 5.3v3.1l2 1.2",
+  grid: "M3.2 3.2h3.9v3.9H3.2zM8.9 3.2h3.9v3.9H8.9zM3.2 8.9h3.9v3.9H3.2zM8.9 8.9h3.9v3.9H8.9z",
+  folder:
+    "M2.7 5.7A1.5 1.5 0 0 1 4.2 4.2h2l1.2 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H4.2a1.5 1.5 0 0 1-1.5-1.5z",
+  "folder-plus":
+    "M2.7 5.7A1.5 1.5 0 0 1 4.2 4.2h2l1.2 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H4.2a1.5 1.5 0 0 1-1.5-1.5zM8 7.7v3.2M6.4 9.3h3.2",
+  search: "M7.3 2.9a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8zM10.5 10.5l2.9 2.9",
+  // Deux réglettes et leurs curseurs : la forme se lit encore à 14 px, contrairement à trois traits.
+  sliders: "M2.6 5.4h10.8M2.6 10.6h10.8M6 3.6v3.6M10 8.8v3.6",
+  // Double chevron vers la gauche : « tout replier ». Une barre et une flèche se lisaient comme un
+  // glyphe « |< » à cette taille — constaté sur la capture du 2026-11-03.
+  collapse: "M9.6 4.4 6.1 8l3.5 3.6M13.2 4.4 9.7 8l3.5 3.6",
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

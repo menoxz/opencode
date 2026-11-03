@@ -1,32 +1,93 @@
-/* Les primitives de `ui/` — contrat des composants (§1 `Panel`, §2 `Sheet`).
+/* Les primitives de `ui/` — contrat des composants.
 
-   Aucune valeur nue : couleur, rayon, taille de police et espacement passent par les jetons de
-   `styles.css`. `styles.contract.test.ts` balaie **tous** les CSS du paquet, celui-ci compris.
+   Aucune valeur nue hors `:root` : couleur, rayon et taille de police passent par les jetons.
+   Les **mesures de composant** (hauteur de commande, de ligne, boîte d'icône) sont groupées dans le
+   `:root` ci-dessous : ce ne sont ni des espacements ni des rayons, donc elles ne viennent pas des
+   échelles fermées, mais elles doivent rester nommées et discutables — un 36 px anonyme au milieu
+   d'une règle ne se discute pas.
 
-   Les largeurs sont des plafonds de lecture, pas des mesures d'élément : elles ne viennent pas de
-   l'échelle d'espacement, qui exprime des écarts, pas des longueurs de ligne. */
+   `styles.contract.test.ts` balaie ce fichier comme les autres. */
 
-/* ---------- Mesures de ligne (contrat §6) ---------- */
-
-/* La hauteur d'une ligne de liste est une **mesure de composant**, pas un espacement : elle ne
-   vient donc pas de l'échelle d'espacement, qui exprime des écarts. 36 px est la valeur relevée sur
-   la référence (DSH) : une ligne porte une icône de 16 px et se lit d'un seul regard ; 48 px — la
-   valeur précédente — donnait trois lignes de moins par hauteur de rail sans rien gagner en
-   lisibilité. */
 :root {
+  /* Une commande : la hauteur commune au bouton et aux barres de zone. */
+  --control-h: 36px;
+  /* Une ligne de liste : assez pour une icône de 16 px et une ligne de texte, pas plus. Relevé sur
+     la référence (DSH) ; 48 px — la valeur précédente — donnait trois lignes de moins par hauteur
+     de rail sans rien gagner en lisibilité. */
   --row-h: 36px;
-  /* La boîte de l'icône de tête : la largeur qui aligne tous les libellés d'une même zone. */
+  /* La boîte de l'icône de tête : c'est elle qui aligne tous les libellés d'une même zone. */
   --icon-box: 16px;
   /* Une session s'indente d'un cran sous son projet : boîte d'icône + gouttière + un pas. Les trois
      termes sont nommés pour que l'alignement se discute, au lieu d'être un 56 px magique. */
   --indent-session: 56px;
 }
 
+/* ---------- Icon ---------- */
+
 .ui-icon {
   display: block;
   flex: 0 0 auto;
   /* Le pictogramme est plus sourd que son libellé : il guide, il ne parle pas. */
   color: var(--text-3);
+}
+
+/* ---------- Button ---------- */
+
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-button.is-block {
+  display: flex;
+  width: 100%;
+}
+
+/* L'action principale est une **surface**, pas un aplat clair : un blanc plein dans une colonne
+   sombre prend toute la lumière de l'écran pour une action qu'on fait rarement. Le filet la détache
+   du rail sans la faire crier. */
+.ui-button.is-primary {
+  color: var(--text-1);
+  background: var(--wash-5);
+  border-color: var(--line-2);
+}
+
+.ui-button.is-primary:hover:not(:disabled) {
+  background: var(--wash-6);
+}
+
+.ui-button.is-quiet {
+  padding: 0 var(--space-3);
+}
+
+.ui-button.is-quiet:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.ui-button:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+/* Le focus ne prend aucune couleur d'accent : un filet, et rien qui anime. */
+.ui-button:focus-visible {
+  outline: none;
+  border-color: var(--text-3);
+  box-shadow: 0 0 0 1px var(--text-3);
 }
 
 /* ---------- Panel ---------- */
@@ -42,9 +103,9 @@
 }
 
 .ui-panel.is-plain {
+  padding: 0;
   background: transparent;
   border-color: transparent;
-  padding: 0;
 }
 
 .ui-panel.is-dense {
@@ -68,9 +129,9 @@
 
 .ui-panel-actions {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-3);
-  flex: 0 0 auto;
 }
 
 .ui-panel-body {
@@ -149,6 +210,7 @@
   border: 0;
   border-radius: var(--radius-chip);
   font-size: var(--fs-note);
+  font-family: inherit;
   cursor: pointer;
 }
 
@@ -201,8 +263,7 @@
   overflow-y: auto;
 }
 
-
-/* ---------- Row (contrat §6) ---------- */
+/* ---------- Row ---------- */
 
 .ui-row {
   display: flex;
@@ -246,9 +307,9 @@
   cursor: default;
 }
 
-/* Niveau session : l'appartenance au projet se lit par l'indentation, pas par la couleur. L'indent
-   part du bord de la ligne pour que le libellé d'une session tombe un cran à droite de celui de son
-   projet, quelle que soit la largeur de l'icône du projet. */
+/* Niveau session : l'appartenance se lit par l'indentation, pas par la couleur. L'indent part du
+   bord de la ligne pour que le libellé d'une session tombe un cran à droite de celui de son projet,
+   quelle que soit la largeur de l'icône du projet. */
 .ui-row.is-nested {
   padding-left: var(--indent-session);
 }
@@ -257,6 +318,8 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
+  width: var(--icon-box);
 }
 
 .ui-row-label {

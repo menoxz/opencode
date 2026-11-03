@@ -1,5 +1,6 @@
 import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
+import { initial } from "../model"
 
 /**
  * `RailFooter` — la zone D : le compte et l'accès aux réglages, **ancrés en bas**, hors du flux
@@ -7,14 +8,19 @@ import { Row } from "../../../ui/row"
  *
  * Décision 2-A appliquée : les outils (plugins, tâches) ne sont **pas** ici, ils sont en zone B.
  *
- * Les deux lignes portent une icône comme celles de la référence, mais leur sens est le nôtre :
- * l'étoile marque le compte local, les réglettes l'accès aux réglages.
+ * Le compte porte ses **initiales** dans une pastille ronde plutôt qu'une icône : une icône générique
+ * ne dit pas qui est connecté, deux lettres le disent. C'est aussi ce que fait la référence.
  */
 export function RailFooter(props: { account: string; onSettings: () => void; onAccount?: () => void }) {
   return (
     <div class="rail-footer">
-      <Row leading={<Icon name="sparkle" />} label={props.account} title={props.account} onClick={props.onAccount} />
-      <Row leading={<Icon name="sliders" />} label="settings" onClick={props.onSettings} />
+      <Row
+        leading={<span class="rail-avatar">{initial(props.account)}</span>}
+        label={props.account}
+        title={props.account}
+        onClick={props.onAccount}
+      />
+      <Row leading={<Icon name="sliders" />} label="Settings" onClick={props.onSettings} />
     </div>
   )
 }

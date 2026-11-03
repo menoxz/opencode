@@ -3,6 +3,7 @@
  *
  * Décisions de conception qu'il porte, et qui ne doivent pas fuir dans le rendu :
  *  - un projet est **replié sauf l'actif** (décision 3-A) : c'est une règle, donc une fonction ;
+ *  - replié, il montre l'**âge** de sa session la plus récente, jamais un nombre (référence DSH) ;
  *  - au-delà de trois sessions, on résume par « Show N more sessions » — la liste ne doit pas
  *    repousser les autres projets hors de l'écran ;
  *  - le filtre est insensible à la casse **et aux accents** : chercher « depuis » doit trouver
@@ -43,13 +44,17 @@ export function filterProjects(groups: ProjectGroup[], query: string): ProjectGr
   for (const group of groups) {
     const nameHit = fold(group.name).includes(needle)
     const sessions = group.sessions.filter((session) => fold(session.title).includes(needle))
-    if (nameHit || sessions.length > 0) out.push({ ...group, sessions: nameHit ? group.sessions : sessions })
+    if (nameHit || sessions.length > 0) out.push({ ...group, name: group.name, sessions: nameHit ? group.sessions : sessions })
   }
   return out
 }
 
 /** Vrai si le projet est replié. Replié par défaut, sauf l'actif (décision 3-A). */
-export function isCollapsed(group: ProjectGroup, activeProjectId: string | undefined, openIds: readonly string[]): boolean {
+export function isCollapsed(
+  group: ProjectGroup,
+  activeProjectId: string | undefined,
+  openIds: readonly string[],
+): boolean {
   if (openIds.includes(group.id)) return false
   return group.id !== activeProjectId
 }
@@ -64,7 +69,10 @@ export function sliceSessions(group: ProjectGroup, expanded: boolean): Slice {
   if (expanded || group.sessions.length <= VISIBLE_SESSIONS) {
     return { shown: group.sessions, hiddenCount: 0 }
   }
-  return { shown: group.sessions.slice(0, VISIBLE_SESSIONS), hiddenCount: group.sessions.length - VISIBLE_SESSIONS }
+  return {
+    shown: group.sessions.slice(0, VISIBLE_SESSIONS),
+    hiddenCount: group.sessions.length - VISIBLE_SESSIONS,
+  }
 }
 
 /** Temps relatif court : `now`, `3m`, `2h`, `1d`, `2w`. */
@@ -82,12 +90,26 @@ export function formatAgo(now: number, at: number): string {
 /**
  * Ce qu'un projet replié montre à droite : l'âge de sa session la plus récente.
  *
- * C'est la référence (DSH) qui tranche ce point : elle affiche `21d`, pas le nombre de sessions. La
- * raison tient : replié, ce qu'on cherche est « est-ce que ce projet a bougé », pas « combien de
- * conversations il contient » — le nombre ne se compare pas d'un projet à l'autre, l'âge si.
+ * C'est la référence qui tranche ce point : elle affiche `21d`, pas le nombre de sessions. Replié, ce
+ * qu'on cherche est « est-ce que ce projet a bougé », pas « combien de conversations il contient » —
+ * le nombre ne se compare pas d'un projet à l'autre, l'âge si.
  */
 export function collapsedMeta(group: ProjectGroup, collapsed: boolean, now: number): string | undefined {
   if (!collapsed || group.sessions.length === 0) return undefined
-  const latest = group.sessions.reduce((max, session) => (session.updatedAt > max ? session.updatedAt : max), group.sessions[0].updatedAt)
+  const latest = group.sessions.reduce(
+    (max, session) => (session.updatedAt > max ? session.updatedAt : max),
+    group.sessions[0].updatedAt,
+  )
   return formatAgo(now, latest)
+}
+
+/**
+ * L'initiale d'un compte, pour la pastille du pied de rail.
+ *
+ * `local` donne `L`, `Amevi Jean-Luc` donne `A`. Une chaîne vide donne `?` plutôt qu'une pastille
+ * vide : un trou dans une ligne se lit comme un défaut de rendu, pas comme une absence de compte.
+ */
+export function initial(account: string): string {
+  const first = account.trim().charAt(0)
+  return first ? first.toUpperCase() : "?"
 }

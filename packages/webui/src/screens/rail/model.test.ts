@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest"
-import { collapsedMeta, filterProjects, fold, formatAgo, isCollapsed, sliceSessions, type ProjectGroup } from "./model"
+import {
+  collapsedMeta,
+  filterProjects,
+  fold,
+  formatAgo,
+  initial,
+  isCollapsed,
+  sliceSessions,
+  type ProjectGroup,
+} from "./model"
 
 /**
  * Le modèle de la sidebar. Rien de visuel ici : ce sont les règles de la conception, et elles se
@@ -109,5 +118,21 @@ describe("collapsedMeta", () => {
 
   test("aucun âge pour un projet vide", () => {
     expect(collapsedMeta(group("b", "Vide", []), true, now)).toBeUndefined()
+  })
+})
+
+describe("initial", () => {
+  test("première lettre, en capitale", () => {
+    expect(initial("local")).toBe("L")
+    expect(initial("amevi")).toBe("A")
+  })
+
+  test("les espaces de tête sont ignorés", () => {
+    expect(initial("  jean-luc")).toBe("J")
+  })
+
+  test("un compte vide donne un repère, pas une pastille vide", () => {
+    expect(initial("")).toBe("?")
+    expect(initial("   ")).toBe("?")
   })
 })

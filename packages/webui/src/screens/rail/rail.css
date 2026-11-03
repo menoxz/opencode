@@ -5,13 +5,12 @@
    le milieu défile. Quatre traits horizontaux dans 280 px découpent la colonne en quatre tiroirs ;
    la référence n'en a aucun et se lit pourtant d'un seul tenant.
 
-   Aucune valeur nue : couleur, taille, rayon et espacement viennent des jetons. Les mesures de
-   composant (hauteur de commande) sont déclarées dans le `:root` ci-dessous, comme le veut le
-   contrat de valeurs. */
+   Aucune valeur nue : couleur, rayon et taille de police viennent des jetons, et les mesures de
+   composant sont nommées dans le `:root` ci-dessous. */
 
 :root {
-  /* Une commande du rail — le bouton d'action et l'en-tête de navigation. La même hauteur pour les
-     deux aligne leurs libellés sans réglage, et donne au bouton la présence d'une commande. */
+  /* Une barre de zone — l'en-tête de navigation. La même hauteur que `--control-h`, pour que le
+     titre de section et le bouton au-dessus s'alignent sans réglage. */
   --rail-control-h: 40px;
 }
 
@@ -26,7 +25,7 @@
 
 .rail-identity {
   flex: 0 0 auto;
-  padding: var(--space-5) var(--space-5) var(--space-4);
+  padding: var(--space-5) var(--space-4) var(--space-4);
 }
 
 .rail-brand {
@@ -34,6 +33,7 @@
   align-items: center;
   gap: var(--space-3);
   min-width: 0;
+  padding: 0 var(--space-2);
 }
 
 .rail-brand-row {
@@ -45,9 +45,12 @@
 
 /* La pastille porte la version : elle accompagne le logotype, elle ne le recompose pas. */
 .rail-version {
+  display: inline-flex;
   flex: 0 0 auto;
-  padding: var(--space-1) var(--space-2);
-  color: var(--text-2);
+  align-items: center;
+  height: var(--space-5);
+  padding: 0 var(--space-2);
+  color: var(--text-1);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-chip);
   font-size: var(--fs-meta);
@@ -63,36 +66,7 @@
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--space-1);
-  padding: 0 var(--space-3) var(--space-4);
-}
-
-/* L'action principale est une **surface**, pas un aplat clair. Un bouton blanc dans une colonne
-   sombre prend toute la lumière pour une action rare : la référence en fait une commande, avec un
-   cran de ton au-dessus du rail et un filet qui la détache. */
-.rail-new {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  width: 100%;
-  height: var(--rail-control-h);
-  color: var(--text-1);
-  background: var(--wash-5);
-  border: 1px solid var(--line-1);
-  border-radius: var(--radius-control);
-  font-size: var(--fs-note);
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.rail-new:hover:not(:disabled) {
-  background: var(--wash-6);
-}
-
-.rail-new:disabled {
-  color: var(--text-3);
-  cursor: default;
+  padding: 0 var(--space-4) var(--space-4);
 }
 
 /* ---- zone C : navigation (seule zone qui défile) ---- */
@@ -104,7 +78,7 @@
   gap: var(--space-1);
   min-height: 0;
   overflow-y: auto;
-  padding: 0 var(--space-3) var(--space-3);
+  padding: 0 var(--space-4) var(--space-3);
 }
 
 .rail-nav-head {
@@ -112,7 +86,7 @@
   align-items: center;
   gap: var(--space-2);
   height: var(--rail-control-h);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
 }
 
 /* Casse de phrase, pas capitales : « Workspaces » est un titre de section, pas une étiquette de
@@ -197,19 +171,51 @@
   flex: 0 0 auto;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+/* Les initiales du compte, dans une pastille ronde : une icône générique ne dit pas qui est
+   connecté, deux lettres le disent. */
+.rail-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-box);
+  height: var(--icon-box);
+  color: var(--text-1);
+  background: var(--wash-5);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 /* ---- états obligatoires (§2.3) ---- */
 
-.rail-empty {
-  padding: var(--space-3) var(--space-2);
+/* Un état vide se **traverse** : une ligne d'explication sourde, puis l'action, écrite comme une
+   ligne de navigation pour que le geste soit le même que partout ailleurs dans le rail. */
+.rail-state {
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.rail-state-text {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
   color: var(--text-3);
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
 }
 
-.rail-empty-action {
+.rail-state-error {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--danger);
+  font-size: var(--fs-meta);
+}
+
+.rail-state-action {
+  margin: 0 var(--space-3);
   padding: 0;
   color: var(--text-1);
   background: transparent;
@@ -218,12 +224,6 @@
   font-family: inherit;
   text-decoration: underline;
   cursor: pointer;
-}
-
-.rail-error {
-  padding: var(--space-3) var(--space-2);
-  color: var(--danger);
-  font-size: var(--fs-meta);
 }
 
 /* Squelettes de chargement : aucune animation (ADR-013 §1). */
