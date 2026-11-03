@@ -1,0 +1,82 @@
+# AGENTS.md — packages/webui
+
+Périmètre : **ce paquet seulement**. Conduite générale = `../../AGENTS.md` ; référence visuelle =
+`docs/web-ui/REFERENCE-DSH.md` ; architecture = `docs/adr/ADR-014-webui-architecture.md` ; contrat des
+primitives = `docs/web-ui/CONTRAT-COMPOSANTS.md` ; cible produit = `docs/web-ui/CIBLE.md`.
+
+Un écran est un **instrument**, pas une vitrine : tout pixel affiché répond à « quelle décision se
+prend avec ça ? ». Sinon il disparaît.
+
+## Couches — le sens des dépendances est la règle
+
+| Couche | Contient | Peut importer | N'importe jamais |
+|---|---|---|---|
+| `transport/` | SSE, HTTP, SDK, reconnexion | SDK, `domain/` types | JSX, `screens/`, `ui/` |
+| `domain/` | projecteurs **purs** : que montrer, quelle densité, quel libellé | rien d'autre que des types | Solid, DOM, `transport/`, `screens/` |
+| `ui/` | primitives : `Panel`, `Sheet`, `Table`, `Select`, `Tooltip`, `Chip`, `Row`, `Field`, `Button` | `domain/` types, jetons CSS | `transport/`, `screens/` |
+| `screens/<écran>/` | `Screen.tsx` assembleur + `model.ts` pur + `parts/` + `écran.css` | `domain/`, `ui/` | `transport/`, un autre écran |
+| `shell/` | `App.tsx` : routage, thème, montage, abonnements | tout | — |
+
+Règle d'or : **une flèche ne remonte jamais**. `screens → ui → domain` ; `shell → tout`. Une exception
+se discute dans l'ADR, pas dans un import.
+
+## Où va un besoin
+
+| Besoin | Emplacement | Nom |
+|---|---|---|
+| décider quoi afficher / comment résumer | `screens/<écran>/model.ts` | fonction pure exportée |
+| rendre une partie d'écran | `screens/<écran>/parts/Nom.tsx` | 1 fichier = 1 composant |
+| assembler un écran | `screens/<écran>/<Écran>.tsx` | aucun JSX de contenu |
+| style d'un écran | `screens/<écran>/<écran>.css` | préfixe de classe = nom d'écran |
+| style partagé / primitive | `ui/` + jetons de `styles.css` | jamais de classe ad hoc ailleurs |
+| événement serveur → état | `transport/` publie, `model.ts` projette | le composant ne calcule pas |
+| appeler une route | `transport/` uniquement | jamais depuis `parts/` ni `model.ts` |
+| nouvelle route consommée | `vite.config.ts` → `API_PREFIXES` | sinon 200 + `index.html` en silence |
+
+## Conventions
+
+- **Un fichier = une chose.** Un composant, une fonction pure, ou un type. Plafond **250 lignes** ; un
+  fichier qui l'atteint se coupe, il ne « grandit pas un peu ».
+- **Nommage** : écran = nom du domaine (`Thread`, `Rail`, `Composer`, `Settings`), partie = nom de la
+  chose affichée (`Turn`, `MetaRow`, `Prose`, `Step`, `ToolResult`). Jamais `View`, `Wrapper`,
+  `Container`, `Block`, `Thing`.
+- **Le rendu ne décide pas.** Une partie reçoit tout par props ; elle ne lit ni le transport, ni une
+  route, ni une globale. Si elle a besoin d'un calcul, ce calcul vit dans `model.ts` et arrive digéré.
+- **Densité par défaut : une ligne.** Ce qui s'est passé est gris, tronqué, silencieux ; ce qui en
+  résulte est lisible. Un cadre, un fond ou une bordure doivent être justifiés, pas décoratifs.
+- **Un seul accent** : une couleur chromatique sur du texte — l'erreur. Les familles d'outils teintent
+  des icônes, jamais des mots. Les rôles d'état sont `--info`, `--ok`, `--warn`, `--danger`.
+- **Silence au repos** : rien n'anime quand rien ne se passe ; une animation est liée à un état qui
+  doit finir (ADR-013 §1).
+- **Aucune valeur nue** : couleur, rayon, taille de police, espacement passent par un jeton.
+- **Copie en anglais** (interface), nombres au format de la langue, **aucun mot interne du harnais**
+  à l'écran (`busy`, `part`, `tokens`, `guard`, `injection`).
+- **Échap ferme, Entrée valide, Tab ne piège pas.** Aucun `window.confirm/alert/prompt`.
+- **`<select>` natif interdit** : contrôle de choix = `ui/Select` (recherche intégrée).
+- **Un fait, un endroit** : l'état d'une session ne s'affiche pas deux fois.
+- **Nommer plutôt que commenter** — un commentaire dit *pourquoi*, jamais *ce que fait* la ligne.
+
+## Gardes — ce qui échoue quand on dérive
+
+| Test | Refuse |
+|---|---|
+| `src/tokens.test.ts` | espacement et rayon hors échelle ; jeton d'espacement qui ne vaut pas son nom |
+| `src/styles.contract.test.ts` | couleur, rayon ou taille littérale hors `:root` ; jeton référencé non défini ; teinte de famille sur du texte |
+| à venir (ADR-014) | fichier > 250 lignes ; JSX de contenu dans un assembleur ; `parts/*.tsx` exportant > 1 composant ; budget d'éléments par écran ; import interdit entre couches |
+
+Une règle sans test est une intention. Toute règle ajoutée ici **crée ou référence** son test, sinon
+elle n'entre pas dans ce fichier.
+
+## Interdits
+
+- Toucher `packages/opencode/src` depuis ici. Une route manquante se traite côté serveur, jamais par
+  un contournement d'UI.
+- Un composant d'écran exporté depuis `components.tsx` : les écrans vivent dans `screens/`.
+- Un état métier dans `ui/`, ou un jeton de couleur choisi dans un écran.
+- Un `catch` qui avale : une erreur de rendu se voit, une erreur muette coûte une session.
+
+## Vérifier avant d'affirmer
+
+Depuis ce dossier : `bun run test` (vitest + jsdom) · `bun run typecheck` (tsgo) · `bun run build`.
+Aucun **« c'est corrigé »** sans capture de l'écran réel après la dernière édition : jsdom ne rejoue ni
+le proxy, ni les courses d'événements, ni la densité visible.
