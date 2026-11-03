@@ -1,0 +1,225 @@
+/* Le fil d'une session — en-tête fixe, messages défilants, saisie ancrée en bas.
+
+   La disposition est en trois rangées et c'est une décision, pas un héritage : une saisie qui défile
+   avec le contenu oblige à remonter pour écrire, et un en-tête qui défile fait perdre le titre et le
+   retour. La seule zone qui défile est le corps.
+
+   Aucune valeur nue : couleur, rayon et taille viennent des jetons ; les mesures de composant sont
+   nommées ici. */
+
+:root {
+  /* La largeur de lecture d'un message : au-delà, suivre une ligne de prose devient un effort. */
+  --thread-copy: 68ch;
+  /* La hauteur de la zone de saisie : deux lignes, redimensionnable à la main. */
+  --composer-h: 64px;
+}
+
+.thread {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ---- en-tête ---- */
+
+.thread-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  padding-bottom: var(--space-3);
+}
+
+.thread-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.thread-icon:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.thread-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--fs-note);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---- corps défilant ---- */
+
+.thread-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--space-5);
+}
+
+.thread-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.thread-error {
+  margin: 0 0 var(--space-2);
+  color: var(--danger);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+/* ---- un tour ---- */
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--thread-copy);
+}
+
+/* L'utilisateur se distingue par le fond et la graisse, jamais par une couleur : l'accent est réservé
+   à l'erreur (ADR-013). */
+.turn.is-user .turn-text {
+  padding: var(--space-3) var(--space-4);
+  background: var(--wash-3);
+  border-radius: var(--radius-control);
+}
+
+.turn-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.turn-role {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+}
+
+.turn.is-user .turn-role {
+  color: var(--text-2);
+}
+
+.turn-steps {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+/* `pre-wrap` : les retours à la ligne du modèle sont du contenu, pas de la mise en forme perdue. */
+.turn-text {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-base);
+  line-height: var(--lh-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.turn.is-user .turn-text {
+  color: var(--text-1);
+}
+
+/* ---- état vide ---- */
+
+.thread-empty {
+  margin: auto 0;
+  padding: var(--space-6) 0;
+}
+
+.thread-empty-title {
+  margin: 0 0 var(--space-2);
+  color: var(--text-1);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.thread-empty-body {
+  max-width: var(--thread-copy);
+  margin: 0;
+  color: var(--text-2);
+  line-height: var(--lh-prose);
+}
+
+/* ---- saisie ---- */
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line-1);
+}
+
+.composer-input {
+  width: 100%;
+  min-height: var(--composer-h);
+  padding: var(--space-3);
+  color: var(--text-1);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-normal);
+  resize: vertical;
+}
+
+.composer-input:focus {
+  border-color: var(--text-3);
+  outline: none;
+}
+
+.composer-input:disabled {
+  opacity: 0.5;
+}
+
+.composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.composer-note {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+/* Une seule animation dans cet écran : l'arrivée d'un tour. Elle est liée à un état qui finit
+   (le message est ajouté), elle dure 160 ms, et elle disparaît si l'utilisateur a demandé moins de
+   mouvement. Rien d'autre ne bouge au repos (ADR-013 §1). */
+@media (prefers-reduced-motion: no-preference) {
+  .turn {
+    animation: turn-in 160ms ease-out both;
+  }
+}
+
+@keyframes turn-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

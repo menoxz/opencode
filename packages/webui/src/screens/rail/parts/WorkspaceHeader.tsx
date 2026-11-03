@@ -2,64 +2,85 @@ import { Show } from "solid-js"
 import { Icon } from "../../../ui/icons"
 
 /**
- * `WorkspaceHeader` — l'en-tête de la zone de navigation : titre, recherche, et trois commandes.
+ * `WorkspaceHeader` — l'en-tête de la zone de navigation : titre, portée, et deux commandes.
  *
  * Décision 4-A : la recherche est **intégrée** et filtre au vol. Contrainte mesurée : à 280 px, un
  * titre et un champ ne tiennent pas sur la même ligne — quand la recherche est ouverte, elle prend la
  * place du titre. C'est un basculement d'état, pas un empilement.
  *
- * Les commandes sont des icônes (référence DSH), avec un `title` et un `aria-label` : un pictogramme
- * seul n'est pas une étiquette, et il doit rester lisible au lecteur d'écran comme à la souris.
+ * Deux commandes seulement, et les deux font quelque chose :
+ *  - **dossier+** ouvre le parcours et pose une portée sur le rail ;
+ *  - **chevron** replie le rail (`⌘B` fait la même chose). L'ancien « tout replier » a disparu : il
+ *    repliait les projets, ce qui est déjà l'état par défaut.
+ *
+ * La portée s'affiche en clair sous le titre, avec son chemin : sans cela, un rail filtré et un rail
+ * vide se ressemblent, et l'utilisateur cherche des sessions qui existent.
  */
 export function WorkspaceHeader(props: {
   query: string
   searching: boolean
+  scope?: string
+  onClearScope?: () => void
   onQuery: (value: string) => void
   onToggleSearch: () => void
   onNewProject?: () => void
-  onCollapseAll?: () => void
+  onHide: () => void
 }) {
   return (
-    <div class="rail-nav-head">
-      <Show
-        when={props.searching}
-        fallback={
-          <>
-            <span class="rail-nav-title">Workspaces</span>
-            <div class="rail-nav-tools">
-              <button class="rail-icon-button" title="Search (⌘K)" aria-label="Search" onClick={props.onToggleSearch}>
-                <Icon name="search" />
-              </button>
-              <button
-                class="rail-icon-button"
-                title="Open a folder"
-                aria-label="Open a folder"
-                onClick={() => props.onNewProject?.()}
-              >
-                <Icon name="folder-plus" />
-              </button>
-              <button
-                class="rail-icon-button"
-                title="Collapse all"
-                aria-label="Collapse all"
-                onClick={() => props.onCollapseAll?.()}
-              >
-                <Icon name="collapse" />
-              </button>
-            </div>
-          </>
-        }
-      >
-        <input
-          class="rail-search"
-          type="search"
-          placeholder="Filter sessions"
-          value={props.query}
-          onInput={(event) => props.onQuery(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") props.onToggleSearch()
-          }}
-        />
+    <div class="rail-nav-head-group">
+      <div class="rail-nav-head">
+        <Show
+          when={props.searching}
+          fallback={
+            <>
+              <span class="rail-nav-title">Workspaces</span>
+              <div class="rail-nav-tools">
+                <button class="rail-icon-button" title="Search (⌘K)" aria-label="Search" onClick={props.onToggleSearch}>
+                  <Icon name="search" />
+                </button>
+                <button
+                  class="rail-icon-button"
+                  title="Scope to a folder"
+                  aria-label="Scope to a folder"
+                  onClick={() => props.onNewProject?.()}
+                >
+                  <Icon name="folder-plus" />
+                </button>
+                <button
+                  class="rail-icon-button"
+                  title="Hide sidebar (⌘B)"
+                  aria-label="Hide sidebar"
+                  onClick={() => props.onHide()}
+                >
+                  <Icon name="collapse" />
+                </button>
+              </div>
+            </>
+          }
+        >
+          <input
+            class="rail-search"
+            type="search"
+            placeholder="Filter sessions"
+            aria-label="Filter sessions"
+            value={props.query}
+            onInput={(event) => props.onQuery(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") props.onToggleSearch()
+            }}
+          />
+        </Show>
+      </div>
+
+      <Show when={props.scope}>
+        <div class="rail-scope">
+          <span class="rail-scope-path" title={props.scope}>
+            {props.scope}
+          </span>
+          <button class="rail-scope-clear" aria-label="Clear folder scope" onClick={() => props.onClearScope?.()}>
+            ✕
+          </button>
+        </div>
       </Show>
     </div>
   )

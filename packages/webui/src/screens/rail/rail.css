@@ -81,12 +81,61 @@
   padding: 0 var(--space-4) var(--space-3);
 }
 
+/* L'en-tête et la portée forment un bloc : la portée se lit sous le titre, pas à côté — à 280 px,
+   un chemin et trois commandes ne cohabitent pas sur une ligne. */
+.rail-nav-head-group {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .rail-nav-head {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   height: var(--rail-control-h);
   padding: 0 var(--space-3);
+}
+
+/* La portée : un rail filtré et un rail vide se ressemblent, donc le chemin est affiché en clair, en
+   chasse fixe (c'est un chemin), tronqué par la gauche pour garder le dernier segment. */
+.rail-scope {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-3) var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-chip);
+}
+
+.rail-scope-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.rail-scope-clear {
+  flex: 0 0 auto;
+  padding: 0 var(--space-1);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.rail-scope-clear:hover {
+  color: var(--text-1);
 }
 
 /* Casse de phrase, pas capitales : « Workspaces » est un titre de section, pas une étiquette de

@@ -1,27 +1,38 @@
 import { Show } from "solid-js"
-import { RailEmpty } from "./RailEmpty"
+import { Icon } from "../../../ui/icons"
+import { Row } from "../../../ui/row"
 
 /**
  * `NavStates` — les trois états transitoires de la zone de navigation, sortis de l'assembleur.
  *
- * ADR-014 règle 5 : un assembleur compose, il ne rend pas de contenu. Les squelettes, le bandeau
- * d'erreur et l'état vide vivaient dans `Rail.tsx`, ce qui en faisait le seul fichier de l'écran à
- * dessiner quelque chose — et le seul qu'on ne pouvait pas relire sans traverser toute la logique de
- * présentation.
+ * ADR-014 règle 5 : un assembleur compose, il ne rend pas de contenu.
  *
- * Aucune animation : trois blocs gris, pas un scintillement (ADR-013 §1). Un squelette qui pulse
- * attire l'œil sur ce qui n'existe pas encore.
+ * L'état vide distingue désormais **trois** causes, parce qu'elles demandent trois gestes différents :
+ * un filtre sans résultat (vider le filtre), une portée de dossier sans résultat (retirer la portée),
+ * et aucune session du tout (ouvrir un dossier). Les confondre laissait l'utilisateur devant un
+ * message qui ne correspondait pas à ce qu'il avait fait.
+ *
+ * Aucune animation : trois blocs gris, pas un scintillement (ADR-013 §1).
  */
 export function NavStates(props: {
   state: "loading" | "ready" | "error"
   error?: string
   empty: boolean
   filtering: boolean
+  scoped: boolean
   query: string
   onRetry?: () => void
   onOpenFolder?: () => void
   onClear: () => void
 }) {
+  const message = () => {
+    if (props.filtering) return `Nothing matches “${props.query.trim()}”.`
+    if (props.scoped) return "Nothing in this folder."
+    return "No session yet."
+  }
+
+  const action = () => (props.filtering ? "Clear the filter" : props.scoped ? "Clear the folder" : "Open a folder")
+
   return (
     <>
       <Show when={props.state === "loading"}>
@@ -32,7 +43,7 @@ export function NavStates(props: {
 
       <Show when={props.state === "error"}>
         <div class="rail-state">
-          <p class="rail-state-error">{props.error ?? "Could not load workspaces."}</p>
+          <p class="rail-state-error">{props.error ?? "Could not load sessions."}</p>
           <button class="rail-state-action" onClick={() => props.onRetry?.()}>
             Retry
           </button>
@@ -40,7 +51,15 @@ export function NavStates(props: {
       </Show>
 
       <Show when={props.state === "ready" && props.empty}>
-        <RailEmpty filtering={props.filtering} query={props.query} onOpenFolder={props.onOpenFolder} onClear={props.onClear} />
+        <div class="rail-state">
+          <p class="rail-state-text">{message()}</p>
+          <Show
+            when={props.filtering || props.scoped}
+            fallback={<Row leading={<Icon name="folder-plus" />} label="Open a folder" onClick={props.onOpenFolder} />}
+          >
+            <Row leading={<Icon name="search" />} label={action()} onClick={props.onClear} />
+          </Show>
+        </div>
       </Show>
     </>
   )

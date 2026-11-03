@@ -42,6 +42,17 @@ export function Row(props: {
    * sont dépliées — et l'information n'existe alors que pour ceux qui voient la flèche.
    */
   expanded?: boolean
+  /**
+   * Clé stable de la ligne, posée en `data-row-key`. Elle sert au **déplacement du focus** par les
+   * flèches : c'est par elle que le rail retrouve la ligne qui a la main, sans dépendre de l'ordre
+   * du DOM ni d'un index qui change quand un projet se déplie.
+   */
+  rowKey?: string
+  /**
+   * Faux pour toutes les lignes sauf une : c'est le modèle ARIA des listes — un seul arrêt de
+   * tabulation, les flèches font le reste. 25 lignes à 25 arrêts se parcourt à la corvée.
+   */
+  tabbable?: boolean
   /** Infobulle native, pour le texte tronqué. */
   title?: string
   onClick?: () => void
@@ -58,7 +69,8 @@ export function Row(props: {
         "is-nested": props.depth === 1,
       }}
       role={interactive() ? "button" : undefined}
-      tabindex={interactive() ? 0 : undefined}
+      tabindex={interactive() ? (props.tabbable === false ? -1 : 0) : undefined}
+      data-row-key={props.rowKey}
       aria-current={props.active ? "true" : undefined}
       aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}
       aria-disabled={props.disabled ? "true" : undefined}

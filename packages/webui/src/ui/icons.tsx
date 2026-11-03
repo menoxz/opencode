@@ -24,6 +24,9 @@ export type IconName =
   | "search"
   | "sliders"
   | "collapse"
+  | "back"
+  | "send"
+  | "refresh"
 
 const PATHS: Record<IconName, string> = {
   plus: "M8 3.4v9.2M3.4 8h9.2",
@@ -42,6 +45,12 @@ const PATHS: Record<IconName, string> = {
   // Double chevron vers la gauche : « tout replier ». Une barre et une flèche se lisaient comme un
   // glyphe « |< » à cette taille — constaté sur la capture du 2026-11-03.
   collapse: "M9.6 4.4 6.1 8l3.5 3.6M13.2 4.4 9.7 8l3.5 3.6",
+  // Chevron vers la gauche : retour à l'accueil depuis un fil.
+  back: "M9.8 3.6 5.4 8l4.4 4.4M5.6 8h7.2",
+  // Flèche vers le haut : envoyer. Une enveloppe dirait « courriel », pas « message ».
+  send: "M8 13V3.4M4.4 7 8 3.4 11.6 7",
+  // Flèche circulaire : recharger. Le trait est interrompu pour rester lisible à 16 px.
+  refresh: "M12.9 8a4.9 4.9 0 1 1-1.5-3.5M12.9 3.1v2.4h-2.4",
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

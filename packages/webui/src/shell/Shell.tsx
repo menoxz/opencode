@@ -1,5 +1,5 @@
-import type { JSX } from "solid-js"
 import { Show } from "solid-js"
+import type { JSX } from "solid-js"
 
 /**
  * `Shell` — la coquille de l'application (ADR-015).
@@ -9,8 +9,11 @@ import { Show } from "solid-js"
  * lui-même : le fond, la largeur de lecture, le défilement, la hauteur du header, la position des
  * feuilles.
  *
- * La coquille ne connaît aucun écran. Elle reçoit le rail, et un enfant qui remplit `content` — c'est
- * la seule règle qui empêche un écran de redevenir propriétaire du cadre.
+ * Deux ajouts du 2026-11-03, chacun pour une raison mesurable :
+ *  - **le rail se replie** : sur un écran étroit, 280 px de navigation permanents laissent 480 px au
+ *    contenu. Le repli est un état de la coquille, pas du rail — c'est elle qui possède la grille ;
+ *  - **une poignée reste visible quand le rail est replié**. Sans elle, le rail disparaît sans retour
+ *    possible autre que le raccourci, et un raccourci qu'on ne connaît pas n'est pas une affordance.
  */
 export function Shell(props: {
   rail: JSX.Element
@@ -21,10 +24,24 @@ export function Shell(props: {
   footer?: JSX.Element
   /** Feuilles et surfaces flottantes : au-dessus de tout, montées par la coque. */
   overlay?: JSX.Element
+  /** Rail replié : la colonne passe à zéro, le contenu prend la place. */
+  railHidden?: boolean
+  onShowRail?: () => void
 }) {
   return (
-    <div class="app">
+    <div class="app" classList={{ "is-rail-hidden": props.railHidden }}>
       <aside class="app-rail">{props.rail}</aside>
+
+      <Show when={props.railHidden}>
+        <button
+          class="app-rail-reveal"
+          aria-label="Show sidebar"
+          title="Show sidebar (⌘B)"
+          onClick={() => props.onShowRail?.()}
+        >
+          <span aria-hidden="true">›</span>
+        </button>
+      </Show>
 
       <div class="app-main">
         <Show when={props.header}>

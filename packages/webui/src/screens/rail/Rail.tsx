@@ -1,6 +1,7 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
-import { filterProjects, type ProjectGroup } from "./model"
+import { filterProjects, isCollapsed, sliceSessions, type ProjectGroup } from "./model"
+import { isNavKey, nextIndex } from "./keyboard"
 import { NavStates } from "./parts/NavStates"
 import { NewSessionButton } from "./parts/NewSessionButton"
 import { ProjectBlock } from "./parts/ProjectBlock"
@@ -12,33 +13,36 @@ import { WorkspaceHeader } from "./parts/WorkspaceHeader"
  *
  * Il compose quatre zones et ne dessine rien : squelettes, état vide et bandeau d'erreur vivent dans
  * `parts/NavStates.tsx`, les lignes dans `ui/Row`. Ce qui lui appartient en propre est l'état de
- * présentation du rail — recherche ouverte, filtre courant, projets dépliés, projets dont on a
- * demandé « Show more ». Cet état est local par nature (screens/AGENTS.md : « ce qui est ouvert,
- * replié, sélectionné, filtré ») et il ne fuit ni dans `model.ts` ni dans une partie.
+ * présentation du rail — recherche ouverte, filtre courant, projets dépliés, focus clavier.
  *
- * L'identité (zone A) est **fournie par la coque** : la marque vit dans `shell/`, et un écran n'a pas
- * le droit d'importer `shell/`.
- *
- * `now` est capté une fois au montage, pas à chaque rendu : dans Solid le corps d'un composant
- * s'exécute une seule fois, et un `Date.now()` appelé dans le JSX ferait changer tous les libellés
- * relatifs à chaque frappe dans le champ de recherche.
+ * **Clavier** (mesuré comme le défaut nº 1 de maniabilité) : le rail suit le modèle ARIA des listes.
+ * Une seule ligne est tabulable, les flèches déplacent le focus, `Home`/`End` vont aux extrémités,
+ * `Entrée` ouvre. La logique d'index est pure et testée dans `keyboard.ts` ; ce fichier ne fait que
+ * la brancher sur le DOM.
  */
 export function Rail(props: {
   identity: JSX.Element
   groups: ProjectGroup[]
   state: "loading" | "ready" | "error"
   error?: string
-  account: string
   activeProjectId?: string
   activeSessionId?: string
-  busySessionId?: string
   onNewSession: () => void
   onNewProject?: () => void
   onOpenFolder?: () => void
   onSelectSession: (id: string) => void
-  onToggleProject: (id: string) => void
-  onShowMore: (id: string) => void
-  onSettings: () => void
+  /**
+   * Facultatifs **et pas factices** : l'état « ouvert, déplié » appartient au rail (ADR-014), donc ces
+   * rappels n'existent que pour une persistance future. Les brancher sur `() => {}` dans la coque
+   * aurait produit exactement ce qu'on veut éviter : un câblage qui a l'air de servir. Tant qu'ils ne
+   * sont pas fournis, le rail ne les appelle pas.
+   */
+  onToggleProject?: (id: string) => void
+  onShowMore?: (id: string) => void
+  onServer: () => void
+  onHide: () => void
+  scope?: string
+  onClearScope?: () => void
   onRetry?: () => void
 }) {
   const now = Date.now()
@@ -46,19 +50,41 @@ export function Rail(props: {
   const [searching, setSearching] = createSignal(false)
   const [openIds, setOpenIds] = createSignal<string[]>([])
   const [expandedIds, setExpandedIds] = createSignal<string[]>([])
+  const [focusKey, setFocusKey] = createSignal<string>()
 
   const filtered = () => filterProjects(props.groups, query())
   const filtering = () => query().trim().length > 0
   const visible = () => props.state === "ready" && filtered().length > 0
-
-  /** L'actif est toujours déplié (décision 3-A) : c'est une donnée, pas un état local. */
   const opened = () => (props.activeProjectId ? [...openIds(), props.activeProjectId] : openIds())
+
+  /** Les clés des lignes visibles, dans l'ordre du DOM : c'est l'ordre que suivent les flèches. */
+  const rowKeys = () => {
+    const keys: string[] = []
+    for (const group of filtered()) {
+      keys.push(`p:${group.id}`)
+      if (isCollapsed(group, props.activeProjectId, opened())) continue
+      const slice = sliceSessions(group, expandedIds().includes(group.id) || filtering())
+      for (const session of slice.shown) keys.push(`s:${session.id}`)
+    }
+    return keys
+  }
+
+  const tabbable = (key: string) => (focusKey() ? focusKey() === key : rowKeys()[0] === key)
+
+  const moveFocus = (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
+    if (!isNavKey(event.key)) return
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-row-key]")]
+    const index = rows.findIndex((row) => row === document.activeElement)
+    const next = nextIndex(index, rows.length, event.key)
+    if (next === undefined || next === index) return
+    event.preventDefault()
+    rows[next].focus()
+    setFocusKey(rows[next].dataset.rowKey)
+  }
 
   /**
    * `⌘K` / `Ctrl+K` ouvre la recherche — la loupe l'annonce dans son infobulle, donc il doit exister.
-   * Un raccourci annoncé et absent est pire que pas de raccourci : il fait chercher pourquoi il ne
-   * répond pas. Le gestionnaire vit sur `window`, pas sur le champ : il doit marcher quand le focus
-   * est ailleurs, c'est tout son intérêt.
+   * Un raccourci annoncé et absent fait chercher pourquoi il ne répond pas.
    */
   onMount(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -72,31 +98,25 @@ export function Rail(props: {
 
   return (
     <div class="rail">
-      {/* zone A — identité, fournie par la coque */}
       <div class="rail-identity">{props.identity}</div>
 
-      {/* zone B — l'action principale. Les trois lignes d'outils ont été retirées le 2026-11-03 :
-          une ligne de navigation qui ne peut pas s'ouvrir est un mensonge, et trois lignes mortes
-          coûtent la place d'un projet. Elles reviendront avec leur contenu. */}
       <div class="rail-actions">
         <NewSessionButton onClick={props.onNewSession} disabled={props.state === "loading"} />
       </div>
 
-      {/* zone C — navigation, seule zone qui défile */}
-      <nav class="rail-nav" aria-label="Workspaces">
+      <nav class="rail-nav" aria-label="Workspaces" onKeyDown={moveFocus}>
         <WorkspaceHeader
           query={query()}
           searching={searching()}
+          scope={props.scope}
+          onClearScope={props.onClearScope}
           onQuery={setQuery}
           onToggleSearch={() => {
             setSearching((value) => !value)
             if (searching()) setQuery("")
           }}
           onNewProject={props.onNewProject}
-          onCollapseAll={() => {
-            setOpenIds([])
-            setExpandedIds([])
-          }}
+          onHide={props.onHide}
         />
 
         <NavStates
@@ -105,9 +125,13 @@ export function Rail(props: {
           empty={props.state === "ready" && filtered().length === 0}
           filtering={filtering()}
           query={query()}
+          scoped={props.scope !== undefined}
           onRetry={props.onRetry}
           onOpenFolder={props.onOpenFolder}
-          onClear={() => setQuery("")}
+          onClear={() => {
+            setQuery("")
+            props.onClearScope?.()
+          }}
         />
 
         <Show when={visible()}>
@@ -120,15 +144,16 @@ export function Rail(props: {
                 openIds={opened()}
                 expanded={expandedIds().includes(group.id) || filtering()}
                 now={now}
+                tabbable={tabbable}
                 onToggleProject={(id) => {
-                  props.onToggleProject(id)
+                  props.onToggleProject?.(id)
                   setOpenIds((current) =>
                     current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
                   )
                 }}
                 onSelectSession={props.onSelectSession}
                 onShowMore={(id) => {
-                  props.onShowMore(id)
+                  props.onShowMore?.(id)
                   setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))
                 }}
                 onNewSession={() => props.onNewSession()}
@@ -138,8 +163,7 @@ export function Rail(props: {
         </Show>
       </nav>
 
-      {/* zone D — compte et réglages, ancrés */}
-      <RailFooter account={props.account} onSettings={props.onSettings} />
+      <RailFooter onServer={props.onServer} />
     </div>
   )
 }

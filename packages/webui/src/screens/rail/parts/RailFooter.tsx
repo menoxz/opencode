@@ -1,26 +1,19 @@
 import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
-import { initial } from "../model"
 
 /**
- * `RailFooter` — la zone D : le compte et l'accès aux réglages, **ancrés en bas**, hors du flux
- * défilant (ADR-015). C'est ce qui évite l'aller-retour « défiler jusqu'en bas, puis remonter ».
+ * `RailFooter` — la zone D : l'accès à l'état du serveur, **ancré en bas**, hors du flux défilant
+ * (ADR-015). C'est ce qui évite l'aller-retour « défiler jusqu'en bas, puis remonter ».
  *
- * Décision 2-A appliquée : les outils (plugins, tâches) ne sont **pas** ici, ils sont en zone B.
- *
- * Le compte porte ses **initiales** dans une pastille ronde plutôt qu'une icône : une icône générique
- * ne dit pas qui est connecté, deux lettres le disent. C'est aussi ce que fait la référence.
+ * Ce qui a été retiré le 2026-11-03, et pourquoi : deux lignes pour un compte (`local`) et pour des
+ * réglages qui n'existaient pas. Il n'y a **aucune authentification** dans ce build — afficher
+ * « local » comme un compte est une fiction, et une ligne qui n'ouvre rien est un mensonge. Les deux
+ * sont remplacées par une seule entrée, qui montre du réel : version, santé, chemins, portée.
  */
-export function RailFooter(props: { account: string; onSettings: () => void; onAccount?: () => void }) {
+export function RailFooter(props: { onServer: () => void }) {
   return (
     <div class="rail-footer">
-      <Row
-        leading={<span class="rail-avatar">{initial(props.account)}</span>}
-        label={props.account}
-        title={props.account}
-        onClick={props.onAccount}
-      />
-      <Row leading={<Icon name="sliders" />} label="Settings" onClick={props.onSettings} />
+      <Row leading={<Icon name="sliders" />} label="Server" title="Server and session scope" onClick={props.onServer} />
     </div>
   )
 }

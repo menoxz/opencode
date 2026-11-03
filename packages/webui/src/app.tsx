@@ -1,25 +1,29 @@
-import { createMemo, createResource, createSignal, onCleanup } from "solid-js"
+import { Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { Shell } from "./shell/Shell"
 import { Brand } from "./shell/Brand"
+import { FolderSheet } from "./shell/FolderSheet"
+import { ServerSheet } from "./shell/ServerSheet"
 import { Rail } from "./screens/rail/Rail"
 import { Home } from "./screens/home/Home"
+import { Thread } from "./screens/thread/Thread"
 import { projectRail } from "./domain/rail"
+import { formatRoute, parseRoute, type Route } from "./domain/route"
+import { isInside } from "./transport/folder"
 import { createSession, fetchRail } from "./transport/rail"
+import { fetchServerInfo } from "./transport/system"
 
 /**
- * Le point de composition — la coquille reçoit deux zones remplies : le rail et le contenu.
+ * Le point de composition — la coque porte deux zones, et trois responsabilités.
  *
- * **Ce qui a changé le 2026-11-03** : le rail n'est plus nourri par une liste vide. Il lit le
- * serveur (`/session`, `/project`) et projette la réponse dans `domain/rail.ts`. Un échec de lecture
- * s'affiche dans le rail avec un bouton de reprise, il ne se perd pas dans la console.
+ * **Charger** : `createResource` + un `AbortController` remplacé à chaque reprise et annulé au
+ * démontage, pour qu'aucune réponse tardive n'écrase une plus récente.
  *
- * Trois responsabilités, et elles sont toutes du niveau de la coque (ADR-014) :
- *  - **charger** — `createResource` + un `AbortController` remplacé à chaque reprise, annulé au
- *    démontage : pas de requête orpheline, pas de réponse tardive qui écrase une plus récente ;
- *  - **sélectionner** — la session active et son projet vivent ici, parce que deux écrans les
- *    regarderont un jour (le rail les marque, le fil les affiche) ;
- *  - **agir** — créer une session est une **écriture** sur le serveur : elle part d'un clic, jamais
- *    d'un effet de bord.
+ * **Router** : le fragment (`#/s/<id>`) est la source de vérité de la session ouverte. Pas un signal
+ * seul — sinon un lien ne s'ouvre pas et le bouton retour ne ramène nulle part. Sélectionner une
+ * session **écrit** donc la route, et l'écouteur `hashchange` la relit.
+ *
+ * **Portée** : le dossier choisi filtre les sessions avant la projection. Le filtre vit ici et non
+ * dans le rail, parce que deux zones (le rail et la feuille Server) l'affichent.
  */
 export default function App() {
   let inflight: AbortController | undefined
@@ -32,12 +36,69 @@ export default function App() {
   }
   onCleanup(() => inflight?.abort())
 
+  const initialHash = typeof location === "undefined" ? undefined : location.hash
+  const [route, setRoute] = createSignal<Route>(parseRoute(initialHash))
   const [payload, { refetch }] = createResource(load)
-  const [activeSessionId, setActiveSessionId] = createSignal<string>()
-  const [activeProjectId, setActiveProjectId] = createSignal<string>()
+  const [serverInfo] = createResource(() => fetchServerInfo())
+  const [sheet, setSheet] = createSignal<"folder" | "server">()
+  const [railHidden, setRailHidden] = createSignal(false)
+  const [scope, setScope] = createSignal<string>()
   const [failure, setFailure] = createSignal<string>()
 
-  const groups = createMemo(() => projectRail(payload()?.sessions ?? [], payload()?.projects ?? []))
+  const go = (next: Route) => {
+    setRoute(next)
+    if (typeof location === "undefined") return
+    const hash = formatRoute(next)
+    if (location.hash !== hash) location.hash = hash
+  }
+
+  onMount(() => {
+    const onHash = () => setRoute(parseRoute(location.hash))
+    /**
+     * `⌘B` replie le rail. Il double le chevron de l'en-tête : un raccourci sans bouton visible ne
+     * s'apprend pas, un bouton sans raccourci se subit.
+     */
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "b" || !(event.metaKey || event.ctrlKey)) return
+      event.preventDefault()
+      setRailHidden((value) => !value)
+    }
+    window.addEventListener("hashchange", onHash)
+    window.addEventListener("keydown", onKey)
+    onCleanup(() => {
+      window.removeEventListener("hashchange", onHash)
+      window.removeEventListener("keydown", onKey)
+    })
+  })
+
+  const sessions = createMemo(() => payload()?.sessions ?? [])
+
+  const groups = createMemo(() => {
+    const root = scope()
+    const scoped = root ? sessions().filter((session) => isInside(session.directory ?? "", root)) : sessions()
+    return projectRail(scoped, payload()?.projects ?? [])
+  })
+
+  const activeSessionId = () => {
+    const current = route()
+    return current.name === "thread" ? current.sessionId : undefined
+  }
+
+  const activeProjectId = createMemo(() => {
+    const id = activeSessionId()
+    if (!id) return undefined
+    return groups().find((group) => group.sessions.some((session) => session.id === id))?.id
+  })
+
+  const activeTitle = createMemo(() => {
+    const id = activeSessionId()
+    if (!id) return undefined
+    for (const group of groups()) {
+      const session = group.sessions.find((entry) => entry.id === id)
+      if (session) return session.title
+    }
+    return undefined
+  })
 
   const state = (): "loading" | "ready" | "error" => {
     if (failure()) return "error"
@@ -54,28 +115,21 @@ export default function App() {
     return cause instanceof Error ? cause.message : String(cause)
   }
 
-  /** Sélectionner une session sélectionne aussi son projet : le rail déplie celui de l'actif. */
-  const select = (sessionId: string) => {
-    setActiveSessionId(sessionId)
-    const owner = groups().find((group) => group.sessions.some((session) => session.id === sessionId))
-    setActiveProjectId(owner?.id)
-  }
-
   const start = async () => {
     setFailure()
     try {
       const session = await createSession({ title: "New session" })
-      select(session.id)
       await refetch()
+      go({ name: "thread", sessionId: session.id })
     } catch (cause) {
-      // Une écriture qui échoue doit se voir : c'est le seul cas où l'erreur remplace la liste.
-      const detail = cause instanceof Error ? cause.message : String(cause)
-      setFailure(`Could not create a session — ${detail}`)
+      setFailure(`Could not create a session — ${cause instanceof Error ? cause.message : String(cause)}`)
     }
   }
 
   return (
     <Shell
+      railHidden={railHidden()}
+      onShowRail={() => setRailHidden(false)}
       rail={
         <Rail
           identity={
@@ -89,22 +143,58 @@ export default function App() {
           groups={groups()}
           state={state()}
           error={message()}
-          account="local"
           activeProjectId={activeProjectId()}
           activeSessionId={activeSessionId()}
+          scope={scope()}
+          onClearScope={() => setScope()}
           onNewSession={start}
-          onSelectSession={select}
-          onToggleProject={() => {}}
-          onShowMore={() => {}}
-          onSettings={() => {}}
+          onNewProject={() => setSheet("folder")}
+          onOpenFolder={() => setSheet("folder")}
+          onSelectSession={(id) => go({ name: "thread", sessionId: id })}
+          onServer={() => setSheet("server")}
+          onHide={() => setRailHidden(true)}
           onRetry={() => {
             setFailure()
             void refetch()
           }}
         />
       }
+      overlay={
+        <>
+          <FolderSheet
+            open={sheet() === "folder"}
+            start={serverInfo()?.worktree ?? ""}
+            scope={scope()}
+            onClose={() => setSheet()}
+            onUse={(path) => {
+              setScope(path)
+              setSheet()
+            }}
+            onClearScope={() => setScope()}
+          />
+          <ServerSheet
+            open={sheet() === "server"}
+            info={serverInfo()}
+            loading={serverInfo.loading}
+            sessions={payload()?.sessions.length ?? 0}
+            projects={payload()?.projects.length ?? 0}
+            scope={scope()}
+            onClearScope={() => setScope()}
+            onClose={() => setSheet()}
+          />
+        </>
+      }
     >
-      <Home onNewSession={start} onOpenFolder={() => {}} />
+      <Show
+        when={activeSessionId()}
+        fallback={<Home onNewSession={start} onOpenFolder={() => setSheet("folder")} />}
+      >
+        <Thread
+          sessionId={activeSessionId() as string}
+          title={activeTitle()}
+          onBack={() => go({ name: "home" })}
+        />
+      </Show>
     </Shell>
   )
 }

@@ -14,9 +14,8 @@ import type { SessionEntry } from "../model"
  *  - **replié, un projet montre l'âge de sa session la plus récente** (référence DSH), jamais un
  *    nombre : ouvert, l'information est déjà sous les yeux.
  *
- * Le résumé est volontairement **aligné sur l'indentation des sessions** et en `--text-3` : il vit
- * dans la même colonne qu'elles, et doit se lire comme une commande, pas comme une session — c'est
- * la réserve nº3 de ma revue de qualité.
+ * `tabbable` vient du rail : il décide **quelle** ligne est l'arrêt de tabulation. La partie ne fait
+ * que le transmettre — elle n'a pas à savoir où en est le focus.
  */
 export function ProjectBlock(props: {
   group: ProjectGroup
@@ -25,6 +24,8 @@ export function ProjectBlock(props: {
   openIds: readonly string[]
   expanded: boolean
   now: number
+  /** Une seule ligne tabulable par liste ; le rail décide laquelle. */
+  tabbable: (key: string) => boolean
   onToggleProject: (id: string) => void
   onSelectSession: (id: string) => void
   onShowMore: (id: string) => void
@@ -32,6 +33,7 @@ export function ProjectBlock(props: {
 }) {
   const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds)
   const slice = () => sliceSessions(props.group, props.expanded)
+  const projectKey = () => `p:${props.group.id}`
 
   return (
     <div class="rail-group">
@@ -41,6 +43,8 @@ export function ProjectBlock(props: {
         meta={collapsedMeta(props.group, collapsed(), props.now)}
         active={props.group.id === props.activeProjectId}
         expanded={!collapsed()}
+        rowKey={projectKey()}
+        tabbable={props.tabbable(projectKey())}
         title={props.group.name}
         onClick={() => props.onToggleProject(props.group.id)}
       />
@@ -49,8 +53,11 @@ export function ProjectBlock(props: {
         <Show
           when={props.group.sessions.length > 0}
           fallback={
-            <p class="rail-empty">
-              no session yet — <button class="rail-empty-action" onClick={() => props.onNewSession(props.group.id)}>start one</button>
+            <p class="rail-state-text">
+              no session yet —{" "}
+              <button class="rail-state-action" onClick={() => props.onNewSession(props.group.id)}>
+                Start one
+              </button>
             </p>
           }
         >
@@ -62,6 +69,8 @@ export function ProjectBlock(props: {
                 meta={formatAgo(props.now, session.updatedAt)}
                 busy={session.busy}
                 active={session.id === props.activeSessionId}
+                rowKey={`s:${session.id}`}
+                tabbable={props.tabbable(`s:${session.id}`)}
                 title={session.title}
                 onClick={() => props.onSelectSession(session.id)}
               />

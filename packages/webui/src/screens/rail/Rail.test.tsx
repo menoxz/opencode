@@ -37,12 +37,12 @@ function railProps(overrides: Record<string, unknown> = {}) {
     identity: <span>brand</span>,
     groups: groups(),
     state: "ready" as const,
-    account: "local",
     onNewSession: vi.fn(),
     onSelectSession: vi.fn(),
     onToggleProject: vi.fn(),
     onShowMore: vi.fn(),
-    onSettings: vi.fn(),
+    onServer: vi.fn(),
+    onHide: vi.fn(),
     onRetry: vi.fn(),
     ...overrides,
   }
@@ -152,7 +152,7 @@ describe("Rail", () => {
     input.dispatchEvent(new Event("input", { bubbles: true }))
 
     expect(root.querySelector(".rail-state-text")?.textContent).toMatch(/Nothing matches/)
-    const clear = [...root.querySelectorAll(".ui-row")].find((row) => row.textContent?.includes("Clear filter"))
+    const clear = [...root.querySelectorAll(".ui-row")].find((row) => row.textContent?.includes("Clear the filter"))
     expect(clear).toBeDefined()
 
     click(clear ?? null)
