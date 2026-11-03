@@ -137,17 +137,14 @@
   color: var(--text-1);
 }
 
-/* Le wordmark ASCII (`packages/opencode/src/cli/logo.ts`). `pre` est obligatoire : c'est un dessin en
-   colonnes, toute fusion d'espaces le détruit. `letter-spacing: 0` aussi, sinon les blocs se
-   chevauchent. */
+/* Le wordmark est un SVG (`public/brand/opencode-wordmark.svg`), pas de l'art ASCII : ses blocs
+   exigent des cellules entières, ce qu'un navigateur ne garantit pas. Hauteur sur un pas de
+   l'échelle, largeur automatique pour respecter le rapport 641 × 115 de l'asset. */
 .brand-wordmark {
-  margin: 0;
-  color: var(--text-1);
-  font-family: var(--mono);
-  font-size: var(--fs-wordmark);
-  line-height: 1.05;
-  letter-spacing: 0;
-  white-space: pre;
+  display: block;
+  flex: 0 0 auto;
+  height: var(--space-5);
+  width: auto;
 }
 
 .shell-brand-name {

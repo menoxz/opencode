@@ -1,36 +1,18 @@
 /**
- * `Brand` — la marque opencode, telle qu'elle existe **déjà** dans le dépôt.
+ * `Brand` — la marque opencode telle qu'elle existe dans le dépôt.
  *
- * Deux éléments, repris sans invention :
- *  - la **marque** : les deux tracés de `packages/identity/mark.svg`, aux mêmes coordonnées
- *    (`viewBox` 0 0 512 512), `#5A5858` pour le carré intérieur et `currentColor` pour le cadre ;
- *  - le **wordmark ASCII** : `packages/opencode/src/cli/logo.ts`, lignes `logo.left` et `logo.right`
- *    aplaties par la même transformation que la CLI (`_`→espace, `^`→`▀`, `~`→espace), puis jointes
- *    par une espace. C'est exactement ce que le terminal affiche.
+ * Deux éléments, tous deux **vectoriels** :
+ *  - la marque : les deux tracés de `packages/identity/mark.svg`, aux coordonnées d'origine ;
+ *  - le wordmark : `packages/console/app/src/asset/brand/opencode-wordmark-dark.svg`, copié dans
+ *    `public/brand/` — c'est celui que les surfaces web du projet utilisent déjà.
  *
- * Le mot est décoratif : il est exposé comme une image nommée (`role="img"` + `aria-label`), sinon un
- * lecteur d'écran épellerait les blocs un par un.
+ * **Pourquoi pas l'art ASCII de la CLI** (`packages/opencode/src/cli/logo.ts`, essayé d'abord) : ses
+ * blocs `█ ▀ ▄` exigent des cellules **entières**. À 7 px, une police monospace avance de 0,6 em, soit
+ * 4,2 px par caractère, et une interligne de 1,05 donne 7,35 px par ligne. Ces deux fractions
+ * produisent des coutures horizontales et un décalage progressif des colonnes — mesuré à l'écran le
+ * 2026-11-03 : le mot se lit « en pixels décalés ». Un terminal garantit la cellule carrée ; le
+ * navigateur non. L'art ASCII reste donc dans la CLI, là où il est exact.
  */
-
-const LEFT = [
-  "                   ",
-  "█▀▀█ █▀▀█ █▀▀█ █▀▀▄",
-  "█__█ █__█ █^^^ █__█",
-  "▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀~~▀",
-]
-
-const RIGHT = [
-  "             ▄                ",
-  "█▀▀▀ █▀▀█ █▀▀█ █▀▀█ █___█ ▀▀▀█",
-  "█___ █__█ █__█ █^^^ ▀▄_▄▀ █▀▀▀",
-  "▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ _▀▄▀_ ▀▀▀▀",
-]
-
-/** La transformation de la CLI, appliquée telle quelle : c'est elle qui fait le dessin. */
-const plain = (row: string) => row.replaceAll("_", " ").replaceAll("^", "▀").replaceAll("~", " ")
-
-export const wordmark: string[] = LEFT.map((row, index) => `${plain(row)} ${plain(RIGHT[index] ?? "")}`)
-
 export function Mark(props: { size?: number }) {
   const size = () => props.size ?? 20
 
@@ -59,9 +41,7 @@ export function Brand(props: { size?: number }) {
   return (
     <>
       <Mark size={props.size ?? 20} />
-      <pre class="brand-wordmark" role="img" aria-label="opencodev2">
-        {wordmark.join("\n")}
-      </pre>
+      <img class="brand-wordmark" src="/brand/opencode-wordmark.svg" alt="opencode" />
     </>
   )
 }
