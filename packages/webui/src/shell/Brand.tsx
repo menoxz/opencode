@@ -1,19 +1,19 @@
-import { WordmarkV2 } from "./wordmark-v2"
-
 /**
- * `Brand` — la marque opencode telle qu'elle existe dans le dépôt.
+ * `Brand` — la marque opencodev2 dans le rail.
  *
- * Deux éléments, tous deux **vectoriels** :
- *  - la marque : les deux tracés de `packages/identity/mark.svg`, aux coordonnées d'origine ;
- *  - le wordmark : `packages/console/app/src/asset/brand/opencode-wordmark-dark.svg`, copié dans
- *    `public/brand/` — c'est celui que les surfaces web du projet utilisent déjà.
+ * **La marque** : les deux tracés de `packages/identity/mark.svg`, aux coordonnées d'origine.
  *
- * **Pourquoi pas l'art ASCII de la CLI** (`packages/opencode/src/cli/logo.ts`, essayé d'abord) : ses
- * blocs `█ ▀ ▄` exigent des cellules **entières**. À 7 px, une police monospace avance de 0,6 em, soit
- * 4,2 px par caractère, et une interligne de 1,05 donne 7,35 px par ligne. Ces deux fractions
- * produisent des coutures horizontales et un décalage progressif des colonnes — mesuré à l'écran le
- * 2026-11-03 : le mot se lit « en pixels décalés ». Un terminal garantit la cellule carrée ; le
- * navigateur non. L'art ASCII reste donc dans la CLI, là où il est exact.
+ * **Le mot** : `public/brand/opencodev2.svg`, généré depuis
+ * `packages/ui/src/v2/components/wordmark-v2.tsx` — le seul wordmark du dépôt qui porte le « v2 ».
+ *
+ * Ce SVG est une **version simplifiée**, et c'est le point : le composant d'origine n'a qu'un seul
+ * calque, à `opacity: 0.16`, chaque tracé à `opacity: 0.7`, derrière un filtre d'ombre et un masque
+ * en dégradé — soit 0,11 d'opacité réelle. C'est un motif de fond décoratif, pas un logo : à hauteur
+ * de rail il ne se lit pas. Le fichier généré retire ces trois atténuations et fixe la couleur.
+ *
+ * Les trois essais précédents, pour mémoire : l'art ASCII de la CLI exige des cellules entières que le
+ * navigateur ne garantit pas ; `opencode-wordmark-dark.svg` n'a pas de « v2 » ; `WordmarkV2` tel quel
+ * est illisible à 16 px.
  */
 export function Mark(props: { size?: number }) {
   const size = () => props.size ?? 20
@@ -43,10 +43,7 @@ export function Brand(props: { size?: number }) {
   return (
     <>
       <Mark size={props.size ?? 20} />
-      {/* Le wordmark **v2** du projet : `packages/ui/src/v2/components/wordmark-v2.tsx`, copié tel
-          quel. Il porte le « v2 » — l'asset `opencode-wordmark-dark.svg` s'arrête à « opencode ».
-          C'est un SVG à `currentColor`, donc il suit la couleur du texte sans retouche. */}
-      <WordmarkV2 class="brand-wordmark" />
+      <img class="brand-wordmark" src="/brand/opencodev2.svg" alt="opencodev2" width="101" height="18" />
     </>
   )
 }

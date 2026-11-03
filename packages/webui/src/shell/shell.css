@@ -140,13 +140,16 @@
 /* Le wordmark est un SVG (`public/brand/opencode-wordmark.svg`), pas de l'art ASCII : ses blocs
    exigent des cellules entières, ce qu'un navigateur ne garantit pas. Hauteur sur un pas de
    l'échelle, largeur automatique pour respecter le rapport 641 × 115 de l'asset. */
+/* Le wordmark v2 est un SVG autonome (`public/brand/opencodev2.svg`) : 8 tracés, rapport 720 x 129.
+   18 px de haut donnent 100 px de large — lisible dans les 276 px utiles du rail, et net à tout zoom
+   puisque c'est du vectoriel. Les attributs width/height de l'image évitent tout décalage de mise en
+   page pendant le chargement. */
 .brand-wordmark {
   display: block;
   flex: 0 0 auto;
-  height: var(--space-5);
+  height: 18px;
   width: auto;
 }
-
 .shell-brand-name {
   color: var(--text-1);
   font-family: var(--font);
