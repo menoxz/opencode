@@ -114,6 +114,13 @@
   padding: var(--space-2) var(--space-1);
 }
 
+/* Le logo hérite de la couleur du texte : c'est ce qui lui permet de rester lisible si un jour la
+   surface change, sans avoir à modifier l'asset. */
+.brand-mark {
+  flex: 0 0 auto;
+  color: var(--text-1);
+}
+
 .shell-brand-name {
   color: var(--text-1);
   font-family: var(--font);

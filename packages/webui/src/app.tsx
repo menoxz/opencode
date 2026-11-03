@@ -1,4 +1,5 @@
 import { Shell } from "./shell/Shell"
+import { Brand } from "./shell/Brand"
 import { Panel } from "./ui/panel"
 
 /**
@@ -17,6 +18,7 @@ export default function App() {
       rail={
         <div class="shell-rail">
           <div class="shell-brand">
+            <Brand size={22} />
             <span class="shell-brand-name">opencodev2</span>
             <span class="shell-badge">harness</span>
           </div>
