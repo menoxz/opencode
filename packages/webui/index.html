@@ -15,6 +15,11 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/src/styles.css" />
+    <!-- Les primitives de `ui/` portent leurs propres règles. Les oublier ici ne casse **rien
+         visiblement dans la console** : la feuille n'est simplement jamais chargée, et la modale de
+         réglages s'affiche sans cadre — mesuré le 2026-11-03 : 56 px de large, 2 307 px de haut.
+         Aucun test jsdom ne pouvait le voir : les tests lisent le HTML, pas la cascade. -->
+    <link rel="stylesheet" href="/src/ui/ui.css" />
   </head>
   <body>
     <div id="root"></div>
