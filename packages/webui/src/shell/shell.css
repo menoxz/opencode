@@ -115,6 +115,19 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-1);
+  /* Sans cela, marque + wordmark + badge dépassent de 59 px et le texte se coupe en silence :
+     mesuré le 2026-11-03, `scrollWidth` 315 pour `clientWidth` 256. */
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Le badge ne tient pas sur la ligne du wordmark (73 px pour 66 restants) : il occupe la sienne.
+   Une ligne séparée est préférable à un mot coupé. */
+.shell-brand-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-2);
 }
 
 /* Le logo hérite de la couleur du texte : c'est ce qui lui permet de rester lisible si un jour la

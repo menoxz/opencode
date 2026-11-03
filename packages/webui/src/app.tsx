@@ -19,6 +19,8 @@ export default function App() {
         <div class="shell-rail">
           <div class="shell-brand">
             <Brand size={22} />
+          </div>
+          <div class="shell-brand-meta">
             <span class="shell-badge">harness</span>
           </div>
           <p class="shell-rail-note">
