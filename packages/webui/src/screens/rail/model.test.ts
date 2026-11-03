@@ -6,6 +6,7 @@ import {
   formatAgo,
   initial,
   isCollapsed,
+  moreLabel,
   sliceSessions,
   type ProjectGroup,
 } from "./model"
@@ -118,6 +119,22 @@ describe("collapsedMeta", () => {
 
   test("aucun âge pour un projet vide", () => {
     expect(collapsedMeta(group("b", "Vide", []), true, now)).toBeUndefined()
+  })
+})
+
+describe("moreLabel", () => {
+  test("le résumé va dans les deux sens", () => {
+    expect(moreLabel(22, false)).toBe("Show 22 more sessions")
+    expect(moreLabel(22, true)).toBe("Show less")
+  })
+
+  test("accord au singulier", () => {
+    expect(moreLabel(1, false)).toBe("Show 1 more session")
+  })
+
+  test("rien à annoncer quand tout est visible", () => {
+    expect(moreLabel(0, false)).toBeUndefined()
+    expect(moreLabel(-1, false)).toBeUndefined()
   })
 })
 

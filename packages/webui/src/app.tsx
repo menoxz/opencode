@@ -1,4 +1,4 @@
-import { Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { Shell } from "./shell/Shell"
 import { Brand } from "./shell/Brand"
 import { FolderSheet } from "./shell/FolderSheet"
@@ -8,6 +8,7 @@ import { Home } from "./screens/home/Home"
 import { Thread } from "./screens/thread/Thread"
 import { projectRail } from "./domain/rail"
 import { formatRoute, parseRoute, type Route } from "./domain/route"
+import { patchRailState, readRailState } from "./screens/rail/persist"
 import { isInside } from "./transport/folder"
 import { createSession, fetchRail } from "./transport/rail"
 import { fetchServerInfo } from "./transport/system"
@@ -41,9 +42,19 @@ export default function App() {
   const [payload, { refetch }] = createResource(load)
   const [serverInfo] = createResource(() => fetchServerInfo())
   const [sheet, setSheet] = createSignal<"folder" | "server">()
-  const [railHidden, setRailHidden] = createSignal(false)
-  const [scope, setScope] = createSignal<string>()
+  /**
+   * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
+   * effets de session. `patchRailState` écrit **un** champ sans écraser les autres — le rail possède
+   * les projets ouverts, la coque possède ces deux-là, et une écriture complète depuis l'un effacerait
+   * le champ de l'autre.
+   */
+  const [railHidden, setRailHidden] = createSignal(readRailState().hidden)
+  const [scope, setScope] = createSignal<string | undefined>(readRailState().scope)
   const [failure, setFailure] = createSignal<string>()
+
+  createEffect(() => {
+    patchRailState({ hidden: railHidden(), scope: scope() })
+  })
 
   const go = (next: Route) => {
     setRoute(next)

@@ -1,7 +1,8 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
-import { filterProjects, isCollapsed, sliceSessions, type ProjectGroup } from "./model"
+import { filterProjects, isCollapsed, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup } from "./model"
 import { isNavKey, nextIndex } from "./keyboard"
+import { patchRailState, readRailState } from "./persist"
 import { NavStates } from "./parts/NavStates"
 import { NewSessionButton } from "./parts/NewSessionButton"
 import { ProjectBlock } from "./parts/ProjectBlock"
@@ -9,16 +10,23 @@ import { RailFooter } from "./parts/RailFooter"
 import { WorkspaceHeader } from "./parts/WorkspaceHeader"
 
 /**
- * `Rail` — **assembleur** de la sidebar (ADR-014 §C règle 5, conception dans SIDEBAR-CONCEPTION.md).
+ * `Rail` — **assembleur** de la sidebar (ADR-014 §C règle 5).
  *
- * Il compose quatre zones et ne dessine rien : squelettes, état vide et bandeau d'erreur vivent dans
- * `parts/NavStates.tsx`, les lignes dans `ui/Row`. Ce qui lui appartient en propre est l'état de
- * présentation du rail — recherche ouverte, filtre courant, projets dépliés, focus clavier.
+ * Il compose quatre zones et ne dessine rien : squelettes, états vides et bandeau d'erreur vivent dans
+ * `parts/NavStates.tsx`, les lignes dans `ui/Row`.
  *
- * **Clavier** (mesuré comme le défaut nº 1 de maniabilité) : le rail suit le modèle ARIA des listes.
- * Une seule ligne est tabulable, les flèches déplacent le focus, `Home`/`End` vont aux extrémités,
- * `Entrée` ouvre. La logique d'index est pure et testée dans `keyboard.ts` ; ce fichier ne fait que
- * la brancher sur le DOM.
+ * **Ce qui a été corrigé le 2026-11-03, après mesure :**
+ *
+ * 1. **L'en-tête ne défile plus.** Il vivait dans le conteneur défilant : mesuré, un défilement de
+ *    200 px dans la liste faisait passer le titre « Workspaces » et le champ de filtre de `top: 100`
+ *    à `top: -100`, donc hors de l'écran. Chercher une session faisait perdre le champ qui sert à la
+ *    chercher. La zone est maintenant un `flex` en deux parties : l'en-tête fixe, la liste défilante
+ *    (`.rail-body`).
+ * 2. **Le résumé va dans les deux sens.** « Show 22 more sessions » disparaissait une fois déplié et
+ *    il n'existait plus aucun moyen de revenir à trois lignes sans recharger (`moreLabel`).
+ * 3. **L'état survit au rechargement** : portée, projets ouverts, rail replié (`persist.ts`). Le
+ *    filtre de recherche, lui, n'est **pas** retenu — un filtre oublié fait croire à des sessions
+ *    disparues.
  */
 export function Rail(props: {
   identity: JSX.Element
@@ -31,14 +39,6 @@ export function Rail(props: {
   onNewProject?: () => void
   onOpenFolder?: () => void
   onSelectSession: (id: string) => void
-  /**
-   * Facultatifs **et pas factices** : l'état « ouvert, déplié » appartient au rail (ADR-014), donc ces
-   * rappels n'existent que pour une persistance future. Les brancher sur `() => {}` dans la coque
-   * aurait produit exactement ce qu'on veut éviter : un câblage qui a l'air de servir. Tant qu'ils ne
-   * sont pas fournis, le rail ne les appelle pas.
-   */
-  onToggleProject?: (id: string) => void
-  onShowMore?: (id: string) => void
   onServer: () => void
   onHide: () => void
   scope?: string
@@ -48,16 +48,23 @@ export function Rail(props: {
   const now = Date.now()
   const [query, setQuery] = createSignal("")
   const [searching, setSearching] = createSignal(false)
-  const [openIds, setOpenIds] = createSignal<string[]>([])
+  const [openIds, setOpenIds] = createSignal<string[]>(readRailState().open)
   const [expandedIds, setExpandedIds] = createSignal<string[]>([])
   const [focusKey, setFocusKey] = createSignal<string>()
+
+  const toggleProject = (id: string) => {
+    setOpenIds((current) => {
+      const next = current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]
+      patchRailState({ open: next })
+      return next
+    })
+  }
 
   const filtered = () => filterProjects(props.groups, query())
   const filtering = () => query().trim().length > 0
   const visible = () => props.state === "ready" && filtered().length > 0
   const opened = () => (props.activeProjectId ? [...openIds(), props.activeProjectId] : openIds())
 
-  /** Les clés des lignes visibles, dans l'ordre du DOM : c'est l'ordre que suivent les flèches. */
   const rowKeys = () => {
     const keys: string[] = []
     for (const group of filtered()) {
@@ -82,10 +89,6 @@ export function Rail(props: {
     setFocusKey(rows[next].dataset.rowKey)
   }
 
-  /**
-   * `⌘K` / `Ctrl+K` ouvre la recherche — la loupe l'annonce dans son infobulle, donc il doit exister.
-   * Un raccourci annoncé et absent fait chercher pourquoi il ne répond pas.
-   */
   onMount(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return
@@ -104,7 +107,12 @@ export function Rail(props: {
         <NewSessionButton onClick={props.onNewSession} disabled={props.state === "loading"} />
       </div>
 
-      <nav class="rail-nav" aria-label="Workspaces" onKeyDown={moveFocus}>
+      <nav
+        class="rail-nav"
+        aria-label="Workspaces"
+        aria-busy={props.state === "loading" ? "true" : undefined}
+        onKeyDown={moveFocus}
+      >
         <WorkspaceHeader
           query={query()}
           searching={searching()}
@@ -119,51 +127,49 @@ export function Rail(props: {
           onHide={props.onHide}
         />
 
-        <NavStates
-          state={props.state}
-          error={props.error}
-          empty={props.state === "ready" && filtered().length === 0}
-          filtering={filtering()}
-          query={query()}
-          scoped={props.scope !== undefined}
-          onRetry={props.onRetry}
-          onOpenFolder={props.onOpenFolder}
-          onClear={() => {
-            setQuery("")
-            props.onClearScope?.()
-          }}
-        />
+        <div class="rail-body">
+          <NavStates
+            state={props.state}
+            error={props.error}
+            empty={props.state === "ready" && filtered().length === 0}
+            filtering={filtering()}
+            query={query()}
+            scoped={props.scope !== undefined}
+            onRetry={props.onRetry}
+            onOpenFolder={props.onOpenFolder}
+            onClear={() => {
+              setQuery("")
+              props.onClearScope?.()
+            }}
+          />
 
-        <Show when={visible()}>
-          <For each={filtered()}>
-            {(group) => (
-              <ProjectBlock
-                group={group}
-                activeProjectId={props.activeProjectId}
-                activeSessionId={props.activeSessionId}
-                openIds={opened()}
-                expanded={expandedIds().includes(group.id) || filtering()}
-                now={now}
-                tabbable={tabbable}
-                onToggleProject={(id) => {
-                  props.onToggleProject?.(id)
-                  setOpenIds((current) =>
-                    current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id],
-                  )
-                }}
-                onSelectSession={props.onSelectSession}
-                onShowMore={(id) => {
-                  props.onShowMore?.(id)
-                  setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))
-                }}
-                onNewSession={() => props.onNewSession()}
-              />
-            )}
-          </For>
-        </Show>
+          <Show when={visible()}>
+            <For each={filtered()}>
+              {(group) => (
+                <ProjectBlock
+                  group={group}
+                  activeProjectId={props.activeProjectId}
+                  activeSessionId={props.activeSessionId}
+                  openIds={opened()}
+                  expanded={expandedIds().includes(group.id) || filtering()}
+                  now={now}
+                  tabbable={tabbable}
+                  onToggleProject={toggleProject}
+                  onSelectSession={props.onSelectSession}
+                  onShowMore={(id) => setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))}
+                  onShowLess={(id) => setExpandedIds((current) => current.filter((entry) => entry !== id))}
+                  onNewSession={props.onNewSession}
+                />
+              )}
+            </For>
+          </Show>
+        </div>
       </nav>
 
       <RailFooter onServer={props.onServer} />
     </div>
   )
 }
+
+/** Le nombre de sessions qu'un projet ouvert montre avant résumé — exporté pour les tests du rail. */
+export const RAIL_VISIBLE_SESSIONS = VISIBLE_SESSIONS

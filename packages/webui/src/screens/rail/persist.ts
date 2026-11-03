@@ -1,0 +1,85 @@
+/**
+ * L'état de la sidebar qui survit au rechargement — **pur**, testable sans DOM.
+ *
+ * Ce qui est retenu, et pourquoi rien d'autre :
+ *  - **la portée de dossier** : un rail filtré qu'on perd au moindre rechargement oblige à refaire le
+ *    parcours à chaque fois ;
+ *  - **les projets ouverts** : même raison, en plus court ;
+ *  - **le rail replié** : c'est un choix d'espace de travail, pas un effet de session.
+ *
+ * Ce qui n'est **pas** retenu : le filtre de recherche (un filtre oublié fait croire à des sessions
+ * disparues — c'est le pire état possible), le focus, et la position de défilement (le navigateur la
+ * gère déjà pour un conteneur stable).
+ *
+ * La lecture est **défensive** : un stockage corrompu, une version antérieure ou un champ du mauvais
+ * type rend les valeurs par défaut. Un rail qui refuse de s'afficher parce qu'une clé est illisible
+ * serait une panne fabriquée par un cache.
+ */
+
+export type RailState = {
+  scope?: string
+  open: string[]
+  hidden: boolean
+}
+
+export const RAIL_STORAGE_KEY = "opencodev2.rail.v1"
+
+export function defaultRailState(): RailState {
+  return { scope: undefined, open: [], hidden: false }
+}
+
+/** Lit une chaîne de stockage. Ne jette jamais. */
+export function parseRailState(raw: string | null | undefined): RailState {
+  const base = defaultRailState()
+  if (!raw) return base
+
+  let value: unknown
+  try {
+    value = JSON.parse(raw)
+  } catch {
+    return base
+  }
+  if (typeof value !== "object" || value === null) return base
+
+  const record = value as Record<string, unknown>
+  const scope = typeof record.scope === "string" && record.scope.trim().length > 0 ? record.scope : undefined
+  const open = Array.isArray(record.open)
+    ? record.open.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 100)
+    : []
+  const hidden = record.hidden === true
+
+  return { scope, open, hidden }
+}
+
+export function serializeRailState(state: RailState): string {
+  return JSON.stringify({ scope: state.scope, open: state.open, hidden: state.hidden })
+}
+
+/** Lecture du stockage local, tolérante à son absence (jsdom, navigation privée). */
+export function readRailState(): RailState {
+  try {
+    return parseRailState(globalThis.localStorage?.getItem(RAIL_STORAGE_KEY))
+  } catch {
+    return defaultRailState()
+  }
+}
+
+export function writeRailState(state: RailState): void {
+  try {
+    globalThis.localStorage?.setItem(RAIL_STORAGE_KEY, serializeRailState(state))
+  } catch {
+    // Un stockage plein ou refusé ne doit pas empêcher de travailler : on perd la persistance, pas
+    // la sidebar.
+  }
+}
+
+/**
+ * Écrit **un** champ sans écraser les autres.
+ *
+ * Nécessaire parce que deux propriétaires écrivent la même clé : le rail possède les projets ouverts,
+ * la coque possède la portée et le repli. Une écriture complète depuis l'un effacerait le champ de
+ * l'autre — le défaut classique d'un état partagé entre deux fichiers.
+ */
+export function patchRailState(patch: Partial<RailState>): void {
+  writeRailState({ ...readRailState(), ...patch })
+}

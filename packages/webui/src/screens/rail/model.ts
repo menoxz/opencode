@@ -104,6 +104,19 @@ export function collapsedMeta(group: ProjectGroup, collapsed: boolean, now: numb
 }
 
 /**
+ * Le libellé de la commande qui règle le nombre de sessions montrées.
+ *
+ * **Les deux sens**, parce qu'un résumé à sens unique est un cul-de-sac : mesuré le 2026-11-03, une
+ * fois les 25 sessions dépliées, le bouton « Show 22 more sessions » disparaissait et il n'existait
+ * plus aucun moyen de revenir à trois lignes sans recharger la page.
+ */
+export function moreLabel(hiddenCount: number, expanded: boolean): string | undefined {
+  if (expanded) return "Show less"
+  if (hiddenCount <= 0) return undefined
+  return `Show ${hiddenCount} more session${hiddenCount === 1 ? "" : "s"}`
+}
+
+/**
  * L'initiale d'un compte, pour la pastille du pied de rail.
  *
  * `local` donne `L`, `Amevi Jean-Luc` donne `A`. Une chaîne vide donne `?` plutôt qu'une pastille

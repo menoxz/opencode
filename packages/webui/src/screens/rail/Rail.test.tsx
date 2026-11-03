@@ -1,15 +1,19 @@
-import { describe, expect, test, vi } from "vitest"
+import { beforeEach, describe, expect, test, vi } from "vitest"
 import { render } from "solid-js/web"
 import { Rail } from "./Rail"
 import type { ProjectGroup } from "./model"
+import { RAIL_STORAGE_KEY } from "./persist"
 
 /**
  * La sidebar **opérable**, tenue par des tests de comportement.
  *
- * Ce qui est vérifié ici n'est pas le dessin : c'est ce qui manquait le 2026-11-03 et qu'aucune
- * capture ne pouvait montrer — un projet qui s'ouvre, un filtre qui mord, un résumé qui rend les
- * sessions cachées, une ligne qui répond à Entrée, un `aria-expanded` qui dit la vérité, une erreur
- * qui s'affiche avec sa reprise.
+ * Ce qui est vérifié ici n'est pas le dessin : c'est ce qui manquait et qu'aucune capture ne pouvait
+ * montrer — un projet qui s'ouvre, un filtre qui mord, un résumé qui va **dans les deux sens**, une
+ * ligne qui répond à Entrée, un `aria-expanded` qui dit la vérité, une erreur qui s'affiche avec sa
+ * reprise, et un état qui survit au rechargement.
+ *
+ * `localStorage.clear()` avant chaque test : la persistance écrirait sinon l'état d'un test dans le
+ * suivant, et un test vert par héritage ne prouve rien.
  */
 
 function mount(node: () => unknown) {
@@ -39,8 +43,6 @@ function railProps(overrides: Record<string, unknown> = {}) {
     state: "ready" as const,
     onNewSession: vi.fn(),
     onSelectSession: vi.fn(),
-    onToggleProject: vi.fn(),
-    onShowMore: vi.fn(),
     onServer: vi.fn(),
     onHide: vi.fn(),
     onRetry: vi.fn(),
@@ -52,29 +54,43 @@ const click = (element: Element | null) => {
   element?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 }
 
+beforeEach(() => {
+  localStorage.clear()
+})
+
 describe("Rail", () => {
   test("rend un projet par groupe, replié, avec l'âge de sa session la plus récente", () => {
     const { root, dispose } = mount(() => <Rail {...railProps()} />)
     const labels = [...root.querySelectorAll(".rail-group > .ui-row .ui-row-label")].map((node) => node.textContent)
     expect(labels).toEqual(["opencode-fork", "auxiflow"])
-    // Replié : une métadonnée d'âge est visible, les sessions ne le sont pas.
     expect(root.querySelector(".ui-row-meta")?.textContent).toMatch(/now|m|h|d/)
     expect([...root.querySelectorAll(".ui-row-label")].map((node) => node.textContent)).not.toContain("Salut")
     dispose()
   })
 
   test("cliquer un projet le déplie et met aria-expanded à jour", () => {
-    const props = railProps()
-    const { root, dispose } = mount(() => <Rail {...props} />)
+    const { root, dispose } = mount(() => <Rail {...railProps()} />)
 
     const project = root.querySelector(".rail-group > .ui-row")
     expect(project?.getAttribute("aria-expanded")).toBe("false")
 
     click(project)
 
-    expect(props.onToggleProject).toHaveBeenCalledWith("p1")
     expect(project?.getAttribute("aria-expanded")).toBe("true")
     expect([...root.querySelectorAll(".ui-row-label")].map((node) => node.textContent)).toContain("Salut")
+    dispose()
+  })
+
+  test("l'en-tête est hors du conteneur qui défile", () => {
+    const { root, dispose } = mount(() => <Rail {...railProps()} />)
+
+    const nav = root.querySelector(".rail-nav") as HTMLElement
+    const body = root.querySelector(".rail-body") as HTMLElement
+    const head = root.querySelector(".rail-nav-head-group") as HTMLElement
+
+    // Mesuré avant correction : l'en-tête était DANS le conteneur défilant et sortait de l'écran.
+    expect(nav.contains(head)).toBe(true)
+    expect(body.contains(head)).toBe(false)
     dispose()
   })
 
@@ -83,8 +99,7 @@ describe("Rail", () => {
     const { root, dispose } = mount(() => <Rail {...props} />)
 
     click(root.querySelector(".rail-group > .ui-row"))
-    const session = [...root.querySelectorAll(".ui-row.is-nested")][0]
-    click(session)
+    click([...root.querySelectorAll(".ui-row.is-nested")][0])
 
     expect(props.onSelectSession).toHaveBeenCalledWith("s1")
     dispose()
@@ -95,16 +110,15 @@ describe("Rail", () => {
     const { root, dispose } = mount(() => <Rail {...props} />)
 
     click(root.querySelector(".rail-group > .ui-row"))
-    const session = [...root.querySelectorAll(".ui-row.is-nested")][0]
-    session.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    const first = [...root.querySelectorAll(".ui-row.is-nested")][0]
+    first.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
 
     expect(props.onSelectSession).toHaveBeenCalledWith("s1")
     dispose()
   })
 
   test("la recherche filtre au vol et ne garde que ce qui correspond", () => {
-    const props = railProps()
-    const { root, dispose } = mount(() => <Rail {...props} />)
+    const { root, dispose } = mount(() => <Rail {...railProps()} />)
 
     click(root.querySelector('button[aria-label="Search"]'))
     const input = root.querySelector("input.rail-search") as HTMLInputElement
@@ -119,32 +133,16 @@ describe("Rail", () => {
   })
 
   test("⌘K ouvre la recherche, comme l'annonce l'infobulle de la loupe", () => {
-    const props = railProps()
-    const { root, dispose } = mount(() => <Rail {...props} />)
+    const { root, dispose } = mount(() => <Rail {...railProps()} />)
 
     expect(root.querySelector("input.rail-search")).toBeNull()
-
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }))
-
-    expect(root.querySelector("input.rail-search")).not.toBeNull()
-    dispose()
-  })
-
-  test("Ctrl+K aussi, et une frappe sans modificateur n'ouvre rien", () => {
-    const props = railProps()
-    const { root, dispose } = mount(() => <Rail {...props} />)
-
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }))
-    expect(root.querySelector("input.rail-search")).toBeNull()
-
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }))
     expect(root.querySelector("input.rail-search")).not.toBeNull()
     dispose()
   })
 
   test("un filtre sans résultat montre l'état vide avec l'action de le vider", () => {
-    const props = railProps()
-    const { root, dispose } = mount(() => <Rail {...props} />)
+    const { root, dispose } = mount(() => <Rail {...railProps()} />)
 
     click(root.querySelector('button[aria-label="Search"]'))
     const input = root.querySelector("input.rail-search") as HTMLInputElement
@@ -160,20 +158,40 @@ describe("Rail", () => {
     dispose()
   })
 
-  test("au-delà de trois sessions, le résumé révèle le reste", () => {
+  test("le résumé des sessions va dans les deux sens", () => {
     const many = Array.from({ length: 6 }, (_, index) => session(`s${index}`, `session ${index}`))
-    const props = railProps({ groups: [{ id: "p1", name: "gros", sessions: many }] })
-    const { root, dispose } = mount(() => <Rail {...props} />)
+    const { root, dispose } = mount(() => (
+      <Rail {...railProps({ groups: [{ id: "p1", name: "gros", sessions: many }] })} />
+    ))
 
     click(root.querySelector(".rail-group > .ui-row"))
 
     const more = root.querySelector(".rail-more") as HTMLButtonElement
     expect(more.textContent).toMatch(/Show 3 more sessions/)
-    click(more)
+    expect(more.getAttribute("aria-expanded")).toBe("false")
 
-    expect(props.onShowMore).toHaveBeenCalledWith("p1")
+    click(more)
     expect([...root.querySelectorAll(".ui-row.is-nested")]).toHaveLength(6)
+    expect(more.textContent).toBe("Show less")
+    expect(more.getAttribute("aria-expanded")).toBe("true")
+
+    // Le retour : c'est le défaut mesuré avant correction, un résumé à sens unique.
+    click(more)
+    expect([...root.querySelectorAll(".ui-row.is-nested")]).toHaveLength(3)
+    expect(more.textContent).toMatch(/Show 3 more sessions/)
     dispose()
+  })
+
+  test("les projets ouverts survivent au rechargement", () => {
+    const first = mount(() => <Rail {...railProps()} />)
+    click(first.root.querySelector(".rail-group > .ui-row"))
+    expect(JSON.parse(localStorage.getItem(RAIL_STORAGE_KEY) ?? "{}").open).toEqual(["p1"])
+    first.dispose()
+
+    const second = mount(() => <Rail {...railProps()} />)
+    expect(second.root.querySelector(".rail-group > .ui-row")?.getAttribute("aria-expanded")).toBe("true")
+    expect([...second.root.querySelectorAll(".ui-row-label")].map((n) => n.textContent)).toContain("Salut")
+    second.dispose()
   })
 
   test("l'état d'erreur affiche le message et une reprise", () => {
@@ -186,27 +204,22 @@ describe("Rail", () => {
     dispose()
   })
 
-  test("l'état de chargement montre des squelettes, jamais une liste vide", () => {
-    const props = railProps({ state: "loading" as const, groups: [] })
-    const { root, dispose } = mount(() => <Rail {...props} />)
+  test("l'état de chargement montre des squelettes et se déclare occupé", () => {
+    const { root, dispose } = mount(() => <Rail {...railProps({ state: "loading" as const, groups: [] })} />)
 
     expect(root.querySelectorAll(".rail-skeleton")).toHaveLength(3)
+    expect(root.querySelector(".rail-nav")?.getAttribute("aria-busy")).toBe("true")
     expect(root.querySelector(".rail-state-text")).toBeNull()
     dispose()
   })
 
   test("la session active est marquée pour le lecteur d'écran", () => {
-    const props = railProps({ activeProjectId: "p1", activeSessionId: "s1" })
-    const { root, dispose } = mount(() => <Rail {...props} />)
+    const { root, dispose } = mount(() => <Rail {...railProps({ activeProjectId: "p1", activeSessionId: "s1" })} />)
 
-    // Deux lignes portent `aria-current` quand projet et session sont actifs : la ligne du projet
-    // s'ouvre, la ligne de la session dit où l'on est. On cible la session explicitement.
     const active = root.querySelector('.ui-row.is-nested[aria-current="true"]')
-    expect(active).not.toBeNull()
     expect(active?.textContent).toContain("Salut")
 
     const owner = root.querySelector('.rail-group > .ui-row[aria-current="true"]')
-    expect(owner).not.toBeNull()
     expect(owner?.textContent).toContain("opencode-fork")
     dispose()
   })

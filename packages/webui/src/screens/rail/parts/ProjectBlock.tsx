@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
-import { collapsedMeta, formatAgo, isCollapsed, sliceSessions, type ProjectGroup } from "../model"
+import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup } from "../model"
 import type { SessionEntry } from "../model"
 
 /**
@@ -29,11 +29,13 @@ export function ProjectBlock(props: {
   onToggleProject: (id: string) => void
   onSelectSession: (id: string) => void
   onShowMore: (id: string) => void
-  onNewSession: (projectId: string) => void
+  onShowLess: (id: string) => void
+  onNewSession: () => void
 }) {
   const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds)
   const slice = () => sliceSessions(props.group, props.expanded)
   const projectKey = () => `p:${props.group.id}`
+  const label = () => moreLabel(props.group.sessions.length - VISIBLE_SESSIONS, props.expanded)
 
   return (
     <div class="rail-group">
@@ -55,7 +57,7 @@ export function ProjectBlock(props: {
           fallback={
             <p class="rail-state-text">
               no session yet —{" "}
-              <button class="rail-state-action" onClick={() => props.onNewSession(props.group.id)}>
+              <button class="rail-state-action" onClick={() => props.onNewSession()}>
                 Start one
               </button>
             </p>
@@ -77,9 +79,13 @@ export function ProjectBlock(props: {
             )}
           </For>
 
-          <Show when={slice().hiddenCount > 0}>
-            <button class="rail-more" onClick={() => props.onShowMore(props.group.id)}>
-              Show {slice().hiddenCount} more sessions
+          <Show when={label()}>
+            <button
+              class="rail-more"
+              aria-expanded={props.expanded ? "true" : "false"}
+              onClick={() => (props.expanded ? props.onShowLess(props.group.id) : props.onShowMore(props.group.id))}
+            >
+              {label()}
             </button>
           </Show>
         </Show>

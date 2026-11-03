@@ -11,9 +11,9 @@
  * en dégradé — soit 0,11 d'opacité réelle. C'est un motif de fond décoratif, pas un logo : à hauteur
  * de rail il ne se lit pas. Le fichier généré retire ces trois atténuations et fixe la couleur.
  *
- * Les trois essais précédents, pour mémoire : l'art ASCII de la CLI exige des cellules entières que le
- * navigateur ne garantit pas ; `opencode-wordmark-dark.svg` n'a pas de « v2 » ; `WordmarkV2` tel quel
- * est illisible à 16 px.
+ * **Un seul nom accessible** : relevé le 2026-11-03 dans l'arbre d'accessibilité, la marque et le
+ * logotype annonçaient tous les deux « opencode » — un lecteur d'écran disait « opencode, opencode ».
+ * Le dessin est donc **décoratif** (`aria-hidden`), et le mot porte le nom : c'est lui qu'on lit.
  */
 export function Mark(props: { size?: number }) {
   const size = () => props.size ?? 20
@@ -25,8 +25,7 @@ export function Mark(props: { size?: number }) {
       height={size()}
       viewBox="0 0 512 512"
       fill="none"
-      role="img"
-      aria-label="opencode"
+      aria-hidden="true"
     >
       <path d="M320 224V352H192V224H320Z" fill="#5A5858" />
       <path
