@@ -127,9 +127,13 @@
   --radius: var(--radius-panel);
 }
 
+
+
 * {
   box-sizing: border-box;
 }
+
+
 
 html,
 body,
@@ -138,12 +142,16 @@ body,
   margin: 0;
 }
 
+
+
 body {
   background: var(--bg-0);
   color: var(--text-1);
   font: 0.875rem/1.6 var(--font);
   -webkit-font-smoothing: antialiased;
 }
+
+
 
 button {
   font: inherit;
@@ -154,6 +162,8 @@ button {
   cursor: pointer;
 }
 
+
+
 input,
 textarea {
   font: inherit;
@@ -163,6 +173,8 @@ textarea {
   outline: none;
 }
 
+
+
 /* ---- Charpente : trois pistes, la troisième à 0 tant qu'aucune décision n'est attendue ---- */
 
 .layout {
@@ -170,6 +182,8 @@ textarea {
   grid-template-columns: 280px minmax(0, 1fr) 0px;
   height: 100vh;
 }
+
+
 
 /* ---- Zone 2 — le rail, dans l'ordre d'usage ----
 
@@ -195,6 +209,8 @@ textarea {
   border-right: 1px solid var(--line-1);
 }
 
+
+
 /* **Un seul patron de bouton** pour tout le rail : fond de surface, filet, rayon, libellé centré.
    Trois boutons qui se ressemblaient sans se ressembler (transparent, bordé, mot nu) ne se lisaient
    pas comme la même famille — et le mot nu, lui, ne se lisait pas comme un bouton du tout. */
@@ -211,15 +227,21 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .rail-button:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
 
+
+
 .rail-button.active {
   color: var(--text-1);
   border-color: var(--text-3);
 }
+
+
 
 /* 1. Nouvelle session — le geste le plus fréquent, donc **le seul bouton primaire** du rail.
    Ce qui a changé (2026-11-02) : il portait le même fond que les boutons secondaires, donc rien ne
@@ -232,6 +254,8 @@ textarea {
   flex: 0 0 auto;
   padding: 0 var(--rail-pad) 8px;
 }
+
+
 
 .new-session {
   display: flex;
@@ -252,25 +276,35 @@ textarea {
   transition: background 120ms ease;
 }
 
+
+
 .new-session:hover {
   background: var(--bluish-800);
 }
+
+
 
 .new-session:active {
   background: var(--bg-2);
   box-shadow: none;
 }
 
+
+
 .new-session:focus-visible {
   outline: 2px solid var(--text-3);
   outline-offset: 2px;
 }
+
+
 
 /* L'icône est **au-dessus** du texte dans l'ordre, comme chez DSH — le signe se lit avant le mot. */
 .new-session .glyph {
   flex: 0 0 auto;
   color: var(--text-2);
 }
+
+
 
 /* Le nom du produit, puis le **badge** qui dit de quel produit il s'agit : `HARNESS`, en capitales,
    encadré, plus petit que le nom. Relevé de DSH : `deepseek` + `HARNESS`. */
@@ -284,6 +318,8 @@ textarea {
   letter-spacing: 0.06em;
 }
 
+
+
 /* 2. Plugins — des boutons d'accès, pas un catalogue. La section n'existe que s'il y a des plugins. */
 .rail-plugins {
   flex: 0 0 auto;
@@ -294,6 +330,8 @@ textarea {
   padding: 16px var(--rail-pad) 8px;
   border-bottom: 1px solid var(--line-1);
 }
+
+
 
 /* Libellé de section du rail. Relevé sur la référence (2026-11-02) : « Workspaces » s'y lit en
    **casse de phrase**, à la taille du texte courant — pas en petites capitales. Les capitales
@@ -307,6 +345,8 @@ textarea {
   letter-spacing: 0;
   text-transform: none;
 }
+
+
 
 /* L'**entrée courte** : une ligne, un compte, un chevron. Elle remplace une liste dépliée en
    permanence — le rail appartient aux sessions, qui sont le quotidien, pas aux plugins, qu'on
@@ -323,10 +363,14 @@ textarea {
   text-align: left;
 }
 
+
+
 .rail-entry:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
+
+
 
 /* La ligne du libellé porte désormais les deux gestes — plus de chevron à faire tourner : les
    lignes par plugin ont disparu (aucune n'avait d'action), et le pli se lit à l'opacité. */
@@ -339,11 +383,15 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .rail-entry-count {
   flex: none;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+
+
 
 .rail-workspaces {
   flex: 1;
@@ -351,6 +399,8 @@ textarea {
   display: flex;
   flex-direction: column;
 }
+
+
 
 /* La ligne du libellé, qui porte les **deux gestes de premier niveau**. Au repos elle n'est qu'un
    libellé : le champ n'existe que le temps de l'action, donc il ne coûte rien (§8).
@@ -363,17 +413,23 @@ textarea {
   padding: 16px var(--rail-pad) 8px;
 }
 
+
+
 .ws-head .rail-label {
   flex: 1;
   min-width: 0;
   padding: 0;
 }
 
+
+
 .ws-actions {
   display: flex;
   align-items: center;
   gap: 2px;
 }
+
+
 
 /* Un bouton d'icône : la place d'un bouton, la discrétion d'une icône. */
 .icon-btn {
@@ -387,10 +443,14 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .icon-btn:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
+
+
 
 .ws-input {
   flex: 1;
@@ -402,6 +462,8 @@ textarea {
   color: var(--text-1);
   font-size: var(--fs-base);
 }
+
+
 
 /* ---- Le parcours de dossiers (mode « ajouter ») ----
    Il vit **sous** la ligne du libellé, dans la place de la liste : on choisit un dossier au lieu de
@@ -416,12 +478,16 @@ textarea {
   border-bottom: 1px solid var(--line-1);
 }
 
+
+
 .folder-browse-head {
   display: flex;
   align-items: center;
   gap: 4px;
   padding-bottom: 4px;
 }
+
+
 
 /* Le chemin se lit **par sa fin** : c'est le dernier segment qui distingue deux dossiers. */
 .folder-browse-path {
@@ -436,11 +502,15 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .folder-browse-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
+
+
 
 .folder-browse-row {
   display: flex;
@@ -455,15 +525,21 @@ textarea {
   text-align: left;
 }
 
+
+
 .folder-browse-row:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
 
+
+
 .folder-browse-row svg {
   flex: 0 0 auto;
   color: var(--text-3);
 }
+
+
 
 .folder-browse-name {
   flex: 1;
@@ -473,24 +549,34 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .folder-browse-empty,
 .folder-browse-error {
   margin: 4px 8px;
   font-size: var(--fs-note);
 }
 
+
+
 .folder-browse-empty {
   color: var(--text-3);
 }
+
+
 
 /* Un refus se dit : le serveur nomme la cause, l'écran la montre. */
 .folder-browse-error {
   color: var(--danger);
 }
 
+
+
 .folder-browse-choose {
   margin-top: 8px;
 }
+
+
 
 /* « voir plus » / « voir moins » : une commande discrète, alignée sur les sessions qu'elle cache.
    Le retrait suit celui des lignes (`margin-left` identique) : à 22 px alors que les sessions étaient
@@ -508,20 +594,28 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .show-more:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
 
+
+
 .show-more .glyph {
   flex: 0 0 auto;
 }
+
+
 
 /* ---- A. Une entrée de menu ---- */
 
 .nav-group {
   padding: 0 8px;
 }
+
+
 
 .nav-head {
   display: flex;
@@ -537,15 +631,21 @@ textarea {
   letter-spacing: 0.04em;
 }
 
+
+
 .nav-head:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
 
+
+
 .nav-head .glyph {
   flex: 0 0 auto;
   color: var(--text-3);
 }
+
+
 
 .nav-group-label {
   flex: 1;
@@ -555,11 +655,15 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .nav-count {
   color: var(--text-3);
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
+
+
 
 /* Le déplié reste borné : 210 entrées ne repoussent pas la liste des sessions hors de l'écran. */
 .nav-list {
@@ -570,6 +674,8 @@ textarea {
   overflow-y: auto;
   padding: 2px 0 4px 8px;
 }
+
+
 
 .nav-item {
   display: flex;
@@ -584,10 +690,14 @@ textarea {
   line-height: var(--lh-tight);
 }
 
+
+
 .nav-item:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
+
+
 
 /* Inerte : elle le montre et ne répond pas — pas de clic qui ne ferait rien. */
 .nav-item.disabled {
@@ -595,16 +705,22 @@ textarea {
   cursor: default;
 }
 
+
+
 .nav-item.disabled:hover {
   color: var(--text-2);
   background: none;
 }
+
+
 
 .nav-icon {
   display: flex;
   flex: 0 0 auto;
   color: var(--text-3);
 }
+
+
 
 .nav-label {
   flex: 1;
@@ -614,6 +730,8 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 /* ---- Le nom du produit : une seule ligne, sans logo inventé ----
    Le nom est en discussion (« opencodev2 » évoque un agent de codage) : tant qu'il n'est pas
    tranché, on n'ajoute pas de marque — on garde la place. */
@@ -621,6 +739,8 @@ textarea {
   flex: 0 0 auto;
   padding: 16px var(--rail-pad) 8px;
 }
+
+
 
 /* Le chrome ne se distingue pas par la TAILLE mais par la CASSE.
    Vu sur une capture réelle : `.wordmark` et `.sheet-title` étaient à 16 px avec 0,16em
@@ -635,6 +755,8 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 .ghost {
   color: var(--text-2);
   padding: 4px 8px;
@@ -642,14 +764,20 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .ghost:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
 
+
+
 .ghost.bordered {
   border: 1px solid var(--line-2);
 }
+
+
 
 /* La recherche du rail n'est plus un champ permanent : elle vit dans la ligne du libellé, sous
    `.ws-input`. Le bloc `.search` a été retiré avec le champ qu'il stylait. */
@@ -659,6 +787,8 @@ textarea {
   overflow-y: auto;
   padding: 0 var(--rail-pad) 12px;
 }
+
+
 
 /* ---- B. Un workspace : ce qui sépare deux lieux de travail ---- */
 
@@ -680,10 +810,14 @@ textarea {
   padding-right: 2px;
 }
 
+
+
 .workspace:hover,
 .workspace.current {
   background: var(--bg-2);
 }
+
+
 
 /* Le « … » du dossier suit la même règle que celui d'une session : sa place est réservée, il se
    révèle à l'opacité — une action qui apparaît en modifiant la grille fait bouger la ligne. */
@@ -693,14 +827,20 @@ textarea {
   line-height: 1;
 }
 
+
+
 .workspace:hover .workspace-more,
 .workspace.current .workspace-more {
   opacity: 1;
 }
 
+
+
 .workspace-menu {
   top: calc(100% - 4px);
 }
+
+
 
 .workspace-main {
   flex: 1;
@@ -723,6 +863,8 @@ textarea {
   line-height: var(--lh-tight);
 }
 
+
+
 /* **Deux glyphes dans la même boîte**, un seul visible : le dossier au repos, le chevron `▸` au
    survol, `▾` une fois déplié. Relevé sur les trois états de la référence (2026-11-02). Ils se
    superposent en `grid` sur une seule cellule : le nom ne se décale donc jamais au passage de la
@@ -734,6 +876,8 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .workspace-icon > .ws-glyph {
   grid-area: 1 / 1;
   display: flex;
@@ -741,24 +885,34 @@ textarea {
   justify-content: center;
 }
 
+
+
 .workspace-icon > .ws-glyph-chev {
   display: none;
 }
+
+
 
 .workspace:hover .workspace-icon > .ws-glyph-folder,
 .workspace.open .workspace-icon > .ws-glyph-folder {
   display: none;
 }
 
+
+
 .workspace:hover .workspace-icon > .ws-glyph-chev,
 .workspace.open .workspace-icon > .ws-glyph-chev {
   display: flex;
 }
 
+
+
 .workspace:hover .workspace-icon,
 .workspace.open .workspace-icon {
   color: var(--text-2);
 }
+
+
 
 /* Le fond de la ligne est porté par `.workspace` (voir plus haut), pas par son bouton : la pastille
    doit englober les actions de droite. */
@@ -766,6 +920,8 @@ textarea {
 .workspace.current .workspace-main {
   color: var(--text-1);
 }
+
+
 
 /* La couleur de l'icône est portée par `.workspace-icon` plus haut : la règle `.workspace .glyph`
    qui la doublait est partie avec le passage au jeu d'icônes (ADR-011) — elle fixait la couleur sur
@@ -778,10 +934,14 @@ textarea {
   opacity: 0;
 }
 
+
+
 .workspace:hover .workspace-new,
 .workspace.current .workspace-new {
   opacity: 1;
 }
+
+
 
 .workspace-label {
   flex: 1;
@@ -790,6 +950,8 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 /* Le compteur de sessions a été retiré (2026-10-15) : il occupait la place du nom pour un nombre que
    personne ne cherche. Sa règle est partie avec lui. */
@@ -801,15 +963,21 @@ textarea {
   color: var(--text-1);
 }
 
+
+
 /* Le bouton de session **reste visible** : c'est l'action qu'on vient chercher sur cette ligne, et
    la première version le montrait à l'opacité zéro — donc invisible au moment où on le cherche. */
 .workspace-new {
   color: var(--text-3);
 }
 
+
+
 .workspace:hover .workspace-new {
   color: var(--text-1);
 }
+
+
 
 /* ---- 3. Une session : nettement en retrait de son dossier ---- */
 
@@ -842,19 +1010,27 @@ textarea {
   --row-bg: var(--bg-1);
 }
 
+
+
 .row:hover {
   --row-bg: var(--bg-2);
   background: var(--bg-2);
 }
+
+
 
 .row.active {
   --row-bg: var(--bg-2);
   background: var(--bg-2);
 }
 
+
+
 .row.active .row-title {
   color: var(--text-1);
 }
+
+
 
 /* Le nom porte l'information : c'est lui qui reçoit l'infobulle, et lui que les actions recouvrent. */
 .row-main {
@@ -863,6 +1039,8 @@ textarea {
   align-items: center;
   min-width: 0;
 }
+
+
 
 /* Le nom, et le **défilement** de ce qui en dépasse.
    Un titre tronqué (`Maintenance complète Ne…`) ne dit pas de quelle session il s'agit : au survol,
@@ -880,12 +1058,16 @@ textarea {
   color: var(--text-1);
 }
 
+
+
 .row-title-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 /* Le défilement **ne démarre qu'au survol d'un titre qui déborde** (`.scrolling` n'est posé que
    si la mesure a trouvé un débordement) : une liste qu'on parcourt ne doit pas s'animer, et un
@@ -895,6 +1077,8 @@ textarea {
   text-overflow: clip;
   animation: row-scroll var(--row-scroll, 3s) ease-in-out infinite alternate;
 }
+
+
 
 @keyframes row-scroll {
   from {
@@ -906,6 +1090,8 @@ textarea {
   }
 }
 
+
+
 @media (prefers-reduced-motion: reduce) {
   .row.scrolling:hover .row-title-text {
     animation: none;
@@ -913,11 +1099,15 @@ textarea {
   }
 }
 
+
+
 .row-time {
   color: var(--text-3);
   font-size: var(--fs-note);
   font-variant-numeric: tabular-nums;
 }
+
+
 
 /* ---- L'état de la session dans le rail (ADR-013) ----
 
@@ -941,17 +1131,23 @@ textarea {
   animation: row-mark-spin 0.9s linear infinite;
 }
 
+
+
 /* `retry` n'est pas une panne : l'agent réessaie. La couleur d'attention le dit sans l'appeler
    erreur — une reprise sur limite de débit se résout seule. */
 .row-mark.retry {
   border-top-color: var(--attention);
 }
 
+
+
 @keyframes row-mark-spin {
   to {
     transform: rotate(360deg);
   }
 }
+
+
 
 /* Mouvement refusé : la marque reste, **immobile et plus contrastée**. Retirer l'animation ne doit
    pas retirer le signal — un anneau fixe dit toujours « ça tourne ». */
@@ -962,6 +1158,8 @@ textarea {
   }
 }
 
+
+
 /* `blocked` garde un **mot** : c'est le seul état qui demande une réponse, et une marque ne dirait
    pas quoi faire. Il porte la couleur d'attention, la même que la carte qu'il annonce. */
 .row-waiting {
@@ -969,6 +1167,8 @@ textarea {
   font-size: var(--fs-note);
   white-space: nowrap;
 }
+
+
 
 /* La marque de tête de `blocked` : les 16 px libérés par la suppression des icônes de session.
    C'est le seul état qui a le droit de prendre de la largeur au nom, parce que c'est le seul qui
@@ -979,6 +1179,8 @@ textarea {
   align-items: center;
   color: var(--attention);
 }
+
+
 
 /* Les actions (renommer, supprimer) se posent **par-dessus** le nom, au survol.
    Superposées et non réservées : c'est ce qui rend au titre toute sa largeur, donc sa lisibilité.
@@ -997,11 +1199,15 @@ textarea {
   pointer-events: none;
 }
 
+
+
 .row:hover .row-actions,
 .row.active .row-actions {
   opacity: 1;
   pointer-events: auto;
 }
+
+
 
 /* Le détail repliable de la ligne a été retiré (2026-10-15) avec sa flèche : il occupait une colonne
    de la grille — d'où l'heure repoussée à 39 px du bord — pour une information que l'infobulle porte
@@ -1023,6 +1229,8 @@ textarea {
   line-height: 1;
 }
 
+
+
 .row-menu {
   position: absolute;
   top: calc(100% - 2px);
@@ -1040,6 +1248,8 @@ textarea {
   box-shadow: 0 10px 24px var(--shadow-1);
 }
 
+
+
 .row-menu-item {
   padding: 8px 8px;
   border-radius: var(--radius-control);
@@ -1048,14 +1258,20 @@ textarea {
   text-align: left;
 }
 
+
+
 .row-menu-item:hover {
   background: var(--wash-4);
   color: var(--text-1);
 }
 
+
+
 .row-menu-item.danger:hover {
   color: var(--danger);
 }
+
+
 
 .rename {
   width: 100%;
@@ -1064,6 +1280,8 @@ textarea {
   border-radius: var(--radius-control);
   background: var(--bg-2);
 }
+
+
 
 /* ---- L'infobulle du rail ----
    Une seule forme pour le dossier et la session. Elle remplace l'infobulle native du navigateur,
@@ -1089,6 +1307,8 @@ textarea {
   pointer-events: none;
 }
 
+
+
 .hint-title {
   color: var(--text-1);
   font-size: var(--fs-base);
@@ -1098,6 +1318,8 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 .hint-line {
   color: var(--text-3);
   font-size: var(--fs-meta);
@@ -1106,11 +1328,15 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 .rail-foot {
   flex: 0 0 auto;
   padding: 12px var(--rail-pad) 16px;
   border-top: 1px solid var(--line-1);
 }
+
+
 
 /* Les deux accès tiennent sur **une** ligne : l'ancien pied passait à la ligne, et `settings` se
    retrouvait seul sous la pastille du dossier — lu comme une légende, pas comme un bouton. */
@@ -1119,10 +1345,14 @@ textarea {
   gap: 8px;
 }
 
+
+
 .foot-row .rail-button {
   flex: 1;
   min-width: 0;
 }
+
+
 
 .folder {
   display: flex;
@@ -1132,19 +1362,27 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .folder input {
   flex: 1;
   min-width: 0;
   color: var(--text-2);
 }
 
+
+
 .folder input::placeholder {
   color: var(--text-3);
 }
 
+
+
 .folder input:focus {
   color: var(--text-1);
 }
+
+
 
 /* Le formulaire d'identifiants vivait ici, sous la forme d'une popover accrochée au pied du rail
    (`.auth-form`, `.auth-row`). Il est descendu dans `General`, bloc *Server*, où il reprend les
@@ -1175,12 +1413,16 @@ textarea {
   height: 100%;
 }
 
+
+
 .tj {
   display: flex;
   align-items: stretch;
   flex: 1 1 auto;
   min-width: 0;
 }
+
+
 
 .tj-main {
   flex: 1 1 auto;
@@ -1189,12 +1431,16 @@ textarea {
   padding: 4px var(--gutter) 16px;
 }
 
+
+
 .tj-tools {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 0 8px;
 }
+
+
 
 .tj-toggle {
   display: flex;
@@ -1206,15 +1452,21 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .tj-toggle:hover {
   background: var(--wash-4);
   color: var(--text-1);
 }
 
+
+
 .tj-toggle.active {
   background: var(--wash-6);
   color: var(--text-1);
 }
+
+
 
 .tj-search {
   display: flex;
@@ -1226,6 +1478,8 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .tj-search input {
   width: 200px;
   border: 0;
@@ -1234,6 +1488,8 @@ textarea {
   font-size: var(--fs-meta);
   outline: none;
 }
+
+
 
 /* Le diagramme : une piste par genre, dont les barres sont placées **dans le temps**. */
 .tj-chart {
@@ -1244,11 +1500,15 @@ textarea {
   border-bottom: 1px solid var(--line-1);
 }
 
+
+
 .tj-track {
   display: flex;
   align-items: center;
   gap: 8px;
 }
+
+
 
 .tj-track-label {
   flex: none;
@@ -1258,11 +1518,15 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .tj-lane {
   position: relative;
   flex: 1;
   height: 9px;
 }
+
+
 
 .tj-bar {
   position: absolute;
@@ -1272,25 +1536,37 @@ textarea {
   min-width: 2px;
 }
 
+
+
 .bar-input {
   background: var(--fam-ask);
 }
+
+
 
 .bar-model {
   background: var(--fam-read);
 }
 
+
+
 .bar-tools {
   background: var(--fam-shell);
 }
+
+
 
 .bar-error {
   background: var(--fam-write);
 }
 
+
+
 .bar-running {
   opacity: 0.45;
 }
+
+
 
 .tj-list {
   display: flex;
@@ -1298,12 +1574,16 @@ textarea {
   padding-top: 8px;
 }
 
+
+
 .tj-turn {
   margin: 12px 0 4px;
   color: var(--text-3);
   font-size: var(--fs-meta);
   font-weight: 600;
 }
+
+
 
 .tj-row {
   display: flex;
@@ -1316,15 +1596,21 @@ textarea {
   cursor: pointer;
 }
 
+
+
 .tj-row:hover {
   background: var(--wash-2);
 }
+
+
 
 /* La ligne ouverte dans le panneau. Elle reste marquée pendant qu'on lit son détail : c'est le lien
    entre les deux colonnes — sans elle, on ne saurait plus de quelle ligne on lit le détail. */
 .tj-row.is-selected {
   background: var(--wash-5);
 }
+
+
 
 /* La marge teintée : elle dit le genre d'un coup d'œil, sans lire le badge. */
 .tj-mark {
@@ -1334,26 +1620,38 @@ textarea {
   border-radius: var(--radius-chip);
 }
 
+
+
 .row-user .tj-mark {
   background: var(--fam-ask);
 }
+
+
 
 .row-assistant .tj-mark {
   background: var(--fam-read);
 }
 
+
+
 .row-tool .tj-mark {
   background: var(--fam-shell);
 }
+
+
 
 .row-error .tj-mark {
   background: var(--danger);
 }
 
+
+
 .tj-bullet {
   flex: none;
   color: var(--text-3);
 }
+
+
 
 .tj-badge {
   flex: none;
@@ -1364,20 +1662,28 @@ textarea {
   letter-spacing: 0.06em;
 }
 
+
+
 .badge-user {
   color: var(--text-2);
   background: var(--fam-ask-wash);
 }
+
+
 
 .badge-assistant {
   color: var(--info);
   background: var(--fam-read-wash);
 }
 
+
+
 .badge-tool {
   color: var(--ok);
   background: var(--fam-shell-wash);
 }
+
+
 
 .tj-content {
   flex: 1 1 auto;
@@ -1392,6 +1698,8 @@ textarea {
   text-overflow: ellipsis;
 }
 
+
+
 /* Quand la ligne porte un résultat, le contenu garde une largeur **fixe** : le `→` tombe au même x
    sur toutes les lignes, et la colonne des résultats se lit d'un seul regard. Sans résultat, le
    contenu prend la place restante — il n'y a rien à aligner en face. */
@@ -1399,16 +1707,22 @@ textarea {
   flex: 0 0 46%;
 }
 
+
+
 .tj-content.is-empty {
   color: var(--text-3);
   font-style: italic;
 }
+
+
 
 .tj-duration {
   flex: none;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+
+
 
 /* Le résultat prend la place qui reste, et se rogne : c'est la colonne qui peut manquer. */
 .tj-result {
@@ -1420,9 +1734,13 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .tj-arrow {
   color: var(--text-3);
 }
+
+
 
 /* ---- Le panneau de détail — la colonne de droite de la vue `Trajectory` ----
 
@@ -1440,6 +1758,8 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .tj-detail-head {
   display: flex;
   align-items: center;
@@ -1447,9 +1767,13 @@ textarea {
   padding-bottom: 12px;
 }
 
+
+
 .tj-detail-title {
   color: var(--text-2);
 }
+
+
 
 .tj-detail-close {
   padding: 0 4px;
@@ -1458,9 +1782,13 @@ textarea {
   line-height: 1;
 }
 
+
+
 .tj-detail-close:hover {
   color: var(--text-1);
 }
+
+
 
 .tj-detail-tabs {
   display: flex;
@@ -1468,6 +1796,8 @@ textarea {
   margin-bottom: 12px;
   border-bottom: 1px solid var(--line-1);
 }
+
+
 
 .tj-dtab {
   margin-bottom: -1px;
@@ -1477,14 +1807,20 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .tj-dtab:hover {
   color: var(--text-1);
 }
+
+
 
 .tj-dtab.active {
   color: var(--text-1);
   border-bottom-color: var(--bluish-200);
 }
+
+
 
 /* Une ligne du panneau : le libellé à gauche, la valeur à droite. Les libellés s'alignent parce
    qu'ils font tous la même largeur — c'est la colonne qu'on descend du regard. */
@@ -1495,11 +1831,15 @@ textarea {
   padding: 4px 0;
 }
 
+
+
 .tj-field-label {
   flex: none;
   width: 92px;
   color: var(--text-3);
 }
+
+
 
 .tj-field-value {
   min-width: 0;
@@ -1507,12 +1847,16 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 .tj-field-title {
   margin: 12px 0 4px;
   color: var(--text-2);
   font-size: var(--fs-meta);
   font-weight: 600;
 }
+
+
 
 /* Les titres de section, dépliables. Le chevron tourne au lieu d'être remplacé par un autre
    caractère : l'œil suit le mouvement, il ne relit pas le mot. */
@@ -1529,9 +1873,13 @@ textarea {
   text-align: left;
 }
 
+
+
 .tj-section:hover {
   color: var(--text-1);
 }
+
+
 
 .tj-section.sub {
   margin-top: 8px;
@@ -1540,15 +1888,21 @@ textarea {
   font-weight: 400;
 }
 
+
+
 .tj-chevron {
   display: inline-block;
   color: var(--text-3);
   transition: transform 0.12s ease;
 }
 
+
+
 .tj-chevron.open {
   transform: rotate(90deg);
 }
+
+
 
 .tj-think {
   margin: 2px 0 0;
@@ -1560,6 +1914,8 @@ textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+
 
 .tj-pre {
   margin: 0;
@@ -1576,10 +1932,14 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 .tj-empty {
   margin: 0;
   color: var(--text-3);
 }
+
+
 
 .tj-schema-desc {
   margin: 0 0 8px;
@@ -1587,9 +1947,13 @@ textarea {
   line-height: var(--lh-prose);
 }
 
+
+
 .trace {
   padding: 4px var(--gutter) 16px;
 }
+
+
 
 .trace-bar {
   display: flex;
@@ -1600,11 +1964,15 @@ textarea {
   margin-bottom: 8px;
 }
 
+
+
 .trace-title {
   color: var(--text-1);
   font-weight: 600;
   font-size: var(--fs-note);
 }
+
+
 
 .trace-subtitle {
   color: var(--text-3);
@@ -1614,6 +1982,8 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .trace-filter {
   padding: 4px 8px;
   border-radius: var(--radius-control);
@@ -1621,15 +1991,21 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .trace-filter:hover {
   background: var(--wash-4);
   color: var(--text-1);
 }
 
+
+
 .trace-filter.active {
   background: var(--wash-4);
   color: var(--text-1);
 }
+
+
 
 .trace-lines {
   display: flex;
@@ -1642,6 +2018,8 @@ textarea {
   line-height: var(--lh-prose);
 }
 
+
+
 .trace-line {
   display: flex;
   align-items: baseline;
@@ -1649,10 +2027,14 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 /* Le thinking et le step s'effacent : ils encadrent le travail, ils ne le sont pas. */
 .trace-line.dim {
   opacity: 0.55;
 }
+
+
 
 .trace-clock {
   flex: none;
@@ -1660,12 +2042,16 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .trace-glyph {
   flex: none;
   width: 1.2em;
   text-align: center;
   color: var(--text-2);
 }
+
+
 
 .trace-text {
   flex: 1;
@@ -1675,28 +2061,40 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 .trace-dur {
   flex: none;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 
+
+
 /* La couleur dit l'issue, et **seulement** l'issue. */
 .tone-error {
   color: var(--danger);
 }
 
+
+
 .tone-warning {
   color: var(--warn);
 }
+
+
 
 .tone-success {
   color: var(--ok);
 }
 
+
+
 .tone-suggestion {
   color: var(--info);
 }
+
+
 
 .trace-empty {
   margin: 0;
@@ -1704,6 +2102,8 @@ textarea {
   font-size: var(--fs-meta);
   font-style: italic;
 }
+
+
 
 /* ---- La barre de navigation du rail — les trois portes de l'écran (Session, Config, Logs).
 
@@ -1718,6 +2118,8 @@ textarea {
   margin-top: 12px;
 }
 
+
+
 .rail-nav .nav-item {
   flex: 1;
   padding: 8px 8px;
@@ -1727,15 +2129,21 @@ textarea {
   text-align: center;
 }
 
+
+
 .rail-nav .nav-item:hover {
   background: var(--wash-4);
   color: var(--text-1);
 }
 
+
+
 .rail-nav .nav-item.active {
   background: var(--wash-4);
   color: var(--text-1);
 }
+
+
 
 /* Poignée de glissement : bande de préhension **invisible** chez DSH. */
 
@@ -1749,9 +2157,13 @@ textarea {
   z-index: 5;
 }
 
+
+
 .grip:hover {
   background: var(--line-2);
 }
+
+
 
 /* ---- Zone 3 et 4 — la conversation ---- */
 
@@ -1762,6 +2174,8 @@ textarea {
   height: 100vh;
 }
 
+
+
 .thread-head {
   display: flex;
   align-items: center;
@@ -1769,19 +2183,27 @@ textarea {
   padding: 12px var(--gutter) 0;
 }
 
+
+
 .notice {
   font-size: var(--fs-base);
   color: var(--attention);
 }
 
+
+
 .notice.bad {
   color: var(--danger);
 }
+
+
 
 .scroll {
   flex: 1;
   overflow-y: auto;
 }
+
+
 
 .transcript {
   max-width: var(--measure);
@@ -1795,12 +2217,16 @@ textarea {
   gap: 24px;
 }
 
+
+
 .empty {
   max-width: var(--measure);
   margin: 0 auto;
   padding: 32px var(--gutter);
   color: var(--text-3);
 }
+
+
 
 /* ---- L'accueil, quand aucune session n'est ouverte ----
 
@@ -1822,6 +2248,8 @@ textarea {
   padding: 32px var(--gutter);
 }
 
+
+
 .home-inner {
   width: 100%;
   max-width: 720px;
@@ -1829,6 +2257,8 @@ textarea {
   flex-direction: column;
   gap: 16px;
 }
+
+
 
 .home-title {
   margin: 0;
@@ -1839,6 +2269,8 @@ textarea {
   text-align: center;
 }
 
+
+
 .home-sub {
   margin: 8px 0 0;
   color: var(--text-3);
@@ -1846,12 +2278,16 @@ textarea {
   text-align: center;
 }
 
+
+
 /* Le dossier : une **pastille**. Il se change rarement, et une fois choisi il ne dispute pas la
    vedette au champ — c'est le champ, le geste. */
 .home-picks {
   display: flex;
   justify-content: center;
 }
+
+
 
 /* ---- Le sélecteur de dossier — la **pastille**, pas un champ ----
 
@@ -1869,6 +2305,8 @@ textarea {
   max-width: 100%;
 }
 
+
+
 /* La pastille : une icône, le nom, un chevron. Le nom est le seul élément clair — c'est lui qui
    porte l'information, le reste n'est que l'enveloppe. */
 .folder-trigger {
@@ -1885,14 +2323,20 @@ textarea {
   text-align: left;
 }
 
+
+
 .folder-trigger:hover {
   background: var(--wash-3);
   color: var(--text-2);
 }
 
+
+
 .folder-trigger[aria-expanded="true"] {
   border-color: var(--text-3);
 }
+
+
 
 .folder-name {
   min-width: 0;
@@ -1902,6 +2346,8 @@ textarea {
   color: var(--text-1);
   font-weight: 500;
 }
+
+
 
 /* La liste est `fixed`, positionnée en JS depuis le rectangle du déclencheur : le pied du rail est
    près du bord, et un popup ancré en `absolute` y serait rogné par le conteneur qui défile. */
@@ -1915,10 +2361,14 @@ textarea {
   box-shadow: 0 14px 34px var(--shade-3);
 }
 
+
+
 .folder-list {
   max-height: 320px;
   overflow-y: auto;
 }
+
+
 
 .folder-row {
   display: flex;
@@ -1931,9 +2381,13 @@ textarea {
   cursor: pointer;
 }
 
+
+
 .folder-row.is-active {
   background: var(--wash-4);
 }
+
+
 
 .folder-row-name {
   flex: 1;
@@ -1944,11 +2398,15 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 /* Le dossier courant s'allume, et la coche le dit sans qu'on ait à comparer les lignes. */
 .folder-row.is-current .folder-row-name {
   color: var(--text-1);
   font-weight: 600;
 }
+
+
 
 .folder-sep {
   height: 1px;
@@ -1956,9 +2414,13 @@ textarea {
   background: var(--line-1);
 }
 
+
+
 .folder-add {
   color: var(--text-2);
 }
+
+
 
 .folder-plus {
   flex: none;
@@ -1969,12 +2431,16 @@ textarea {
   font-size: var(--fs-title);
 }
 
+
+
 .folder-add-row {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
 }
+
+
 
 .folder-add-input {
   flex: 1;
@@ -1986,13 +2452,19 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .folder-add-input:focus {
   outline: none;
 }
 
+
+
 .folder-add-input::placeholder {
   color: var(--text-3);
 }
+
+
 
 /* Le filtre : la **première ligne** du menu, comme dans le `Picker`. Il ne coûte rien au repos —
    il n'existe que la liste ouverte — et il prend le focus, ce qui laisse taper tout de suite. */
@@ -2007,13 +2479,19 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .folder-filter:focus {
   outline: none;
 }
 
+
+
 .folder-filter::placeholder {
   color: var(--text-3);
 }
+
+
 
 /* Aucun dossier ne correspond : le **dire**. Une liste vide sans mot laisse croire à une panne. */
 .folder-empty {
@@ -2022,6 +2500,8 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .home-composer {
   padding: 12px 12px;
   border: 1px solid var(--line-2);
@@ -2029,9 +2509,13 @@ textarea {
   background: var(--bg-1);
 }
 
+
+
 .home-composer:focus-within {
   border-color: var(--text-3);
 }
+
+
 
 .turn {
   display: flex;
@@ -2043,13 +2527,19 @@ textarea {
   gap: 0;
 }
 
+
+
 /* Le **premier** bloc d'un tour ne prend pas d'air au-dessus de lui : la frontière de tour (26 px,
-   `.transcript { gap }`) le porte déjà. `.reasoning` en met 8 px pour se détacher d'une ligne
+   `.transcript { gap }
+
+`) le porte déjà. `.reasoning` en met 8 px pour se détacher d'une ligne
    d'action qui le précède — quand il ouvre le tour, il n'y a rien à détacher, et l'air s'ajoutait à
    celui de la frontière. Mesuré avant : 34 px entre la dernière ligne d'injections et le thinking. */
 .turn > :first-child {
   margin-top: 0;
 }
+
+
 
 /* Un tour utilisateur qui finit sur ses injections finit sur une **note**, pas sur du travail : la
    frontière de tour entière (26 px) n'a pas lieu d'être entre une note et ce qu'elle annonce.
@@ -2058,14 +2548,20 @@ textarea {
   margin-bottom: -16px;
 }
 
+
+
 .part {
   margin: 0;
 }
+
+
 
 .part.text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+
 
 /* Prompt de l'utilisateur : le seul texte qu'il a écrit, donc une surface à lui. Le texte est rendu
    en markdown — les retours à la ligne qu'il a marqués passent par des **sauts durs** (`  ` ou `\`),
@@ -2076,6 +2572,8 @@ textarea {
   margin: 0 0 16px;
 }
 
+
+
 /* Quand les injections suivent, la carte est suivie de sa rangée d'action : les injections se posent
    donc **sous cette rangée**, à 4 px — et cette bande de 27 px n'est pas du vide, elle porte le
    geste de copie. Choix de l'utilisateur (2026-10-17) : « mieux vaut descendre un peu le bloc
@@ -2083,6 +2581,8 @@ textarea {
 .prompt-block:has(+ .injections) {
   margin-bottom: 4px;
 }
+
+
 
 .prompt {
   padding: 12px 16px;
@@ -2092,9 +2592,13 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 .prompt .md {
   gap: 8px;
 }
+
+
 
 /* L'action termine la lecture **sous la carte**, alignée à droite — sa place d'origine. Quand des
    injections suivent, c'est le **bloc d'injections qui descend** de la hauteur de cette rangée : la
@@ -2105,6 +2609,8 @@ textarea {
   justify-content: flex-end;
   margin-top: 4px;
 }
+
+
 
 /* La bande de l'action sépare la carte de ses injections : elle n'est plus recouverte, donc plus rien
    à réserver sur la ligne d'injections. */
@@ -2118,24 +2624,34 @@ textarea {
   border-radius: var(--radius-chip);
 }
 
+
+
 .copy-icon:hover {
   color: var(--text-1);
   background: var(--wash-3);
 }
 
+
+
 .copy-icon.done {
   color: var(--text-1);
 }
 
+
+
 .copy-icon.failed {
   color: var(--danger);
 }
+
+
 
 /* ---- Contexte injecté : une ligne de confiance, pas de lecture ---- */
 
 .injections {
   align-self: stretch;
 }
+
+
 
 .injections-head {
   display: flex;
@@ -2152,14 +2668,20 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .injections-head:hover {
   background: var(--wash-2);
   color: var(--text-2);
 }
 
+
+
 .injections-title {
   color: var(--text-2);
 }
+
+
 
 .injections-meta {
   flex: 1;
@@ -2169,12 +2691,16 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .injections-list {
   list-style: none;
   margin: 8px 0 12px;
   padding: 0 0 0 12px;
   border-left: 1px solid var(--line-2);
 }
+
+
 
 .injections-list li {
   display: grid;
@@ -2186,6 +2712,8 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 .inj-label {
   min-width: 0;
   overflow: hidden;
@@ -2193,10 +2721,14 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .inj-detail {
   margin-left: 8px;
   color: var(--text-3);
 }
+
+
 
 /* Barre de proportion : trois pixels suffisent à montrer qui prend la place. */
 .inj-bar {
@@ -2206,11 +2738,15 @@ textarea {
   overflow: hidden;
 }
 
+
+
 .inj-bar > span {
   display: block;
   height: 100%;
   background: var(--text-3);
 }
+
+
 
 .inj-size {
   text-align: right;
@@ -2218,20 +2754,28 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .inj-trunc {
   margin-left: 8px;
   color: var(--attention);
 }
+
+
 
 /* Forme « sources » : des chemins, pas des volumes — donc une seule colonne et une police de code. */
 .injections-list.sources li {
   grid-template-columns: minmax(0, 1fr);
 }
 
+
+
 /* Forme « tirs » : un nom puis sa condition, sans barre ni taille — deux colonnes suffisent. */
 .injections-list.firings li {
   grid-template-columns: minmax(0, 1fr) auto;
 }
+
+
 
 .inj-path {
   min-width: 0;
@@ -2243,9 +2787,13 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 .part.file {
   display: inline-flex;
 }
+
+
 
 .chip {
   display: inline-flex;
@@ -2258,12 +2806,16 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .chip img {
   width: 22px;
   height: 22px;
   object-fit: cover;
   border-radius: var(--radius-control);
 }
+
+
 
 .chip-name {
   max-width: 220px;
@@ -2272,18 +2824,26 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .chip-size {
   color: var(--text-3);
 }
+
+
 
 .chip-x {
   color: var(--text-3);
   line-height: 1;
 }
 
+
+
 .chip-x:hover {
   color: var(--danger);
 }
+
+
 
 /* Action de l'agent : une ligne discrète. */
 
@@ -2302,15 +2862,21 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .tool-line:hover {
   background: var(--wash-2);
   color: var(--text-1);
 }
 
+
+
 .tool-name {
   font-family: var(--mono);
   font-size: var(--fs-base);
 }
+
+
 
 /* Icône d'outil : même teinte que le nom, s'éclaircit avec la ligne. */
 .tool-icon {
@@ -2319,9 +2885,13 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .tool-line:hover .tool-icon {
   color: var(--text-2);
 }
+
+
 
 .tool-title {
   flex: 1;
@@ -2332,6 +2902,8 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .tool-state {
   /* Le spinner et le mot se suivent dans la même ligne d'état. */
   display: inline-flex;
@@ -2339,6 +2911,8 @@ textarea {
   gap: 4px;
   color: var(--text-3);
 }
+
+
 
 /* Le chevron **tourne**, il n'est jamais remplacé par un autre dessin (ADR-011). Deux glyphes de
    texte pour un même état — `▸` et `▾` — étaient deux formes à maintenir pour une information, et
@@ -2351,9 +2925,13 @@ textarea {
   transition: transform 120ms ease;
 }
 
+
+
 .chev.open {
   transform: rotate(90deg);
 }
+
+
 
 /* Le chevron n'apparaît qu'au survol ou déplié : la ligne reste nue au repos, mais l'ouverture
    reste découvrable. */
@@ -2362,15 +2940,21 @@ textarea {
   opacity: 0;
 }
 
+
+
 .tool-line:hover .tool-chev,
 .tool.open .tool-chev {
   opacity: 1;
 }
 
+
+
 .tool.failed .tool-name,
 .tool.failed .tool-state {
   color: var(--danger);
 }
+
+
 
 /* ---- Une délégation à un sous-agent (ADR-012) ----
 
@@ -2383,6 +2967,8 @@ textarea {
   padding-left: 12px;
 }
 
+
+
 .subtask-line {
   display: flex;
   align-items: center;
@@ -2394,9 +2980,13 @@ textarea {
   text-align: left;
 }
 
+
+
 .subtask-line:hover {
   color: var(--text-1);
 }
+
+
 
 /* Le nom de l'agent ne se confond pas avec la description : c'est **qui** travaille, pas ce qu'il
    fait. La chasse fixe le détache sans couleur ni graisse — la règle monochrome tient. */
@@ -2406,12 +2996,16 @@ textarea {
   font-family: var(--mono);
 }
 
+
+
 .subtask-description {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 /* Le prompt complet, derrière le pli : le texte réellement envoyé au sous-agent. */
 .subtask-prompt {
@@ -2421,6 +3015,8 @@ textarea {
   line-height: var(--lh-prose);
   white-space: pre-wrap;
 }
+
+
 
 /* ---- Les sous-agents d'une session, et le chemin pour en revenir (ADR-012) ----
 
@@ -2432,6 +3028,8 @@ textarea {
   padding: 0 var(--gutter);
 }
 
+
+
 .subagents-head {
   display: flex;
   align-items: center;
@@ -2442,19 +3040,27 @@ textarea {
   text-align: left;
 }
 
+
+
 .subagents-head:hover {
   color: var(--text-1);
 }
 
+
+
 .subagents-count {
   min-width: 0;
 }
+
+
 
 .subagents-list {
   list-style: none;
   margin: 4px 0 0;
   padding: 0 0 0 24px;
 }
+
+
 
 .subagent-row {
   display: flex;
@@ -2467,9 +3073,13 @@ textarea {
   text-align: left;
 }
 
+
+
 .subagent-row:hover {
   color: var(--text-1);
 }
+
+
 
 .subagent-title {
   min-width: 0;
@@ -2478,6 +3088,8 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 /* L'agent se lit après le titre : d'abord **ce dont on parle**, ensuite qui l'exécute. */
 .subagent-agent {
   flex: 0 0 auto;
@@ -2485,6 +3097,8 @@ textarea {
   font-family: var(--mono);
   font-size: var(--fs-meta);
 }
+
+
 
 /* Le fil d'Ariane. Il n'existe que sur une session enfant : c'est la seule chose qui distingue
    l'écran d'un sous-agent de celui de son parent, et sans lui on répondrait au mauvais. */
@@ -2499,14 +3113,20 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .breadcrumb:hover {
   color: var(--text-1);
 }
+
+
 
 /* Le chevron pointe **à gauche** : on remonte, on n'ouvre pas. Même forme, autre angle. */
 .breadcrumb .chev {
   transform: rotate(180deg);
 }
+
+
 
 .breadcrumb-label {
   min-width: 0;
@@ -2517,11 +3137,15 @@ textarea {
 
 
 
+
+
 .tool-detail {
   margin: 2px 0 8px;
   padding-left: 12px;
   border-left: 1px solid var(--line-2);
 }
+
+
 
 .tool-detail pre {
   margin: 8px 0;
@@ -2537,19 +3161,27 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 .tool-detail pre.out {
   color: var(--text-1);
 }
 
+
+
 .tool-detail pre.err {
   color: var(--danger);
 }
+
+
 
 .error {
   margin: 8px 0;
   color: var(--danger);
   font-size: var(--fs-base);
 }
+
+
 
 /* La réflexion de l'agent : secondaire par nature, donc repliée, dans la même grammaire que les
    actions. Nommée en français — `reasoning` n'est pas un mot d'écran. */
@@ -2567,10 +3199,14 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .reasoning-line:hover {
   background: var(--wash-2);
   color: var(--text-2);
 }
+
+
 
 /* Le thinking **ouvre** un bloc : il se détache de ce qui précède par un peu d'air, là où deux lignes
    d'action se suivent au ras (1px de padding chacune). L'air est au-dessus, jamais en dessous : le
@@ -2578,6 +3214,8 @@ textarea {
 .reasoning {
   margin-top: 8px;
 }
+
+
 
 .reasoning-text {
   margin: 2px 0 8px;
@@ -2588,6 +3226,8 @@ textarea {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+
 
 /* ---- Le fil par étapes : la prose se lit, le travail se vérifie ----
 
@@ -2601,6 +3241,8 @@ textarea {
      séparer. Un `gap` ici ajoutait de l'air entre **chaque** appel d'outil. */
   gap: 0;
 }
+
+
 
 .step-head {
   display: flex;
@@ -2616,15 +3258,21 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .step-head:hover {
   background: var(--wash-2);
   color: var(--text-2);
 }
 
+
+
 .step-summary {
   flex: 1;
   min-width: 0;
 }
+
+
 
 .step-body {
   display: flex;
@@ -2634,19 +3282,27 @@ textarea {
   border-left: 1px solid var(--line-2);
 }
 
+
+
 /* La prose de l'agent — la seule chose écrite *pour être lue*, donc au corps le plus grand. */
 .prose {
   margin: 8px 0 4px;
 }
 
+
+
 .prose p {
   margin: 0;
 }
+
+
 
 /* Un texte injecté ou écarté n'est pas une réponse : il le dit avant de se lire. */
 .prose.tagged .part.text {
   color: var(--text-3);
 }
+
+
 
 .prose-tag {
   display: block;
@@ -2654,6 +3310,8 @@ textarea {
   color: var(--text-3);
   text-transform: lowercase;
 }
+
+
 
 /* Les ±lignes d'une écriture, et le volume d'une sortie seulement quand elle est bornée. */
 .tool-diff {
@@ -2663,22 +3321,30 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .tool-size {
   font-size: var(--fs-meta);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .tool-line,
 .reasoning-line {
   font-size: var(--fs-note);
 }
+
+
 
 .reasoning-time {
   font-size: var(--fs-meta);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+
+
 
 .tool-reveal {
   display: block;
@@ -2691,14 +3357,20 @@ textarea {
   border-radius: var(--radius-control);
 }
 
+
+
 .tool-reveal:hover {
   background: var(--wash-2);
 }
+
+
 
 /* Un patch est un contenu : les fichiers changés, jamais un état interne. */
 .patch .tool-line {
   color: var(--text-2);
 }
+
+
 
 .patch-files {
   display: flex;
@@ -2710,6 +3382,8 @@ textarea {
   border-left: 1px solid var(--line-2);
 }
 
+
+
 .patch-files li {
   display: flex;
   align-items: baseline;
@@ -2718,6 +3392,8 @@ textarea {
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
+
+
 
 /* Une borne du récit : une compaction (coupe franche) ou la relance d'une tentative échouée. */
 .boundary {
@@ -2730,6 +3406,8 @@ textarea {
   text-transform: lowercase;
 }
 
+
+
 .boundary::before,
 .boundary::after {
   content: "";
@@ -2737,6 +3415,8 @@ textarea {
   height: 1px;
   background: var(--line-2);
 }
+
+
 
 /* ---- La question de l'agent — le seul contrôle du fil ----
 
@@ -2752,6 +3432,8 @@ textarea {
   gap: 8px;
 }
 
+
+
 .question-head {
   font-size: var(--fs-meta);
   color: var(--text-3);
@@ -2759,11 +3441,15 @@ textarea {
   letter-spacing: 0.04em;
 }
 
+
+
 .question-text {
   margin: 0;
   font-size: var(--fs-base);
   color: var(--text-1);
 }
+
+
 
 /* Les options sont des boutons : deux à cinq choix de un à cinq mots, tous lisibles d'un coup. */
 .question-options {
@@ -2771,6 +3457,8 @@ textarea {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+
 
 .question-option {
   display: flex;
@@ -2784,24 +3472,34 @@ textarea {
   border-radius: var(--radius-control);
 }
 
+
+
 .question-option:hover {
   background: var(--wash-2);
 }
+
+
 
 .question-option.picked {
   border-color: var(--text-1);
   background: var(--wash-4);
 }
 
+
+
 .question-label {
   font-size: var(--fs-note);
   color: var(--text-1);
 }
 
+
+
 .question-hint {
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
+
+
 
 .question-custom {
   width: 100%;
@@ -2813,15 +3511,21 @@ textarea {
   border-radius: var(--radius-control);
 }
 
+
+
 .question-actions {
   display: flex;
   gap: 8px;
 }
 
+
+
 .question-actions .primary:disabled {
   opacity: 0.5;
   cursor: default;
 }
+
+
 
 /* ---- Copier : une action de lecture, jamais au repos ----
 
@@ -2839,30 +3543,42 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .copy:hover {
   background: var(--wash-2);
   color: var(--text-2);
 }
+
+
 
 .copy.done {
   color: var(--text-1);
   border-color: var(--text-1);
 }
 
+
+
 .copy.failed {
   color: var(--danger);
   border-color: var(--danger);
 }
+
+
 
 /* Dans une liste de chemins : caché au repos, révélé au survol de la ligne qui porte le chemin. */
 .patch-files .copy {
   opacity: 0;
 }
 
+
+
 .patch-files li:hover .copy,
 .patch-files .copy:focus-visible {
   opacity: 1;
 }
+
+
 
 /* Dans le détail d'un outil, le panneau **est** déjà le dépli : l'action n'y est donc pas au repos. */
 .tool-tools {
@@ -2872,14 +3588,20 @@ textarea {
   margin: 8px 0 0;
 }
 
+
+
 .tool-tools .tool-reveal {
   margin: 0;
 }
+
+
 
 .patch-path {
   flex: 1;
   min-width: 0;
 }
+
+
 
 /* ---- Le champ et son calque (§13.2) ----
 
@@ -2896,6 +3618,8 @@ textarea {
   position: relative;
 }
 
+
+
 .composer-input,
 .composer-markup {
   font-family: inherit;
@@ -2908,6 +3632,8 @@ textarea {
   word-break: break-word;
   tab-size: 4;
 }
+
+
 
 .composer-input {
   position: relative;
@@ -2934,10 +3660,14 @@ textarea {
   caret-color: var(--text-1);
 }
 
+
+
 .composer-input::selection {
   background: var(--text-1);
   color: transparent;
 }
+
+
 
 .composer-markup {
   position: absolute;
@@ -2946,17 +3676,37 @@ textarea {
   pointer-events: none;
 }
 
+
+
 /* La couleur seule : rien qui touche à la largeur ou à la hauteur, sinon le curseur décroche. Le
    soulignement d'un lien est admis, il ne change pas les métriques. */
 .mk-plain { color: var(--text-1); }
+
+
 .mk-marker { color: var(--text-3); }
+
+
 .mk-heading { color: var(--text-1); }
+
+
 .mk-code { color: var(--text-1); }
+
+
 .mk-block { color: var(--text-2); }
+
+
 .mk-quote { color: var(--text-2); }
+
+
 .mk-link { color: var(--text-1); text-decoration: underline; }
+
+
 .mk-strong { color: var(--text-1); }
+
+
 .mk-em { color: var(--text-2); }
+
+
 
 /* ---- Le badge de type d'un document (§14) ----
 
@@ -2974,24 +3724,46 @@ textarea {
   border-radius: var(--radius-chip);
 }
 
+
+
 .doc-code { color: var(--info); background: var(--fam-read-wash); }
+
+
 .doc-markup { color: var(--text-2); background: var(--fam-goal-wash); }
+
+
 .doc-style { color: var(--fam-search); background: #22d3ee1f; }
+
+
 .doc-data { color: var(--warn); background: #f7ad311f; }
+
+
 .doc-docs { color: var(--text-2); background: var(--wash-6); }
+
+
 .doc-shell { color: var(--ok); background: var(--fam-shell-wash); }
+
+
 .doc-media { color: var(--fam-web); background: #a371f71f; }
+
+
 .doc-other { color: var(--text-3); background: var(--wash-4); }
+
+
 
 .docs-list li {
   align-items: center;
 }
+
+
 
 /* ---- Zone 4 — saisie ---- */
 
 .composer {
   padding: 0 var(--gutter) 24px;
 }
+
+
 
 /* **Reproduit de DSH** (relevé à l'écran, 2026-10-15) : la boîte de saisie est un rectangle très
    arrondi, **sans filet visible**, posé sur le fond de page ; les gestes qu'elle porte sont des
@@ -3006,6 +3778,8 @@ textarea {
   border-radius: var(--radius-panel);
 }
 
+
+
 .pending {
   display: flex;
   flex-wrap: wrap;
@@ -3014,6 +3788,8 @@ textarea {
   margin: 0 0 8px;
   padding: 0;
 }
+
+
 
 /* Ce bloc ne fixe **plus** de plafond.
    Mesuré : malgré `field-sizing: content`, le champ s'arrêtait à 200 px — `.composer textarea` est
@@ -3026,9 +3802,13 @@ textarea {
   resize: none;
 }
 
+
+
 .composer textarea::placeholder {
   color: var(--text-3);
 }
+
+
 
 .composer-bar {
   display: flex;
@@ -3036,9 +3816,13 @@ textarea {
   gap: 8px;
 }
 
+
+
 .composer-bar .spacer {
   flex: 1;
 }
+
+
 
 /* Le geste d'attache : un **cercle**, comme chez DSH, et une **icône dessinée**.
    Il portait le caractère texte `+` : sa taille et son centrage dépendaient de la police, et à
@@ -3054,10 +3838,14 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 .attach:hover {
   background: var(--wash-4);
   color: var(--text-1);
 }
+
+
 
 /* Masqué par la classe, jamais par `style="display:none"` : un champ en display:none
    n'est pas remplissable, alors qu'un champ clippé l'est. */
@@ -3069,6 +3857,8 @@ textarea {
   pointer-events: none;
 }
 
+
+
 .primary {
   padding: 8px 16px;
   border-radius: var(--radius-control);
@@ -3077,10 +3867,14 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .primary:disabled {
   opacity: 0.3;
   cursor: default;
 }
+
+
 
 /* ---- Les deux choix de la saisie : le modèle et l'agent du prochain message ----
 
@@ -3095,9 +3889,13 @@ textarea {
   min-width: 0;
 }
 
+
+
 .composer-picks .pick {
   min-width: 0;
 }
+
+
 
 .composer-picks .pick-trigger {
   border: 0;
@@ -3108,16 +3906,22 @@ textarea {
   max-width: 200px;
 }
 
+
+
 .composer-picks .pick-trigger:hover {
   background: var(--wash-4);
   color: var(--text-1);
 }
+
+
 
 .composer-picks .pick-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 /* Le bouton d'envoi, réduit à une flèche : le sens dit l'action, sans mot. */
 /* L'envoi est un **cercle**, comme chez DSH : c'est la forme du geste, et elle se distingue au premier
@@ -3132,10 +3936,14 @@ textarea {
   color: var(--bg-0);
 }
 
+
+
 .send:disabled {
   opacity: 0.3;
   cursor: default;
 }
+
+
 
 /* Le même bouton, en **arrêt** (ADR-013). Même taille, même place : la cible ne bouge pas, donc le
    geste qui a envoyé est le geste qui interrompt. Le carré plein est la seule forme pleine du jeu —
@@ -3145,9 +3953,13 @@ textarea {
   color: var(--bg-0);
 }
 
+
+
 .send.stop:hover {
   background: var(--text-1);
 }
+
+
 
 /* ---- Le trait de bord du composeur (ADR-013) ----
 
@@ -3171,6 +3983,8 @@ textarea {
   animation: composer-sweep 1.4s ease-in-out infinite;
 }
 
+
+
 @keyframes composer-sweep {
   from {
     background-position: -40% 0;
@@ -3181,6 +3995,8 @@ textarea {
   }
 }
 
+
+
 /* Mouvement refusé : on **remplace** le balayage par un bord fixe, on ne le supprime pas — retirer
    le seul signal dirait que rien ne tourne. */
 @media (prefers-reduced-motion: reduce) {
@@ -3190,6 +4006,8 @@ textarea {
     background-color: var(--text-2);
   }
 }
+
+
 
 /* ---- La barre de statistiques, sous le champ (§10) ----
 
@@ -3211,6 +4029,8 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 /* La ligne d'activité sous le composeur a été **supprimée** (ADR-013) : elle dupliquait le rail, et
    elle vivait là où l'œil se pose après avoir écrit — le pire endroit pour un élément permanent.
    L'état se lit maintenant dans le rail (marque animée) et dans le champ lui-même (invite + trait
@@ -3219,6 +4039,8 @@ textarea {
 .composer-stats .stat {
   white-space: nowrap;
 }
+
+
 
 /* ---- La liste de suggestions du champ (`/` et `@`) ----
 
@@ -3236,6 +4058,8 @@ textarea {
   border-bottom: 1px solid var(--line-2);
 }
 
+
+
 .suggest-row {
   display: flex;
   align-items: baseline;
@@ -3248,9 +4072,13 @@ textarea {
   color: var(--text-1);
 }
 
+
+
 .suggest-row.is-active {
   background: var(--wash-4);
 }
+
+
 
 .suggest-name {
   flex: none;
@@ -3259,6 +4087,8 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 .suggest-detail {
   flex: 1;
@@ -3269,6 +4099,8 @@ textarea {
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+
 
 /* ---- Une source d'instructions, dépliée ----
 
@@ -3283,6 +4115,8 @@ textarea {
   text-align: left;
 }
 
+
+
 .inj-chev {
   flex: none;
   /* Plus de largeur fixe **et plus de `font-size`** : la boîte contenait un caractère (`▸`), donc sa
@@ -3292,11 +4126,15 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .inj-source-body {
   margin: 4px 0 8px 16px;
   padding-left: 12px;
   border-left: 1px solid var(--line-2);
 }
+
+
 
 .inj-source-path {
   margin: 0 0 8px;
@@ -3305,12 +4143,16 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 .inj-source-empty {
   margin: 0;
   font-size: var(--fs-meta);
   color: var(--text-3);
   font-style: italic;
 }
+
+
 
 .inj-source-text {
   max-height: 260px;
@@ -3326,6 +4168,8 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 /* ---- La décision en attente, posée au-dessus du champ (zone 4) ----
 
    Elle vivait dans un tiroir droit, avec sa colonne, son en-tête et son bouton de fermeture. Le
@@ -3338,6 +4182,8 @@ textarea {
 .permission-title {
   font-size: var(--fs-base);
 }
+
+
 
 /* Le motif, **borné**. Mesuré sur une vraie demande `bash` (2026-11-02) : sept lignes de commande
    faisaient une carte de **230 px** au-dessus du champ de saisie, poussant la conversation hors de
@@ -3358,17 +4204,23 @@ textarea {
   line-height: var(--lh-normal);
 }
 
+
+
 .permission-patterns li {
   padding: 2px 0;
   /* Un chemin ou une commande ne se coupe pas au hasard des mots : il n'en a pas. */
   overflow-wrap: anywhere;
 }
 
+
+
 .permission-count {
   margin-top: 4px;
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+
 
 .permission-actions {
   display: flex;
@@ -3377,14 +4229,7 @@ textarea {
   margin-top: 12px;
 }
 
-/* ---- Feuille de configuration : posée sur la conversation, ouverte à la demande ---- */
 
-.sheet-scrim {
-  position: fixed;
-  inset: 0;
-  background: var(--overlay-1);
-  z-index: 20;
-}
 
 .sheet {
   position: fixed;
@@ -3402,93 +4247,7 @@ textarea {
   overflow: hidden;
 }
 
-.sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 16px 12px;
-  border-bottom: 1px solid var(--line-1);
-}
 
-/* Même règle que le nom du produit : étiquette de fenêtre, pas titre de contenu. */
-.sheet-title {
-  font-size: var(--fs-base);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-2);
-}
-
-.sheet-body {
-  overflow-y: auto;
-  padding: 8px 16px 16px;
-}
-
-.sheet-section {
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line-1);
-}
-
-.sheet-section:last-child {
-  border-bottom: 0;
-}
-
-/* Le titre d'un **bloc** — « Defaults », « Workspace », « Identity ».
-   Il se lit comme `--fs-meta` (12) et pas comme `--fs-title` (16) : la feuille porte déjà un titre
-   (« settings », 14, `--fs-base`), et un sous-titre plus grand que celui qu'il sous-titre retourne
-   la hiérarchie. C'est la règle du chrome de CIBLE §5 — moins contrasté, plus espacé, jamais plus
-   grand que le contenu qu'il encadre. Même traitement que `.rail-label`. */
-.sheet-section h2 {
-  margin: 0 0 8px;
-  font-size: var(--fs-meta);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-
-.sheet-note {
-  margin: 0 0 8px;
-  color: var(--text-2);
-  font-size: var(--fs-base);
-}
-
-.sheet-lines {
-  display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 0;
-  font-size: var(--fs-base);
-}
-
-.sheet-lines dt {
-  color: var(--text-3);
-}
-
-.sheet-lines dd {
-  margin: 0;
-  color: var(--text-1);
-  font-family: var(--mono);
-  font-size: var(--fs-base);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sheet-agents,
-.sheet-mcp {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.sheet-agents li {
-  display: grid;
-  grid-template-columns: 132px 68px minmax(0, 1fr);
-  gap: 8px;
-  align-items: baseline;
-  padding: 4px 0;
-  font-size: var(--fs-base);
-}
 
 /* Le nom reste sur une ligne : `linkedin-account-setup` passait à la ligne et décalait sa colonne,
    ce qui cassait l'alignement de toute la liste. */
@@ -3502,11 +4261,15 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .sa-mode {
   color: var(--text-3);
   font-size: var(--fs-note);
   white-space: nowrap;
 }
+
+
 
 .sa-desc {
   min-width: 0;
@@ -3516,33 +4279,7 @@ textarea {
   color: var(--text-3);
 }
 
-.sheet-mcp li {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 4px 0;
-  font-size: var(--fs-base);
-}
 
-.mcp-state {
-  min-width: 68px;
-  font-size: var(--fs-note);
-}
-
-/* Un arrêt voulu se distingue d'un échec : l'un est neutre, l'autre est une alerte. */
-.mcp-state.off {
-  color: var(--text-3);
-}
-
-.mcp-state.bad {
-  color: var(--danger);
-}
-
-.mcp-name {
-  color: var(--text-1);
-  font-family: var(--mono);
-  font-size: var(--fs-note);
-}
 
 .mcp-error {
   color: var(--danger);
@@ -3550,6 +4287,8 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 /* ---- Barres de défilement discrètes ----
 
@@ -3573,6 +4312,8 @@ textarea {
   height: 10px;
 }
 
+
+
 *::-webkit-scrollbar-thumb {
   background: var(--wash-6);
   background-clip: content-box;
@@ -3580,9 +4321,13 @@ textarea {
   border-radius: var(--radius-pill);
 }
 
+
+
 *::-webkit-scrollbar-thumb:hover {
   background: var(--overlay-2);
 }
+
+
 
 /* Les rails et les coins restent transparents : le fond du bloc doit passer au travers, sinon la
    barre dessine un cadre gris dans un bloc de code. */
@@ -3590,6 +4335,8 @@ textarea {
 *::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+
 
 /* Firefox ignore `::-webkit-scrollbar` ; là seulement, les propriétés standard prennent le relais.
    Le test est fait sur la **capacité**, pas sur le navigateur : aucun nom à tenir à jour. */
@@ -3600,6 +4347,8 @@ textarea {
   }
 }
 
+
+
 /* Le bloc de code se termine par sa barre : les coins arrondis du conteneur doivent la rogner, sinon
    la barre déborde en carré sous un bloc arrondi. */
 .md-block {
@@ -3607,66 +4356,6 @@ textarea {
 }
 
 
-/* =============================================================================
-   Le panneau de réglages — deux colonnes, et une échelle typographique.
-
-   La navigation est **verticale** : c'est la convention des panneaux de réglages (Réglages Système,
-   VS Code, GitHub, Linear, Notion), et c'est la seule forme qui **ne change pas** quand une section
-   s'ajoute. Une barre horizontale tiendrait à cinq sections et casserait à douze : `flex-wrap`
-   produit deux rangées, l'en-tête grossit, le contenu descend. Ce qui peut croître se dessine pour
-   croître (CIBLE §13).
-   ============================================================================= */
-
-.sheet.settings {
-  /* Deux colonnes ne tiennent pas dans la largeur d'une feuille simple — et huit sections ne
-     tiennent pas dans la hauteur de son contenu. Deux raisons, donc deux corrections :
-
-     - **Largeur** : 760 px laissaient 574 px au contenu, alors qu'il porte des chemins, des
-       listes d'agents et 228 fournisseurs. Une feuille de réglages se juge à ce qu'elle montre
-       sans replier.
-     - **Hauteur fixe** : `max-height` seule laissait la feuille prendre la taille de la section
-       affichée. « modèles » tient en trois lignes, « fournisseurs » en porte 228 : changer de
-       section redimensionnait la fenêtre. Le cadre appartient à la fenêtre, pas à la section —
-       c'est la même règle que la navigation verticale ci-dessus, appliquée à l'autre axe. */
-  width: min(1120px, calc(100vw - 64px));
-  height: min(86vh, 880px);
-  max-height: none;
-}
-
-/* La rangée qui porte les deux colonnes. L'en-tête reste au-dessus, sur toute la largeur. */
-.sheet-main {
-  display: grid;
-  grid-template-columns: 184px minmax(0, 1fr);
-  flex: 1;
-  min-height: 0;
-}
-
-.sheet-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 12px 8px;
-  border-right: 1px solid var(--line-1);
-  overflow-y: auto;
-}
-
-/* Une entrée de section : une **forme** puis un mot. L'icône ne rétrécit jamais (elle porte la
-   reconnaissance), le libellé prend la place qui reste et se coupe s'il déborde. */
-.sheet-tab {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 8px;
-  border-radius: var(--radius-control);
-  color: var(--text-3);
-  font-size: var(--fs-note);
-  text-align: left;
-}
-
-.sheet-tab .glyph {
-  flex: 0 0 auto;
-}
 
 .sheet-tab-label {
   flex: 1;
@@ -3676,39 +4365,7 @@ textarea {
   white-space: nowrap;
 }
 
-.sheet-tab:hover {
-  color: var(--text-1);
-  background: var(--wash-3);
-}
 
-.sheet-tab.active {
-  color: var(--text-1);
-  background: var(--bg-2);
-}
-
-/* Le corps de la section active : c'est lui qui défile, jamais la colonne de navigation. */
-.sheet.settings .sheet-body {
-  padding: 16px 16px 16px;
-}
-
-/* ---- La grammaire du contenu : un libellé, son contrôle, sa description ----
-
-   L'utilisateur balaie une **colonne de libellés**, pas un tas de champs. Le libellé est à gauche et
-   porte l'information ; le contrôle est à droite et s'aligne ; la description tient sous le libellé,
-   parce qu'elle explique le libellé, pas le contrôle. */
-
-.set-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line-1);
-}
-
-.set-row:last-child {
-  border-bottom: 0;
-}
 
 .set-text {
   display: flex;
@@ -3717,21 +4374,29 @@ textarea {
   min-width: 0;
 }
 
+
+
 .set-label {
   color: var(--text-1);
   font-size: var(--fs-base);
 }
+
+
 
 .set-desc {
   color: var(--text-3);
   font-size: var(--fs-note);
 }
 
+
+
 .set-control {
   display: flex;
   align-items: center;
   gap: 8px;
 }
+
+
 
 .set-input {
   min-width: 0;
@@ -3743,18 +4408,26 @@ textarea {
   font-size: var(--fs-base);
 }
 
+
+
 .set-input::placeholder {
   color: var(--text-3);
 }
+
+
 
 .set-input:focus {
   border-color: var(--line-2);
 }
 
+
+
 .set-note {
   color: var(--text-3);
   font-size: var(--fs-note);
 }
+
+
 
 /* ---- Un interrupteur, pour un booléen ----
 
@@ -3770,6 +4443,8 @@ textarea {
   flex: 0 0 auto;
 }
 
+
+
 .switch input {
   position: absolute;
   inset: 0;
@@ -3780,6 +4455,8 @@ textarea {
   cursor: pointer;
 }
 
+
+
 .switch-track {
   position: absolute;
   inset: 0;
@@ -3788,6 +4465,8 @@ textarea {
   background: var(--bg-2);
   transition: background 0.12s;
 }
+
+
 
 .switch-track::after {
   content: "";
@@ -3801,22 +4480,32 @@ textarea {
   transition: transform 0.12s, background 0.12s;
 }
 
+
+
 .switch input:checked + .switch-track {
   background: var(--text-2);
 }
+
+
 
 .switch input:checked + .switch-track::after {
   transform: translateX(14px);
   background: var(--bg-1);
 }
 
+
+
 .switch input:disabled + .switch-track {
   opacity: 0.5;
 }
 
+
+
 .switch input:focus-visible + .switch-track {
   border-color: var(--text-2);
 }
+
+
 
 /* ---- Un contrôle de choix : cherchable, et sa liste défile avec notre barre ----
 
@@ -3829,6 +4518,8 @@ textarea {
   display: inline-block;
   max-width: min(440px, 44vw);
 }
+
+
 
 .pick-trigger {
   display: flex;
@@ -3845,9 +4536,13 @@ textarea {
   text-align: left;
 }
 
+
+
 .pick-trigger:hover {
   border-color: var(--line-2);
 }
+
+
 
 .pick-trigger:focus-visible,
 .pick-trigger[aria-expanded="true"] {
@@ -3856,11 +4551,15 @@ textarea {
   outline-offset: 1px;
 }
 
+
+
 .pick-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 /* Le popup est positionné en `fixed` depuis le rectangle du déclencheur : ancré en `absolute`, il
    serait rogné par le premier ancêtre scrollable du panneau. */
@@ -3873,6 +4572,8 @@ textarea {
   box-shadow: 0 14px 36px var(--shadow-2);
 }
 
+
+
 .pick-filter {
   width: 100%;
   padding: 8px 8px;
@@ -3883,15 +4584,21 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .pick-filter:focus {
   outline: none;
 }
+
+
 
 .pick-list {
   max-height: 15rem;
   overflow-y: auto;
   padding: 4px;
 }
+
+
 
 /* L'en-tête de fournisseur, dans la liste de choix. Il **colle** en haut de la liste pendant qu'on
    la défile : sur 122 modèles d'un même fournisseur, on doit pouvoir dire à tout instant de qui on
@@ -3912,9 +4619,13 @@ textarea {
   cursor: pointer;
 }
 
+
+
 .pick-group:hover {
   color: var(--text-1);
 }
+
+
 
 .pick-row {
   display: flex;
@@ -3927,10 +4638,14 @@ textarea {
   cursor: default;
 }
 
+
+
 .pick-row.is-active {
   background: var(--bg-2);
   color: var(--text-1);
 }
+
+
 
 .pick-row.is-current::after {
   content: "✓";
@@ -3938,11 +4653,15 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .pick-row-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 .pick-empty {
   margin: 0;
@@ -3951,13 +4670,7 @@ textarea {
   font-size: var(--fs-note);
 }
 
-/* Un champ de saisie large : la recherche d'agents, l'ajout d'un plugin. */
-.set-wide {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-}
+
 
 /* La dernière ligne d'une page : un fait qui vaut d'être su, jamais une action. */
 .set-footnote {
@@ -3965,6 +4678,8 @@ textarea {
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+
 
 /* Une valeur qu'on **lit** mais qu'on ne règle pas ici — l'adresse du serveur. Elle se tronque par
    la fin, parce que son début (le schéma et l'hôte) est ce qui l'identifie. */
@@ -3977,13 +4692,7 @@ textarea {
   white-space: nowrap;
 }
 
-/* La largeur d'un choix alimenté par le serveur — et sa raison, qui survit à son ancien support : des
-   libellés longs (`DeepSeek V4.1 Flash · Command Code GOAT`) ont besoin de la place de se lire en
-   entier, sinon le nom du fournisseur, qui lève l'ambiguïté, est le premier coupé. Portée par `.pick`. */
 
-.set-wide .set-input {
-  flex: 1;
-}
 
 /* ---- Providers : la collection (une grille), puis le détail ----
 
@@ -3997,21 +4706,29 @@ textarea {
   padding-bottom: 12px;
 }
 
+
+
 .prov-search .set-input {
   flex: 1;
   max-width: min(440px, 44vw);
 }
+
+
 
 .prov-count {
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
 
+
+
 .prov-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 8px;
 }
+
+
 
 .prov-tile {
   display: flex;
@@ -4025,15 +4742,21 @@ textarea {
   text-align: left;
 }
 
+
+
 .prov-tile:hover {
   border-color: var(--line-2);
   background: var(--wash-2);
 }
 
+
+
 .prov-tile:focus-visible {
   outline: 2px solid var(--line-2);
   outline-offset: 1px;
 }
+
+
 
 .prov-tile-name {
   overflow: hidden;
@@ -4042,10 +4765,14 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .prov-tile-models {
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+
 
 /* L'état est un **mot**, avec un point. Un état qui ne se lit qu'en couleur ne se lit pas. */
 .prov-state {
@@ -4056,6 +4783,8 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .prov-dot {
   width: 5px;
   height: 5px;
@@ -4063,15 +4792,21 @@ textarea {
   background: currentColor;
 }
 
+
+
 .prov-state.is-ready {
   color: var(--text-2);
 }
+
+
 
 .prov-detail {
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
+
+
 
 /* Le retour **nomme** ce qu'on quitte, et où l'on revient : une flèche seule ne dit pas d'où l'on vient. */
 .prov-back {
@@ -4083,18 +4818,26 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .prov-back:hover {
   color: var(--text-1);
 }
+
+
 
 .prov-back-sep {
   padding: 0 4px;
   color: var(--line-2);
 }
 
+
+
 .prov-back-name {
   color: var(--text-1);
 }
+
+
 
 .prov-pane {
   display: flex;
@@ -4103,6 +4846,8 @@ textarea {
   padding-top: 16px;
   border-top: 1px solid var(--line-1);
 }
+
+
 
 .prov-pane-title {
   display: flex;
@@ -4114,11 +4859,15 @@ textarea {
   font-weight: 500;
 }
 
+
+
 .prov-method {
   display: flex;
   align-items: center;
   gap: 12px;
 }
+
+
 
 .prov-method-label {
   min-width: 76px;
@@ -4126,17 +4875,23 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .prov-models-head {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
+
+
 .prov-models-filter {
   flex: 1;
   max-width: min(320px, 40vw);
   margin-left: auto;
 }
+
+
 
 /* La liste est bornée et défile avec **notre** barre, comme celle du contrôle de choix. */
 .prov-models {
@@ -4146,6 +4901,8 @@ textarea {
   border-radius: var(--radius-control);
 }
 
+
+
 .prov-model {
   display: flex;
   align-items: center;
@@ -4154,9 +4911,13 @@ textarea {
   border-bottom: 1px solid var(--line-1);
 }
 
+
+
 .prov-model:last-child {
   border-bottom: 0;
 }
+
+
 
 .prov-model-name {
   overflow: hidden;
@@ -4166,6 +4927,8 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .prov-default {
   display: flex;
   flex-direction: column;
@@ -4174,91 +4937,7 @@ textarea {
   border-top: 1px solid var(--line-1);
 }
 
-/* L'accordéon d'un fournisseur vivait ici (`.provider`, `.provider-head`, `.provider-name`,
-   `.provider-count`, `.provider-body`, `.provider-method`). Il est remplacé par la grille et le détail
-   de `providers.tsx` — mêmes raisons que `ProviderBlock` côté code : ce n'était pas la bonne forme. */
 
-.sheet-ok,
-.sheet-err {
-  margin: 0 0 8px;
-  padding: 4px 8px;
-  border-radius: var(--radius-control);
-  font-size: var(--fs-note);
-}
-
-.sheet-ok {
-  color: var(--text-2);
-  background: var(--wash-3);
-}
-
-.sheet-err {
-  color: var(--danger);
-}
-
-/* ---- Une ligne de liste : plugins, serveurs MCP ----
-   Le nom porte l'information ; l'action se révèle au survol, sur la ligne du nom. */
-
-.sheet-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sheet-list li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line-1);
-  font-size: var(--fs-base);
-}
-
-.sheet-list li:last-child {
-  border-bottom: 0;
-}
-
-.sheet-list .glyph {
-  flex: 0 0 auto;
-  color: var(--text-3);
-}
-
-.pl-name,
-.mcp-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-2);
-  font-size: var(--fs-base);
-}
-
-.mcp-name {
-  font-family: var(--mono);
-}
-
-.mcp-state {
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-}
-
-.mcp-state.bad {
-  color: var(--danger);
-}
-
-/* La ligne de liste révèle son action au survol — mais sa place est réservée (opacité, jamais
-   display), sinon le nom se rétrécit à l'apparition et toute la ligne bouge. */
-.sheet-list li .ghost {
-  opacity: 0;
-  transition: opacity 0.1s;
-}
-
-.sheet-list li:hover .ghost,
-.sheet-list li:focus-within .ghost {
-  opacity: 1;
-}
 
 /* =============================================================================
    Densité, couleur, markdown, médias — CIBLE.md §9 à §12.
@@ -4285,18 +4964,44 @@ textarea {
   --fam-generic: #6f7a92;
 }
 
+
+
 .fam-read { --fam: var(--fam-read); }
+
+
 .fam-write { --fam: var(--fam-write); }
+
+
 .fam-shell { --fam: var(--fam-shell); }
+
+
 .fam-search { --fam: var(--fam-search); }
+
+
 .fam-web { --fam: var(--fam-web); }
+
+
 .fam-subagent { --fam: var(--fam-subagent); }
+
+
 .fam-ask { --fam: var(--fam-ask); }
+
+
 .fam-plan { --fam: var(--fam-plan); }
+
+
 .fam-skill { --fam: var(--fam-skill); }
+
+
 .fam-goal { --fam: var(--fam-goal); }
+
+
 .fam-todo { --fam: var(--fam-todo); }
+
+
 .fam-generic { --fam: var(--fam-generic); }
+
+
 
 /* Pas de bordure sur une ligne d'action. Elle transformait la liste en colonne de bandes et
    n'ajoutait rien : l'icône teintée dit déjà la famille. Mesuré comme rejeté à l'usage. */
@@ -4304,10 +5009,14 @@ textarea {
   color: var(--fam, var(--text-3));
 }
 
+
+
 /* Une erreur reste rouge : la famille dit ce que fait l'outil, elle ne dit pas s'il a échoué. */
 .tool.failed .tool-icon {
   color: var(--danger);
 }
+
+
 
 /* ---- Le travail est un flux, pas un repli (§9.2 révisé) ----
 
@@ -4332,6 +5041,8 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 /* La carte : un cadre **visible**. C'est ce qui la distingue du fil, qui n'en a pas — un plan est
    un objet à part, posé au-dessus du champ, et il doit se voir au premier regard. Le rayon et le
    fond sont ceux du compositeur : deux cartes de même forme, l'une pour ce qu'on demande, l'autre
@@ -4345,6 +5056,8 @@ textarea {
   overflow: hidden;
 }
 
+
+
 /* L'en-tête et son crayon. Le crayon agit sur la **carte entière**, donc il vit à côté du bouton qui
    la déplie — jamais dedans : deux boutons imbriqués ne sont pas du HTML valide. */
 .plan-head-row {
@@ -4352,10 +5065,14 @@ textarea {
   align-items: center;
 }
 
+
+
 .plan-head-row .plan-head {
   flex: 1;
   min-width: 0;
 }
+
+
 
 .plan-head {
   display: flex;
@@ -4367,10 +5084,14 @@ textarea {
   text-align: left;
 }
 
+
+
 .plan-head:hover {
   background: var(--wash-2);
   color: var(--text-1);
 }
+
+
 
 .plan-chevron {
   flex: none;
@@ -4379,20 +5100,28 @@ textarea {
   transition: transform 0.12s ease;
 }
 
+
+
 .plan-chevron.open {
   transform: rotate(90deg);
 }
+
+
 
 .plan-title {
   flex: none;
   text-transform: lowercase;
 }
 
+
+
 .plan-count {
   flex: none;
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+
+
 
 /* L'item en cours (ou l'objectif) : une seule ligne, rognée — le texte entier est dans l'infobulle
    et dans le dépli. */
@@ -4403,6 +5132,8 @@ textarea {
   white-space: nowrap;
   color: var(--text-2);
 }
+
+
 
 .plan-list {
   list-style: none;
@@ -4417,6 +5148,8 @@ textarea {
   overflow-y: auto;
 }
 
+
+
 .plan-item {
   display: flex;
   align-items: baseline;
@@ -4424,11 +5157,15 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 .plan-glyph {
   flex: none;
   width: 10px;
   color: var(--text-3);
 }
+
+
 
 .plan-text {
   min-width: 0;
@@ -4437,39 +5174,55 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .plan-prio {
   flex: none;
   color: var(--text-3);
   font-size: var(--fs-note);
 }
 
+
+
 /* Fait : le texte s'éteint, mais reste lisible — on doit pouvoir relire ce qui a été fait. */
 .plan-item.st-completed .plan-glyph {
   color: var(--ok);
 }
 
+
+
 .plan-item.st-completed .plan-text {
   color: var(--text-3);
 }
+
+
 
 .plan-item.st-in_progress .plan-glyph,
 .plan-item.st-in_progress .plan-text {
   color: var(--text-1);
 }
 
+
+
 .plan-item.st-cancelled .plan-text {
   color: var(--text-3);
   text-decoration: line-through;
 }
+
+
 
 /* Le hors-périmètre : ce qui ne sera **pas** fait. Il se lit comme une exclusion. */
 .plan-item.out .plan-glyph {
   color: var(--danger);
 }
 
+
+
 .plan-body {
   padding: 0 12px 12px 32px;
 }
+
+
 
 .plan-sub {
   margin: 8px 0 4px;
@@ -4478,11 +5231,15 @@ textarea {
   font-weight: 600;
 }
 
+
+
 .plan-goal {
   margin: 0;
   color: var(--text-2);
   line-height: var(--lh-prose);
 }
+
+
 
 /* ---- Les todos en **checklist** ----
 
@@ -4508,12 +5265,16 @@ textarea {
   color: transparent;
 }
 
+
+
 /* Cochée : la case se remplit. C'est le seul état qui mérite un aplat — il est terminal. */
 .todo-box.on {
   border-color: var(--text-1);
   background: var(--text-1);
   color: var(--bg-0);
 }
+
+
 
 /* En cours : la case est **vide mais allumée**. Le travail qui se fait se distingue du travail
    qui reste, sans se confondre avec celui qui est fini. */
@@ -4522,9 +5283,13 @@ textarea {
   color: var(--info);
 }
 
+
+
 .todo-box.off {
   color: var(--text-3);
 }
+
+
 
 /* L'item coché s'éteint : sa ligne n'est plus à lire, elle est à survoler. */
 .plan-item.st-completed .plan-text,
@@ -4533,6 +5298,8 @@ textarea {
   text-decoration: line-through;
   text-decoration-color: var(--line-2);
 }
+
+
 
 /* La progression : une barre, pas un compteur seul. Un nombre se lit, une barre se voit. */
 .plan-progress {
@@ -4543,12 +5310,16 @@ textarea {
   overflow: hidden;
 }
 
+
+
 .plan-progress-fill {
   height: 100%;
   border-radius: var(--radius-chip);
   background: var(--text-2);
   transition: width 0.2s ease;
 }
+
+
 
 /* ---- L'édition du contrat ---- */
 
@@ -4560,9 +5331,13 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .plan-edit-btn:hover {
   color: var(--text-1);
 }
+
+
 
 .plan-edit {
   display: flex;
@@ -4570,6 +5345,8 @@ textarea {
   gap: 8px;
   padding: 4px 12px 12px 32px;
 }
+
+
 
 .plan-input {
   width: 100%;
@@ -4583,10 +5360,14 @@ textarea {
   resize: vertical;
 }
 
+
+
 .plan-input:focus {
   outline: none;
   border-color: var(--text-3);
 }
+
+
 
 /* Une entrée de liste : le champ prend la place, la croix reste au bord. */
 .plan-row {
@@ -4595,10 +5376,14 @@ textarea {
   gap: 8px;
 }
 
+
+
 .plan-row .plan-input {
   flex: 1;
   min-width: 0;
 }
+
+
 
 .plan-remove {
   flex: none;
@@ -4607,9 +5392,13 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .plan-remove:hover {
   color: var(--danger);
 }
+
+
 
 .plan-add {
   align-self: flex-start;
@@ -4618,9 +5407,13 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .plan-add:hover {
   color: var(--text-1);
 }
+
+
 
 .plan-actions {
   display: flex;
@@ -4628,6 +5421,8 @@ textarea {
   gap: 8px;
   margin-top: 2px;
 }
+
+
 
 .plan-save {
   padding: 4px 12px;
@@ -4638,10 +5433,14 @@ textarea {
   font-weight: 600;
 }
 
+
+
 .plan-save:disabled {
   opacity: 0.4;
   cursor: default;
 }
+
+
 
 .plan-cancel {
   padding: 4px 8px;
@@ -4649,9 +5448,13 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .plan-cancel:hover {
   color: var(--text-1);
 }
+
+
 
 /* L'échec d'une écriture reste **visible** : un enregistrement qui ne dit rien laisse croire qu'il
    a réussi, et c'est précisément ce qui a rendu indétectable le faux négatif du presse-papiers. */
@@ -4661,10 +5464,14 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .plan-saved {
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+
 
 /* ---- Les fichiers **modifiés** de la réponse (§12.3) ----
 
@@ -4677,6 +5484,8 @@ textarea {
   border-top: 1px solid var(--line-1);
 }
 
+
+
 .files-head {
   display: flex;
   align-items: baseline;
@@ -4685,9 +5494,13 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .files-title {
   text-transform: lowercase;
 }
+
+
 
 .files-total {
   display: flex;
@@ -4695,13 +5508,19 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .files-total .add {
   color: var(--ok);
 }
 
+
+
 .files-total .del {
   color: var(--danger);
 }
+
+
 
 .files-list {
   list-style: none;
@@ -4711,6 +5530,8 @@ textarea {
   flex-direction: column;
   gap: 4px;
 }
+
+
 
 .file-row {
   display: flex;
@@ -4722,15 +5543,21 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 /* Seul un fichier dont le diff est **connu** est ouvrable : les autres ne portent pas de chevron,
    parce qu'une affordance qui ne fait rien est un mensonge. */
 .file-row.is-openable {
   cursor: pointer;
 }
 
+
+
 .file-row.is-openable:hover {
   background: var(--wash-2);
 }
+
+
 
 .file-chevron {
   flex: none;
@@ -4739,13 +5566,19 @@ textarea {
   transition: transform 0.12s ease;
 }
 
+
+
 .file-chevron.open {
   transform: rotate(90deg);
 }
 
+
+
 .file-chevron.vide {
   visibility: hidden;
 }
+
+
 
 .docs-path {
   flex: 1;
@@ -4755,14 +5588,20 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .file-row .copy {
   opacity: 0;
 }
+
+
 
 .file-row:hover .copy,
 .file-row:focus-within .copy {
   opacity: 1;
 }
+
+
 
 /* Le diff : une ligne par ligne, en chasse fixe, ajouts et retraits teintés. Le signe occupe sa
    propre colonne pour que les textes s'alignent — un diff dont les lignes ne s'alignent pas ne se
@@ -4779,10 +5618,14 @@ textarea {
   line-height: var(--lh-normal);
 }
 
+
+
 .dl {
   display: flex;
   gap: 8px;
 }
+
+
 
 .dl-sign {
   flex: none;
@@ -4791,30 +5634,42 @@ textarea {
   color: var(--text-3);
 }
 
+
+
 .dl-text {
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+
+
 .dl-add .dl-sign,
 .dl-add .dl-text {
   color: var(--ok);
 }
+
+
 
 .dl-del .dl-sign,
 .dl-del .dl-text {
   color: var(--danger);
 }
 
+
+
 .dl-hunk .dl-text,
 .dl-hunk .dl-sign {
   color: var(--text-3);
 }
 
+
+
 .dl-context .dl-text {
   color: var(--text-2);
 }
+
+
 
 /* ---- Les statistiques (§10) — exactement ce que le fil n'affiche plus ---- */
 
@@ -4825,6 +5680,8 @@ textarea {
   padding: 12px 4px;
 }
 
+
+
 .stats-grid {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -4832,10 +5689,14 @@ textarea {
   margin: 0;
 }
 
+
+
 .stats-grid dt {
   font-size: var(--fs-note);
   color: var(--text-3);
 }
+
+
 
 .stats-grid dd {
   margin: 0;
@@ -4844,6 +5705,8 @@ textarea {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+
 
 .stats-steps {
   list-style: none;
@@ -4857,6 +5720,8 @@ textarea {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+
+
 
 /* ---- Le journal — ce que la page a réellement reçu du serveur ----
 
@@ -4881,6 +5746,8 @@ textarea {
   width: 100%;
 }
 
+
+
 .view-item {
   padding: 4px 12px;
   border-radius: var(--radius-control);
@@ -4888,15 +5755,21 @@ textarea {
   color: var(--text-2);
 }
 
+
+
 .view-item:hover {
   background: var(--wash-4);
   color: var(--text-1);
 }
 
+
+
 .view-item.active {
   background: var(--wash-4);
   color: var(--text-1);
 }
+
+
 
 /* ---- La trajectoire — le diagnostic d'un tour (§10.2) ----
 
@@ -4915,12 +5788,16 @@ textarea {
   margin-inline: auto;
 }
 
+
+
 .trace-turn {
   padding: 12px 12px;
   background: var(--bg-1);
   border: 1px solid var(--line-1);
   border-radius: var(--radius);
 }
+
+
 
 .trace-head {
   display: flex;
@@ -4930,16 +5807,22 @@ textarea {
   margin-bottom: 8px;
 }
 
+
+
 .trace-index {
   color: var(--text-1);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .trace-role {
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+
 
 .trace-tag {
   padding: 2px 8px;
@@ -4948,6 +5831,8 @@ textarea {
   color: var(--text-2);
   font-size: var(--fs-meta);
 }
+
+
 
 .trace-model {
   color: var(--text-2);
@@ -4958,9 +5843,13 @@ textarea {
   max-width: 40%;
 }
 
+
+
 .trace-spacer {
   flex: 1;
 }
+
+
 
 .trace-fact {
   color: var(--text-3);
@@ -4969,6 +5858,8 @@ textarea {
   white-space: nowrap;
 }
 
+
+
 .trace-row {
   display: flex;
   gap: 12px;
@@ -4976,16 +5867,22 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .trace-label {
   flex: none;
   width: 66px;
   color: var(--text-3);
 }
 
+
+
 .trace-value {
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
+
+
 
 .trace-steps {
   display: flex;
@@ -4995,6 +5892,8 @@ textarea {
   border-top: 1px solid var(--line-2);
 }
 
+
+
 .trace-step {
   display: flex;
   align-items: baseline;
@@ -5003,6 +5902,8 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .trace-step-index {
   flex: none;
   width: 48px;
@@ -5010,12 +5911,16 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .trace-tools {
   color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+
 
 .trace-error {
   margin: 8px 0 0;
@@ -5027,6 +5932,8 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+
+
 /* Les événements bruts, repliés : ils servent quand la trajectoire ne suffit pas. */
 .log-events {
   max-width: var(--measure);
@@ -5034,11 +5941,15 @@ textarea {
   padding: 0 var(--gutter);
 }
 
+
+
 .log-events summary {
   cursor: pointer;
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+
 
 .log-list {
   display: flex;
@@ -5049,6 +5960,8 @@ textarea {
   font-size: var(--fs-meta);
 }
 
+
+
 .log-row {
   display: flex;
   gap: 8px;
@@ -5056,9 +5969,13 @@ textarea {
   border-radius: var(--radius-chip);
 }
 
+
+
 .log-row:nth-child(odd) {
   background: var(--wash-1);
 }
+
+
 
 .log-time {
   flex: none;
@@ -5066,10 +5983,14 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+
+
 .log-type {
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
+
+
 
 .log-empty {
   margin: 0;
@@ -5077,6 +5998,8 @@ textarea {
   color: var(--text-3);
   font-style: italic;
 }
+
+
 
 /* ---- Le markdown (§12.1) ----
 
@@ -5089,6 +6012,8 @@ textarea {
   gap: 12px;
 }
 
+
+
 .md-p {
   margin: 0;
   font-size: var(--fs-base);
@@ -5096,31 +6021,43 @@ textarea {
   color: var(--text-1);
 }
 
+
+
 .md-h {
   margin: 0;
   font-weight: 600;
   line-height: var(--lh-tight);
 }
 
+
+
 .md-h1 {
   font-size: var(--fs-title);
   color: var(--text-1);
 }
+
+
 
 .md-h2 {
   font-size: var(--fs-base);
   color: var(--text-1);
 }
 
+
+
 .md-h3 {
   font-size: var(--fs-note);
   color: var(--text-2);
 }
 
+
+
 .md-h4 {
   font-size: var(--fs-note);
   color: var(--text-3);
 }
+
+
 
 .md-list {
   margin: 0;
@@ -5130,9 +6067,13 @@ textarea {
   color: var(--text-1);
 }
 
+
+
 .md-list li {
   margin: 4px 0;
 }
+
+
 
 .md-code {
   padding: 2px 4px;
@@ -5146,12 +6087,16 @@ textarea {
   border-radius: var(--radius-chip);
 }
 
+
+
 .md-block {
   overflow: hidden;
   background: var(--bg-0);
   border: 1px solid var(--line-1);
   border-radius: var(--radius);
 }
+
+
 
 .md-lang {
   display: block;
@@ -5161,6 +6106,8 @@ textarea {
   border-bottom: 1px solid var(--line-1);
 }
 
+
+
 .md-pre {
   margin: 0;
   padding: 12px 12px;
@@ -5169,9 +6116,13 @@ textarea {
   line-height: var(--lh-normal);
 }
 
+
+
 .md-pre code {
   font-family: var(--mono);
 }
+
+
 
 .md-quote {
   margin: 0;
@@ -5181,20 +6132,28 @@ textarea {
   border-left: 2px solid var(--line-2);
 }
 
+
+
 .md-rule {
   margin: 2px 0;
   border: 0;
   border-top: 1px solid var(--line-1);
 }
 
+
+
 .md-link {
   color: var(--text-1);
   text-decoration: none;
 }
 
+
+
 .md-link:hover {
   text-decoration: underline;
 }
+
+
 
 .md-image {
   display: block;
@@ -5202,9 +6161,13 @@ textarea {
   border-radius: var(--radius-control);
 }
 
+
+
 .md-table-wrap {
   overflow-x: auto;
 }
+
+
 
 .md-table {
   width: 100%;
@@ -5212,20 +6175,32 @@ textarea {
   font-size: var(--fs-note);
 }
 
+
+
 .md-table th,
 .md-table td {
   padding: 4px 12px;
   border-bottom: 1px solid var(--line-1);
 }
 
+
+
 .md-table th {
   font-weight: 600;
   color: var(--text-2);
 }
 
+
+
 .md-left { text-align: left; }
+
+
 .md-center { text-align: center; }
+
+
 .md-right { text-align: right; }
+
+
 
 /* ---- Les médias (§12.2) ---- */
 
@@ -5233,6 +6208,8 @@ textarea {
   margin: 8px 0 0;
   padding: 0;
 }
+
+
 
 .media-image,
 .media-video {
@@ -5244,11 +6221,15 @@ textarea {
   border-radius: var(--radius);
 }
 
+
+
 .media figcaption {
   margin-top: 4px;
   font-size: var(--fs-meta);
   color: var(--text-3);
 }
+
+
 
 /* =============================================================================
    Le mouvement — ce qui vit le dit, ce qui est fini s'arrête
@@ -5287,6 +6268,8 @@ textarea {
   }
 }
 
+
+
 @keyframes sweep {
   from {
     transform: translateX(-100%);
@@ -5296,10 +6279,14 @@ textarea {
   }
 }
 
+
+
 @keyframes caret {
   0%, 45% { opacity: 1; }
   55%, 100% { opacity: 0.12; }
 }
+
+
 
 /* Les injections montent **pendant l'injection**, une fois — et c'est la ligne « en cours » qui monte,
    pas les lignes posées.
@@ -5318,8 +6305,12 @@ textarea {
   animation: rise-in 0.22s ease-out both;
 }
 
+
+
 /* Le spinner du TUI, à l'identique : les dix points braille de
-   `cli/cmd/tui/component/spinner.tsx:8` défilent à **80 ms par trame** (`interval={80}`). Une trame
+   `cli/cmd/tui/component/spinner.tsx:8` défilent à **80 ms par trame** (`interval={80}
+
+`). Une trame
    tenue 80 ms = dix paliers de 10 % sur 0,8 s, en `step-end` : c'est le même rythme, sans minuteur et
    sans rendu par image.
 
@@ -5331,10 +6322,14 @@ textarea {
   text-align: center;
 }
 
+
+
 .spinner::before {
   content: "⠋";
   animation: tui-spin 0.8s step-end infinite;
 }
+
+
 
 @keyframes tui-spin {
   0% {
@@ -5369,11 +6364,15 @@ textarea {
   }
 }
 
+
+
 /* Un outil qui travaille : un filet de lumière traverse la ligne, sans jamais intercepter un clic. */
 .tool.running .tool-line {
   position: relative;
   overflow: hidden;
 }
+
+
 
 .tool.running .tool-line::after {
   content: "";
@@ -5383,6 +6382,8 @@ textarea {
   background: linear-gradient(90deg, transparent, var(--wash-6), transparent);
   animation: sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
+
+
 
 /* Le texte qui **arrive** monte et se fond : c'est le point 9 de la demande, et il n'est possible que
    depuis que le nœud de la prose survit au flux.
@@ -5398,6 +6399,8 @@ textarea {
   animation: rise-in 0.18s ease-out both;
 }
 
+
+
 /* La prose en cours porte le curseur : c'est la seule marque qui dit « ça s'écrit encore », et elle
    disparaît avec l'état `busy`. */
 .thread.busy .turn:last-child .prose:last-of-type::after {
@@ -5406,6 +6409,8 @@ textarea {
   color: var(--text-3);
   animation: caret 1.1s steps(1, end) infinite;
 }
+
+
 
 @media (prefers-reduced-motion: reduce) {
   .injections.injecting,
@@ -5428,6 +6433,8 @@ textarea {
   }
 }
 
+
+
 /* =============================================================================
    La planche d'icônes (ADR-011), sur `/icons` en développement seulement.
 
@@ -5442,11 +6449,15 @@ textarea {
   padding: 32px var(--gutter) 48px;
 }
 
+
+
 .icons-gallery h1 {
   margin: 0 0 8px;
   font-size: var(--fs-title);
   font-weight: 600;
 }
+
+
 
 .icons-gallery h2 {
   margin: 32px 0 12px;
@@ -5457,11 +6468,15 @@ textarea {
   text-transform: uppercase;
 }
 
+
+
 .icons-gallery .gallery-note {
   margin: 0 0 8px;
   color: var(--text-2);
   font-size: var(--fs-note);
 }
+
+
 
 .icons-gallery .gallery-grid {
   display: grid;
@@ -5471,6 +6486,8 @@ textarea {
   padding: 0;
   list-style: none;
 }
+
+
 
 .icons-gallery .gallery-grid li {
   display: flex;
@@ -5482,6 +6499,8 @@ textarea {
   background: var(--bg-1);
 }
 
+
+
 .icons-gallery .gallery-samples {
   display: flex;
   flex: 0 0 auto;
@@ -5490,11 +6509,15 @@ textarea {
   color: var(--text-1);
 }
 
+
+
 .icons-gallery .gallery-label {
   min-width: 0;
   color: var(--text-2);
   font-size: var(--fs-meta);
 }
+
+
 
 /* =============================================================================
    Jetons de lavis, d'ombre et d'état — ajoutés le 2026-11-03 (ADR-014, étape 1).

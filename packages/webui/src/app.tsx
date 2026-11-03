@@ -48,8 +48,8 @@ import {
   GeneralSection,
   McpSection,
   PluginsSection,
-  SettingsSheet,
-} from "./settings-sheet"
+  Settings,
+} from "./screens/settings"
 import { ProvidersSection } from "./providers"
 import {
   SETTINGS_SECTIONS,
@@ -2896,7 +2896,7 @@ export default function App() {
       </main>
 
       <Show when={configOpen()}>
-        <SettingsSheet
+        <Settings
           sections={SETTINGS_SECTIONS}
           active={settingsSection()}
           onSelect={selectSection}
@@ -3025,7 +3025,7 @@ export default function App() {
               onRemove={(spec) => void removePlugin(spec)}
             />
           </Show>
-        </SettingsSheet>
+        </Settings>
       </Show>
     </div>
   )
