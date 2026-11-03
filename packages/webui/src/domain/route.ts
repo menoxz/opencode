@@ -11,9 +11,18 @@
  * chaîne, ce qui rend le routage testable sans DOM.
  */
 
-export type Route = { name: "home" } | { name: "thread"; sessionId: string }
+export type Route = { name: "home" } | { name: "thread"; sessionId: string } | { name: "archived" }
 
 const THREAD = /^#?\/s\/([A-Za-z0-9_-]+)$/
+/**
+ * L'archive est une **adresse**, pas un panneau : `#/archived`.
+ *
+ * Elle a gagné le droit d'être une route le jour où les dossiers archivés ont quitté la sidebar. Un
+ * état qui n'a plus aucune entrée visible ne s'atteint plus par un signal interne : il lui faut une
+ * URL qu'on puisse mettre en favori, recharger, et partager — c'est exactement ce que la feuille
+ * modale ne savait pas faire.
+ */
+const ARCHIVED = /^#?\/archived\/?$/
 
 /**
  * Lit un fragment. Tout ce qui n'est pas une route connue tombe sur l'accueil — jamais sur un écran
@@ -21,12 +30,15 @@ const THREAD = /^#?\/s\/([A-Za-z0-9_-]+)$/
  */
 export function parseRoute(hash: string | undefined): Route {
   if (!hash) return { name: "home" }
-  const match = THREAD.exec(hash.trim())
+  const trimmed = hash.trim()
+  if (ARCHIVED.test(trimmed)) return { name: "archived" }
+  const match = THREAD.exec(trimmed)
   if (match) return { name: "thread", sessionId: match[1] }
   return { name: "home" }
 }
 
 /** Le fragment d'une route, prêt à être affecté à `location.hash`. */
 export function formatRoute(route: Route): string {
-  return route.name === "thread" ? `#/s/${route.sessionId}` : "#/"
+  if (route.name === "thread") return `#/s/${route.sessionId}`
+  return route.name === "archived" ? "#/archived" : "#/"
 }

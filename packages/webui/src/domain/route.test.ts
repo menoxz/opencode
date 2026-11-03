@@ -28,6 +28,14 @@ describe("parseRoute", () => {
   test("les espaces autour sont ignorés", () => {
     expect(parseRoute("  #/s/ses_x  ")).toEqual({ name: "thread", sessionId: "ses_x" })
   })
+
+  test("l'archive est une route à part entière", () => {
+    expect(parseRoute("#/archived")).toEqual({ name: "archived" })
+    expect(parseRoute("/archived")).toEqual({ name: "archived" })
+    expect(parseRoute("#/archived/")).toEqual({ name: "archived" })
+    // Pas une session, pas un dossier nommé « archived » : c'est un écran, il a une adresse.
+    expect(parseRoute("#/archived/x")).toEqual({ name: "home" })
+  })
 })
 
 describe("formatRoute", () => {
@@ -38,5 +46,7 @@ describe("formatRoute", () => {
       name: "thread",
       sessionId: "ses_1",
     })
+    expect(formatRoute({ name: "archived" })).toBe("#/archived")
+    expect(parseRoute(formatRoute({ name: "archived" }))).toEqual({ name: "archived" })
   })
 })

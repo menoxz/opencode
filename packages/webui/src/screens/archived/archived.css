@@ -1,0 +1,283 @@
+/* L'écran des dossiers archivés (`#/archived`).
+
+   Une visite, pas une liste de plus : une colonne de lecture centrée, un dossier par carte, et rien
+   qui pulse au repos (ADR-013 §1). Les cartes sont séparées par un **filet**, pas par une ombre — la
+   densité par défaut est une ligne (packages/webui/AGENTS.md), et l'ombre est réservée aux surfaces
+   qui flottent au-dessus du contenu. */
+
+.archived {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: var(--space-7) var(--gutter) var(--space-8);
+}
+
+/* ---- tête ---- */
+
+.archived-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Le retour est au-dessus du titre, dans le sens de la lecture : on recule avant de lire. */
+.archived-nav {
+  display: flex;
+}
+
+.archived-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.archived-title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-display);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+.archived-summary {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-note);
+  line-height: var(--lh-normal);
+}
+
+/* ---- les cartes ---- */
+
+.archived-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--line-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+
+.archived-folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--bg-0);
+}
+
+/* Un dossier dont la clé ne résout plus : on le montre, mais il ne prétend pas être un dossier. */
+.archived-folder.is-missing {
+  background: var(--wash-1);
+}
+
+.archived-folder-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.archived-folder-id {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.archived-folder-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-base);
+  font-weight: 500;
+  line-height: var(--lh-tight);
+}
+
+/* Le chemin en monospace : c'est ce qu'on copie, ce qu'on compare, et il ne se réécrit pas. Il est
+   tronqué plutôt que replié — deux lignes de chemin poussent les faits hors de la carte. */
+.archived-folder-path {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--mono);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archived-folder-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* La purge est une commande **de texte**, pas un bouton plein : elle doit se voir, pas se viser par
+   accident. Au premier clic elle s'arme et prend le ton de l'erreur — le seul accent de l'interface. */
+.archived-destroy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  cursor: pointer;
+}
+
+.archived-destroy:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.archived-destroy.is-armed {
+  color: var(--danger);
+  background: var(--danger-wash);
+  border-color: var(--danger);
+}
+
+.archived-destroy:disabled {
+  color: var(--text-3);
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+
+/* ---- faits et dépliant ---- */
+
+.archived-folder-facts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.archived-facts-text {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+.archived-disclose {
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: var(--fs-meta);
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+}
+
+.archived-disclose:hover {
+  color: var(--text-1);
+}
+
+.archived-warn {
+  color: var(--danger);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+/* ---- les sessions d'un dossier archivé ---- */
+
+.archived-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archived-session {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  width: 100%;
+  height: var(--row-h);
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  text-align: left;
+  cursor: pointer;
+}
+
+.archived-session:hover,
+.archived-session:focus-visible {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.archived-session-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archived-session-age {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+/* ---- états ---- */
+
+.archived-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  background: var(--wash-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-panel);
+}
+
+.archived-empty-title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-base);
+  line-height: var(--lh-tight);
+}
+
+.archived-empty-note {
+  margin: 0;
+  max-width: var(--measure);
+  color: var(--text-3);
+  font-size: var(--fs-note);
+  line-height: var(--lh-prose);
+}
+
+.archived-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-note);
+  line-height: var(--lh-normal);
+}
+
+/* Trois lignes grises pendant la lecture : la place est tenue, donc rien ne saute à l'arrivée des
+   données. Elles ne pulsent pas — une animation liée à rien est du bruit (ADR-013 §1). */
+.archived-skeleton {
+  height: 96px;
+  background: var(--wash-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-panel);
+}

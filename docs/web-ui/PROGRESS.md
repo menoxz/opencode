@@ -4123,3 +4123,68 @@ vite build     : exit 0
 Deux tours de vérification ont échoué : une clé `opencode-go` **expirée** (« This API key has
 expired… ») puis un DNS transitoire (`getaddrinfo ENOTFOUND api.commandcode.ai`). L'UI affiche
 désormais ces échecs (lot 25) — ce qui a d'ailleurs rendu le diagnostic immédiat.
+
+## Lot suivant — l'archive est un écran, pas une ligne du rail (livré)
+
+**La règle, énoncée par l'utilisateur** : l'intérêt d'une archive est de ne pas mettre quelque chose
+au premier plan ; un dossier archivé n'a donc rien à faire dans la sidebar. Ce qui l'a précédée dans
+ce même chantier — un dossier archivé gardé sous un intitulé « Archived », puis un « … » sur sa ligne
+pour le restaurer — était une erreur de conception, pas un réglage à ajuster : elle rendait visible
+ce qu'on venait de ranger.
+
+### Ce qui est livré
+
+- **Le rail retire les archivés, sans les mentionner.** `Rail.filtered()` exclut les clés archivées ;
+  aucune section, aucun intitulé, aucune ligne atténuée.
+- **Une porte permanente dans le pied** : `Archived`, icône d'archive, au-dessus de `Server`. Elle
+  navigue vers `#/archived` — une **route**, pas un panneau : favori, rechargement, bouton retour.
+  La feuille `Settings` disparaît, faute de contenu.
+- **L'écran `#/archived`** (`screens/archived/`) expose les trois capacités que l'archivage réclame
+  dans ce harnais, et rien de plus :
+  1. **Restaurer** un dossier — un clic, sans confirmation : le geste défait un geste ;
+  2. **Purger ses sessions** — `DELETE /session/{id}` pour chacune, **en deux temps** avec le nombre
+     exact dans le libellé du second, et l'avertissement « les sessions sont supprimées du serveur »
+     affiché entre les deux ;
+  3. **Relire une session sans restaurer le dossier** — l'archive range, elle n'oublie pas.
+- **Une clé d'archive peut ne plus résoudre** (dossier supprimé, ou sans session depuis 30 jours).
+  L'écran la montre quand même, marquée `is-missing`, avec la seule commande qui ait un sens :
+  `Forget`. Une liste qui perd ses entrées en silence est un mensonge par omission.
+- **Découpes** : `app.tsx` dépassait le plafond de 250 lignes après le câblage ⇒ la zone de
+  navigation part dans `shell/AppRail.tsx` (même coupe que `AppOverlays`).
+
+### Mesures — page réelle, serveur 4096, UI 5180, cache vidé
+
+```
+pied du rail, clic sur « Archived »      → location.hash = "#/archived"
+archiver « intégrationATD » par son « … » → rail 10 → 9 dossiers, « intégrationATD » absent
+écran d'archive                          → carte « intégrationATD », « 1 folder · 8 sessions »
+1er clic sur « Delete sessions »          → « Delete 8 sessions? », classe .is-armed,
+                                            avertissement affiché, **0 requête DELETE émise**
+clic sur « Restore »                      → dossier de retour dans le rail, état vide,
+                                            localStorage.archived = [], notice « Folder restored »
+```
+
+### Preuve
+
+```
+tsgo --noEmit          : exit 0
+vitest (webui)         : 17 fichiers / 170 tests, exit 0
+capture                : docs/web-ui/captures/2026-11-03/55-archive-ecran.png
+fichiers               : aucun > 250 lignes (archived.css = 244, la plus longue)
+```
+
+### Ce qui n'est pas prouvé, et pourquoi
+
+**La suppression réelle de sessions n'a pas été exécutée.** Le second clic de « Delete sessions »
+envoie huit `DELETE` irréversibles sur le serveur de l'utilisateur : la règle du dépôt interdit une
+action irréversible sans accord explicite. Ce qui **est** prouvé : le premier clic n'émet aucune
+requête, la boucle séquentielle est tenue par `shell/archive.test.ts` (ordre, une écriture à la fois,
+compte rendu à chaque pas, un échec n'arrête pas les suivants) et le rapport d'échec remonte à
+l'écran. Le geste réel reste donc à faire, une fois, à la main.
+
+### Ce qui me gêne encore
+
+Les trois commandes de la ligne d'archive (`Restore`, `Delete sessions`) sont trois cibles de même
+poids visuel quand la carte est large ; sur un écran étroit, `archive.css` n'a pas encore de point de
+rupture et le chemin en monospace se tronque avant les libellés.
+

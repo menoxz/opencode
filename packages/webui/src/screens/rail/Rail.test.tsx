@@ -45,7 +45,7 @@ function railProps(overrides: Record<string, unknown> = {}) {
     onSelectSession: vi.fn(),
     onServer: vi.fn(),
     onArchive: vi.fn(),
-    onRestore: vi.fn(),
+    onArchived: vi.fn(),
     onHide: vi.fn(),
     onRetry: vi.fn(),
     ...overrides,
@@ -279,31 +279,38 @@ describe("Rail", () => {
   })
 
   /**
-   * Le désarchivage **depuis la ligne** : un dossier archivé reste listé, sous « Archived », et sa
-   * commande « … » porte « Restore ». Le menu est rendu dans `document.body` (portail), donc les
-   * requêtes sortent du conteneur de montage — exactement comme dans le document réel.
+   * L'archivage, dans les deux sens de la règle : le dossier **quitte** la liste (une archive au
+   * premier plan n'est pas une archive), et il reste une porte permanente dans le pied du rail —
+   * sinon le retour arrière n'existe pas.
    */
-  test("un dossier archivé reste listé et se restaure depuis sa propre ligne", () => {
-    const props = railProps({ archived: ["p2"], onArchive: vi.fn(), onRestore: vi.fn() })
+  test("un dossier archivé quitte la liste, et le pied du rail ouvre l'archive", () => {
+    const props = railProps({ archived: ["p2"] })
     const { root, dispose } = mount(() => <Rail {...props} />)
 
-    expect(root.querySelector(".rail-archived-head")?.textContent).toBe("Archived")
+    const labels = [...root.querySelectorAll(".rail-group > .ui-row .ui-row-label")].map((node) => node.textContent)
+    expect(labels).toEqual(["opencode-fork"])
+    expect(root.querySelector(".rail-group.is-archived")).toBeNull()
 
-    const shelved = root.querySelector(".rail-group.is-archived") as HTMLElement
-    expect(shelved?.querySelector(".ui-row-label")?.textContent).toBe("auxiflow")
+    click(root.querySelector('button[aria-label="Archived"]'))
+    expect(props.onArchived).toHaveBeenCalledTimes(1)
+    dispose()
+  })
 
-    const trigger = shelved.querySelector('[aria-label="Actions for auxiflow"]') as HTMLButtonElement
-    expect(trigger.getAttribute("aria-haspopup")).toBe("menu")
+  test("« Archive » sur la ligne d'un dossier remonte l'intention, sans toucher au serveur", () => {
+    const props = railProps()
+    const { root, dispose } = mount(() => <Rail {...props} />)
+
+    const trigger = root.querySelector('[aria-label="Actions for auxiflow"]') as HTMLButtonElement
     click(trigger)
 
+    // Le menu est porté dans `document.body` : on le lit là où il est réellement rendu.
     const item = [...document.querySelectorAll('.ui-menu [role="menuitem"]')].find((node) =>
-      node.textContent?.includes("Restore auxiflow"),
+      node.textContent?.includes("Archive auxiflow"),
     )
     expect(item).toBeDefined()
     click(item ?? null)
 
-    expect(props.onRestore).toHaveBeenCalledWith("p2")
-    expect(props.onArchive).not.toHaveBeenCalled()
+    expect(props.onArchive).toHaveBeenCalledWith("p2")
     dispose()
   })
 })

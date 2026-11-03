@@ -44,12 +44,8 @@ export function ProjectBlock(props: {
   onDelete: (id: string) => void
   onCopy: (value: string, label: string) => void
   onScope: (path: string) => void
-  /** Retirer ce dossier du rail. Le serveur n'est pas touché : le dossier reste restaurable. */
+  /** Retirer ce dossier du rail. Le serveur n'est pas touché : le dossier reste dans `#/archived`. */
   onArchive: (id: string) => void
-  /** Remettre dans la liste vive un dossier archivé — le geste inverse, sur la même ligne. */
-  onRestore: (id: string) => void
-  /** Ce dossier est archivé : rendu atténué, et sa commande devient « Restore ». */
-  archived: boolean
 }) {
   const [renamingId, setRenamingId] = createSignal<string>()
   const [confirmingId, setConfirmingId] = createSignal<string>()
@@ -71,16 +67,11 @@ export function ProjectBlock(props: {
         list.push({ icon: "copy", label: "Copy path", onSelect: () => props.onCopy(path(), "Path copied") })
       }
       /**
-       * Archiver n'est pas supprimer, et **le retour arrière vit sur la même ligne** : un dossier
-       * archivé reste dans le rail, sous « Archived », et la commande y devient « Restore ». Un
-       * archivage dont le retour arrière habite une autre surface est une suppression déguisée, et
-       * une commande rangée ailleurs est une commande qu'on ne trouve pas.
+       * Archiver n'est pas supprimer : la commande est disponible même sans chemin connu, et elle ne
+       * demande pas de confirmation — le dossier quitte le rail mais reste dans `#/archived`, où il se
+       * restaure ou se purge. Une boîte de dialogue pour un geste réversible est du bruit.
        */
-      list.push(
-        props.archived
-          ? { icon: "restore", label: `Restore ${props.group.name}`, onSelect: () => props.onRestore(props.group.id) }
-          : { icon: "archive", label: `Archive ${props.group.name}`, onSelect: () => props.onArchive(props.group.id) },
-      )
+      list.push({ icon: "archive", label: `Archive ${props.group.name}`, onSelect: () => props.onArchive(props.group.id) })
       return list
     }
 
@@ -156,7 +147,7 @@ export function ProjectBlock(props: {
   )
 
   return (
-    <div class="rail-group" classList={{ "is-archived": props.archived }}>
+    <div class="rail-group">
       <Row
         leading={leading()}
         label={props.group.name}

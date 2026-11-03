@@ -1,13 +1,15 @@
-import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { Match, Switch, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { Shell } from "./shell/Shell"
-import { Brand } from "./shell/Brand"
 import { AppOverlays } from "./shell/AppOverlays"
-import { Rail } from "./screens/rail/Rail"
+import { AppRail } from "./shell/AppRail"
+import { Archived } from "./screens/archived/Archived"
 import { Home } from "./screens/home/Home"
 import { Thread } from "./screens/thread/Thread"
 import { projectRail } from "./domain/rail"
 import { formatRoute, parseRoute, type Route } from "./domain/route"
 import { patchRailState, readRailState } from "./screens/rail/persist"
+import { archiveRows, archiveTotals } from "./screens/archived/model"
+import { destroySessions } from "./shell/archive"
 import { isInside } from "./transport/folder"
 import { fetchRail } from "./transport/rail"
 import { fetchBusySessionIds } from "./transport/session"
@@ -15,17 +17,22 @@ import { fetchServerInfo } from "./transport/system"
 import { createRailActions } from "./screens/rail/actions"
 
 /**
- * Le point de composition — la coque porte deux zones, et trois responsabilités.
+ * Le point de composition — la coque porte deux zones, et quatre responsabilités.
  *
  * **Charger** : `createResource` + un `AbortController` remplacé à chaque reprise et annulé au
  * démontage, pour qu'aucune réponse tardive n'écrase une plus récente.
  *
- * **Router** : le fragment (`#/s/<id>`) est la source de vérité de la session ouverte. Pas un signal
- * seul — sinon un lien ne s'ouvre pas et le bouton retour ne ramène nulle part. Sélectionner une
- * session **écrit** donc la route, et l'écouteur `hashchange` la relit.
+ * **Router** : le fragment (`#/s/<id>`, `#/archived`) est la source de vérité de ce qui est affiché.
+ * Pas un signal seul — sinon un lien ne s'ouvre pas et le bouton retour ne ramène nulle part.
+ * Sélectionner une session **écrit** donc la route, et l'écouteur `hashchange` la relit.
  *
  * **Portée** : le dossier choisi filtre les sessions avant la projection. Le filtre vit ici et non
  * dans le rail, parce que deux zones (le rail et la feuille Server) l'affichent.
+ *
+ * **Archiver** : les clés de dossier archivées sont retenues en `localStorage` et ne vivent plus dans
+ * le rail — une archive au premier plan n'est pas une archive. L'écran `#/archived` les montre, les
+ * restaure, et peut purger leurs sessions ; la purge elle-même est dans `shell/archive.ts`, parce
+ * qu'elle appelle le transport et qu'un écran n'appelle pas le transport.
  */
 export default function App() {
   let inflight: AbortController | undefined
@@ -52,14 +59,14 @@ export default function App() {
   /**
    * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
    * effets de session. `patchRailState` écrit **un** champ sans écraser les autres — le rail possède
-   * les projets ouverts, la coque possède ces deux-là, et une écriture complète depuis l'un effacerait
+   * les projets ouverts, la coque possède les autres, et une écriture complète depuis l'un effacerait
    * le champ de l'autre.
    */
   const [railHidden, setRailHidden] = createSignal(readRailState().hidden)
   const [scope, setScope] = createSignal<string | undefined>(readRailState().scope)
   /**
    * Les dossiers archivés : des **clés** de dossier, pas des noms. La coque les possède parce que
-   * deux surfaces les regardent — le rail, qui les retire, et les réglages, qui les restaurent.
+   * deux surfaces les regardent — le rail, qui les retire, et l'écran d'archive, qui les restaure.
    */
   const [archived, setArchived] = createSignal<string[]>(readRailState().archived)
   const [failure, setFailure] = createSignal<string>()
@@ -69,7 +76,7 @@ export default function App() {
   const [online, setOnline] = createSignal(typeof navigator === "undefined" ? true : navigator.onLine !== false)
 
   createEffect(() => {
-      patchRailState({ hidden: railHidden(), scope: scope(), archived: archived() })
+    patchRailState({ hidden: railHidden(), scope: scope(), archived: archived() })
   })
 
   const go = (next: Route) => {
@@ -117,6 +124,14 @@ export default function App() {
     return projectRail(scoped, payload()?.projects ?? [], busy() ?? new Set())
   })
 
+  /**
+   * La projection **non filtrée** par la portée. L'écran d'archive ne doit pas se vider parce que le
+   * rail est restreint à un autre dossier : on y range des dossiers, pas des vues.
+   */
+  const allGroups = createMemo(() => projectRail(sessions(), payload()?.projects ?? [], busy() ?? new Set()))
+  const shelved = createMemo(() => archiveRows(archived(), allGroups()))
+  const shelvedTotals = createMemo(() => archiveTotals(shelved()))
+
   const activeSessionId = () => {
     const current = route()
     return current.name === "thread" ? current.sessionId : undefined
@@ -159,7 +174,7 @@ export default function App() {
   /**
    * Les quatre écritures de la sidebar — créer, renommer, supprimer, copier — vivent dans
    * `screens/rail/actions.ts`. Même forme, même exigence : un échec se voit dans le rail, un succès se
-   * dit une seconde. Les définir ici portait la composition à 281 lignes, au-dessus du plafond de 250.
+   * dit une seconde.
    */
   const { start, rename, remove, copy } = createRailActions({
     refetch,
@@ -171,41 +186,75 @@ export default function App() {
     notify: (message) => setNotice(message),
   })
 
+  /**
+   * Restaurer ne demande rien au serveur : c'est une clé qu'on retire du stockage. Le dossier
+   * réapparaît dans le rail à sa place d'activité, à la prochaine projection.
+   */
+  const restore = (key: string) => {
+    setArchived((current) => current.filter((entry) => entry !== key))
+    setNotice("Folder restored")
+  }
+
+  const restoreAll = () => {
+    const count = archived().length
+    setArchived([])
+    setNotice(count > 1 ? `${count} folders restored` : "Folder restored")
+  }
+
+  /**
+   * La purge : `DELETE /session/{id}` pour chaque session du dossier, séquentiellement. Le compte
+   * s'affiche pendant l'opération, et **la clé n'est retirée que si tout a réussi** — une suppression
+   * partielle laisse le dossier dans l'archive, avec ses restes, plutôt que de faire croire à un
+   * nettoyage complet.
+   */
+  const destroy = async (key: string, ids: string[]) => {
+    if (ids.length === 0) {
+      restore(key)
+      return
+    }
+
+    const report = await destroySessions(ids, {
+      onProgress: (done, total) => setNotice(`Deleting ${done}/${total}…`),
+    })
+
+    if (report.failed > 0) {
+      setFailure(`${report.failed} of ${ids.length} sessions could not be deleted${report.error ? `: ${report.error}` : ""}`)
+      return
+    }
+
+    setArchived((current) => current.filter((entry) => entry !== key))
+    setNotice(report.deleted === 1 ? "1 session deleted" : `${report.deleted} sessions deleted`)
+    void refetchBusy()
+    void refetch()
+  }
+
   return (
     <Shell
       railHidden={railHidden()}
       onShowRail={() => setRailHidden(false)}
       rail={
-        <Rail
-          identity={
-            <div class="rail-brand">
-              <div class="rail-brand-row">
-                <Brand size={24} />
-                <span class="rail-version">v2</span>
-              </div>
-            </div>
-          }
+        <AppRail
           groups={groups()}
           state={state()}
           error={message()}
           activeProjectId={activeProjectId()}
           activeSessionId={activeSessionId()}
           scope={scope()}
-          onClearScope={() => setScope()}
+          archived={archived()}
+          offline={offline()}
           onNewSession={start}
           onNewProject={() => setSheet("folder")}
           onOpenFolder={() => setSheet("folder")}
           onSelectSession={(id) => go({ name: "thread", sessionId: id })}
           onServer={() => setSheet("server")}
+          onArchived={() => go({ name: "archived" })}
           onHide={() => setRailHidden(true)}
           onRename={(id, title) => void rename(id, title)}
           onDelete={(id) => void remove(id)}
           onCopy={(value, label) => void copy(value, label)}
           onScope={(path) => setScope(path)}
-          archived={archived()}
+          onClearScope={() => setScope()}
           onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}
-          onRestore={(id) => setArchived((current) => current.filter((entry) => entry !== id))}
-          offline={offline()}
           onRetry={() => {
             setFailure()
             void refetch()
@@ -238,16 +287,35 @@ export default function App() {
         />
       }
     >
-      <Show
-        when={activeSessionId()}
-        fallback={<Home onNewSession={start} onOpenFolder={() => setSheet("folder")} />}
-      >
-        <Thread
-          sessionId={activeSessionId() as string}
-          title={activeTitle()}
-          onBack={() => go({ name: "home" })}
-        />
-      </Show>
+      <Switch>
+        {/* L'archive avant la session ouverte : c'est une destination, elle ne se referme pas parce
+            qu'une session est active derrière elle. */}
+        <Match when={route().name === "archived"}>
+          <Archived
+            state={payload.loading ? "loading" : payload.error ? "error" : "ready"}
+            error={message()}
+            rows={shelved()}
+            totals={shelvedTotals()}
+            onBack={() => go({ name: "home" })}
+            onRetry={() => {
+              setFailure()
+              void refetch()
+            }}
+            onRestore={restore}
+            onRestoreAll={restoreAll}
+            onOpenSession={(id) => go({ name: "thread", sessionId: id })}
+            onDestroy={destroy}
+          />
+        </Match>
+
+        <Match when={activeSessionId()}>
+          <Thread sessionId={activeSessionId() as string} title={activeTitle()} onBack={() => go({ name: "home" })} />
+        </Match>
+
+        <Match when={true}>
+          <Home onNewSession={start} onOpenFolder={() => setSheet("folder")} />
+        </Match>
+      </Switch>
     </Shell>
   )
 }
