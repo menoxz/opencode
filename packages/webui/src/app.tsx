@@ -176,8 +176,8 @@ export default function App() {
             <div class="rail-brand">
               <div class="rail-brand-row">
                 <Brand size={24} />
+                <span class="rail-version">v2</span>
               </div>
-              <span class="rail-version">v2</span>
             </div>
           }
           groups={groups()}

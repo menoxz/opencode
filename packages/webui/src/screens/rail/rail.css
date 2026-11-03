@@ -42,9 +42,10 @@
 }
 
 .rail-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  /* Bloc, et non `flex` : la rangée intérieure porte l'alignement. En `flex`, la rangée devenait un
+     élément flexible qui rétrécissait sous son contenu (mesuré 211 px pour 248 disponibles) et le
+     groupe se retrouvait collé à gauche au lieu d'être centré. */
+  display: block;
   min-width: 0;
   padding: 0 var(--space-2);
 }
@@ -52,8 +53,28 @@
 .rail-brand-row {
   display: flex;
   align-items: center;
+  justify-content: center;
+  width: 100%;
   gap: var(--space-3);
   min-width: 0;
+}
+
+/* L'ensemble — marque, logotype, pastille — remplit la largeur utile et se centre dessus. Le mot est
+   la pièce qui cède : il absorbe ce que la marque et la pastille laissent, et `object-fit: contain`
+   le contraint à son rapport d'origine (101 × 18). Un logotype ne se déforme pas, il se retaille. */
+.brand-mark {
+  flex: 0 0 auto;
+  width: var(--space-7);
+  height: var(--space-7);
+}
+
+/* Le mot se retaille par la hauteur, jamais par la largeur : `width: auto` suit le rapport du dessin
+   (101 × 18). 24 px — plus petit que la marque, comme dans la référence : la marque ouvre l'œil, le
+   mot se lit, la pastille conclut. */
+.brand-wordmark {
+  flex: 0 0 auto;
+  height: var(--space-6);
+  width: auto;
 }
 
 /* La pastille porte la version : elle accompagne le logotype, elle ne le recompose pas. 13 px comme
@@ -62,12 +83,12 @@
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  height: var(--space-6);
-  padding: 0 var(--space-2);
+  height: var(--space-7);
+  padding: 0 var(--space-3);
   color: var(--text-1);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-chip);
-  font-size: var(--fs-note);
+  font-size: var(--fs-title);
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
