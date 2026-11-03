@@ -1,0 +1,117 @@
+/* `Sheet` — la feuille modale (contrat §2), et le voile qui la porte.
+
+   Ce que la feuille garantit et qui ne se voit pas ici mais dans `sheet.tsx` : `role="dialog"`,
+   focus rendu à l'ouvreur, `Échap`, tabulation piégée, corps seul défilant.
+
+   Deux règles de forme : le voile assombrit sans flouter (un flou coûte une composition plein écran
+   sur les machines modestes), et la feuille ne dépasse jamais la fenêtre. */
+
+.ui-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  background: var(--overlay-1);
+}
+
+.ui-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 640px;
+  /* La feuille ne dépasse jamais la fenêtre : c'est le **corps** qui défile, pas la page. */
+  max-height: 100%;
+  overflow: hidden;
+  background: var(--bg-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 var(--space-3) var(--space-7) var(--shadow-2);
+}
+
+.ui-sheet.is-sm {
+  max-width: 480px;
+}
+
+.ui-sheet.is-lg {
+  max-width: 880px;
+}
+
+.ui-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.ui-sheet-title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.ui-sheet-close {
+  flex: 0 0 auto;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-note);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ui-sheet-close:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.ui-sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5);
+  color: var(--text-2);
+  font-size: var(--fs-base);
+}
+
+.ui-sheet-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--line-1);
+}
+
+/* Le corps sans marge : la surface monte sa propre mise en page (réglages : navigation + contenu).
+   Le défilement passe alors au conteneur interne, sinon deux zones défilent l'une dans l'autre. */
+.ui-sheet-body.is-flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Mise en page des réglages : une colonne de navigation, une colonne de contenu, chacune à son
+   défilement. 208 px est une **largeur de colonne**, pas un espacement : elle ne vient donc pas de
+   l'échelle d'espacement, qui exprime des écarts. */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  height: min(70vh, 640px);
+  min-height: 0;
+}
+
+.settings-layout .sheet-nav {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-layout .sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+}

@@ -1,0 +1,67 @@
+/* `Button` — la commande de l'interface (contrat des composants).
+
+   Deux variantes, pas plus : `primary` (une surface d'un cran au-dessus du fond) et `quiet` (du
+   texte sans fond au repos). Aucun accent chromatique : le seul ton coloré est réservé à l'erreur
+   (ADR-013). */
+
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ui-button.is-block {
+  display: flex;
+  width: 100%;
+}
+
+/* L'action principale est une **surface**, pas un aplat clair : un blanc plein dans une colonne
+   sombre prend toute la lumière de l'écran pour une action qu'on fait rarement. */
+.ui-button.is-primary {
+  color: var(--text-1);
+  background: var(--wash-5);
+  border-color: var(--line-2);
+}
+
+.ui-button.is-primary:hover:not(:disabled) {
+  background: var(--wash-6);
+}
+
+.ui-button.is-quiet {
+  padding: 0 var(--space-3);
+}
+
+.ui-button.is-quiet:hover:not(:disabled) {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.ui-button:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+/* Le focus ne prend aucune couleur d'accent : un filet, et rien qui anime. */
+.ui-button:focus-visible {
+  outline: none;
+  border-color: var(--text-3);
+  box-shadow: 0 0 0 1px var(--text-3);
+}
+
+.ui-button-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

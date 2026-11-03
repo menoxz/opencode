@@ -1,0 +1,128 @@
+/* Les mesures et le mouvement des primitives de `ui/`.
+
+   Ce fichier ne dessine aucun composant : il porte les valeurs nommées que les autres feuilles de
+   `ui/` utilisent, l'icône (une seule règle, partagée par tous), et les animations.
+
+   Il existe parce que `ui/ui.css` atteignait **381 lignes** — le plafond du dépôt est 250, et un
+   fichier qui l'atteint se coupe au lieu de grossir. La coupe suit les primitives : une feuille par
+   composant, et celle-ci pour ce qu'elles ont en commun.
+
+   Aucune valeur nue hors `:root` : couleur, rayon et taille de police passent par les jetons.
+   `styles.contract.test.ts` balaie tous les CSS du paquet. */
+
+:root {
+  /* Une commande : la hauteur commune au bouton et aux barres de zone. */
+  --control-h: 36px;
+  /* Une ligne de liste : assez pour une icône de 16 px et une ligne de texte, pas plus. Relevé sur
+     la référence (DSH) ; 48 px — la valeur précédente — donnait trois lignes de moins par hauteur
+     de rail sans rien gagner en lisibilité. */
+  --row-h: 36px;
+  /* La boîte de l'icône de tête : c'est elle qui aligne tous les libellés d'une même zone. */
+  --icon-box: 16px;
+  /* Une session s'indente d'un cran sous son projet : boîte d'icône + gouttière + un pas. Les trois
+     termes sont nommés pour que l'alignement se discute, au lieu d'être un 56 px magique. */
+  --indent-session: 56px;
+}
+
+/* ---------- Icon ---------- */
+
+.ui-icon {
+  display: block;
+  flex: 0 0 auto;
+  /* Le pictogramme est plus sourd que son libellé : il guide, il ne parle pas. */
+  color: var(--text-3);
+}
+
+/* ---------- Spinner ---------- */
+
+/* ADR-013 : une animation est liée à un état qui doit finir. Ce composant n'est monté que pendant
+   cet état. Le mouvement porte l'information, le texte accessible la double. */
+.ui-spinner {
+  display: inline-flex;
+  color: var(--text-2);
+  animation: ui-spin 900ms linear infinite;
+}
+
+@keyframes ui-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-spinner {
+    animation: none;
+  }
+}
+
+/* ---------- Mouvement ----------
+
+   Trois transitions, chacune liée à un état qui **finit**, et aucune au repos (ADR-013 §1). Ce qui
+   est animé existe pour montrer qu'une chose vient de changer, pas pour décorer :
+
+   - la ligne de session (140 ms, opacité + 2 px) : déplier un projet passe de 1 à 25 lignes d'un
+     coup ; sans mouvement le regard ne sait pas ce qui vient d'apparaître ;
+   - le survol et l'état actif (120 ms, fond et couleur) : sans transition, une ligne qui réagit au
+     pointeur clignote ;
+   - la feuille (180 ms, opacité + 6 px + 1 % d'échelle) : une modale doit lire comme « posée
+     au-dessus », pas comme « la page a changé ».
+
+   Tout est désactivé si l'utilisateur demande moins de mouvement. */
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-row {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
+  }
+
+  .ui-row.is-nested {
+    animation: ui-row-in 140ms ease-out both;
+  }
+
+  .ui-button {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease,
+      border-color 120ms ease;
+  }
+
+  .ui-scrim {
+    animation: ui-scrim-in 160ms ease-out both;
+  }
+
+  .ui-sheet {
+    animation: ui-sheet-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes ui-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ui-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

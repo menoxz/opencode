@@ -1,0 +1,64 @@
+/* `Panel` — le conteneur de zone (contrat §1).
+
+   Frontière : jamais pour espacer (c'est le rôle de `gap`), jamais pour encadrer un élément unique.
+   Un panneau qui ne contient qu'une ligne est du bruit : il ajoute un cadre là où la densité demande
+   une ligne (ADR-014 §C). */
+
+.ui-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  background: var(--bg-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-panel);
+}
+
+.ui-panel.is-plain {
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+}
+
+.ui-panel.is-dense {
+  gap: var(--space-2);
+  padding: var(--space-4);
+}
+
+.ui-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.ui-panel-title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-note);
+  font-weight: 500;
+}
+
+.ui-panel-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.ui-panel-body {
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--fs-base);
+}
+
+.ui-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line-1);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}

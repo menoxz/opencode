@@ -1,0 +1,101 @@
+/* `Row` — une ligne de liste (contrat §6).
+
+   Une seule structure pour trois densités : `leading` · libellé tronqué · `meta` à droite ·
+   `trailing` (état) · `action` révélée au survol. C'est ce qui empêche la sidebar de réinventer
+   trois lignes différentes.
+
+   Deux règles encodées ici plutôt que laissées à l'appelant :
+   - **la hauteur ne change pas au survol** : l'action occupe sa place en opacité, jamais en
+     `display`, sinon la ligne saute sous le curseur ;
+   - **l'actif se marque par le fond et la graisse**, jamais par une teinte : l'accent est réservé à
+     l'erreur. */
+
+.ui-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--row-h);
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-note);
+}
+
+.ui-row.is-interactive {
+  cursor: pointer;
+}
+
+.ui-row.is-interactive:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+/* Le focus se voit par un filet de gauche : pas de couleur d'accent, pas de halo. */
+.ui-row:focus-visible {
+  outline: none;
+  color: var(--text-1);
+  box-shadow: inset 2px 0 0 var(--text-3);
+}
+
+.ui-row.is-active {
+  color: var(--text-1);
+  background: var(--wash-5);
+}
+
+.ui-row.is-active .ui-row-label {
+  font-weight: 500;
+}
+
+.ui-row.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Niveau session : l'appartenance se lit par l'indentation, pas par la couleur. L'indent part du
+   bord de la ligne pour que le libellé d'une session tombe un cran à droite de celui de son projet,
+   quelle que soit la largeur de l'icône du projet. */
+.ui-row.is-nested {
+  padding-left: var(--indent-session);
+}
+
+.ui-row-leading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-box);
+}
+
+.ui-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ui-row-meta {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-row-trailing {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/* Le créneau d'action tient sa place en opacité : la ligne ne bouge pas au survol. */
+.ui-row-action {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  opacity: 0;
+}
+
+.ui-row.is-interactive:hover .ui-row-action,
+.ui-row:focus-within .ui-row-action {
+  opacity: 1;
+}
