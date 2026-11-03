@@ -32,7 +32,10 @@
   min-height: 0;
   overflow: hidden auto;
   background: var(--bg-rail, var(--bg-1));
-  border-right: 1px solid var(--line-1);
+  /* Section 1 : c'est **elle** qui porte les arrondis de gauche. Elle est posée sur le fond de
+     l'application (`--bg-0`), donc les deux coins se voient. */
+  border-top-left-radius: var(--radius-panel);
+  border-bottom-left-radius: var(--radius-panel);
 }
 
 /* ---- colonne principale ---- */
@@ -42,9 +45,9 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
   min-height: 0;
-  /* La colonne principale porte la **couleur du rail** : c'est elle qui apparaît dans les coins
-     arrondis du contenu, et c'est ce qui fait lire l'ensemble comme une seule surface. */
-  background: var(--bg-rail, var(--bg-1));
+  /* Sections 2 et 3 : même surface. La colonne principale prend la couleur du **contenu**, pas celle
+     du rail, pour que le header et le contenu se lisent comme un seul bloc. */
+  background: var(--bg-0);
 }
 
 .app-header {
@@ -53,9 +56,9 @@
   gap: var(--space-4);
   height: var(--header-h);
   padding: 0 var(--space-5);
-  /* Même surface que le rail, et **aucun filet** entre les deux : ils forment une seule barre en L.
-     La séparation avec le contenu est portée par l'arrondi du contenu, pas par un trait. */
-  background: var(--bg-rail, var(--bg-1));
+  /* Section 2 : **même couleur que le contenu** (§3), et aucun filet entre eux. C'est le contenu qui
+     fait la séparation avec le rail, par contraste de surface. */
+  background: var(--bg-0);
 }
 
 /* Le contenu est la **seule** zone qui défile, et sa largeur de lecture est centrée : un écran ne
@@ -63,12 +66,9 @@
 .app-content {
   min-height: 0;
   overflow-y: auto;
-  /* Le contenu est une **surface posée** sur le rail : ses deux coins gauches s'arrondissent, et
-     c'est la couleur du parent (`--bg-rail`) qui apparaît dessous. Sans ce fond, l'arrondi ne se
-     verrait pas — deux surfaces de même couleur ne montrent pas de joint. */
+  /* Section 3 : la même surface que le header (§2). Aucun arrondi ici : les arrondis appartiennent
+     au rail (§1). */
   background: var(--bg-0);
-  border-top-left-radius: var(--radius-panel);
-  border-bottom-left-radius: var(--radius-panel);
 }
 
 .app-content > * {
