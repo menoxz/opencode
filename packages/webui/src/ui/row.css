@@ -19,6 +19,20 @@
   border-radius: var(--radius-control);
 }
 
+/* Le fond appartient au **conteneur**, pas au bouton : au survol, la ligne s'éclaire sur toute sa
+   largeur, y compris la place que prennent les actions quand elles apparaissent. Posé sur
+   `.ui-row-main`, le fond s'arrêterait net devant les icônes, et la ligne se lirait en deux morceaux.
+   `:focus-within` reçoit le même fond : au clavier, les commandes apparaissent comme au survol, et
+   sans repère de fond elles sembleraient surgir de nulle part. */
+.ui-row.is-interactive:hover,
+.ui-row:focus-within {
+  background: var(--wash-3);
+}
+
+.ui-row.is-active {
+  background: var(--wash-5);
+}
+
 .ui-row-main {
   display: flex;
   flex: 1 1 auto;
@@ -41,9 +55,8 @@
   cursor: pointer;
 }
 
-.ui-row.is-interactive .ui-row-main:hover {
+.ui-row.is-interactive:hover .ui-row-main {
   color: var(--text-1);
-  background: var(--wash-3);
 }
 
 /* Le focus se voit par un filet de gauche : pas de couleur d'accent, pas de halo. */
@@ -55,7 +68,6 @@
 
 .ui-row.is-active .ui-row-main {
   color: var(--text-1);
-  background: var(--wash-5);
 }
 
 .ui-row.is-active .ui-row-label {
@@ -97,24 +109,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Les commandes **ne réservent aucune place au repos** : la ligne occupe toute la largeur, libellé et
+   âge compris. Elles apparaissent au survol et au focus, et c'est alors le libellé qui se resserre.
+
+   La raison est mesurée : réserver la place en opacité (version précédente) amputait chaque ligne de
+   la largeur de trois boutons — environ 100 px sur 256 — pour des commandes qui ne servent qu'une
+   fois de temps en temps. La ligne de session est une information avant d'être un menu.
+
+   `width: 0` → `width: auto` au survol : le texte se décale instantanément (pas de transition sur la
+   largeur, qui produirait un mouvement saccadé), et seule l'opacité est animée. */
 .ui-row-tail {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: var(--space-1);
-  padding-right: var(--space-2);
-}
-
-/* Les commandes tiennent leur place en opacité : sans cela, la ligne sauterait sous le curseur. Elles
-   se révèlent au survol **et** au focus, donc au clavier aussi. */
-.ui-row-tail > * {
+  width: 0;
+  overflow: hidden;
   opacity: 0;
 }
 
-.ui-row:hover .ui-row-tail > *,
-.ui-row:focus-within .ui-row-tail > *,
-.ui-row-main:focus-visible ~ .ui-row-tail > * {
+.ui-row:hover .ui-row-tail,
+.ui-row:focus-within .ui-row-tail {
+  width: auto;
+  padding-right: var(--space-2);
   opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-row-tail {
+    transition: opacity 120ms ease;
+  }
 }
 
 .ui-row .ui-spinner {

@@ -21,10 +21,12 @@
   /* La boîte de l'icône de tête : c'est elle qui aligne tous les libellés d'une même zone. 18 px est
      le cran au-dessus de 16, qui restait lisible mais étroit à côté d'un libellé de 14. */
   --icon-box: 18px;
-  /* Une session s'indente d'un cran sous son projet : boîte d'icône + gouttière + un pas. Recalculé
-     avec l'icône à 18 : 18 + 8 + 16 = 42, arrondi à 48 sur la grille de 8. Les 56 px précédents
-     venaient de la même formule avec une icône de 16 — et volaient 8 px au libellé, qui tronque. */
-  --indent-session: 48px;
+  /* Une session s'aligne **exactement** sur le libellé de son projet, et le chiffre est calculé, pas
+     approché : padding gauche du bouton (--space-3 = 8) + boîte d'icône (18) + gouttière (--space-3 =
+     8) = **34 px**. Les 42 px de la correction précédente venaient d'une erreur de ma part — j'avais
+     pris --space-3 pour 12 — et laissaient les sessions 8 px trop à droite (mesuré : dossier 46,
+     session 54). L'appartenance se lit déjà par le groupe et l'icône du dossier, pas par un retrait. */
+  --indent-session: 34px;
 }
 
 /* ---------- Icon ---------- */
