@@ -1,0 +1,143 @@
+/* La coquille — la grille qui héberge tous les écrans (ADR-015).
+
+   Deux principes, et rien de plus :
+   - **une zone = un propriétaire** : le rail appartient à la coquille, `content` à l'écran ;
+   - **aucune valeur nue** : les mesures viennent des jetons de `tokens.css` ou du bloc `:root`
+     ci-dessous, jamais d'un écran.
+
+   `styles.contract.test.ts` balaie tous les CSS du paquet, celui-ci compris. */
+
+:root {
+  /* Le rail : 280 px = 35 pas de 8. C'est la largeur mesurée du rail de référence (15 % de 1440). */
+  --rail-w: 280px;
+  /* Le header : 48 px = 6 pas de 8. */
+  --header-h: 48px;
+  /* La largeur de lecture : au-delà, la prose d'un modèle devient pénible à suivre. */
+  --measure: 780px;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-0);
+}
+
+/* ---- rail ---- */
+
+.app-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+  background: var(--bg-rail, var(--bg-1));
+  border-right: 1px solid var(--line-1);
+}
+
+/* ---- colonne principale ---- */
+
+.app-main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--header-h);
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--line-1);
+}
+
+/* Le contenu est la **seule** zone qui défile, et sa largeur de lecture est centrée : un écran ne
+   pose donc ni marge ni `max-width`, il remplit ce cadre. */
+.app-content {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.app-content > * {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-5) var(--space-6);
+}
+
+.app-footer {
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--line-1);
+}
+
+.app-footer > * {
+  max-width: var(--measure);
+  margin: 0 auto;
+}
+
+/* ---- surfaces flottantes ---- */
+
+/* Les feuilles (`ui/Sheet`) se posent ici. L'étage est réservé par la coquille, pas par l'écran :
+   sinon deux écrans se disputent le `z-index`. */
+.app-overlay {
+  position: relative;
+  z-index: 40;
+}
+
+/* ---- ce que l'état zéro affiche dans les zones ---- */
+
+.shell-rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-1);
+}
+
+.shell-brand-name {
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.shell-badge {
+  padding: 0 var(--space-2);
+  color: var(--text-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.shell-rail-note {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
+.shell-title {
+  color: var(--text-1);
+  font-size: var(--fs-note);
+  font-weight: 500;
+}
+
+.shell-note {
+  margin: 0 0 var(--space-3);
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.shell-note:last-child {
+  margin-bottom: 0;
+}

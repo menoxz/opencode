@@ -1,22 +1,44 @@
+import { Shell } from "./shell/Shell"
 import { Panel } from "./ui/panel"
 
 /**
- * La coquille de la webui — état zéro assumé (2026-11-03).
+ * Le point de composition de l'application — état zéro assumé (2026-11-03).
  *
- * Tout l'écran historique a été supprimé : l'architecture précédente n'était pas réparable, et la
- * reconstruire par morceaux revenait à la conserver. Ce qui reste ici n'est pas une maquette : c'est
- * le point d'entrée qui permet à `vite` de servir une page pendant que les écrans se réécrivent,
- * dans l'ordre d'ADR-014.
+ * Tout l'écran historique a été supprimé : l'architecture précédente n'était pas réparable pièce par
+ * pièce. Ce qui reste ici n'est pas une maquette de produit : c'est **la coquille** (ADR-015), montée
+ * avec ses zones, et un contenu qui dit où en est la reconstruction.
+ *
+ * Les zones `rail`, `header`, `content`, `footer` sont les seuls points d'accroche : chaque écran à
+ * écrire en remplira une, sans jamais redéfinir le cadre.
  */
 export default function App() {
   return (
-    <main class="shell">
-      <Panel title="Webui — reconstruction">
+    <Shell
+      rail={
+        <div class="shell-rail">
+          <div class="shell-brand">
+            <span class="shell-brand-name">opencodev2</span>
+            <span class="shell-badge">harness</span>
+          </div>
+          <p class="shell-rail-note">
+            Le rail accueillera les projets, les sessions et les outils. Aucun écran n'est encore écrit.
+          </p>
+        </div>
+      }
+      header={<span class="shell-title">Webui — reconstruction</span>}
+    >
+      <Panel title="Coquille en place">
         <p class="shell-note">
-          L'interface précédente a été supprimée en entier le 2026-11-03. Les écrans se réécrivent dans
-          <code> src/screens/</code>, sur les primitives de <code>src/ui/</code>.
+          L'interface précédente a été supprimée en entier le 2026-11-03. Les quatre zones de la
+          coquille sont posées : <code>rail</code> 280 px, <code>header</code> 48 px,
+          <code>content</code> à 780 px de lecture, <code>footer</code> libre, et un étage réservé aux
+          feuilles.
+        </p>
+        <p class="shell-note">
+          Les écrans se réécrivent dans <code>src/screens/</code>, sur les primitives de
+          <code> src/ui/</code>, selon <code>src/screens/AGENTS.md</code>.
         </p>
       </Panel>
-    </main>
+    </Shell>
   )
 }
