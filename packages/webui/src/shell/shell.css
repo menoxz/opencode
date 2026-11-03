@@ -189,26 +189,29 @@
   gap: var(--space-3);
 }
 
-.folder-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+/* Le champ porte le chemin **et** la navigation : c'est lui qui remplace le bouton « Up » et le
+   chemin en lecture seule de la version précédente. Chasse fixe, parce que c'est un chemin, et
+   sélectionné à l'ouverture — on vient coller, pas éditer au caractère. */
+.folder-input {
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  color: var(--text-1);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  font-family: var(--mono);
+  font-size: var(--fs-note);
 }
 
-/* Le chemin est la seule chose qui dise où l'on est : il est mis en avant, et tronqué par la gauche
-   pour que le dernier segment — celui qu'on reconnaît — reste visible. */
-.folder-path {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-2);
-  font-family: var(--mono);
-  font-size: var(--fs-meta);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  direction: rtl;
-  text-align: left;
+.folder-input::placeholder {
+  color: var(--text-3);
+}
+
+.folder-input:focus {
+  border-color: var(--text-3);
+  outline: 2px solid var(--text-3);
+  outline-offset: 1px;
 }
 
 .folder-list {

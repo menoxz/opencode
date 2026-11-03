@@ -20,7 +20,6 @@ export function AppOverlays(props: {
     scope?: string
     onClose: () => void
     onUse: (path: string) => void
-    onClearScope: () => void
   }
   server: {
     open: boolean
@@ -48,7 +47,6 @@ export function AppOverlays(props: {
         scope={props.folder.scope}
         onClose={() => props.folder.onClose()}
         onUse={(path) => props.folder.onUse(path)}
-        onClearScope={() => props.folder.onClearScope()}
       />
 
       <ServerSheet

@@ -32,6 +32,15 @@ export function Sheet(props: {
   size?: SheetSize
   /** Le corps ne pose pas de marge : la surface monte sa propre mise en page (réglages). */
   flush?: boolean
+  /**
+   * Sélecteur de l'élément qui reçoit le focus à l'ouverture, dans le corps de la feuille.
+   *
+   * Sans lui, c'est le **premier** élément focusable qui le reçoit — soit le bouton de fermeture, en
+   * tête de l'en-tête. Une feuille dont le corps commence par un champ de saisie s'ouvrait donc avec
+   * le focus sur la croix, et il fallait cliquer le champ avant de taper. Mesuré le 2026-11-03 sur
+   * la feuille de dossier.
+   */
+  initialFocus?: string
   /** Classe de l'appelant : elle **ajoute** des règles de mise en page, jamais une surface. */
   class?: string
 }) {
@@ -65,7 +74,10 @@ export function Sheet(props: {
     }
 
     document.addEventListener("keydown", onKey)
-    queueMicrotask(() => focusables()[0]?.focus())
+    queueMicrotask(() => {
+      const preferred = props.initialFocus ? panel?.querySelector<HTMLElement>(props.initialFocus) : null
+      ;(preferred ?? focusables()[0])?.focus()
+    })
 
     onCleanup(() => {
       document.removeEventListener("keydown", onKey)

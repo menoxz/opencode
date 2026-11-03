@@ -216,7 +216,6 @@ export default function App() {
               setScope(path)
               setSheet()
             },
-            onClearScope: () => setScope(),
           }}
           server={{
             open: sheet() === "server",
