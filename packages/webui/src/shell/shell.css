@@ -139,7 +139,7 @@
 .brand-wordmark {
   display: block;
   flex: 0 0 auto;
-  height: 18px;
+  height: var(--space-5);
   width: auto;
 }
 .shell-brand-name {
@@ -155,15 +155,17 @@
 /* La pastille porte la version du produit : c'est une information, pas une décoration. Composée en
    **bloc** sous le logotype — la rangée du rail fait 240 px utiles et le lockup en demande 263, donc
    pastille plus grosse et même ligne sont incompatibles. Le bloc assumé vaut mieux qu'un mot coupé. */
+/* La pastille porte la **version** du produit, et rien d'autre. Elle est dimensionnée pour tenir sur
+   la ligne du logotype : c'est un lockup, donc les trois pièces se règlent ensemble.
+   Budget de la rangée : 252 px utiles = marque 20 + 8 + logotype 89,3 + 8 + pastille ≈ 36 = 161 px. */
 .shell-badge {
-  align-self: flex-start;
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-1) var(--space-2);
   color: var(--text-1);
-  background: var(--wash-5);
+  background: var(--wash-4);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-chip);
-  font-size: var(--fs-display);
-  font-weight: 600;
+  font-size: var(--fs-note);
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }

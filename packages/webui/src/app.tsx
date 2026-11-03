@@ -19,7 +19,7 @@ export default function App() {
         <div class="shell-rail">
           <div class="shell-brand">
             <Brand size={22} />
-            <span class="shell-badge">v2 · harness</span>
+            <span class="shell-badge">v2</span>
           </div>
           <p class="shell-rail-note">
             Le rail accueillera les projets, les sessions et les outils. Aucun écran n'est encore écrit.
