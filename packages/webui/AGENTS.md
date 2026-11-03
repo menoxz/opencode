@@ -80,3 +80,11 @@ elle n'entre pas dans ce fichier.
 Depuis ce dossier : `bun run test` (vitest + jsdom) · `bun run typecheck` (tsgo) · `bun run build`.
 Aucun **« c'est corrigé »** sans capture de l'écran réel après la dernière édition : jsdom ne rejoue ni
 le proxy, ni les courses d'événements, ni la densité visible.
+
+**Le serveur de dev ment après une édition.** Mesuré trois fois le 2026-11-03 : un fichier CSS ajouté
+et jamais lié (`ui.css`, page en 56 px), un CSS modifié et servi dans son ancienne version (rayon et
+fusion absents), un module importé et servi sans son import (`Brand is not defined`, page blanche —
+alors que le fichier contenait bien la ligne). Le typecheck et les tests étaient verts dans les trois
+cas. ⇒ après toute modification structurelle (nouveau fichier, nouvelle feuille, nouvelle export),
+**redémarrer le serveur de dev** (`tasks restart webui-dev`) puis recharger sans cache, et n'affirmer
+qu'après lecture de la capture.
