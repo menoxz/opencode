@@ -80,13 +80,18 @@ La forme de l'option 2, avec quatre couches dont les dépendances vont **dans un
 
 ```
 src/
-  transport/     SSE, HTTP, SDK            — aucun JSX, aucune connaissance d'écran
-  domain/        view-model.ts et les modules purs actuels   — 0 réactivité, 0 DOM
+  transport/        SSE, HTTP, SDK                        — aucun JSX, aucune connaissance d'écran
+  domain/           les modules purs actuels (dont view-model.ts)  — 0 réactivité, 0 DOM
+  ui/               primitives : Row, Chip, Sheet, Glyph   — aucun état métier
+  shell/            App.tsx : routage, thème, montage des écrans
   screens/
-    thread/      model.ts (pur : que montrer, à quelle densité)
-                 view.tsx (rendu, aucun accès aux données)
-  ui/            primitives partagées (Row, Chip, Sheet) — aucun état métier
-  shell/         app.tsx réduit : routage, thème, montage des écrans
+    thread/
+      Thread.tsx    ← **assembleur** : importe ses parties, ne rend aucun contenu lui-même
+      model.ts      ← pur : que montrer, à quelle densité
+      parts/        un fichier = un composant : Turn.tsx, MetaRow.tsx, Prose.tsx, Step.tsx, …
+      thread.css
+    rail/           Rail.tsx + parts/ + rail.css
+    composer/       Composer.tsx + parts/ + composer.css
 ```
 
 Quatre règles, chacune **vérifiable par un test**, pas par une consigne :
@@ -100,6 +105,18 @@ Quatre règles, chacune **vérifiable par un test**, pas par une consigne :
    (Test : budget d'éléments rendus par écran, mesuré en jsdom.)
 4. **Aucune valeur hors jeton** dans le CSS, y compris les rayons et les hex. (Test : échec sur toute
    valeur littérale — c'est le durcissement de ce qu'ADR-011 n'a pas fait.)
+5. **Un écran est un assemblage, pas un rendu.** Le fichier de l'écran (`Thread.tsx`) ne contient
+   aucun JSX de contenu : il décide **quelles parties monter et dans quel ordre**, et rien d'autre.
+   Chaque partie vit dans son fichier sous `parts/`, et un fichier n'y définit qu'un composant.
+   (Tests : le fichier de l'écran n'a pas de JSX de contenu ; aucun fichier de `src` ne dépasse
+   **250 lignes** ; aucun `parts/*.tsx` n'exporte plus d'un composant.)
+
+   C'est la règle qui répond au volume réel : un écran de conversation affiche des dizaines de
+   parties distinctes — un tour, une ligne de méta, un bloc de prose, une étape d'outil, un
+   résultat tronqué, un contrôle de question. Tant que ces parties vivent dans un même fichier,
+   ajouter un élément visuel coûte une modification dans `app.tsx` à 2 901 lignes, sans arbitre :
+   c'est exactement le mécanisme qui a produit le bruit mesuré. Un fichier par partie rend chaque
+   ajout **local, relisible et plafonné**.
 
 - **Ce qui plaide pour** : c'est la seule option qui donne un **domicile unique** à la décision de
   densité, et la seule dont les règles s'exécutent. Elle réutilise la force existante (50 fonctions
@@ -127,7 +144,7 @@ incomplète sans ces trois tests, qui sont le vrai livrable de cet ADR :
 | # | Étape | Critère de sortie (mesuré) | Risque |
 |---|---|---|---|
 | 1 | **Poser les trois tests** sur l'existant, en mode avertissement d'abord, puis bloquant après correction des fuites | les tests existent et échouent sur au moins les 3 fuites connues ; après correction : **2 teintes chromatiques**, **5 tailles de police**, **0 rayon littéral** | faible — ne touche pas la structure |
-| 2 | **Extraire le fil** vers `screens/thread/` (model pur + view + css), `app.tsx` réduit d'autant | `app.tsx` < 2 000 lignes ; le fil rend **moins de 2 000 nœuds** ; 683 tests toujours verts | moyen — le fil est le plus gros morceau |
+| 2 | **Extraire le fil** vers `screens/thread/` : `Thread.tsx` assembleur, `model.ts` pur, `parts/` un fichier par composant, `thread.css` | `app.tsx` < 2 000 lignes ; le fil rend **moins de 2 000 nœuds** ; **aucun fichier de `src` > 250 lignes** ; 688 tests verts | moyen — le fil est le plus gros morceau |
 | 3 | **Extraire le rail, le composeur, les feuilles** sur le même patron | plus aucun fichier de plus de 400 lignes dans `src/` ; budget par écran vert | faible — le patron est établi |
 | 4 | **Réduire `app.tsx` à une coque** (routage, transport, thème) | `app.tsx` < 300 lignes, 0 `createSignal` d'écran | faible |
 
