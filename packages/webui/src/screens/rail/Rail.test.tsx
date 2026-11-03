@@ -118,6 +118,30 @@ describe("Rail", () => {
     dispose()
   })
 
+  test("⌘K ouvre la recherche, comme l'annonce l'infobulle de la loupe", () => {
+    const props = railProps()
+    const { root, dispose } = mount(() => <Rail {...props} />)
+
+    expect(root.querySelector("input.rail-search")).toBeNull()
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }))
+
+    expect(root.querySelector("input.rail-search")).not.toBeNull()
+    dispose()
+  })
+
+  test("Ctrl+K aussi, et une frappe sans modificateur n'ouvre rien", () => {
+    const props = railProps()
+    const { root, dispose } = mount(() => <Rail {...props} />)
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }))
+    expect(root.querySelector("input.rail-search")).toBeNull()
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }))
+    expect(root.querySelector("input.rail-search")).not.toBeNull()
+    dispose()
+  })
+
   test("un filtre sans résultat montre l'état vide avec l'action de le vider", () => {
     const props = railProps()
     const { root, dispose } = mount(() => <Rail {...props} />)

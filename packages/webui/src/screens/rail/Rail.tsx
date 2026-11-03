@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from "solid-js"
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
 import { filterProjects, type ProjectGroup } from "./model"
 import { NavStates } from "./parts/NavStates"
@@ -53,6 +53,22 @@ export function Rail(props: {
 
   /** L'actif est toujours déplié (décision 3-A) : c'est une donnée, pas un état local. */
   const opened = () => (props.activeProjectId ? [...openIds(), props.activeProjectId] : openIds())
+
+  /**
+   * `⌘K` / `Ctrl+K` ouvre la recherche — la loupe l'annonce dans son infobulle, donc il doit exister.
+   * Un raccourci annoncé et absent est pire que pas de raccourci : il fait chercher pourquoi il ne
+   * répond pas. Le gestionnaire vit sur `window`, pas sur le champ : il doit marcher quand le focus
+   * est ailleurs, c'est tout son intérêt.
+   */
+  onMount(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return
+      event.preventDefault()
+      setSearching(true)
+    }
+    window.addEventListener("keydown", onKey)
+    onCleanup(() => window.removeEventListener("keydown", onKey))
+  })
 
   return (
     <div class="rail">
