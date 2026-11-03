@@ -8,6 +8,64 @@
    réservée en opacité — la ligne ne bouge jamais sous le curseur. Elles se révèlent au survol **et**
    au `focus-within`, donc au clavier aussi. */
 
+/* ---- pli du dossier ----
+
+   Au repos : l'icône de dossier. Au survol ou au focus : un triangle qui dit le **sens du pli**,
+   pointe à droite (replié) ou vers le bas (ouvert). Le remplacement est en CSS pour que le clavier
+   obtienne le même rendu que la souris, et la rotation est animée — c'est elle qui distingue « je
+   viens d'ouvrir » de « c'est ouvert ».
+
+   Les deux pictogrammes occupent la même boîte (`--icon-box`) : le libellé du dossier ne se décale
+   donc jamais quand l'un remplace l'autre. */
+
+.rail-disclose {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-box);
+  height: var(--icon-box);
+}
+
+.rail-disclose-folder,
+.rail-disclose-caret {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Le triangle est en place mais invisible au repos : il garde sa boîte, donc aucun décalage. */
+.rail-disclose-caret {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: rotate(0deg);
+  color: var(--text-2);
+}
+
+.rail-disclose.is-open .rail-disclose-caret {
+  transform: rotate(90deg);
+}
+
+.ui-row:hover .rail-disclose-folder,
+.ui-row:focus-within .rail-disclose-folder {
+  opacity: 0;
+}
+
+.ui-row:hover .rail-disclose-caret,
+.ui-row:focus-within .rail-disclose-caret {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rail-disclose-folder,
+  .rail-disclose-caret {
+    transition:
+      opacity 120ms ease,
+      transform 160ms ease;
+  }
+}
+
 .rail-row-actions {
   display: flex;
   flex: 0 0 auto;

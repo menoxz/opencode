@@ -119,10 +119,32 @@ export function ProjectBlock(props: {
     </div>
   )
 
+  /**
+   * L'icône de tête d'un dossier **change au survol** : le dossier cède la place à un triangle de
+   * pli, pointe à droite quand le projet est replié, vers le bas quand il est ouvert.
+   *
+   * Deux raisons, mesurées à l'usage : au repos, un dossier dit « ceci est un projet » — c'est
+   * l'information dominante d'une colonne de navigation ; au survol, on est en train de viser cette
+   * ligne pour l'ouvrir, et c'est le **sens du pli** qui devient l'information utile. Le remplacement
+   * se fait en CSS (`:hover` et `:focus-within`) pour que le clavier voie exactement la même chose,
+   * et la rotation est animée : un triangle qui pivote se lit comme un mouvement, un triangle qui
+   * change de forme apparaîtrait d'un coup.
+   */
+  const leading = () => (
+    <span class="rail-disclose" classList={{ "is-open": !collapsed() }}>
+      <span class="rail-disclose-folder">
+        <Icon name="folder" />
+      </span>
+      <span class="rail-disclose-caret">
+        <Icon name="caret" />
+      </span>
+    </span>
+  )
+
   return (
     <div class="rail-group">
       <Row
-        leading={<Icon name="folder" />}
+        leading={leading()}
         label={props.group.name}
         meta={collapsedMeta(props.group, collapsed(), props.now)}
         active={props.group.id === props.activeProjectId}
