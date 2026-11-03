@@ -36,6 +36,12 @@ export function Row(props: {
   busy?: boolean
   /** 0 = niveau projet, 1 = niveau session (indenté de 12 px). */
   depth?: 0 | 1
+  /**
+   * Une ligne qui **ouvre** quelque chose expose son état d'ouverture : `aria-expanded`. Sans cela,
+   * un lecteur d'écran annonce « bouton, opencode-fork » sans jamais dire si les sessions dessous
+   * sont dépliées — et l'information n'existe alors que pour ceux qui voient la flèche.
+   */
+  expanded?: boolean
   /** Infobulle native, pour le texte tronqué. */
   title?: string
   onClick?: () => void
@@ -54,6 +60,7 @@ export function Row(props: {
       role={interactive() ? "button" : undefined}
       tabindex={interactive() ? 0 : undefined}
       aria-current={props.active ? "true" : undefined}
+      aria-expanded={props.expanded === undefined ? undefined : props.expanded ? "true" : "false"}
       aria-disabled={props.disabled ? "true" : undefined}
       title={props.title}
       onClick={() => {

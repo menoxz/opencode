@@ -5,7 +5,6 @@ import { NavStates } from "./parts/NavStates"
 import { NewSessionButton } from "./parts/NewSessionButton"
 import { ProjectBlock } from "./parts/ProjectBlock"
 import { RailFooter } from "./parts/RailFooter"
-import { ToolRow } from "./parts/ToolRow"
 import { WorkspaceHeader } from "./parts/WorkspaceHeader"
 
 /**
@@ -60,12 +59,11 @@ export function Rail(props: {
       {/* zone A — identité, fournie par la coque */}
       <div class="rail-identity">{props.identity}</div>
 
-      {/* zone B — action principale, puis les outils (décision 2-A) */}
+      {/* zone B — l'action principale. Les trois lignes d'outils ont été retirées le 2026-11-03 :
+          une ligne de navigation qui ne peut pas s'ouvrir est un mensonge, et trois lignes mortes
+          coûtent la place d'un projet. Elles reviendront avec leur contenu. */}
       <div class="rail-actions">
         <NewSessionButton onClick={props.onNewSession} disabled={props.state === "loading"} />
-        <ToolRow label="Plugins" icon="puzzle" />
-        <ToolRow label="Automation tasks" icon="clock" />
-        <ToolRow label="More" icon="grid" />
       </div>
 
       {/* zone C — navigation, seule zone qui défile */}

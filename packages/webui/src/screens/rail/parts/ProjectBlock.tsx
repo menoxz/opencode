@@ -40,6 +40,7 @@ export function ProjectBlock(props: {
         label={props.group.name}
         meta={collapsedMeta(props.group, collapsed(), props.now)}
         active={props.group.id === props.activeProjectId}
+        expanded={!collapsed()}
         title={props.group.name}
         onClick={() => props.onToggleProject(props.group.id)}
       />
