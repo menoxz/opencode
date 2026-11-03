@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from "solid-js"
+import { Panel } from "./ui/panel"
 import {
   answersComplete,
   boundLines,
@@ -950,7 +951,7 @@ export function StepBlock(props: { step: StepView; children?: unknown }) {
 
 export function PermissionSheet(props: { request: PermissionRequest; onReply: (reply: PermissionReply) => void }) {
   return (
-    <div class="permission">
+    <Panel dense class="permission">
       <div class="permission-title">
         The agent asks to use <strong>{props.request.permission}</strong>
       </div>
@@ -974,7 +975,7 @@ export function PermissionSheet(props: { request: PermissionRequest; onReply: (r
           )}
         </For>
       </div>
-    </div>
+    </Panel>
   )
 }
 
@@ -1002,7 +1003,7 @@ export function QuestionSheet(props: {
 }) {
   const complete = () => answersComplete(props.request, props.answers)
   return (
-    <div class="question">
+    <Panel dense class="question">
       <For each={props.request.questions}>
         {(item, index) => (
           <div class="question-item">
@@ -1046,7 +1047,7 @@ export function QuestionSheet(props: {
           Dismiss
         </button>
       </div>
-    </div>
+    </Panel>
   )
 }
 

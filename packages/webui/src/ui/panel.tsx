@@ -21,9 +21,14 @@ export function Panel(props: {
   dense?: boolean
   /** `surface` (défaut) ou `plain` (sans fond, pour un panneau dans un panneau). */
   tone?: "surface" | "plain"
+  /** Classe de l'appelant : elle **ajoute**, elle ne redessine pas la surface. */
+  class?: string
 }) {
   return (
-    <section class="ui-panel" classList={{ "is-dense": props.dense, "is-plain": props.tone === "plain" }}>
+    <section
+      class={["ui-panel", props.class].filter(Boolean).join(" ")}
+      classList={{ "is-dense": props.dense, "is-plain": props.tone === "plain" }}
+    >
       <Show when={props.title || props.actions}>
         <header class="ui-panel-head">
           <Show when={props.title}>

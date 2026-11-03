@@ -30,6 +30,10 @@ export function Sheet(props: {
   children?: JSX.Element
   footer?: JSX.Element
   size?: SheetSize
+  /** Le corps ne pose pas de marge : la surface monte sa propre mise en page (réglages). */
+  flush?: boolean
+  /** Classe de l'appelant : elle **ajoute** des règles de mise en page, jamais une surface. */
+  class?: string
 }) {
   let panel: HTMLDivElement | undefined
 
@@ -80,7 +84,7 @@ export function Sheet(props: {
       >
         <div
           ref={panel}
-          class="ui-sheet"
+          class={["ui-sheet", props.class].filter(Boolean).join(" ")}
           classList={{
             "is-sm": props.size === "sm",
             "is-lg": props.size === "lg",
@@ -95,7 +99,7 @@ export function Sheet(props: {
               ✕
             </button>
           </header>
-          <div class="ui-sheet-body">{props.children}</div>
+          <div class="ui-sheet-body" classList={{ "is-flush": props.flush }}>{props.children}</div>
           <Show when={props.footer}>
             <footer class="ui-sheet-foot">{props.footer}</footer>
           </Show>

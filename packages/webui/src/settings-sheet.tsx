@@ -3,6 +3,7 @@ import { mcpTone, modeLabel, type AgentRow, type McpProblem } from "./config"
 import { PluginIcon, SettingIcon } from "./icons"
 import type { PluginEntry } from "./nav"
 import { Picker } from "./picker"
+import { Sheet } from "./ui/sheet"
 import {
   withValue,
   type Choice,
@@ -27,6 +28,9 @@ import {
 /** Un bloc de la page : un titre, ses réglages. Le titre est absent quand il ne séparerait rien. */
 export type SettingBlock = { title?: string; specs: SettingSpec[] }
 
+/* Le cadre des réglages n'est plus écrit ici : il vient de `ui/Sheet` (ADR-014). Ce fichier ne
+   possède que la navigation et le contenu ; il ne dessine ni voile, ni tête, ni fermeture. */
+
 export function SettingsSheet(props: {
   sections: SettingsSection[]
   active: SettingsSectionKey
@@ -39,46 +43,36 @@ export function SettingsSheet(props: {
   children?: unknown
 }) {
   return (
-    <>
-      <div class="sheet-scrim" onClick={() => props.onClose()} />
-      <aside class="sheet settings" role="dialog" aria-label="settings">
-        <header class="sheet-head">
-          <span class="sheet-title">settings</span>
-          <button class="ghost" title="Close (Esc)" onClick={() => props.onClose()}>
-            ✕
-          </button>
-        </header>
+    <Sheet open title="Settings" size="lg" flush onClose={props.onClose}>
+      <div class="settings-layout">
+        <nav class="sheet-nav">
+          <For each={props.sections}>
+            {(section) => (
+              <button
+                class="sheet-tab"
+                classList={{ active: section.key === props.active }}
+                title={section.hint}
+                aria-current={section.key === props.active ? "page" : undefined}
+                onClick={() => props.onSelect(section.key)}
+              >
+                <SettingIcon name={section.icon} />
+                <span class="sheet-tab-label">{section.label}</span>
+              </button>
+            )}
+          </For>
+        </nav>
 
-        <div class="sheet-main">
-          <nav class="sheet-nav">
-            <For each={props.sections}>
-              {(section) => (
-                <button
-                  class="sheet-tab"
-                  classList={{ active: section.key === props.active }}
-                  title={section.hint}
-                  aria-current={section.key === props.active ? "page" : undefined}
-                  onClick={() => props.onSelect(section.key)}
-                >
-                  <SettingIcon name={section.icon} />
-                  <span class="sheet-tab-label">{section.label}</span>
-                </button>
-              )}
-            </For>
-          </nav>
-
-          <div class="sheet-body">
-            <Show when={props.notice}>
-              <p class="sheet-ok">{props.notice}</p>
-            </Show>
-            <Show when={props.error}>
-              <p class="sheet-err">{props.error}</p>
-            </Show>
-            {props.children as never}
-          </div>
+        <div class="sheet-body">
+          <Show when={props.notice}>
+            <p class="sheet-ok">{props.notice}</p>
+          </Show>
+          <Show when={props.error}>
+            <p class="sheet-err">{props.error}</p>
+          </Show>
+          {props.children as never}
         </div>
-      </aside>
-    </>
+      </div>
+    </Sheet>
   )
 }
 

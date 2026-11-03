@@ -2743,16 +2743,8 @@ textarea {
    Elle est bloquante : tant qu'elle n'a pas de réponse, la conversation est arrêtée. Elle prend donc
    une surface à elle, dans la largeur de lecture, et non une ligne discrète comme les actions. */
 
-.question {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px 16px;
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-left: 2px solid var(--text-1);
-  border-radius: var(--radius);
-}
+/* La surface de la question vient de `ui/Panel` (ADR-014), comme la permission : la carte, le filet
+   et le rayon ne se décident plus ici. Reste la mise en page interne, qui appartient au contenu. */
 
 .question-item {
   display: flex;
@@ -3340,13 +3332,8 @@ textarea {
    tiroir a disparu le 2026-11-02 : une permission bloque l'agent, et l'endroit où on la voit est
    celui où l'on écrit. Ne restent que la carte et ses actions. */
 
-.permission {
-  padding: 12px;
-  background: var(--bg-2);
-  border: 1px solid var(--line-2);
-  border-left: 2px solid var(--attention);
-  border-radius: var(--radius-control);
-}
+/* La surface du panneau de permission vient de `ui/Panel` (ADR-014) : plus de fond, plus de filet,
+   plus de rayon décidés ici. La carte était l'un des quatre cadres ad hoc ; le panneau les remplace. */
 
 .permission-title {
   font-size: var(--fs-base);

@@ -150,3 +150,31 @@
   padding: var(--space-4) var(--space-5);
   border-top: 1px solid var(--line-1);
 }
+
+/* Le corps sans marge : la surface monte sa propre mise en page (réglages : navigation + contenu).
+   Le défilement passe alors au conteneur interne, sinon deux zones défilent l'une dans l'autre. */
+.ui-sheet-body.is-flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Mise en page des réglages : une colonne de navigation, une colonne de contenu, chacune à son
+   défilement. 208 px est une **largeur de colonne**, pas un espacement : elle ne vient donc pas de
+   l'échelle d'espacement, qui exprime des écarts. */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  height: min(70vh, 640px);
+  min-height: 0;
+}
+
+.settings-layout .sheet-nav {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-layout .sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
