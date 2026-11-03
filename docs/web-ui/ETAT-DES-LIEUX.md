@@ -91,6 +91,54 @@ Trois chantiers, dans cet ordre, chacun mesurable sur les chiffres ci-dessus :
    badges décoratifs, les puces redondantes). Objectif chiffré : moins de 2 000 éléments visibles.
 3. **Séparer l'inspection du contenu** — la trajectoire sort des onglets, s'ouvre sur demande.
 
+## Correction du 2026-11-03 — le diagnostic était partiellement faux
+
+Ce document a été écrit en lisant le **DOM rendu** de la page. C'est la bonne méthode pour noter un
+écran, et la mauvaise pour désigner une cause. Vérification faite dans `styles.css` (134 832 octets,
+4 681 lignes, **76 jetons déclarés**) : le système que je disais absent **existe déjà**, et il est
+celui de DSH.
+
+Présent dans le fichier, contrairement à ce que j'ai écrit :
+
+- La **palette DSH relevée telle quelle** — `--bluish-50` à `--bluish-950` (11 pas), avec la mention
+  « Échelle `neutral-bluish` de DSH, relevée telle quelle ». Ce sont exactement les familles du
+  système embarqué dans `app.asar`.
+- Les **rôles** et non des couleurs nues : `--bg-0/1/2`, `--bg-rail`, `--text-1/2/3`, `--line-1/2`
+  (blanc translucide, comme DSH), `--danger`, `--attention`. Contrastes AA calculés en commentaire.
+- Une **échelle typographique fermée** en 5 pas (`--fs-title/base/note/meta/display`), en `rem`
+  **volontairement** pour que le réglage de taille du navigateur soit respecté.
+- Une **échelle d'espacement fermée** en 9 pas (`--space-0` à `--space-8`, base 4 px) et **4 rayons**
+  (`--radius-chip/control/panel/pill`), tenues par `src/tokens.test.ts` — c'est l'ADR-011.
+- **777 usages** de `var(--…)` contre **102** littéraux hexadécimaux.
+
+### Les trois fuites réelles, situées à la ligne
+
+Ce ne sont pas des systèmes manquants, ce sont des valeurs qui contournent le système :
+
+| Fuite | Où | Effet mesuré |
+|---|---|---|
+| `font-size: 0.9em` | `styles.css:5155` (une seule déclaration) | les **12,6 px (×162)** et **11,7 px (×1)** relevés — `0,9 × 14` et `0,9 × 13`. Une ligne produit les deux valeurs fractionnaires. |
+| Deuxième famille chromatique, déclarée **hors `:root`** | `styles.css:4287-4298` : `--fam-read #4d7cfe` (bleu), `--fam-shell #3fb950` (vert), `--fam-todo`/`--fam-generic #6f7a92` (gris-bleu) | les 5 teintes relevées viennent de là, plus `--attention`/`--danger` |
+| Doublons de teintes et de filets | `#f85149` ×7 (un second rouge, distinct de `--danger #f25a5a`), `#4c8dff` ×2 (un second bleu), et 44 filets en `#ffffff0a/08/0f/14/12/05` écrits à la main au lieu de `--line-1/--line-2` | bruit chromatique et filets incohérents d'un bloc à l'autre |
+
+S'y ajoutent **61 rayons littéraux** (47 × `8px`, 14 × `4px`) là où `var(--radius-control)` et
+`var(--radius-chip)` existent : le contrat ADR-011 tient les **déclarations de jetons**, pas encore
+les valeurs écrites en dur dans les règles. C'est un défaut du test, pas du système.
+
+### Ce que cela change pour le travail
+
+Les lots 1 et 2 que j'avais proposés (« nommer les couleurs », « fermer l'échelle ») sont **déjà
+faits à 90 %**. Il reste une ligne à corriger, une famille à rapatrier dans `:root`, une teinte à
+unifier, un test à durcir. Ce n'est pas un chantier, c'est une heure.
+
+Le vrai écart avec DSH est donc celui que la comparaison d'écran a montré, et lui seul :
+
+- **la hiérarchie du fil** — DSH distingue ce qui s'est passé (gris, une ligne, tronqué) de ce qui en
+  résulte (blanc) ; la webui encadre les deux au même poids ;
+- **la densité** — 4 878 éléments visibles contre quelques centaines chez DSH ;
+- **le composeur** — carte flottante chez DSH, barre collée chez nous ;
+- **le rail** — 15 % de la largeur chez DSH, 19,4 % chez nous.
+
 ## Non inspecté, et pourquoi
 
 Ces surfaces existent mais ne s'ouvrent qu'avec un déclencheur que l'état actuel ne produit pas sans

@@ -62,10 +62,10 @@ dans un composant). Le critère « pas de 8 » est retiré et remplacé.
 
 | Dimension | webui (relevé du 2026-11-03) | DSH | Écart |
 |---|---|---|---|
-| Tailles de police | 13 / 14 / 12 / **12,6** / 16 / **11,7** | 10 / 11 / 12 / 13 / 14 / 16 | 2 valeurs fractionnaires à éliminer — l'échelle est sinon **déjà la bonne** |
-| Rayons | 0 / 8 / 4 / **12** / 50 % | 4 / 999 | 3 rayons de trop |
-| Couleurs chromatiques simultanées | 5 (orange, vert, rouge, bleu, gris-bleu) | 1 rôle (`primary`) + erreur | 3 rôles de trop |
-| Couches de couleur | valeurs littérales `rgb()` dans les composants | palette → rôles système | **la couche manquante** |
+| Tailles de police | 5 jetons (`--fs-*`, en rem) + **une** déclaration `0.9em` (`styles.css:5155`) | 10 / 11 / 12 / 13 / 14 / 16 | l'échelle est **déjà la bonne** ; une ligne produit les deux valeurs fractionnaires (12,6 et 11,7 px) |
+| Rayons | 4 jetons (`--radius-chip/control/panel/pill`) **mais 61 valeurs littérales** les contournent | 4 / 999 | le système existe, le test ne l'impose pas |
+| Couleurs chromatiques simultanées | 5 affichées | 1 rôle (`primary`) + erreur | 3 de trop, toutes localisées : `--fam-read #4d7cfe`, `--fam-shell #3fb950`, `--fam-todo/generic #6f7a92` (`styles.css:4287-4298`), plus les doublons `#f85149` et `#4c8dff` |
+| Couches de couleur | **présentes** : `--bluish-50…950` = la palette DSH « relevée telle quelle », puis `--bg-*`, `--text-*`, `--line-*`, `--danger`, `--attention` | palette → rôles système | **la couche n'est pas manquante** ; elle est écrite hors `:root` pour les familles de fichiers |
 | Espacement | 8 (1526) mais aussi 2 (607) et 4 (309) | échelle nommée de 26 valeurs | pas d'échelle nommée |
 | Graisses | littérales | nommées | à nommer |
 
