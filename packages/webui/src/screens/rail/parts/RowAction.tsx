@@ -39,7 +39,9 @@ export function RowAction(props: {
         if (event.key === "Enter" || event.key === " ") event.stopPropagation()
       }}
     >
-      <Icon name={props.icon} size={16} />
+      {/* 18 px, le cran par défaut des icônes du rail : à 16, la commande se lisait plus petite que
+          l'icône du dossier qu'elle accompagne, alors qu'elle fait la même taille de tracé. */}
+      <Icon name={props.icon} size={18} />
     </button>
   )
 }

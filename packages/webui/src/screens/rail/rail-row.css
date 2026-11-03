@@ -12,7 +12,27 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: var(--space-1);
+  /* 8 px entre deux commandes (--space-3). Mesuré à 2 px (--space-1) le 2026-11-03 : deux icônes de
+     16 px collées se lisaient comme un seul glyphe — « ✎🗑⧉ » indistinct. Quatre crans d'écart valent
+     moins qu'une paire de boutons qu'on distingue sans viser. */
+  gap: var(--space-3);
+}
+
+/* Une commande de ligne : cible de 24 px (--space-6) pour une icône de 18. Les 16 px précédents
+   étaient exactement la taille du dessin, donc **aucune marge de clic** : on visait le tracé au pixel
+   près. 24 px reste sous les 28 px des commandes d'en-tête, qui sont plus rares et plus importantes. */
+.rail-row-action {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
 }
 
 /* Le résumé « Show N more sessions » / « Show less ». Il vit dans la colonne des sessions : il se lit
@@ -38,19 +58,9 @@
   outline-offset: 1px;
 }
 
-.rail-row-action {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-5);
-  height: var(--space-5);
-  color: var(--text-3);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-chip);
-  cursor: pointer;
-}
+/* Doublon supprimé le 2026-11-03 : ma première édition a inséré une seconde règle `.rail-row-action`
+   au lieu de remplacer l'ancienne. La cascade donnait raison à celle-ci — 16 px de cible imposés à une
+   icône de 18, donc un glyphe qui débordait de son bouton. La règle unique est plus haut. */
 
 .rail-row-action:hover:not(:disabled) {
   color: var(--text-1);
