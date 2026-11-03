@@ -33,6 +33,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right"
 import ChevronsLeft from "lucide-solid/icons/chevrons-left"
 import Clock from "lucide-solid/icons/clock"
 import Copy from "lucide-solid/icons/copy"
+import Ellipsis from "lucide-solid/icons/ellipsis"
 import Folder from "lucide-solid/icons/folder"
 import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
@@ -44,6 +45,7 @@ import Search from "lucide-solid/icons/search"
 import Settings from "lucide-solid/icons/settings"
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal"
 import Trash from "lucide-solid/icons/trash"
+import Undo2 from "lucide-solid/icons/undo-2"
 import { Dynamic } from "solid-js/web"
 
 export type IconName =
@@ -65,6 +67,8 @@ export type IconName =
   | "archive"
   | "settings"
   | "caret"
+  | "more"
+  | "restore"
 
 /**
  * Le poids du trait : **2,1** sur la grille de 24 de Lucide, soit 1,575 px rendus à 18 px.
@@ -115,6 +119,18 @@ const GLYPHS: Record<IconName, LucideIcon> = {
    * maintenant une flèche à hampe (`arrow-left`), pas un chevron.
    */
   caret: ChevronRight,
+  /**
+   * Les **commandes d'une ligne**, réunies derrière un seul pictogramme. Trois points alignés disent
+   * « il y a d'autres commandes ici » sans nommer aucune d'elles — c'est exactement ce qu'on veut
+   * d'une ligne de navigation dont le libellé doit rester lisible.
+   */
+  more: Ellipsis,
+  /**
+   * Défaire l'archivage, pas « recharger » : une flèche qui revient sur son tracé dit qu'un état
+   * précédent redevient vrai. `refresh` (cercle) dirait « actualiser les données », ce qui est autre
+   * chose — remettre un dossier dans le rail ne redemande rien au serveur.
+   */
+  restore: Undo2,
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

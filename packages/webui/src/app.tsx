@@ -48,7 +48,7 @@ export default function App() {
    */
   const [busy, { refetch: refetchBusy }] = createResource(() => fetchBusySessionIds().catch(() => new Set<string>()))
   const [serverInfo] = createResource(() => fetchServerInfo())
-  const [sheet, setSheet] = createSignal<"folder" | "server" | "settings">()
+  const [sheet, setSheet] = createSignal<"folder" | "server">()
   /**
    * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
    * effets de session. `patchRailState` écrit **un** champ sans écraser les autres — le rail possède
@@ -204,7 +204,7 @@ export default function App() {
           onScope={(path) => setScope(path)}
           archived={archived()}
           onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}
-          onSettings={() => setSheet("settings")}
+          onRestore={(id) => setArchived((current) => current.filter((entry) => entry !== id))}
           offline={offline()}
           onRetry={() => {
             setFailure()
@@ -232,21 +232,6 @@ export default function App() {
             sessions: payload()?.sessions.length ?? 0,
             projects: payload()?.projects.length ?? 0,
             scope: scope(),
-            onClearScope: () => setScope(),
-            onClose: () => setSheet(),
-          }}
-          settings={{
-            open: sheet() === "settings",
-            archived: archived().map((id) => {
-              const group = groups().find((entry) => entry.id === id)
-              return {
-                id,
-                name: group?.name ?? id.split("/").filter(Boolean).pop() ?? id,
-                path: group?.path ?? "",
-              }
-            }),
-            scope: scope(),
-            onRestore: (id) => setArchived((current) => current.filter((entry) => entry !== id)),
             onClearScope: () => setScope(),
             onClose: () => setSheet(),
           }}

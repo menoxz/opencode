@@ -5,7 +5,9 @@ import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type P
 import type { SessionEntry } from "../model"
 import { RenameField } from "./RenameField"
 import { RowAction } from "./RowAction"
+import { RowMenu } from "./RowMenu"
 import { SessionTip } from "./SessionTip"
+import type { MenuItem } from "../../../ui/menu"
 
 /**
  * `ProjectBlock` — un projet, ses sessions, ses commandes, et le résumé « Show N more sessions ».
@@ -44,6 +46,10 @@ export function ProjectBlock(props: {
   onScope: (path: string) => void
   /** Retirer ce dossier du rail. Le serveur n'est pas touché : le dossier reste restaurable. */
   onArchive: (id: string) => void
+  /** Remettre dans la liste vive un dossier archivé — le geste inverse, sur la même ligne. */
+  onRestore: (id: string) => void
+  /** Ce dossier est archivé : rendu atténué, et sa commande devient « Restore ». */
+  archived: boolean
 }) {
   const [renamingId, setRenamingId] = createSignal<string>()
   const [confirmingId, setConfirmingId] = createSignal<string>()
@@ -58,35 +64,27 @@ export function ProjectBlock(props: {
     // que les rappels capturent. Un chemin vide ne produit aucune commande, pas un bouton mort.
     const path = () => props.group.path ?? ""
 
-    return (
-      <div class="rail-row-actions">
-        <Show when={path()}>
-          <RowAction
-            icon="folder-plus"
-            label={`Scope to ${props.group.name}`}
-            title="Scope the rail to this folder"
-            onClick={() => props.onScope(path())}
-          />
-          <RowAction
-            icon="copy"
-            label={`Copy path of ${props.group.name}`}
-            title={path()}
-            onClick={() => props.onCopy(path(), "Path copied")}
-          />
-        </Show>
-        {/*
-          Archiver n'est pas supprimer : la commande est donc disponible même sans chemin connu, et
-          elle ne demande pas de confirmation. Le geste est réversible en un clic depuis les réglages,
-          et une boîte de dialogue pour un geste réversible est du bruit.
-        */}
-        <RowAction
-          icon="archive"
-          label={`Archive ${props.group.name}`}
-          title="Remove from the rail — restorable in Settings"
-          onClick={() => props.onArchive(props.group.id)}
-        />
-      </div>
-    )
+    const items = (): MenuItem[] => {
+      const list: MenuItem[] = []
+      if (path()) {
+        list.push({ icon: "folder-plus", label: `Scope to ${props.group.name}`, onSelect: () => props.onScope(path()) })
+        list.push({ icon: "copy", label: "Copy path", onSelect: () => props.onCopy(path(), "Path copied") })
+      }
+      /**
+       * Archiver n'est pas supprimer, et **le retour arrière vit sur la même ligne** : un dossier
+       * archivé reste dans le rail, sous « Archived », et la commande y devient « Restore ». Un
+       * archivage dont le retour arrière habite une autre surface est une suppression déguisée, et
+       * une commande rangée ailleurs est une commande qu'on ne trouve pas.
+       */
+      list.push(
+        props.archived
+          ? { icon: "restore", label: `Restore ${props.group.name}`, onSelect: () => props.onRestore(props.group.id) }
+          : { icon: "archive", label: `Archive ${props.group.name}`, onSelect: () => props.onArchive(props.group.id) },
+      )
+      return list
+    }
+
+    return <RowMenu label={`Actions for ${props.group.name}`} items={items()} />
   }
 
   const sessionActions = (session: SessionEntry) => (
@@ -158,7 +156,7 @@ export function ProjectBlock(props: {
   )
 
   return (
-    <div class="rail-group">
+    <div class="rail-group" classList={{ "is-archived": props.archived }}>
       <Row
         leading={leading()}
         label={props.group.name}

@@ -50,15 +50,16 @@ export function Rail(props: {
   /** Restreindre le rail à un dossier. */
   onScope?: (path: string) => void
   /**
-   * Dossiers archivés — clés de dossier (`workspaceKey`). Le rail les **retire** de sa liste ; il ne
-   * les connaît pas autrement, et c'est voulu : l'archive appartient à la coque, qui la montre dans
-   * les réglages. Un rail qui garderait sa propre copie pourrait diverger de ce qu'on peut restaurer.
+   * Dossiers archivés — clés de dossier (`workspaceKey`). Le rail ne les **cache** plus : il les
+   * groupe à part, sous « Archived », en fin de liste. Une ligne retirée du rail ne peut pas porter sa
+   * propre restauration, et une commande qui n'existe que dans une feuille qu'on ne pense pas à
+   * ouvrir est une commande qu'on ne trouve pas.
    */
   archived?: readonly string[]
-  /** Archiver un dossier : il disparaît du rail, rien n'est supprimé sur le serveur. */
+  /** Archiver un dossier : il quitte la liste vive, rien n'est supprimé sur le serveur. */
   onArchive?: (id: string) => void
-  /** Ouvrir les réglages (pied de la sidebar). */
-  onSettings: () => void
+  /** Restaurer un dossier archivé : il revient dans la liste vive, à sa place d'activité. */
+  onRestore?: (id: string) => void
   /** Le serveur ne répond plus : l'état est distinct d'une erreur de chargement. */
   offline?: boolean
   scope?: string
@@ -95,12 +96,20 @@ export function Rail(props: {
       props.groups.filter((group) => !(props.archived ?? []).includes(group.id)),
       query(),
     )
+
+  /** Les archivés : même filtre, autre section. Ils restent **cherchables**, sinon on ne peut plus
+   * retrouver un dossier qu'on a rangé pour désencombrer. */
+  const shelved = () =>
+    filterProjects(
+      props.groups.filter((group) => (props.archived ?? []).includes(group.id)),
+      query(),
+    )
   const filtering = () => query().trim().length > 0
-  const visible = () => props.state === "ready" && filtered().length > 0
+  const visible = () => props.state === "ready" && (filtered().length > 0 || shelved().length > 0)
 
   const rowKeys = () => {
     const keys: string[] = []
-    for (const group of filtered()) {
+    for (const group of [...filtered(), ...shelved()]) {
       keys.push(`p:${group.id}`)
       if (isCollapsed(group, props.activeProjectId, openIds(), closedIds())) continue
       const slice = sliceSessions(group, expandedIds().includes(group.id) || filtering())
@@ -131,6 +140,36 @@ export function Rail(props: {
     window.addEventListener("keydown", onKey)
     onCleanup(() => window.removeEventListener("keydown", onKey))
   })
+
+  /**
+   * Un dossier, dans l'une des deux sections. Une seule définition : les seize entrées d'un dossier
+   * recopiées deux fois, c'est la garantie qu'un jour l'une des deux listes recevra une commande que
+   * l'autre n'aura pas.
+   */
+  const block = (group: ProjectGroup, archived: boolean) => (
+    <ProjectBlock
+      group={group}
+      archived={archived}
+      activeProjectId={props.activeProjectId}
+      activeSessionId={props.activeSessionId}
+      openIds={openIds()}
+      closedIds={closedIds()}
+      expanded={expandedIds().includes(group.id) || filtering()}
+      now={now}
+      tabbable={tabbable}
+      onToggleProject={toggleProject}
+      onSelectSession={props.onSelectSession}
+      onShowMore={(id) => setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))}
+      onShowLess={(id) => setExpandedIds((current) => current.filter((entry) => entry !== id))}
+      onNewSession={props.onNewSession}
+      onRename={(id, title) => props.onRename?.(id, title)}
+      onDelete={(id) => props.onDelete?.(id)}
+      onCopy={(value, label) => props.onCopy?.(value, label)}
+      onScope={(path) => props.onScope?.(path)}
+      onArchive={(id) => props.onArchive?.(id)}
+      onRestore={(id) => props.onRestore?.(id)}
+    />
+  )
 
   return (
     <div class="rail">
@@ -169,7 +208,7 @@ export function Rail(props: {
           <NavStates
             state={props.state}
             error={props.error}
-            empty={props.state === "ready" && filtered().length === 0}
+            empty={props.state === "ready" && filtered().length === 0 && shelved().length === 0}
             filtering={filtering()}
             query={query()}
             scoped={props.scope !== undefined}
@@ -182,35 +221,20 @@ export function Rail(props: {
           />
 
           <Show when={visible()}>
-            <For each={filtered()}>
-              {(group) => (
-                <ProjectBlock
-                  group={group}
-                  activeProjectId={props.activeProjectId}
-                  activeSessionId={props.activeSessionId}
-                  openIds={openIds()}
-                  closedIds={closedIds()}
-                  expanded={expandedIds().includes(group.id) || filtering()}
-                  now={now}
-                  tabbable={tabbable}
-                  onToggleProject={toggleProject}
-                  onSelectSession={props.onSelectSession}
-                  onShowMore={(id) => setExpandedIds((current) => (current.includes(id) ? current : [...current, id]))}
-                  onShowLess={(id) => setExpandedIds((current) => current.filter((entry) => entry !== id))}
-                  onNewSession={props.onNewSession}
-                  onRename={(id, title) => props.onRename?.(id, title)}
-                  onDelete={(id) => props.onDelete?.(id)}
-                  onCopy={(value, label) => props.onCopy?.(value, label)}
-                  onScope={(path) => props.onScope?.(path)}
-                  onArchive={(id) => props.onArchive?.(id)}
-                />
-              )}
-            </For>
+            <For each={filtered()}>{(group) => block(group, false)}</For>
+
+            {/* Les archivés : en fin de liste, sous leur intitulé, et toujours restaurables d'un
+                clic sur leur propre ligne. C'est ce qui fait de l'archivage un rangement plutôt
+                qu'une suppression. */}
+            <Show when={shelved().length > 0}>
+              <p class="rail-archived-head">Archived</p>
+              <For each={shelved()}>{(group) => block(group, true)}</For>
+            </Show>
           </Show>
         </div>
       </nav>
 
-      <RailFooter onServer={props.onServer} onSettings={props.onSettings} />
+      <RailFooter onServer={props.onServer} />
     </div>
   )
 }

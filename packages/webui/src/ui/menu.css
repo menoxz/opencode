@@ -1,0 +1,58 @@
+/* La feuille de commandes d'une ligne — ouverte par le bouton « … ».
+
+   Rendue **dans `document.body`** (portail), pour la même raison que l'infobulle : un descendant d'un
+   conteneur qui défile compte dans son débordement, et le rail a déjà payé ce défaut une fois — une
+   barre de défilement horizontale apparue au survol de la liste (mesuré le 2026-11-03). */
+
+.ui-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 208px;
+  max-height: calc(100vh - var(--space-8));
+  overflow-y: auto;
+  padding: var(--space-1);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
+}
+
+/* Une commande : icône, libellé, rien de plus. La couleur reste celle du texte secondaire au repos —
+   c'est le survol qui l'éclaircit, jamais une teinte qui attirerait l'œil sur une action banale. */
+.ui-menu-item {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-menu-item:hover,
+.ui-menu-item:focus-visible {
+  color: var(--text-1);
+  background: var(--wash-3);
+  outline: none;
+}
+
+/* Le seul accent du panneau, et il ne sert qu'à une chose : ce qui défait. */
+.ui-menu-item.is-danger {
+  color: var(--danger);
+}
+
+.ui-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

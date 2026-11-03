@@ -255,6 +255,33 @@
   gap: var(--space-1);
 }
 
+/* ---- dossiers archivés ----
+
+   Rangés, pas supprimés : ils gardent leur ligne, leur pli et leurs commandes, et la commande y
+   devient « Restore ». Deux signaux les distinguent, et aucun n'est une couleur d'alerte — archiver
+   n'est pas une faute :
+   - un intitulé les sépare de la liste vive ;
+   - leur groupe est **atténué au repos** et revient à sa valeur au survol, comme un dossier qu'on
+     consulte sans y travailler. */
+
+.rail-archived-head {
+  margin: var(--space-4) 0 0;
+  padding: 0 var(--space-3);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.rail-group.is-archived {
+  opacity: 0.55;
+}
+
+.rail-group.is-archived:hover,
+.rail-group.is-archived:focus-within {
+  opacity: 1;
+}
+
 /* Le résumé vit dans la colonne des sessions : il se lit comme une commande, pas comme une ligne.
    Ses styles sont dans `rail-row.css`, avec les autres commandes de ligne. */
 

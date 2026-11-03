@@ -44,7 +44,8 @@ function railProps(overrides: Record<string, unknown> = {}) {
     onNewSession: vi.fn(),
     onSelectSession: vi.fn(),
     onServer: vi.fn(),
-    onSettings: vi.fn(),
+    onArchive: vi.fn(),
+    onRestore: vi.fn(),
     onHide: vi.fn(),
     onRetry: vi.fn(),
     ...overrides,
@@ -274,6 +275,35 @@ describe("Rail", () => {
 
     const owner = root.querySelector('.rail-group > .ui-row > .ui-row-main[aria-current="true"]')
     expect(owner?.textContent).toContain("opencode-fork")
+    dispose()
+  })
+
+  /**
+   * Le désarchivage **depuis la ligne** : un dossier archivé reste listé, sous « Archived », et sa
+   * commande « … » porte « Restore ». Le menu est rendu dans `document.body` (portail), donc les
+   * requêtes sortent du conteneur de montage — exactement comme dans le document réel.
+   */
+  test("un dossier archivé reste listé et se restaure depuis sa propre ligne", () => {
+    const props = railProps({ archived: ["p2"], onArchive: vi.fn(), onRestore: vi.fn() })
+    const { root, dispose } = mount(() => <Rail {...props} />)
+
+    expect(root.querySelector(".rail-archived-head")?.textContent).toBe("Archived")
+
+    const shelved = root.querySelector(".rail-group.is-archived") as HTMLElement
+    expect(shelved?.querySelector(".ui-row-label")?.textContent).toBe("auxiflow")
+
+    const trigger = shelved.querySelector('[aria-label="Actions for auxiflow"]') as HTMLButtonElement
+    expect(trigger.getAttribute("aria-haspopup")).toBe("menu")
+    click(trigger)
+
+    const item = [...document.querySelectorAll('.ui-menu [role="menuitem"]')].find((node) =>
+      node.textContent?.includes("Restore auxiflow"),
+    )
+    expect(item).toBeDefined()
+    click(item ?? null)
+
+    expect(props.onRestore).toHaveBeenCalledWith("p2")
+    expect(props.onArchive).not.toHaveBeenCalled()
     dispose()
   })
 })

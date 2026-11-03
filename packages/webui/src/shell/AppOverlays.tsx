@@ -1,7 +1,6 @@
 import { Show } from "solid-js"
 import { FolderSheet } from "./FolderSheet"
 import { ServerSheet } from "./ServerSheet"
-import { SettingsSheet, type ArchivedEntry } from "./SettingsSheet"
 import type { ServerInfo } from "../transport/system"
 
 /**
@@ -33,17 +32,10 @@ export function AppOverlays(props: {
     onClose: () => void
   }
   /**
-   * Les réglages : les dossiers archivés et la portée. Le retour arrière de l'archivage vit ici, parce
-   * que sans cet endroit, archiver serait une suppression déguisée.
+   * Les réglages ont été retirés le 2026-11-03 : leur seul contenu était la liste des dossiers
+   * archivés, maintenant que ces dossiers restent dans le rail et s'y restaurent. Une feuille vide
+   * n'est pas une feuille — c'est un bouton qui ment.
    */
-  settings: {
-    open: boolean
-    archived: ArchivedEntry[]
-    scope?: string
-    onRestore: (id: string) => void
-    onClearScope: () => void
-    onClose: () => void
-  }
 }) {
   return (
     <>
@@ -71,15 +63,6 @@ export function AppOverlays(props: {
         scope={props.server.scope}
         onClearScope={() => props.server.onClearScope()}
         onClose={() => props.server.onClose()}
-      />
-
-      <SettingsSheet
-        open={props.settings.open}
-        archived={props.settings.archived}
-        scope={props.settings.scope}
-        onRestore={(id) => props.settings.onRestore(id)}
-        onClearScope={() => props.settings.onClearScope()}
-        onClose={() => props.settings.onClose()}
       />
     </>
   )
