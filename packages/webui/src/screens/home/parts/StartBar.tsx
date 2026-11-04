@@ -2,10 +2,8 @@ import { Show } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import type { ProviderListing } from "../../../transport/providers"
 import type { ModelChoice } from "../../../transport/config"
-import type { Attachment } from "../../../domain/attachments"
 import { MicButton } from "./MicButton"
 import { ModelPicker } from "./ModelPicker"
-import { StartFiles } from "./StartFiles"
 
 /**
  * `StartBar` — la barre d'actions sous le champ : joindre, modèle, dictée, envoyer ou arrêter.
@@ -16,9 +14,6 @@ import { StartFiles } from "./StartFiles"
  */
 export function StartBar(props: {
   text: string
-  /** Les pièces jointes déjà retenues : elles tiennent dans la barre, en pastilles de 24 px. */
-  files?: Attachment[]
-  onRemoveFile?: (name: string) => void
   busy?: boolean
   /** Le modèle qui répondra : choix explicite, modèle de l'agent, ou défaut du serveur. */
   model?: ModelChoice
@@ -49,8 +44,6 @@ export function StartBar(props: {
       <button class="start-plus" type="button" aria-label="Attach files" onClick={() => picker?.click()}>
         <span aria-hidden="true">+</span>
       </button>
-
-      <StartFiles files={props.files ?? []} onRemove={(name) => props.onRemoveFile?.(name)} />
 
       <div class="start-bar-right">
         <ModelPicker

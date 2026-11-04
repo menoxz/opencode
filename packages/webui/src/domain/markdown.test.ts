@@ -72,6 +72,27 @@ describe("markdown", () => {
     expect(blocks).toEqual([{ kind: "code", lang: "", text: "# pas un titre" }])
   })
 
+  test("une pièce jointe citée devient un jeton, jamais un lien", () => {
+    // Le nom peut contenir `](` : sans test préalable du double crochet, `[[a](b.png]]` produirait un
+    // lien d'apparence valide vers une URL qui n'existe pas.
+    expect(markdown("regarde [[photo.png]] et [[a](b.png]]")[0]).toEqual({
+      kind: "paragraph",
+      spans: [
+        { kind: "text", text: "regarde " },
+        { kind: "attach", name: "photo.png" },
+        { kind: "text", text: " et " },
+        { kind: "attach", name: "a](b.png" },
+      ],
+    })
+  })
+
+  test("un crochet non fermé reste du texte", () => {
+    expect(markdown("oublie [[photo.png")[0]).toEqual({
+      kind: "paragraph",
+      spans: [{ kind: "text", text: "oublie [[photo.png" }],
+    })
+  })
+
   test("une entrée vide ne produit aucun bloc", () => {
     expect(markdown("")).toEqual([])
     expect(markdown("\n\n  \n")).toEqual([])

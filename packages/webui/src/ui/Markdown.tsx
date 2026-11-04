@@ -1,5 +1,6 @@
 import { For, Show, type JSX } from "solid-js"
 import { markdown, type Block, type Span } from "../domain/markdown"
+import { Icon } from "./icons"
 
 /**
  * `Markdown` — rend un texte Markdown **sans jamais interpréter de HTML**.
@@ -99,6 +100,13 @@ function spans(content: Span[]): JSX.Element {
             return <strong>{span.text}</strong>
           case "em":
             return <em>{span.text}</em>
+          case "attach":
+            return (
+              <span class="md-attach">
+                <Icon name="file-text" />
+                <span class="md-attach-name">{span.name}</span>
+              </span>
+            )
           case "link":
             return (
               <Show when={/^https?:\/\//i.test(span.href)} fallback={<span>{span.text}</span>}>

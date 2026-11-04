@@ -122,3 +122,43 @@ export function addAttachments(current: readonly Attachment[], added: readonly A
   const seen = new Set(current.map((entry) => entry.name))
   return [...current, ...added.filter((entry) => !seen.has(entry.name) && seen.add(entry.name))]
 }
+
+/**
+ * Le jeton qui représente une pièce jointe **dans le texte** : `[[photo.png]]`.
+ *
+ * La pièce jointe n'est pas un objet posé à côté du message, elle est **dans** le message : le jeton
+ * occupe la place où l'on écrivait, il se déplace avec le texte et disparaît si on l'efface. C'est ce
+ * qui fait qu'une image jointe ne décale plus rien autour d'elle (demande du 2026-11-04).
+ *
+ * Le double crochet est choisi contre `[nom](url)` : le rendu Markdown réserve déjà les crochets
+ * simples aux liens, et un nom de fichier contenant `](` serait alors interprété comme un lien.
+ */
+export function attachmentToken(name: string): string {
+  return `[[${name}]]`
+}
+
+/** Les fichiers encore cités dans le texte — un jeton effacé retire la pièce jointe de l'envoi. */
+export function citedAttachments(text: string, attachments: readonly Attachment[]): Attachment[] {
+  return attachments.filter((attachment) => text.includes(attachmentToken(attachment.name)))
+}
+
+/**
+ * Insère les jetons **à la position du curseur** et rend le texte obtenu avec la nouvelle position.
+ *
+ * Un espace est ajouté de part et d'autre quand le jeton touche un mot : sans lui, `voir[[a.png]]ici`
+ * ne serait pas découpable et la pastille collerait au texte. Le calcul est ici, pas dans le composant,
+ * parce qu'il est pur — donc testable sans DOM.
+ */
+export function insertTokens(
+  text: string,
+  at: number,
+  names: readonly string[],
+): { text: string; cursor: number } {
+  const tokens = names.map(attachmentToken).join(" ")
+  const position = Math.max(0, Math.min(at, text.length))
+  const before = text.slice(0, position)
+  const after = text.slice(position)
+  const glue = before.length > 0 && !/\s$/.test(before) ? " " : ""
+  const tail = after.length > 0 && !/^\s/.test(after) ? " " : ""
+  return { text: `${before}${glue}${tokens}${tail}${after}`, cursor: before.length + glue.length + tokens.length }
+}

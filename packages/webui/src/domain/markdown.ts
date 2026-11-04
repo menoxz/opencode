@@ -21,6 +21,8 @@ export type Span =
   | { kind: "strong"; text: string }
   | { kind: "em"; text: string }
   | { kind: "link"; text: string; href: string }
+  /** Une pièce jointe citée dans le texte (`[[photo.png]]`) : rendue en pastille, jamais en texte. */
+  | { kind: "attach"; name: string }
 
 export type Block =
   | { kind: "heading"; level: number; spans: Span[] }
@@ -46,6 +48,10 @@ export function inline(input: string): Span[] {
     if (text.length === 0) return
     if (kind === "link") {
       spans.push({ kind, text, href: href ?? "" })
+      return
+    }
+    if (kind === "attach") {
+      spans.push({ kind, name: text })
       return
     }
     // Deux fragments de texte contigus n'en font qu'un : sans ça, un délimiteur non fermé laissait
@@ -96,6 +102,19 @@ export function inline(input: string): Span[] {
     }
 
     if (next === link) {
+      // `[[nom]]` : une pièce jointe citée dans le texte, reconnue **avant** tout lien. Un nom de
+      // fichier peut contenir `](` — sans ce test, `[[a](b.png]]` produirait un lien d'apparence
+      // valide vers une URL qui n'existe pas.
+      if (rest.startsWith("[[", link)) {
+        const attached = rest.indexOf("]]", link + 2)
+        if (attached < 0) {
+          push("text", rest.slice(link))
+          break
+        }
+        push("attach", rest.slice(link + 2, attached))
+        rest = rest.slice(attached + 2)
+        continue
+      }
       const label = rest.indexOf("](", link)
       const close = label < 0 ? -1 : rest.indexOf(")", label + 2)
       if (label < 0 || close < 0) {

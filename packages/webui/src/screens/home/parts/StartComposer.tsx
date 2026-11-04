@@ -3,7 +3,7 @@ import { Markdown } from "../../../ui/Markdown"
 import type { AgentSummary } from "../../../transport/agents"
 import type { ProviderListing } from "../../../transport/providers"
 import type { ModelChoice } from "../../../transport/config"
-import { addAttachments, mimeOf, rejectAttachment, type Attachment } from "../../../domain/attachments"
+import { addAttachments, citedAttachments, insertTokens, mimeOf, rejectAttachment, type Attachment } from "../../../domain/attachments"
 import { applyMention, filterMentions, mentionState } from "../../../domain/mention"
 import { commandGroups, commandMatches, type CommandView } from "../../../transport/commands"
 import { welcomeCopy } from "../model"
@@ -60,7 +60,13 @@ export function StartComposer(props: {
     }
     return props.defaultModel
   })
-  const [files, setFiles] = createSignal<Attachment[]>([])
+  const [attached, setAttached] = createSignal<Attachment[]>([])
+  /**
+   * Les pièces jointes **encore citées dans le texte** : le jeton `[[nom]]` est la seule source de
+   * vérité. Effacer le jeton retire la pièce jointe de l'envoi — sinon le message partirait avec un
+   * fichier qu'il ne mentionne plus.
+   */
+  const files = createMemo(() => citedAttachments(text(), attached()))
   const [rejected, setRejected] = createSignal<string>()
   // Le champ s affiche en rendu par defaut : on relit ce qu on a ecrit avant de l envoyer.
   const [preview, setPreview] = createSignal(true)
@@ -93,7 +99,20 @@ export function StartComposer(props: {
       }
       accepted.push({ name: file.name, mime: mimeOf(file.name, file.type), size: file.size, url: await dataUrl(file) })
     }
-    if (accepted.length > 0) setFiles((current) => addAttachments(current, accepted))
+    if (accepted.length === 0) return
+    setAttached((current) => addAttachments(current, accepted))
+    /**
+     * Le jeton s'insère **là où l'on écrit** : la pièce jointe fait partie du message, elle se déplace
+     * avec le texte et disparaît si on l'efface. C'est ce qui fait qu'elle ne décale plus rien autour
+     * d'elle et qu'elle part avec le prompt au lieu de vivre dans une barre à côté.
+     */
+    const inserted = insertTokens(text(), cursor(), accepted.map((file) => file.name))
+    setText(inserted.text)
+    setCursor(inserted.cursor)
+    queueMicrotask(() => {
+      field?.focus()
+      field?.setSelectionRange(inserted.cursor, inserted.cursor)
+    })
   }
 
   const submit = async () => {
@@ -101,7 +120,7 @@ export function StartComposer(props: {
     if (trimmed.length === 0 || props.busy) return
     await props.onSend({ text: trimmed, agent: agent(), model: model(), attachments: files() })
     setText("")
-    setFiles([])
+    setAttached([])
     setPreview(false)
   }
   /** Insère la complétion et remet le curseur après elle : sans ça, la frappe suivante part au début. */
@@ -201,8 +220,6 @@ export function StartComposer(props: {
 
         <StartBar
           text={text()}
-          files={files()}
-          onRemoveFile={(name) => setFiles((current) => current.filter((entry) => entry.name !== name))}
           busy={props.busy}
           model={model()}
           listing={props.providers}
