@@ -19,8 +19,13 @@
 .ui-tip {
   position: fixed;
   z-index: 50;
+  /* La bulle prend la largeur de **son texte**, jusqu'à un plafond lié à la fenêtre. Le plafond fixe de
+     260 px coupait les chemins en deux (« …/auxiflow- » puis « frontend ») alors qu'il restait 700 px
+     libres à droite : une infobulle qui rétrécit une information lisible est pire que pas d'infobulle.
+     `calc(100vw - var(--space-5))` garde une marge sur les petits écrans, et `max-content` empêche la
+     bulle de s'étirer sur toute la ligne d'un texte court. */
   width: max-content;
-  max-width: 260px;
+  max-width: min(560px, calc(100vw - var(--space-5)));
   padding: var(--space-3);
   color: var(--text-2);
   background: var(--bg-1);
@@ -29,6 +34,10 @@
   box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
+  /* Un jeton plus long que le plafond (URL, chemin sans séparateur) se coupe où il faut plutôt que de
+     déborder de sa boîte. Les coupures aux tirets et aux barres obliques restent privilégiées : c'est là
+     qu'un chemin se lit. */
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 
