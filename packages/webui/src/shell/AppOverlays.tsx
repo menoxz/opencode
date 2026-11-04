@@ -61,13 +61,12 @@ export function AppOverlays(props: {
         </div>
       </Show>
 
-      <FolderSheet
-        open={props.folder.open}
-        start={props.folder.start}
-        scope={props.folder.scope}
-        onClose={() => props.folder.onClose()}
-        onUse={(path) => props.folder.onUse(path)}
-      />
+          <FolderSheet
+            open={props.folder.open}
+            start={props.folder.start}
+            onClose={() => props.folder.onClose()}
+            onUse={(path) => props.folder.onUse(path)}
+          />
 
       <ServerSheet
         open={props.server.open}

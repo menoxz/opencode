@@ -103,23 +103,8 @@ export default function App() {
    * dossiers ajoutés à la main. Dédupliqués par chemin — le même dossier dans les deux sources ne doit
    * pas apparaître deux fois dans la liste, sinon on ne sait plus lequel est sélectionné.
    */
-  const workspaces = createMemo(() => {
-    const list: Array<{ name: string; path: string }> = []
-    const seen = new Set<string>()
-    const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
-
-    const worktree = serverInfo()?.worktree
-    if (worktree) {
-      list.push({ name: name(worktree), path: worktree })
-      seen.add(worktree)
-    }
-    for (const path of addedFolders()) {
-      if (seen.has(path)) continue
-      list.push({ name: name(path), path })
-      seen.add(path)
-    }
-    return list
-  })
+  /* La liste des espaces de travail est construite plus bas, à partir de `allGroups` : une seule source
+     pour le rail et pour la pastille, sinon les deux divergent au premier dossier ajouté ou archivé. */
   /**
    * Les dossiers archivés : des **clés** de dossier, pas des noms. La coque les possède parce que
    * deux surfaces les regardent — le rail, qui les retire, et l'écran d'archive, qui les restaure.
@@ -186,6 +171,26 @@ export default function App() {
    */
   const allGroups = createMemo(() => projectRail(sessions(), payload()?.projects ?? [], busy() ?? new Set(), addedFolders()))
   const shelved = createMemo(() => archiveRows(archived(), allGroups()))
+
+  /**
+   * Les espaces de travail du compositeur sont **les dossiers que le rail affiche** — même source
+   * (`groups()`, donc la même portée), archivés exclus.
+   *
+   * Deux divergences mesurées le 2026-11-04, et c'est ce qui a imposé cette réécriture :
+   *  - la liste partait de `allGroups()`, non filtré par la portée : le rail montrait 6 dossiers, la
+   *    pastille en proposait 12 ;
+   *  - la comparaison d'archive était sensible à la casse. `localStorage` garde `c:/jeanluc/app_manager`,
+   *    un groupe porte `C:/jeanluc/app_manager` : `includes()` ne les reconnaissait pas, donc un dossier
+   *    archivé restait proposé. Les chemins sont donc normalisés (casse, séparateurs, barre finale)
+   *    avant toute comparaison.
+   */
+  const pathKey = (path: string) => path.toLowerCase().replace(/\\/g, "/").replace(/\/+$/, "")
+  const shelvedKeys = createMemo(() => new Set(archived().map(pathKey)))
+  const workspaces = createMemo(() =>
+    groups()
+      .filter((group) => !shelvedKeys().has(pathKey(group.path)))
+      .map((group) => ({ name: group.name, path: group.path })),
+  )
   const shelvedTotals = createMemo(() => archiveTotals(shelved()))
 
   const activeSessionId = () => {
