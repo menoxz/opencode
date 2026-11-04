@@ -1,0 +1,146 @@
+/* ---- pièces jointes et `@`-mentions dans la saisie ----
+
+   Les deux fonctions universelles des composeurs d'agents (digest de référence du 2026-11-03) : des
+   puces pour ce qui est joint, une liste pour ce qu'on cite. Une puce porte **son poids** — une pièce
+   jointe dont on ignore la taille est une pièce jointe dont on ne sait pas si elle passera. */
+
+.composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.composer-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  height: var(--space-7);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  color: var(--text-2);
+  background: var(--wash-2);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-meta);
+}
+
+.composer-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-file-size {
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+
+.composer-file-remove {
+  flex: 0 0 auto;
+  width: var(--space-5);
+  height: var(--space-5);
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composer-file-remove:hover {
+  color: var(--text-1);
+  background: var(--wash-4);
+}
+
+/* La liste de complétion s'ouvre **au-dessus** du champ : en dessous, elle pousserait le bouton
+   d'envoi hors de l'écran au moment où le curseur l'atteint. */
+.composer-mentions {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 240px;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-panel);
+  list-style: none;
+}
+
+.composer-mention {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: var(--row-h);
+  padding: 0 var(--space-3);
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  text-align: left;
+  cursor: pointer;
+}
+
+.composer-mention.is-picked,
+.composer-mention:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.composer-mention-name {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+}
+
+.composer-mention-path {
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Le trombone est une commande de la barre d'actions, pas un bouton plein : il ne doit pas peser
+   plus que « Send ». */
+.composer-attach {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.composer-attach:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+/* Le sélecteur natif reste dans le document (un `input` détaché ne s'ouvre pas) mais ne se voit pas. */
+.composer-picker {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.composer-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}

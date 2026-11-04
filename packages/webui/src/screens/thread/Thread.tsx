@@ -2,7 +2,9 @@ import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import { threadTurns } from "../../domain/thread"
 import type { ChatState } from "../../domain/stream"
 import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
+import { listFolders } from "../../transport/folder"
 import { listAgents, type AgentSummary } from "../../transport/agents"
+import { messageParts, type Attachment } from "../../domain/attachments"
 import { listPermissions, listQuestions, rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
 import { chatState, hydrateChat, patchChat, subscribeChat } from "../../shell/live"
 import { Composer } from "./parts/Composer"
@@ -77,16 +79,26 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       .catch(() => setAgents([]))
   })
 
-  const send = async (text: string): Promise<boolean> => {
+  const send = async (text: string, attachments: Attachment[]): Promise<boolean> => {
     setFailure()
     try {
-      await sendPrompt(props.sessionId, text, { agent: agent() })
+      await sendPrompt(props.sessionId, messageParts(text, attachments), { agent: agent() })
       scrollToEnd()
       return true
     } catch (cause) {
       setFailure(`Could not send — ${message(cause)}`)
       return false
     }
+  }
+
+  /**
+   * La complétion `@` lit **le dossier de travail du serveur** (`GET /folder` sans chemin rend la
+   * racine). Une seule lecture, mise en cache par le composeur : ouvrir la liste à chaque frappe
+   * demanderait une requête par caractère.
+   */
+  const loadMentions = async () => {
+    const listing = await listFolders()
+    return listing.entries
   }
 
   const stop = () => {
@@ -154,6 +166,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         agents={agents()}
         agent={agent()}
         onAgent={setAgent}
+        loadMentions={loadMentions}
         onSend={send}
         onStop={stop}
       />

@@ -38,14 +38,12 @@ export function Turn(props: { turn: ThreadTurn }) {
         <p class="turn-text">{props.turn.text}</p>
       </Show>
 
-      <For each={props.turn.reasoning}>
-        {(reasoning) => (
-          <details class="turn-reasoning">
-            <summary class="turn-reasoning-head">{live.reasoning(reasoning.length)}</summary>
-            <p class="turn-reasoning-body">{reasoning}</p>
-          </details>
-        )}
-      </For>
+      <Show when={props.turn.reasoning}>
+        <details class="turn-reasoning">
+          <summary class="turn-reasoning-head">{live.reasoning(props.turn.reasoning.length)}</summary>
+          <p class="turn-reasoning-body">{props.turn.reasoning}</p>
+        </details>
+      </Show>
     </article>
   )
 }

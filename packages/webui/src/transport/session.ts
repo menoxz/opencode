@@ -127,10 +127,15 @@ export async function listStreamMessages(sessionId: string, signal?: AbortSignal
   })
 }
 
+/** Le corps d'un message : du texte, et/ou des fichiers (`FilePart`, `message-v2.ts:5904`). */
+export type PromptPart =
+  | { type: "text"; text: string }
+  | { type: "file"; mime: string; filename: string; url: string }
+
 /** Envoie un message. **Écriture** : ne part que d'un geste de l'utilisateur. */
 export async function sendPrompt(
   sessionId: string,
-  text: string,
+  parts: PromptPart[],
   options: { agent?: string } = {},
   signal?: AbortSignal,
 ): Promise<void> {
@@ -141,7 +146,7 @@ export async function sendPrompt(
    * s'il est choisi : une chaîne vide ferait retomber le serveur sur son défaut sans qu'on sache
    * lequel, alors qu'une absence est explicite.
    */
-  const body: Record<string, unknown> = { parts: [{ type: "text", text }] }
+  const body: Record<string, unknown> = { parts }
   if (options.agent) body.agent = options.agent
   await postJSON<unknown>(path, body, signal)
 }

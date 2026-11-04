@@ -35,6 +35,8 @@ import Clock from "lucide-solid/icons/clock"
 import Copy from "lucide-solid/icons/copy"
 import Ellipsis from "lucide-solid/icons/ellipsis"
 import Bot from "lucide-solid/icons/bot"
+import FileText from "lucide-solid/icons/file-text"
+import Paperclip from "lucide-solid/icons/paperclip"
 import Globe from "lucide-solid/icons/globe"
 import ListTodo from "lucide-solid/icons/list-todo"
 import Shield from "lucide-solid/icons/shield"
@@ -81,6 +83,8 @@ export type IconName =
   | "bot"
   | "list"
   | "shield"
+  | "file-text"
+  | "paperclip"
 
 /**
  * Le poids du trait : **2,1** sur la grille de 24 de Lucide, soit 1,575 px rendus à 18 px.
@@ -159,6 +163,8 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   bot: Bot,
   list: ListTodo,
   shield: Shield,
+  "file-text": FileText,
+  paperclip: Paperclip,
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

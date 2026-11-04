@@ -4297,3 +4297,28 @@ référence       : digest sourcé de 8 composeurs d'agents (Vercel AI Elements,
                   Copilot Chat, Zed, Codex CLI, Cline, Warp) — ce qui revient partout : Entrée envoie,
                   pièces jointes en puces, sélecteur de modèle dans le pied, arrêt pendant le tour.
 ```
+
+## Lot suivant — fonctionnalités manquantes du composeur (livré)
+
+**Pièces jointes** : `domain/attachments.ts` (parties `text` puis `file`, plafond 8 Mio, refus dit avant
+l'envoi, MIME par extension car `File.type` est vide pour un `.ts`), `screens/thread/composer-attach.ts`
+(lecture `data:` URL, glisser-déposer + trombone + collage), `parts/ComposerFiles.tsx` (puces avec poids).
+
+**Preuve de la forme de fil, sur une session jetable créée puis supprimée** :
+```
+POST /session                                        → ses_e5ad30eddffe…
+POST /session/{id}/message {noReply, parts:[text,file]} → 200
+GET  /session/{id}/message                           → file:probe.txt:text/plain
+DELETE /session/{id}                                 → 200, puis GET → 404
+```
+
+**`@`-mentions** : `domain/mention.ts` (dernier `@` précédé d'une espace, remplacement + espace,
+adresse électronique ignorée), `parts/ComposerMentions.tsx` (listbox, flèches, Entrée choisit), source
+`GET /folder` du dossier de travail, chargée une fois.
+
+**Raisonnement agrégé** : un seul bloc replié par tour au lieu de 156 lignes (mesuré : 156 `details` sur
+33 tours).
+
+**Mesures** : `tsgo --noEmit` 0 · `vitest` **20 fichiers / 199 tests** 0 · `parts/` respecte « 1 fichier =
+1 composant » (le helper de pièces jointes est sorti dans `screens/thread/`) · aucun fichier > 250 lignes
+(`thread-controls.css` 175, `thread-input.css` 130).

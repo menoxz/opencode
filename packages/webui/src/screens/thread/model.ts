@@ -10,6 +10,8 @@ import type { IconName } from "../../ui/icons"
 
 export type ThreadCopy = {
   send: string
+  /** Le libellé du bouton qui ouvre le sélecteur de fichiers. */
+  attach: string
   placeholder: string
   sending: string
   emptyTitle: string
@@ -24,6 +26,7 @@ export type ThreadCopy = {
 export function threadCopy(): ThreadCopy {
   return {
     send: "Send",
+    attach: "Attach files",
     placeholder: "Write a message…",
     sending: "Sending…",
     emptyTitle: "Nothing here yet",

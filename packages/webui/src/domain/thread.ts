@@ -22,10 +22,11 @@ export type ThreadTurn = {
   text: string
   steps: StepView[]
   /**
-   * Les raisonnements du tour, **repliés** à l'écran. Utiles (ils expliquent parfois une impasse) mais
-   * jamais au repos : ils doublent la longueur du fil quand ils sont ouverts.
+   * Le raisonnement du tour, **replié**, et **agrégé** : un tour peut produire des dizaines de blocs de
+   * brouillon, et 156 lignes « Reasoning · N characters » au repos transformaient un fil de 33 tours en
+   * bruit (mesuré le 2026-11-03). Un seul bloc par tour, joints par un filet.
    */
-  reasoning: string[]
+  reasoning: string
   /** Horodatage de création, en ms ; 0 si le serveur ne le donne pas. */
   at: number
   /** Une étape tourne encore dans ce tour : le rendu peut dire « en cours ». */
@@ -56,7 +57,10 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
     const steps = message.parts.flatMap((part) =>
       part.kind === "step" ? [{ ...part, elapsedMs: elapsed(part, now) }] : [],
     )
-    const reasoning = message.parts.flatMap((part) => (part.kind === "reasoning" ? [part.text.trim()] : []))
+    const reasoning = message.parts
+      .flatMap((part) => (part.kind === "reasoning" ? [part.text.trim()] : []))
+      .filter((value) => value.length > 0)
+      .join("\n\n")
 
     if (!text && steps.length === 0) continue
 
@@ -65,7 +69,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
       role: message.role,
       text,
       steps,
-      reasoning: reasoning.filter((value) => value.length > 0),
+      reasoning,
       at: message.created ?? 0,
       streaming: steps.some((step) => step.state === "running" || step.state === "pending"),
     })
