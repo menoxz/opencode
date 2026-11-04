@@ -4323,3 +4323,4 @@ adresse électronique ignorée), `parts/ComposerMentions.tsx` (listbox, flèches
 1 composant » (le helper de pièces jointes est sorti dans `screens/thread/`) · aucun fichier > 250 lignes
 (`thread-controls.css` 175, `thread-input.css` 130).
 - 2026-11-04 — rail : `scrollbar-gutter: stable` sur `.rail-body`. Mesure page réelle : `clientWidth` 246 avec et sans barre (`auto` : 246 → 256). Capture `docs/web-ui/captures/2026-11-04/60-rail-gouttiere-stable.png`.
+- 2026-11-04 — rail : barre de défilement au bord. `.rail-body` gagne `margin-right: calc(--space-1 - --space-4)` + `padding-right` égal : barre 268-278 au lieu de 258-268, contenu inchangé (bord droit des lignes à 258 px avant comme après). Capture `captures/2026-11-04/61-rail-barre-au-bord.png`.
