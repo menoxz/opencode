@@ -94,12 +94,21 @@
      ligne de contexte. 8/12 donne 33 px, la taille de la référence. */
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  color: var(--text-2);
+  /* Blanc primaire : c'est le libellé qui porte l'information (quel dossier, quel agent), il doit
+     se lire au même niveau que la demande qu'on écrit. Les glyphes restent secondaires, juste en dessous. */
+  color: var(--text-1);
   background: var(--wash-1);
   border: 1px solid var(--line-1);
   border-radius: var(--radius-pill);
   font-size: var(--fs-note);
   cursor: pointer;
+}
+
+/* Les glyphes des pastilles ne sont pas l'information : le dossier et le robot disent de quoi il
+   s'agit, le chevron dit qu'on peut cliquer. Ils restent donc d'un cran en dessous du libellé. */
+.start-workspace svg,
+.start-chip svg {
+  color: var(--text-3);
 }
 
 .start-workspace:hover,
