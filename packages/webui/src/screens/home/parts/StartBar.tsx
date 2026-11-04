@@ -26,10 +26,30 @@ export function StartBar(props: {
 }) {
   let picker: HTMLInputElement | undefined
 
+  /**
+   * Ouvrir le sélecteur de fichiers. `showPicker()` d'abord : c'est l'API prévue pour ça, elle ouvre le
+   * dialogue ancré à l'input et au premier plan. `click()` sur un input réduit à un pixel reste le
+   * repli — et c'est cette forme qui rendait le bouton « + » inerte tant que l'input était en
+   * `display: none` (rect 0×0, mesuré le 2026-11-04).
+   */
+  const openPicker = () => {
+    if (!picker) return
+    if (typeof picker.showPicker === "function") {
+      try {
+        picker.showPicker()
+        return
+      } catch {
+        // Pas d'activation utilisateur ou API refusée : on retombe sur le clic classique.
+      }
+    }
+    picker.click()
+  }
+
   return (
     <div class="start-bar">
       <input
         ref={picker}
+        id="start-file-input"
         class="start-picker-input"
         type="file"
         multiple
@@ -38,12 +58,31 @@ export function StartBar(props: {
         onChange={(event) => {
           const list = event.currentTarget.files
           if (list) props.onFiles(list)
-          event.currentTarget.value = ""
+          // Remise à zéro différée : vider `value` tout de suite vide aussi la `FileList` en cours de
+          // lecture (elle est vivante), donc la pièce jointe pouvait se perdre avant d'être lue.
+          setTimeout(() => {
+            event.currentTarget.value = ""
+          }, 0)
         }}
       />
-      <button class="start-plus" type="button" aria-label="Attach files" onClick={() => picker?.click()}>
+      {/* Un `label` associé à l'input : c'est le seul chemin d'ouverture garanti par le navigateur,
+          sans passer par `click()` ni `showPicker()`. Le bouton n'était qu'un `button` qui appelait
+          l'input — et un input masqué en `display: none` n'ouvrait rien (mesuré le 2026-11-04). */}
+      <label
+        class="start-plus"
+        for="start-file-input"
+        role="button"
+        tabIndex={0}
+        aria-label="Attach files"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault()
+            openPicker()
+          }
+        }}
+      >
         <span aria-hidden="true">+</span>
-      </button>
+      </label>
 
       <div class="start-bar-right">
         <ModelPicker

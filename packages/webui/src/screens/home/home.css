@@ -287,8 +287,16 @@
   cursor: default;
 }
 
+/* Le champ de fichier n'est pas affiché, mais il n'est **pas** en `display: none` : un input masqué de
+   cette façon n'ouvre pas de sélecteur quand on l'appelle par programme, et le bouton « + » devenait
+   inerte (mesuré le 2026-11-04 : `display: none`, rect 0×0). On le réduit à un pixel transparent. */
 .start-picker-input {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* ---- pièces jointes et erreurs ---- */
