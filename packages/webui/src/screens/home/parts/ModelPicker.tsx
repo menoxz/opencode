@@ -136,9 +136,6 @@ export function ModelPicker(props: {
                 {defaultModel()?.name ?? "Server default"}
                 <span class="start-option-badge">default</span>
               </span>
-              <Show when={defaultModel()}>
-                <span class="start-option-detail">{defaultModel()?.modelID}</span>
-              </Show>
             </button>
             <For each={groups()}>
               {(provider) => (
