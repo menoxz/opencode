@@ -88,8 +88,11 @@
 .start-chip {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+  /* 4 px en haut et en bas, 8 px sur les côtés (2026-11-04) : à 2/4, la pastille collait à son icône et
+     à son chevron, et la ligne de texte touchait la bordure. La cible grandit sans changer la police, et
+     les deux pastilles gardent la même hauteur — c'est ce qui les fait lire comme une paire. */
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   color: var(--text-2);
   background: var(--wash-1);
   border: 1px solid var(--line-1);
