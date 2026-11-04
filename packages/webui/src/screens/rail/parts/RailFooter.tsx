@@ -18,8 +18,8 @@ import { Row } from "../../../ui/row"
 export function RailFooter(props: { onArchived: () => void; onServer: () => void }) {
   return (
     <div class="rail-footer">
-      <Row leading={<Icon name="archive" />} label="Archived" title="Folders you have set aside" onClick={props.onArchived} />
-      <Row leading={<Icon name="sliders" />} label="Server" title="Server and session scope" onClick={props.onServer} />
+      <Row leading={<Icon name="archive" />} label="Archived" tip={<span>Folders you have set aside</span>} onClick={props.onArchived} />
+      <Row leading={<Icon name="sliders" />} label="Server" tip={<span>Server and session scope</span>} onClick={props.onServer} />
     </div>
   )
 }

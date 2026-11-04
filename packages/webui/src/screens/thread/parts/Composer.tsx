@@ -1,6 +1,7 @@
 import { Show, createSignal, onMount } from "solid-js"
 import { Button } from "../../../ui/button"
 import { Icon } from "../../../ui/icons"
+import { Tooltip } from "../../../ui/Tooltip"
 import type { AgentSummary } from "../../../transport/agents"
 import type { Attachment } from "../../../domain/attachments"
 import { applyMention, filterMentions, mentionState, type MentionState } from "../../../domain/mention"
@@ -202,15 +203,11 @@ export function Composer(props: {
             event.currentTarget.value = ""
           }}
         />
-        <button
-          class="composer-attach"
-          type="button"
-          title={copy.attach}
-          aria-label={copy.attach}
-          onClick={() => picker?.click()}
-        >
-          <Icon name="paperclip" size={16} />
-        </button>
+        <Tooltip label={copy.attach} side="bottom">
+          <button class="composer-attach" type="button" aria-label={copy.attach} onClick={() => picker?.click()}>
+            <Icon name="paperclip" size={16} />
+          </button>
+        </Tooltip>
 
         <Show when={sending()}>
           <span class="composer-note">{copy.sending}</span>

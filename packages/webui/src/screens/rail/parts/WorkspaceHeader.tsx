@@ -1,5 +1,6 @@
 import { Show, createEffect } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { Tooltip } from "../../../ui/Tooltip"
 
 /**
  * `WorkspaceHeader` — l'en-tête de la zone de navigation : titre, portée, et deux commandes.
@@ -48,31 +49,25 @@ export function WorkspaceHeader(props: {
             <>
               <span class="rail-nav-title">Workspaces</span>
               <div class="rail-nav-tools">
-                <button
-                  ref={loupe}
-                  class="rail-icon-button"
-                  title="Search (⌘K)"
-                  aria-label="Search"
-                  onClick={props.onToggleSearch}
-                >
-                  <Icon name="search" />
-                </button>
-                <button
-                  class="rail-icon-button"
-                  title="Scope to a folder"
-                  aria-label="Scope to a folder"
-                  onClick={() => props.onNewProject?.()}
-                >
-                  <Icon name="folder-plus" />
-                </button>
-                <button
-                  class="rail-icon-button"
-                  title="Hide sidebar (⌘B)"
-                  aria-label="Hide sidebar"
-                  onClick={() => props.onHide()}
-                >
-                  <Icon name="collapse" />
-                </button>
+                <Tooltip label="Search (⌘K)" side="bottom">
+                  <button ref={loupe} class="rail-icon-button" aria-label="Search" onClick={props.onToggleSearch}>
+                    <Icon name="search" />
+                  </button>
+                </Tooltip>
+                <Tooltip label="Scope to a folder" side="bottom">
+                  <button
+                    class="rail-icon-button"
+                    aria-label="Scope to a folder"
+                    onClick={() => props.onNewProject?.()}
+                  >
+                    <Icon name="folder-plus" />
+                  </button>
+                </Tooltip>
+                <Tooltip label="Hide sidebar (⌘B)" side="bottom">
+                  <button class="rail-icon-button" aria-label="Hide sidebar" onClick={() => props.onHide()}>
+                    <Icon name="collapse" />
+                  </button>
+                </Tooltip>
               </div>
             </>
           }

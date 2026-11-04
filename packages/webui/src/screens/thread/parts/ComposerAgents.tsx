@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js"
 import type { AgentSummary } from "../../../transport/agents"
+import { Tooltip } from "../../../ui/Tooltip"
 import { streamCopy } from "../model"
 
 /**
@@ -33,16 +34,17 @@ export function ComposerAgents(props: {
         </button>
         <For each={props.agents}>
           {(agent) => (
-            <button
-              class="composer-agent"
-              classList={{ "is-picked": props.agent === agent.name }}
-              type="button"
-              title={agent.description}
-              aria-pressed={props.agent === agent.name ? "true" : "false"}
-              onClick={() => props.onAgent(agent.name)}
-            >
-              {agent.name}
-            </button>
+            <Tooltip label={agent.description || agent.name} side="bottom">
+              <button
+                class="composer-agent"
+                classList={{ "is-picked": props.agent === agent.name }}
+                type="button"
+                aria-pressed={props.agent === agent.name ? "true" : "false"}
+                onClick={() => props.onAgent(agent.name)}
+              >
+                {agent.name}
+              </button>
+            </Tooltip>
           )}
         </For>
       </div>

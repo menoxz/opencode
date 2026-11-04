@@ -1,6 +1,7 @@
 import { For, Show, createSignal } from "solid-js"
 import { Button } from "../ui/button"
 import { Icon } from "../ui/icons"
+import { Tooltip } from "../ui/Tooltip"
 import { formatSpan, sessionsLabel, type ArchiveRow } from "../domain/archived"
 
 /**
@@ -63,9 +64,9 @@ export function ArchiveEntry(props: {
             <Icon name="folder" size={16} />
             <span>{props.row.name}</span>
           </h3>
-          <p class="archived-entry-path" title={props.row.path}>
-            {props.row.path}
-          </p>
+          <Tooltip label={props.row.path} side="bottom">
+            <p class="archived-entry-path">{props.row.path}</p>
+          </Tooltip>
         </div>
 
         <div class="archived-entry-actions">

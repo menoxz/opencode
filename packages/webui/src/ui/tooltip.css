@@ -1,0 +1,50 @@
+/* L'infobulle de l'application — une seule apparence, partout.
+
+   Elle vivait dans `row.css` tant qu'elle n'était que celle d'une ligne de session. Depuis le
+   2026-11-04, `ui/Tooltip` la rend aussi pour les boutons d'icône, les valeurs tronquées et les chemins :
+   une feuille propre, liée une fois, et `row.css` redevient le style d'une ligne.
+
+   Pourquoi un rendu maison plutôt que `title=` : l'infobulle native ne se style pas, impose son délai
+   (environ une seconde), sa police et sa position — donc la même action donnait deux apparences selon
+   l'endroit de l'écran. Position fixe : elle échappe à l'`overflow` du rail, sinon elle serait coupée au
+   bord de la colonne. */
+
+/* L'enveloppe de `Tooltip` ne doit **pas exister** dans la mise en page : un `<span>` autour d'un bouton
+   de 24 px casserait les `gap` et les largeurs d'une barre d'outils. `display: contents` supprime sa
+   boîte, et les gestionnaires d'événements continuent de remonter depuis l'enfant. */
+.ui-tip-host {
+  display: contents;
+}
+
+.ui-tip {
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: 260px;
+  padding: var(--space-3);
+  color: var(--text-2);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-tip {
+    animation: ui-tip-in 120ms ease-out both;
+  }
+}
+
+@keyframes ui-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

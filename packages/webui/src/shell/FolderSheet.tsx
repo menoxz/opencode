@@ -129,7 +129,7 @@ export function FolderSheet(props: {
             <div class="folder-list">
               <For each={entries()}>
                 {(entry) => (
-                  <Row leading={<Icon name="folder" />} label={entry.name} title={entry.path} onClick={() => setPath(entry.path)} />
+                  <Row leading={<Icon name="folder" />} label={entry.name} tip={<span>{entry.path}</span>} onClick={() => setPath(entry.path)} />
                 )}
               </For>
             </div>

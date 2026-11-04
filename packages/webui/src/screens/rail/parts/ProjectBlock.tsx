@@ -122,7 +122,7 @@ export function ProjectBlock(props: {
         expanded={!collapsed()}
         rowKey={projectKey()}
         tabbable={props.tabbable(projectKey())}
-        title={props.group.path || props.group.name}
+        tip={<span>{props.group.path || props.group.name}</span>}
         action={projectActions()}
         onClick={(event) => {
           props.onToggleProject(props.group.id)

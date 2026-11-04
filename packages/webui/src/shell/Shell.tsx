@@ -1,5 +1,6 @@
 import { Show } from "solid-js"
 import type { JSX } from "solid-js"
+import { Tooltip } from "../ui/Tooltip"
 
 /**
  * `Shell` — la coquille de l'application (ADR-015).
@@ -33,14 +34,11 @@ export function Shell(props: {
       <aside class="app-rail">{props.rail}</aside>
 
       <Show when={props.railHidden}>
-        <button
-          class="app-rail-reveal"
-          aria-label="Show sidebar"
-          title="Show sidebar (⌘B)"
-          onClick={() => props.onShowRail?.()}
-        >
-          <span aria-hidden="true">›</span>
-        </button>
+        <Tooltip label="Show sidebar (⌘B)" side="bottom">
+          <button class="app-rail-reveal" aria-label="Show sidebar" onClick={() => props.onShowRail?.()}>
+            <span aria-hidden="true">›</span>
+          </button>
+        </Tooltip>
       </Show>
 
       <div class="app-main">

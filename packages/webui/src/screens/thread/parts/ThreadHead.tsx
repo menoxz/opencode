@@ -1,6 +1,7 @@
 import { Show } from "solid-js"
 import type { ChatStatus } from "../../../domain/stream"
 import { Icon } from "../../../ui/icons"
+import { Tooltip } from "../../../ui/Tooltip"
 import { streamCopy, threadCopy } from "../model"
 
 /**
@@ -27,12 +28,14 @@ export function ThreadHead(props: {
 
   return (
     <header class="thread-head">
-      <button class="thread-icon" title={copy.back} aria-label={copy.back} onClick={() => props.onBack()}>
-        <Icon name="back" />
-      </button>
-      <h1 class="thread-title" title={props.title}>
-        {props.title ?? "Session"}
-      </h1>
+      <Tooltip label={copy.back} side="bottom">
+        <button class="thread-icon" aria-label={copy.back} onClick={() => props.onBack()}>
+          <Icon name="back" />
+        </button>
+      </Tooltip>
+      <Tooltip label={props.title ?? ""} side="bottom">
+        <h1 class="thread-title">{props.title ?? "Session"}</h1>
+      </Tooltip>
 
       <span class="thread-live" role="status">
         <Show when={!props.connected} fallback={<span class="thread-live-text">{live.connected}</span>}>
@@ -42,14 +45,16 @@ export function ThreadHead(props: {
       </span>
 
       <Show when={props.status === "retry"}>
-        <span class="thread-live-text" title={props.retry}>
-          {live.retrying}
-        </span>
+        <Tooltip label={props.retry ?? ""} side="bottom">
+          <span class="thread-live-text">{live.retrying}</span>
+        </Tooltip>
       </Show>
 
-      <button class="thread-icon" title={copy.refresh} aria-label={copy.refresh} onClick={() => props.onRefresh()}>
-        <Icon name="refresh" />
-      </button>
+      <Tooltip label={copy.refresh} side="bottom">
+        <button class="thread-icon" aria-label={copy.refresh} onClick={() => props.onRefresh()}>
+          <Icon name="refresh" />
+        </button>
+      </Tooltip>
     </header>
   )
 }

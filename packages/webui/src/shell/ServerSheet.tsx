@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js"
 import { Button } from "../ui/button"
 import { Sheet } from "../ui/sheet"
+import { Tooltip } from "../ui/Tooltip"
 import type { ServerInfo } from "../transport/system"
 
 /**
@@ -58,16 +59,20 @@ export function ServerSheet(props: {
             {(row) => (
               <>
                 <dt class="server-key">{row.label}</dt>
-                <dd class="server-value" title={row.value}>
-                  {row.value}
+                <dd class="server-value">
+                  <Tooltip label={row.value} side="bottom">
+                    <span>{row.value}</span>
+                  </Tooltip>
                 </dd>
               </>
             )}
           </For>
           <Show when={props.scope}>
             <dt class="server-key">Scope</dt>
-            <dd class="server-value" title={props.scope}>
-              {props.scope}
+            <dd class="server-value">
+              <Tooltip label={props.scope ?? ""} side="bottom">
+                <span>{props.scope}</span>
+              </Tooltip>
             </dd>
           </Show>
         </dl>

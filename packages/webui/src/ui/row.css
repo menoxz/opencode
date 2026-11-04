@@ -160,44 +160,8 @@
   }
 }
 
-/* ---- infobulle dessinée ----
-
-   Elle remplace l'infobulle native, qui ne peut pas être stylée et dont le délai comme la position
-   échappent au contrôle. Position fixe : elle échappe au `overflow` du rail, sinon elle serait coupée
-   au bord de la colonne. Aucune couleur d'accent, un rayon et un filet pris aux jetons. */
-
-.ui-tip {
-  position: fixed;
-  z-index: 50;
-  width: max-content;
-  max-width: 260px;
-  padding: var(--space-3);
-  color: var(--text-2);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-panel);
-  box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
-  font-size: var(--fs-meta);
-  line-height: var(--lh-normal);
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ui-tip {
-    animation: ui-tip-in 120ms ease-out both;
-  }
-}
-
-@keyframes ui-tip-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
+/* L'infobulle dessinée vit dans `ui/tooltip.css` depuis le 2026-11-04 : `ui/Tooltip` la rend pour tous
+   les éléments de l'interface, pas seulement pour une ligne. */
 
 /* La méta reste **un cran sous** le libellé : 13 contre 14. Deux informations de même poids dans une
    ligne se disputent le regard ; l'âge est secondaire, il doit se lire sans réclamer l'attention. */
