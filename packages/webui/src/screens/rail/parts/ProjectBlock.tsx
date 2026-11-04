@@ -140,18 +140,11 @@ export function ProjectBlock(props: {
         }}
       />
 
-      <Show when={!collapsed()}>
-        <Show
-          when={props.group.sessions.length > 0}
-          fallback={
-            <p class="rail-state-text">
-              no session yet —{" "}
-              <button class="rail-state-action" onClick={() => props.onNewSession()}>
-                Start one
-              </button>
-            </p>
-          }
-        >
+      {/* Un dossier sans session n'affiche **rien** quand on le déplie (2026-11-04). La ligne
+          « no session yet — Start one » occupait une dizaine de lignes de rail pour dire une évidence —
+          elle est déjà dite par le nom du dossier et par son compte de sessions. La commande qui
+          créait la session reste sur le menu « … » du dossier, donc rien n'est perdu. */}
+      <Show when={!collapsed() && props.group.sessions.length > 0}>
           <div class="rail-sessions" role="group" aria-label={props.group.name}>
             <For each={slice().shown}>
               {(session: SessionEntry) => (
@@ -197,7 +190,6 @@ export function ProjectBlock(props: {
             </Show>
           </div>
         </Show>
-      </Show>
     </div>
   )
 }
