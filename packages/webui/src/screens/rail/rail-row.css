@@ -126,6 +126,43 @@
   gap: var(--space-3);
 }
 
+/* ---- la commande unique se pose **au-dessus** du libellé, elle ne le pousse plus ----
+
+   Avant, la queue de la ligne passait de `width: 0` à `width: auto` au survol : le libellé se resserrait
+   de la largeur des commandes d'un coup, et un titre qui tenait sur une ligne se retrouvait tronqué au
+   moment même où on le visait — le texte sautait sous le curseur.
+
+   Désormais la queue est **hors du flux** (`position: absolute` à droite) et le libellé garde toute sa
+   largeur. Le bouton « … » est le seul élément qu'elle porte depuis le 2026-11-04 (les trois icônes sont
+   passées dans le menu), donc le dégradé n'a plus qu'à voiler les derniers pixels : le titre reste net
+   jusqu'au bord du bouton et s'efface dessous, au lieu d'être coupé net par des points de suspension.
+
+   Un masque sur le texte plutôt qu'un fond opaque sur la commande : il n'y a aucune couleur à composer
+   avec le fond de la ligne — ni au repos, ni au survol, ni sur la ligne active, ni sur une session
+   indentée. Un fond opaque aurait laissé une couture visible dès qu'un de ces fonds changeait. */
+.ui-row:has(.rail-row-action) {
+  position: relative;
+}
+
+.ui-row:has(.rail-row-action) .ui-row-tail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: auto;
+  padding-right: var(--space-2);
+}
+
+.ui-row:has(.rail-row-action):hover .ui-row-label,
+.ui-row:has(.rail-row-action):focus-within .ui-row-label,
+.ui-row:has(.rail-row-action):hover .ui-row-meta,
+.ui-row:has(.rail-row-action):focus-within .ui-row-meta {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent calc(100% - 12px));
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent calc(100% - 12px));
+}
+
+
 /* Une commande de ligne : cible de 24 px (--space-6) pour une icône de 18. Les 16 px précédents
    étaient exactement la taille du dessin, donc **aucune marge de clic** : on visait le tracé au pixel
    près. 24 px reste sous les 28 px des commandes d'en-tête, qui sont plus rares et plus importantes. */
@@ -189,13 +226,6 @@
 .rail-rename:focus-visible {
   outline: 2px solid var(--text-3);
   outline-offset: 1px;
-}
-
-/* « Delete? » : le mot doit être lu à côté du bouton, pas deviné. */
-.rail-confirm {
-  color: var(--text-2);
-  font-size: var(--fs-meta);
-  white-space: nowrap;
 }
 
 /* Le champ de renommage occupe la place du libellé, à la même hauteur : renommer ne déplace pas la

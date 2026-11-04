@@ -169,3 +169,49 @@ describe("Row", () => {
     dispose()
   })
 })
+
+/**
+ * L'infobulle **s'éteint sur les commandes**. Défaut relevé le 2026-11-04 : viser le bouton « … »
+ * gardait la bulle de la ligne ouverte par-dessus le menu qui venait de s'ouvrir — deux panneaux pour
+ * une intention. Le test monte une ligne avec `tip` et `action`, ouvre la bulle au survol du texte,
+ * puis survole la queue et vérifie qu'elle a disparu **sans attendre le délai** : une bulle qui
+ * s'éteint après 350 ms serait encore lue.
+ */
+describe("Row — infobulle et commandes", () => {
+  test("survoler la queue éteint l'infobulle ouverte par la ligne", () => {
+    vi.useFakeTimers()
+    const { root, dispose } = mount(() => (
+      <Row label="session A" tip={<span>details</span>} action={<button>…</button>} />
+    ))
+    const row = root.querySelector(".ui-row") as HTMLElement
+    row.dispatchEvent(new MouseEvent("mouseenter"))
+    vi.advanceTimersByTime(400)
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull()
+
+    const tail = root.querySelector(".ui-row-tail") as HTMLElement
+    tail.dispatchEvent(new MouseEvent("mouseenter"))
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+
+    dispose()
+    vi.useRealTimers()
+  })
+})
+
+describe("Row — l'infobulle se tait quand le menu de la ligne existe", () => {
+  test("un panneau ouvert empêche la bulle de s'ouvrir", () => {
+    vi.useFakeTimers()
+    const menu = document.createElement("div")
+    menu.setAttribute("role", "menu")
+    document.body.appendChild(menu)
+
+    const { root, dispose } = mount(() => <Row label="session B" tip={<span>details</span>} action={<button>…</button>} />)
+    const row = root.querySelector(".ui-row") as HTMLElement
+    row.dispatchEvent(new MouseEvent("mouseenter"))
+    vi.advanceTimersByTime(400)
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+
+    menu.remove()
+    dispose()
+    vi.useRealTimers()
+  })
+})

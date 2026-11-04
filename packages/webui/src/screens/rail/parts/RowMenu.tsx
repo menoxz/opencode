@@ -1,6 +1,6 @@
-import { Show, createSignal } from "solid-js"
+import { Show, createEffect, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
-import { MENU_GAP, MENU_WIDTH, Menu, type MenuItem } from "../../../ui/menu"
+import { MENU_GAP, Menu, type MenuItem } from "../../../ui/menu"
 
 /**
  * `RowMenu` — le bouton « … » d'une ligne, et le menu qu'il ouvre.
@@ -12,16 +12,48 @@ import { MENU_GAP, MENU_WIDTH, Menu, type MenuItem } from "../../../ui/menu"
  *
  * Le bouton reste dans le créneau `action` de `ui/Row` : mêmes règles que les autres commandes de
  * ligne (place réservée, apparition au survol **et** au focus clavier, arrêt de propagation).
+ *
+ * `autoOpen` sert au **deuxième temps** d'une commande destructive : choisir « Delete » ne supprime
+ * rien, il rouvre le même menu sur « Confirm deleting … » et « Cancel ». La confirmation vit donc
+ * dans le menu, et non plus en boutons posés sur la ligne — où elle déplaçait le titre.
  */
 export function RowMenu(props: {
   /** Nom accessible du déclencheur, et du panneau : « Actions for opencode-fork ». */
   label: string
   items: MenuItem[]
+  /** Ouvre le panneau dès le montage et à chaque bascule : porte le deuxième temps d'une commande. */
+  autoOpen?: boolean
 }) {
   const [anchor, setAnchor] = createSignal<{ top: number; left: number }>()
   let trigger: HTMLButtonElement | undefined
 
   const open = () => anchor() !== undefined
+
+  /**
+   * Le panneau s'ouvre **à droite** du déclencheur, aligné sur son haut : c'est le côté libre dans une
+   * colonne étroite, et le menu ne recouvre donc jamais la ligne qu'il commande.
+   *
+   * La dernière position mesurée est **retenue** : au deuxième temps d'une commande, le menu est rouvert
+   * par `autoOpen` alors que le bouton vient d'être remplacé, et sa mesure peut être nulle. Sans cette
+   * mémoire, le panneau s'ancrait en haut à gauche de la fenêtre — à l'autre bout de l'écran de la ligne
+   * qu'il concerne (relevé sur une capture le 2026-11-04). La position d'avant est la bonne : c'est le
+   * même bouton, sur la même ligne.
+   */
+  let lastAnchor: { top: number; left: number } | undefined
+
+  const place = () => {
+    if (!trigger) return
+    const rect = trigger.getBoundingClientRect()
+    // Une mesure non nulle est la seule qui dit où est le bouton ; elle est retenue. Une mesure nulle
+    // (bouton pas encore posé) laisse jouer la dernière connue, et à défaut la position calculée — un
+    // panneau qui ne s'ouvre pas du tout serait pire qu'un panneau mal placé.
+    if (rect.width > 0 || rect.height > 0) lastAnchor = { top: rect.top, left: rect.right + MENU_GAP }
+    setAnchor(lastAnchor ?? { top: rect.top, left: rect.right + MENU_GAP })
+  }
+
+  createEffect(() => {
+    if (props.autoOpen) place()
+  })
 
   return (
     <>
@@ -29,16 +61,12 @@ export function RowMenu(props: {
         ref={trigger}
         class="rail-row-action"
         type="button"
-        title={props.label}
         aria-label={props.label}
         aria-haspopup="menu"
         aria-expanded={open() ? "true" : "false"}
         onClick={(event) => {
           event.stopPropagation()
-          const rect = event.currentTarget.getBoundingClientRect()
-          // Le panneau s'aligne sur le bord **droit** du déclencheur : c'est le côté vers lequel il
-          // s'ouvre dans une colonne étroite, et c'est ce qui évite qu'il recouvre le nom du dossier.
-          setAnchor({ top: rect.bottom + MENU_GAP, left: rect.right - MENU_WIDTH })
+          place()
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" || event.key === " ") event.stopPropagation()

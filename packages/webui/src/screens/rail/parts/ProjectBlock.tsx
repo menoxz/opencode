@@ -4,8 +4,8 @@ import { Row } from "../../../ui/row"
 import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type ProjectGroup } from "../model"
 import type { SessionEntry } from "../model"
 import { RenameField } from "./RenameField"
-import { RowAction } from "./RowAction"
 import { RowMenu } from "./RowMenu"
+import { SessionMenu } from "./SessionMenu"
 import { SessionTip } from "./SessionTip"
 import type { MenuItem } from "../../../ui/menu"
 
@@ -78,50 +78,16 @@ export function ProjectBlock(props: {
     return <RowMenu label={`Actions for ${props.group.name}`} items={items()} />
   }
 
+  /** Les commandes d'une session vivent dans un menu, pas sur la ligne — voir `SessionMenu`. */
   const sessionActions = (session: SessionEntry) => (
-    <div class="rail-row-actions">
-      <Show
-        when={confirmingId() === session.id}
-        fallback={
-          <>
-            <Show when={!session.busy}>
-              <RowAction
-                icon="pencil"
-                label={`Rename ${session.title}`}
-                onClick={() => {
-                  setRenamingId(session.id)
-                  setConfirmingId()
-                }}
-              />
-              <RowAction
-                icon="trash"
-                label={`Delete ${session.title}`}
-                danger
-                onClick={() => setConfirmingId(session.id)}
-              />
-            </Show>
-            <RowAction
-              icon="copy"
-              label={`Copy link to ${session.title}`}
-              title={`#/s/${session.id}`}
-              onClick={() => props.onCopy(`#/s/${session.id}`, "Session link copied")}
-            />
-          </>
-        }
-      >
-        <span class="rail-confirm">Delete?</span>
-        <RowAction
-          icon="trash"
-          label={`Confirm deleting ${session.title}`}
-          danger
-          onClick={() => {
-            setConfirmingId()
-            props.onDelete(session.id)
-          }}
-        />
-        <RowAction icon="back" label="Cancel" onClick={() => setConfirmingId()} />
-      </Show>
-    </div>
+    <SessionMenu
+      session={session}
+      confirming={confirmingId() === session.id}
+      onConfirm={setConfirmingId}
+      onRename={setRenamingId}
+      onDelete={props.onDelete}
+      onCopy={props.onCopy}
+    />
   )
 
   /**

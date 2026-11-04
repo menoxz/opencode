@@ -91,11 +91,39 @@ export function Row(props: {
     queueMicrotask(measure)
   })
 
+  /**
+   * Un panneau ouvert commande la ligne : l'infobulle se tait.
+   *
+   * Constat du 2026-11-04 : après un clic sur « … », la bulle du titre réapparaissait sous le menu. Trois
+   * chemins y menaient — le focus de la commande, le retour du pointeur depuis le panneau, et une
+   * temporisation de 350 ms lancée avant le clic qui se déclenchait après. Les fermer un par un laissait
+   * toujours une porte ; la règle est donc posée à l'endroit qui les couvre tous : **s'il existe un menu
+   * ouvert dans le document, aucune bulle de ligne ne s'ouvre**, et une temporisation déjà lancée ne
+   * s'ouvre pas non plus.
+   */
+  const menuOpen = () => document.querySelector('[role="menu"]') !== null
+
   const openTip = () => {
-    if (!props.tip || !row) return
+    if (!props.tip || !row || menuOpen()) return
     const rect = row.getBoundingClientRect()
     setAnchor({ top: rect.top, left: rect.right })
-    timer = window.setTimeout(() => setTipOpen(true), 350)
+    timer = window.setTimeout(() => {
+      if (!menuOpen()) setTipOpen(true)
+    }, 350)
+  }
+
+  /**
+   * Le focus d'une **commande** n'est pas le focus de la ligne.
+   *
+   * `onFocusIn` remonte depuis les descendants, donc cliquer le bouton « … » focalisait la queue et
+   * rouvrait l'infobulle juste après la fermeture par le survol : le menu de la ligne s'ouvrait sous
+   * une bulle qui expliquait la ligne (relevé le 2026-11-04). La bulle parle du **titre** ; on ne
+   * l'ouvre donc que pour un focus dans le geste principal.
+   */
+  const openTipOnFocus = (event: FocusEvent) => {
+    const target = event.target as HTMLElement | null
+    if (target && target.closest(".ui-row-tail")) return
+    openTip()
   }
 
   const closeTip = () => {
@@ -129,7 +157,7 @@ export function Row(props: {
       }}
       onMouseEnter={openTip}
       onMouseLeave={closeTip}
-      onFocusIn={openTip}
+      onFocusIn={openTipOnFocus}
       onFocusOut={closeTip}
       onKeyDown={(event) => {
         if (event.key === "Escape") closeTip()
@@ -166,7 +194,19 @@ export function Row(props: {
       </button>
 
       <Show when={props.trailing || props.action}>
-        <span class="ui-row-tail">
+        {/* Les commandes **éteignent l'infobulle**, au survol comme au clic. Le survol seul ne suffisait
+            pas : une bulle déjà ouverte par le passage sur le texte restait affichée pendant qu'on
+            cliquait, et le menu s'ouvrait dessous. Le clic ferme donc aussi, avant même que le panneau
+            n'existe.
+            Sortir de la queue la rallume, avec le même délai : on est revenu sur le texte, qui est ce que
+            la bulle explique. */}
+        <span
+          class="ui-row-tail"
+          onMouseEnter={closeTip}
+          onMouseLeave={openTip}
+          onMouseDown={closeTip}
+          onClick={closeTip}
+        >
           {props.trailing}
           {props.action}
         </span>
