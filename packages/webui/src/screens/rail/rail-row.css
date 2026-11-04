@@ -182,6 +182,13 @@
   mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent calc(100% - 12px));
 }
 
+/* Hors survol et hors focus, la queue est invisible — mais une opacité nulle **ne désactive pas le
+   clic**. Le bouton « … » restait donc cliquable sur les 28 derniers pixels de chaque ligne au repos,
+   et un clic au coin droit d'une session ouvrait un menu sans que rien ne l'ait annoncé. */
+.ui-row:has(.rail-row-action):not(:hover):not(:focus-within) .ui-row-tail {
+  pointer-events: none;
+}
+
 
 /* Une commande de ligne : cible de 24 px (--space-6) pour une icône de 18. Les 16 px précédents
    étaient exactement la taille du dessin, donc **aucune marge de clic** : on visait le tracé au pixel
