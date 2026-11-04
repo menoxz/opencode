@@ -1,4 +1,4 @@
-import { Show, createMemo, createSignal } from "solid-js"
+import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import type { AgentSummary } from "../../../transport/agents"
 import type { ProviderListing } from "../../../transport/providers"
 import type { ModelChoice } from "../../../transport/config"
@@ -69,6 +69,25 @@ export function StartComposer(props: {
   const files = createMemo(() => citedAttachments(text(), attached()))
   const [rejected, setRejected] = createSignal<string>()
   const [cursor, setCursor] = createSignal(0)
+  /**
+   * Position du curseur à laquelle le panneau `@`/`/` a été congédié par un clic ailleurs. Le panneau n'a
+   * pas d'état propre : il est **dérivé** du texte. Retenir la position où il a été fermé le garde fermé
+   * jusqu'à la frappe suivante, au lieu de le rouvrir au coin de page qu'on vient de cliquer
+   * (constaté le 2026-11-04 : il restait affiché quand on cliquait ailleurs).
+   */
+  const [dismissedAt, setDismissedAt] = createSignal<number>()
+  const suggestClosed = () => dismissedAt() === cursor()
+
+  onMount(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as Element | null
+      // Le champ et le panneau lui-même ne ferment pas : on y clique pour choisir ou pour écrire.
+      if (target?.closest(".start-suggest") || target?.closest(".start-input")) return
+      setDismissedAt(cursor())
+    }
+    document.addEventListener("pointerdown", closeOutside, true)
+    onCleanup(() => document.removeEventListener("pointerdown", closeOutside, true))
+  })
 
   let field: StartFieldApi | undefined
 
@@ -78,6 +97,7 @@ export function StartComposer(props: {
     return match ? match[1] : undefined
   })
   const folderMatches = createMemo(() => {
+    if (suggestClosed()) return []
     const state = mention()
     return state ? filterMentions(props.folders, state.query).slice(0, 6) : []
   })
@@ -87,7 +107,7 @@ export function StartComposer(props: {
     // du serveur (12 commandes + 197 skills), il n'en restait que 12 par ordre alphabétique, d'où un
     // en-tête « Commands 1 » mensonger (constaté le 2026-11-04). La liste défile (`max-height` +
     // `overflow-y` sur `.start-suggest`), donc elle peut porter les 209 sans rien perdre.
-    return query === undefined ? [] : commandMatches(props.commands, query)
+    return query === undefined || suggestClosed() ? [] : commandMatches(props.commands, query)
   })
 
   const read = async (list: FileList | File[]) => {
