@@ -9,7 +9,6 @@ import { formatRoute, parseRoute, type Route } from "./domain/route"
 import { patchRailState, readRailState } from "./screens/rail/persist"
 import { archiveRows, archiveTotals } from "./domain/archived"
 import { destroySessions } from "./shell/archive"
-import { isInside } from "./transport/folder"
 import { fetchRail } from "./transport/rail"
 import { fetchBusySessionIds, createSession, sendPrompt } from "./transport/session"
 import { listAgents } from "./transport/agents"
@@ -159,11 +158,17 @@ export default function App() {
 
   const sessions = createMemo(() => payload()?.sessions ?? [])
 
-  const groups = createMemo(() => {
-    const root = scope()
-    const scoped = root ? sessions().filter((session) => isInside(session.directory ?? "", root)) : sessions()
-    return projectRail(scoped, payload()?.projects ?? [], busy() ?? new Set(), addedFolders())
-  })
+  /**
+   * Le rail montre **toujours tout** : tous les dossiers, toutes leurs sessions.
+   *
+   * La version précédente filtrait les sessions par `scope` : choisir un dossier dans le rail vidait
+   * les sessions des autres, et la liste ne montrait plus que des dossiers sans contenu (relevé sur la
+   * page réelle le 2026-11-04). `scope` ne sert désormais qu'à **où la prochaine session démarre** —
+   * la navigation et le démarrage sont deux choses différentes, et les confondre coûtait la liste.
+   */
+  const groups = createMemo(() =>
+    projectRail(sessions(), payload()?.projects ?? [], busy() ?? new Set(), addedFolders()),
+  )
 
   /**
    * La projection **non filtrée** par la portée. L'écran d'archive ne doit pas se vider parce que le
@@ -296,6 +301,7 @@ export default function App() {
       rail={
         <AppRail
           groups={groups()}
+   folders={workspaces()}
           state={state()}
           error={message()}
           activeProjectId={activeProjectId()}

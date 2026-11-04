@@ -48,7 +48,7 @@ export function Rail(props: {
   /** Copier dans le presse-papiers, avec retour visuel. */
   onCopy?: (value: string, label: string) => void
   /** Restreindre le rail à un dossier. */
-  onScope?: (path: string) => void
+  onScope?: (path: string | undefined) => void
   /**
    * Dossiers archivés — clés de dossier (`workspaceKey`). Le rail les **retire** et n'en parle plus :
    * une archive qui reste au premier plan n'est pas une archive. Le retour arrière vit sur l'écran
@@ -62,6 +62,8 @@ export function Rail(props: {
   /** Le serveur ne répond plus : l'état est distinct d'une erreur de chargement. */
   offline?: boolean
   scope?: string
+  /** Dossiers proposés pour le dossier de démarrage : la même liste que le rail. */
+  folders?: Array<{ name: string; path: string }>
   onClearScope?: () => void
   onRetry?: () => void
 }) {
@@ -179,7 +181,8 @@ export function Rail(props: {
           query={query()}
           searching={searching()}
           scope={props.scope}
-          onClearScope={props.onClearScope}
+          folders={props.folders}
+          onScope={props.onScope}
           onQuery={setQuery}
           onToggleSearch={() => {
             setSearching((value) => !value)
@@ -196,7 +199,6 @@ export function Rail(props: {
             empty={props.state === "ready" && filtered().length === 0}
             filtering={filtering()}
             query={query()}
-            scoped={props.scope !== undefined}
             onRetry={props.onRetry}
             onOpenFolder={props.onOpenFolder}
             onClear={() => {

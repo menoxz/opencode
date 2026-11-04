@@ -19,7 +19,6 @@ export function NavStates(props: {
   error?: string
   empty: boolean
   filtering: boolean
-  scoped: boolean
   query: string
   onRetry?: () => void
   onOpenFolder?: () => void
@@ -27,11 +26,10 @@ export function NavStates(props: {
 }) {
   const message = () => {
     if (props.filtering) return `Nothing matches “${props.query.trim()}”.`
-    if (props.scoped) return "Nothing in this folder."
     return "No session yet."
   }
 
-  const action = () => (props.filtering ? "Clear the filter" : props.scoped ? "Clear the folder" : "Open a folder")
+  const action = () => (props.filtering ? "Clear the filter" : "Open a folder")
 
   return (
     <>
@@ -54,7 +52,7 @@ export function NavStates(props: {
         <div class="rail-state">
           <p class="rail-state-text">{message()}</p>
           <Show
-            when={props.filtering || props.scoped}
+            when={props.filtering}
             fallback={<Row leading={<Icon name="folder-plus" />} label="Open a folder" onClick={props.onOpenFolder} />}
           >
             <Row leading={<Icon name="search" />} label={action()} onClick={props.onClear} />
