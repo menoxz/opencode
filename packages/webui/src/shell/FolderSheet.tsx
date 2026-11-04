@@ -118,20 +118,6 @@ export function FolderSheet(props: {
                         label={entry.name}
                         tip={<span>{entry.path}</span>}
                         onClick={() => setPath(entry.path)}
-                        action={
-                          <button
-                            class="folder-add"
-                            type="button"
-                            aria-label={`Add ${entry.name}`}
-                            title={`Add ${entry.name}`}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              props.onUse(entry.path)
-                            }}
-                          >
-                            <span aria-hidden="true">+</span>
-                          </button>
-                        }
                       />
                     </li>
                   )}

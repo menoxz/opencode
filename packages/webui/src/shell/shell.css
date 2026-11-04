@@ -214,12 +214,79 @@
   outline-offset: 1px;
 }
 
-.folder-list {
+/* La feuille d'ajout : une colonne bornée, une zone qui défile, un pied qui ne défile pas.
+   Le pied existait dans le balisage mais n'avait aucune règle : les deux boutons se collaient à gauche,
+   sous une liste de 153 entrées, donc l'action principale n'était atteignable qu'après défilement
+   (constaté le 2026-11-04). */
+.folder-sheet {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+/* Le chemin en cours : une seule ligne, tronquée au milieu par `direction: rtl` sur le texte — c'est la
+   fin du chemin qui distingue deux dossiers voisins, pas son début. */
+.folder-path {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.folder-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: var(--space-1);
-  max-height: 320px;
+  min-height: 0;
+  max-height: min(52vh, 360px);
   overflow-y: auto;
+  /* Ni puce ni retrait : c'est une liste de navigation, pas une enumeration. Sans ces trois lignes,
+     chaque dossier portait la puce heritee de l'element ul, et la colonne etait decalee de 40 px
+     (releve sur la page reelle le 2026-11-04). */
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Le pied : hors du défilement de la liste, collé au bas de la feuille, avec son propre fond pour que
+   les lignes qui passent dessous ne se mélangent pas au texte des boutons. */
+.folder-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  background: var(--bg-1);
+  border-top: 1px solid var(--line-1);
+  position: sticky;
+  bottom: 0;
+}
+
+/* Le `+` de chaque ligne : toujours à l'extrémité droite, jamais dans le flux du nom. */
+.folder-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin-left: auto;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.folder-add:hover {
+  color: var(--text-1);
+  background: var(--wash-4);
 }
 
 .folder-note {
