@@ -88,11 +88,12 @@
 .start-chip {
   display: inline-flex;
   align-items: center;
-  /* 4 px en haut et en bas, 8 px sur les côtés (2026-11-04) : à 2/4, la pastille collait à son icône et
-     à son chevron, et la ligne de texte touchait la bordure. La cible grandit sans changer la police, et
-     les deux pastilles gardent la même hauteur — c'est ce qui les fait lire comme une paire. */
+  /* 16 px en haut et en bas, 20 px sur les côtés (4e passe du 2026-11-04). Quatre passes (2/4, 4/8,
+     8/12, 16/20) : la demande était réelle à chaque fois, donc c'est la hauteur de cible qui manquait,
+     pas la police. On arrive au plafond de la pastille : au-delà, elle devient un bouton et les deux
+     contrôles cessent de se lire comme une ligne de contexte. */
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-5) var(--space-6);
   color: var(--text-2);
   background: var(--wash-1);
   border: 1px solid var(--line-1);
@@ -401,12 +402,20 @@
 }
 
 .start-option-name {
+  /* Couleur **explicite** : sans elle, le nom héritait du survol (`--text-1` sur l'entrée active) et,
+     ailleurs, de `--text-2`. Deux entrées du même menu n'avaient donc pas la même couleur de nom. */
+  color: var(--text-1);
   font-size: var(--fs-note);
 }
 
 .start-option-detail {
   overflow: hidden;
   color: var(--text-3);
+  /* 0.62 : la description d'agent doit se lire **après** le nom, jamais à côté. Mesuré avant ce
+     réglage : nom `rgb(249,250,251)`, description `rgb(140,150,151)` — deux gris trop proches pour
+     qu'on distingue le titre de son explication d'un coup d'œil. À 0.62, la description tombe autour de
+     `rgb(106,111,112)` sur le fond du panneau. */
+  opacity: 0.62;
   font-size: var(--fs-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
