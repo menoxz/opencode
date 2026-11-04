@@ -88,12 +88,12 @@
 .start-chip {
   display: inline-flex;
   align-items: center;
-  /* 16 px en haut et en bas, 20 px sur les côtés (4e passe du 2026-11-04). Quatre passes (2/4, 4/8,
-     8/12, 16/20) : la demande était réelle à chaque fois, donc c'est la hauteur de cible qui manquait,
-     pas la police. On arrive au plafond de la pastille : au-delà, elle devient un bouton et les deux
-     contrôles cessent de se lire comme une ligne de contexte. */
+  /* 8 px en haut et en bas, 12 px sur les côtés. Historique des passes du 2026-11-04 : 2/4 → 4/8 → 8/12
+     → 12/16 → 16/24, cette dernière jugée **trop grande** à l'usage. On s'arrête donc ici : à 16/24 la
+     pastille faisait 49 px de haut, soit un bouton, et les deux contrôles cessaient de se lire comme une
+     ligne de contexte. 8/12 donne 33 px, la taille de la référence. */
   gap: var(--space-2);
-  padding: var(--space-5) var(--space-6);
+  padding: var(--space-3) var(--space-4);
   color: var(--text-2);
   background: var(--wash-1);
   border: 1px solid var(--line-1);
