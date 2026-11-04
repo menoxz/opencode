@@ -1,11 +1,14 @@
-/* L'écran de départ — un accueil d'une ligne, un champ, ses commandes.
+/* L'écran de départ — une marque centrée, un contexte, un cadre unique.
 
-   Une seule largeur de lecture : `--start-w`. C'est la mesure qui décide de tout le reste (champ, menus,
-   aperçu), pour qu'aucune surface ne se contredise. */
+   Une seule largeur : `--start-w`. Elle borne l'accroche et le champ, pour qu'aucune surface ne se
+   contredise. Le cadre porte **tout** le geste — saisie, pièces jointes, commandes — parce qu'un bouton
+   posé sous le cadre ferait deux zones pour une intention. */
 
 :root {
-  /* Au-delà, une ligne de demande traverse l'écran et l'œil perd le début. */
-  --start-w: 60ch;
+  /* Assez large pour une demande écrite, assez court pour se suivre d'un regard à l'autre. */
+  --start-w: 720px;
+  /* 16 px : le rayon qui distingue une zone de saisie d'un cadre de formulaire. */
+  --radius-hero: 16px;
 }
 
 .home {
@@ -18,10 +21,22 @@
 
 .home-welcome {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-2);
   width: min(var(--start-w), 100%);
   margin: 0 auto;
+}
+
+.home-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--text-1);
+  background: var(--wash-3);
+  border-radius: var(--radius-pill);
 }
 
 .home-title {
@@ -33,11 +48,14 @@
   line-height: var(--lh-tight);
 }
 
-.home-hint {
-  margin: 0;
+.home-badge {
+  padding: var(--space-1) var(--space-2);
   color: var(--text-2);
-  font-size: var(--fs-base);
-  line-height: var(--lh-prose);
+  background: var(--wash-2);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .home-note {
@@ -47,26 +65,74 @@
   font-size: var(--fs-meta);
 }
 
-/* ---- le champ ---- */
+/* ---- le compositeur ---- */
 
 .start {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   width: min(var(--start-w), 100%);
   margin: 0 auto;
 }
 
+/* Le contexte : dossier de travail, agent, aperçu. Au-dessus du champ, jamais dedans. */
+.start-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.start-workspace,
+.start-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-2);
+  background: var(--wash-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-note);
+  cursor: pointer;
+}
+
+.start-workspace:hover,
+.start-chip:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.start-chip-quiet {
+  border-color: transparent;
+}
+
+.start-mode {
+  margin-left: auto;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.start-mode:hover {
+  color: var(--text-1);
+  background: var(--wash-2);
+}
+
+/* Le cadre : saisie + barre d'actions, une seule bordure, un seul fond. */
 .start-box {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  /* Le rayon large est ce qui distingue un champ de saisie d'un cadre de formulaire. */
-  border-radius: var(--radius-panel);
+  background: var(--wash-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-hero);
   transition: border-color 120ms ease;
 }
 
@@ -75,7 +141,7 @@
 }
 
 .start-input {
-  min-height: 64px;
+  min-height: 56px;
   max-height: 40vh;
   padding: 0;
   color: var(--text-1);
@@ -93,11 +159,9 @@
 }
 
 .start-preview {
-  min-height: 64px;
+  min-height: 56px;
   cursor: text;
 }
-
-/* ---- barre du bas : joindre, agent, modèle, envoyer ---- */
 
 .start-bar {
   display: flex;
@@ -112,57 +176,55 @@
   margin-left: auto;
 }
 
-.start-icon,
+.start-plus,
 .start-send,
-.start-mode {
+.start-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-2);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
+.start-plus,
 .start-icon {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
+  color: var(--text-2);
+  background: var(--wash-2);
+  border: 1px solid var(--line-1);
+  font-size: var(--fs-base);
 }
 
-.start-icon:hover,
-.start-mode:hover {
+.start-plus:hover,
+.start-icon:hover {
   color: var(--text-1);
-  background: var(--wash-3);
+  background: var(--wash-4);
 }
 
-.start-send {
-  width: 28px;
-  height: 28px;
+.start-icon.is-listening {
   color: var(--text-1);
   background: var(--wash-5);
 }
 
-.start-send:hover {
-  background: var(--wash-6);
+.start-send {
+  width: 30px;
+  height: 30px;
+  color: var(--bg-1);
+  background: var(--text-1);
+  border: 0;
 }
 
 .start-send:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: default;
-}
-
-.start-mode {
-  padding: 0 var(--space-2);
-  height: 24px;
-  font-size: var(--fs-meta);
 }
 
 .start-picker-input {
   display: none;
 }
 
-/* ---- pièces jointes ---- */
+/* ---- pièces jointes et erreurs ---- */
 
 .start-files {
   display: flex;
@@ -192,17 +254,13 @@
   cursor: pointer;
 }
 
-.start-file-remove:hover {
-  color: var(--text-1);
-}
-
 .start-error {
   margin: 0;
   color: var(--danger);
   font-size: var(--fs-meta);
 }
 
-/* ---- suggestions `@` et `/` ---- */
+/* ---- suggestions `@` / `/` ---- */
 
 .start-suggest {
   position: absolute;
@@ -254,4 +312,143 @@
   font-size: var(--fs-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---- menus du contexte ---- */
+
+.start-picker {
+  position: relative;
+}
+
+.start-menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 280px;
+  padding: var(--space-2);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
+}
+
+/* Le modèle vit dans la barre du cadre : son panneau s'ouvre vers le haut et se cale à droite. */
+.start-picker-model .start-menu {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
+  left: auto;
+  right: 0;
+}
+
+.start-search {
+  padding: var(--space-2);
+  color: var(--text-1);
+  background: var(--wash-2);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  outline: none;
+}
+
+.start-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.start-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-2);
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.start-option:hover,
+.start-option.is-picked {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.start-option-name {
+  font-size: var(--fs-note);
+}
+
+.start-option-detail {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.start-group {
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.start-empty {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+/* ---- aperçu Markdown ---- */
+
+.start-preview .md-p {
+  margin: 0 0 var(--space-2);
+  color: var(--text-1);
+  font-size: var(--fs-base);
+  line-height: var(--lh-prose);
+}
+
+.start-preview .md-h {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--text-1);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.start-preview .md-list {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-4);
+  color: var(--text-1);
+}
+
+.start-preview .md-code {
+  padding: 1px var(--space-1);
+  color: var(--text-1);
+  background: var(--wash-3);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+}
+
+.start-preview .md-pre {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  overflow-x: auto;
+  background: var(--wash-2);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
 }

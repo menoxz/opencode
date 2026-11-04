@@ -37,6 +37,7 @@ import Ellipsis from "lucide-solid/icons/ellipsis"
 import Bot from "lucide-solid/icons/bot"
 import FileText from "lucide-solid/icons/file-text"
 import Paperclip from "lucide-solid/icons/paperclip"
+import Mic from "lucide-solid/icons/mic"
 import Globe from "lucide-solid/icons/globe"
 import ListTodo from "lucide-solid/icons/list-todo"
 import Shield from "lucide-solid/icons/shield"
@@ -85,6 +86,7 @@ export type IconName =
   | "shield"
   | "file-text"
   | "paperclip"
+  | "mic"
 
 /**
  * Le poids du trait : **2,1** sur la grille de 24 de Lucide, soit 1,575 px rendus à 18 px.
@@ -165,6 +167,7 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   shield: Shield,
   "file-text": FileText,
   paperclip: Paperclip,
+  mic: Mic,
 }
 
 export function Icon(props: { name: IconName; size?: number }) {

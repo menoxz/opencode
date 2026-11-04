@@ -9,19 +9,14 @@ import { Welcome } from "./parts/Welcome"
 /**
  * `Home` — l'écran de départ, quand aucune session n'est ouverte.
  *
- * Il ne fait plus qu'une chose : **commencer**. L'ancienne version expliquait ce qu'est une session et
- * proposait deux boutons ; une explication n'est pas un point de départ, et celui qui ouvre l'outil veut
- * écrire une demande.
+ * Il ne fait qu'une chose : **commencer**. L'ancienne version expliquait ce qu'est une session et
+ * proposait deux boutons ; une explication n'est pas un point de départ.
  *
  * Ce que l'écran reçoit et ce qu'il possède :
- *  - il **reçoit** les agents, les fournisseurs, les commandes, les dossiers et l'état d'occupation : la
- *    coquille les tient (`transport/`), et un écran n'importe pas `transport/` (ADR-014) ;
+ *  - il **reçoit** agents, fournisseurs, commandes, dossiers, espaces de travail et version : la coquille
+ *    les tient (`transport/`), et un écran n'importe pas `transport/` (ADR-014) ;
  *  - il **possède** la frappe et les choix locaux (agent, modèle, fichiers) : c'est de la présentation ;
- *  - il **remonte** un envoi par `onStart`, et rien d'autre — la création de session appartient à la
- *    coquille.
- *
- * `busy` existe pour que le bouton d'envoi devienne « Stop » : une session démarre et s'arrête depuis le
- * même endroit.
+ *  - il **remonte** un envoi par `onStart`, et rien d'autre — créer la session appartient à la coquille.
  */
 export function Home(props: {
   agents: AgentSummary[]
@@ -29,9 +24,12 @@ export function Home(props: {
   providersLoading?: boolean
   commands: CommandView[]
   folders: Array<{ name: string; path: string }>
+  workspaces: Array<{ name: string; path: string }>
+  scope?: string
+  onScope: (path: string | undefined) => void
+  version?: string
   busy?: boolean
   onStart: (payload: StartPayload) => void | Promise<void>
-  /** Facultatif : sans session ouverte, il n'y a rien à arrêter. */
   onStop?: () => void
 }) {
   const copy = welcomeCopy()
@@ -39,13 +37,16 @@ export function Home(props: {
 
   return (
     <section class="home">
-      <Welcome title={copy.title} hint={copy.hint} />
+      <Welcome title={copy.title} version={props.version} />
       <StartComposer
         agents={props.agents}
         providers={props.providers}
         providersLoading={props.providersLoading}
         commands={props.commands}
         folders={props.folders}
+        workspaces={props.workspaces}
+        scope={props.scope}
+        onScope={props.onScope}
         busy={props.busy ?? sending()}
         onStop={props.onStop}
         onSend={async (payload) => {
@@ -58,9 +59,7 @@ export function Home(props: {
         }}
       />
       <Show when={props.agents.length === 0}>
-        <p class="home-note">
-          No agent is available yet — the composer will send with the server default.
-        </p>
+        <p class="home-note">No agent is available yet — the composer will send with the server default.</p>
       </Show>
     </section>
   )

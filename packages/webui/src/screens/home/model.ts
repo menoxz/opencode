@@ -12,8 +12,12 @@
 
 export type WelcomeCopy = {
   title: string
-  /** La phrase qui dit ce qu'on peut faire ici, en une ligne. */
-  hint: string
+  /**
+   * Le texte d'invite du champ. Il porte l'explication que l'ancien écran mettait dans un paragraphe :
+   * `@` pour un dossier, `/` pour une commande. Dit à l'endroit où le geste se fait, il n'y a plus rien
+   * à lire avant d'écrire.
+   */
+  placeholder: string
 }
 
 /**
@@ -40,7 +44,7 @@ export const INTERNAL_WORDS = [
 export function welcomeCopy(): WelcomeCopy {
   return {
     title: "What do you want to build?",
-    hint: "Ask anything. @ mentions a folder, / runs a command, and nothing leaves your machine until you send.",
+    placeholder: "Describe what you want to build. / commands, @ files or sessions",
   }
 }
 

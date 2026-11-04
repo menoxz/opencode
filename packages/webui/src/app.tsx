@@ -97,6 +97,29 @@ export default function App() {
    */
   const [railHidden, setRailHidden] = createSignal(readRailState().hidden)
   const [scope, setScope] = createSignal<string | undefined>(readRailState().scope)
+
+  /**
+   * Les espaces de travail proposés par le compositeur : le dossier de travail du serveur, puis les
+   * dossiers ajoutés à la main. Dédupliqués par chemin — le même dossier dans les deux sources ne doit
+   * pas apparaître deux fois dans la liste, sinon on ne sait plus lequel est sélectionné.
+   */
+  const workspaces = createMemo(() => {
+    const list: Array<{ name: string; path: string }> = []
+    const seen = new Set<string>()
+    const name = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path
+
+    const worktree = serverInfo()?.worktree
+    if (worktree) {
+      list.push({ name: name(worktree), path: worktree })
+      seen.add(worktree)
+    }
+    for (const path of addedFolders()) {
+      if (seen.has(path)) continue
+      list.push({ name: name(path), path })
+      seen.add(path)
+    }
+    return list
+  })
   /**
    * Les dossiers archivés : des **clés** de dossier, pas des noms. La coque les possède parce que
    * deux surfaces les regardent — le rail, qui les retire, et l'écran d'archive, qui les restaure.
@@ -361,6 +384,15 @@ export default function App() {
             providersLoading={providers.loading}
             commands={commands() ?? []}
             folders={folders()?.entries ?? []}
+            workspaces={workspaces()}
+            /**
+             * Le dossier **effectif**, pas le filtre : sans portée choisie, la demande part dans le
+             * dossier de travail du serveur. Afficher « No workspace » dans ce cas était faux — la
+             * pastille dit où le message atterrit, et elle le dit avant l'envoi.
+             */
+            scope={scope() ?? serverInfo()?.worktree}
+            onScope={(path) => setScope(path)}
+            version={serverInfo()?.version}
             onStart={async (payload) => {
               /**
                * Le départ en deux temps, et c'est ce qui rend les choix possibles : la session est

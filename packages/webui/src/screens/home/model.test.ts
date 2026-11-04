@@ -5,22 +5,27 @@ import { hasInternalWord, welcomeCopy } from "./model"
  * La copie de l'écran d'accueil est une **règle**, pas une décoration : c'est ici qu'on empêche le
  * retour du vocabulaire interne à l'écran.
  *
- * Deux libellés depuis le 2026-11-04 : un titre et une phrase. L'écran ne raconte plus ce qu'est une
- * session (« Start a session », puis trois lignes d'explication) — il propose d'écrire.
+ * Deux libellés depuis le 2026-11-04 : un titre et le texte d'invite du champ. L'écran ne raconte plus ce
+ * qu'est une session — il propose d'écrire, et dit `@` et `/` à l'endroit où ils servent.
  */
 describe("welcomeCopy", () => {
   const copy = welcomeCopy()
 
   test("aucun mot du harnais dans les deux libellés", () => {
-    expect([copy.title, copy.hint].filter(hasInternalWord)).toEqual([])
+    expect([copy.title, copy.placeholder].filter(hasInternalWord)).toEqual([])
   })
 
   test("les deux libellés existent et ne sont pas vides", () => {
-    expect([copy.title, copy.hint].every((value) => value.trim().length > 0)).toBe(true)
+    expect([copy.title, copy.placeholder].every((value) => value.trim().length > 0)).toBe(true)
   })
 
-  test("la phrase tient en une ligne : au-delà, ce n'est plus une accroche", () => {
-    expect(copy.hint.length).toBeLessThanOrEqual(140)
+  test("l'invite tient dans le champ : au-delà, elle est coupée par le navigateur", () => {
+    expect(copy.placeholder.length).toBeLessThanOrEqual(120)
+  })
+
+  test("l'invite dit les deux déclencheurs, sinon ils ne se découvrent pas", () => {
+    expect(copy.placeholder).toContain("/")
+    expect(copy.placeholder).toContain("@")
   })
 })
 
