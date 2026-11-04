@@ -1,7 +1,6 @@
 import { Show, createEffect } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import { Tooltip } from "../../../ui/Tooltip"
-import { ScopeMenu } from "./ScopeMenu"
 
 /**
  * `WorkspaceHeader` — l'en-tête de la zone de navigation : titre, portée, et deux commandes.
@@ -23,9 +22,6 @@ export function WorkspaceHeader(props: {
   searching: boolean
   scope?: string
   onClearScope?: () => void
-  /** Dossiers proposés pour le dossier de démarrage : la même liste que le rail. */
-  folders?: Array<{ name: string; path: string }>
-  onScope?: (path: string | undefined) => void
   onQuery: (value: string) => void
   onToggleSearch: () => void
   onNewProject?: () => void
@@ -96,11 +92,6 @@ export function WorkspaceHeader(props: {
         </Show>
       </div>
 
-      <ScopeMenu
-        scope={props.scope}
-        folders={props.folders ?? []}
-        onScope={(path) => props.onScope?.(path)}
-      />
     </div>
   )
 }

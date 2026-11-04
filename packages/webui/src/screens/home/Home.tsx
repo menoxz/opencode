@@ -27,6 +27,8 @@ export function Home(props: {
   workspaces: Array<{ name: string; path: string }>
   scope?: string
   onScope: (path: string | undefined) => void
+  /** Ouvre le parcours d'ajout d'un dossier. */
+  onAddFolder?: () => void
   version?: string
   busy?: boolean
   onStart: (payload: StartPayload) => void | Promise<void>
@@ -47,6 +49,7 @@ export function Home(props: {
         workspaces={props.workspaces}
         scope={props.scope}
         onScope={props.onScope}
+        onAddFolder={props.onAddFolder}
         busy={props.busy ?? sending()}
         onStop={props.onStop}
         onSend={async (payload) => {

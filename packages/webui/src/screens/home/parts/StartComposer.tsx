@@ -22,11 +22,8 @@ export type StartPayload = {
 }
 
 /**
- * `StartComposer` — contexte, saisie, pièces jointes, envoi, dans **un seul cadre**.
- *
- * Pastilles de contexte au-dessus (workspace, agent), puis le champ et sa barre d'actions : `+` pour
- * joindre, modèle et micro à droite, envoi rond au bout. `@` insère un chemin, `/` lance une commande,
- * `Write/Preview` rend le Markdown sans interpréter de HTML (`ui/Markdown.tsx`).
+ * StartComposer — contexte, saisie, pièces jointes, envoi, dans **un seul cadre** : pastilles
+ * au-dessus (workspace, agent), puis le champ et sa barre (+, modèle, micro, envoi rond).
  */
 export function StartComposer(props: {
   agents: AgentSummary[]
@@ -37,6 +34,8 @@ export function StartComposer(props: {
   workspaces: Array<{ name: string; path: string }>
   scope?: string
   onScope: (path: string | undefined) => void
+  /** Ouvre le parcours d'ajout d'un dossier aux espaces de travail. */
+  onAddFolder?: () => void
   busy?: boolean
   onSend: (payload: StartPayload) => void | Promise<void>
   onStop?: () => void
@@ -129,7 +128,7 @@ export function StartComposer(props: {
       />
 
       <div class="start-tools">
-        <WorkspacePicker current={props.scope} options={props.workspaces} onPick={props.onScope} />
+      <WorkspacePicker current={props.scope} options={props.workspaces} onPick={props.onScope} onAdd={props.onAddFolder} />
         <AgentPicker agents={props.agents} agent={agent()} onAgent={setAgent} />
         <button
           class="start-mode"

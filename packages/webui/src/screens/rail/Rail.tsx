@@ -62,8 +62,6 @@ export function Rail(props: {
   /** Le serveur ne répond plus : l'état est distinct d'une erreur de chargement. */
   offline?: boolean
   scope?: string
-  /** Dossiers proposés pour le dossier de démarrage : la même liste que le rail. */
-  folders?: Array<{ name: string; path: string }>
   onClearScope?: () => void
   onRetry?: () => void
 }) {
@@ -181,8 +179,6 @@ export function Rail(props: {
           query={query()}
           searching={searching()}
           scope={props.scope}
-          folders={props.folders}
-          onScope={props.onScope}
           onQuery={setQuery}
           onToggleSearch={() => {
             setSearching((value) => !value)

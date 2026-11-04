@@ -33,8 +33,6 @@ export function AppRail(props: {
   onDelete: (id: string) => void
   onCopy: (value: string, label: string) => void
   onScope: (path: string | undefined) => void
-  /** Dossiers proposés pour le dossier de démarrage des nouvelles sessions. */
-  folders?: Array<{ name: string; path: string }>
   onClearScope: () => void
   onArchive: (id: string) => void
   onRetry: () => void
@@ -68,7 +66,6 @@ export function AppRail(props: {
       onDelete={props.onDelete}
       onCopy={props.onCopy}
       onScope={props.onScope}
-        folders={props.folders}
         onClearScope={props.onClearScope}
       onArchive={props.onArchive}
       onRetry={props.onRetry}

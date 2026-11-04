@@ -301,7 +301,6 @@ export default function App() {
       rail={
         <AppRail
           groups={groups()}
-   folders={workspaces()}
           state={state()}
           error={message()}
           activeProjectId={activeProjectId()}
@@ -319,7 +318,7 @@ export default function App() {
           onRename={(id, title) => void rename(id, title)}
           onDelete={(id) => void remove(id)}
           onCopy={(value, label) => void copy(value, label)}
-          onScope={(path) => setScope(path)}
+            onScope={(path) => setScope(path)}
           onClearScope={() => setScope()}
           onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}
           onRetry={() => {
@@ -403,6 +402,7 @@ export default function App() {
              */
             scope={scope() ?? serverInfo()?.worktree}
             onScope={(path) => setScope(path)}
+            onAddFolder={() => setSheet("folder")}
             version={serverInfo()?.version}
             onStart={async (payload) => {
               /**

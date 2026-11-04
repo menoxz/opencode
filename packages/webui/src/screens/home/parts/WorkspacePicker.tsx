@@ -17,6 +17,8 @@ export function WorkspacePicker(props: {
   current?: string
   options: Array<{ name: string; path: string }>
   onPick: (path: string | undefined) => void
+  /** Ouvre le parcours pour ajouter un dossier aux espaces de travail. */
+  onAdd?: () => void
 }) {
   const { open, setOpen, ref: popoverRef } = usePopover()
   const [query, setQuery] = createSignal("")
@@ -84,23 +86,21 @@ export function WorkspacePicker(props: {
                 </li>
               )}
             </For>
-            <Show when={props.current}>
-              <li>
-                <button
-                  class="start-option"
-                  type="button"
-                  role="option"
-                  aria-selected="false"
-                  onClick={() => {
-                    props.onPick(undefined)
-                    setOpen(false)
-                  }}
-                >
-                  <span class="start-option-name">Clear workspace</span>
-                  <span class="start-option-detail">show every folder again</span>
-                </button>
-              </li>
-            </Show>
+            <li>
+              <button
+                class="start-option"
+                type="button"
+                role="option"
+                aria-selected="false"
+                onClick={() => {
+                  props.onAdd?.()
+                  setOpen(false)
+                }}
+              >
+                <span class="start-option-name">Add a folder…</span>
+                <span class="start-option-detail">opens the folder browser</span>
+              </button>
+            </li>
           </ul>
         </div>
       </Show>
