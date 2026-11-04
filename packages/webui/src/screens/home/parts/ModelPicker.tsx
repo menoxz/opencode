@@ -67,7 +67,7 @@ export function ModelPicker(props: {
         onClick={() => setOpen((current) => !current)}
       >
         <span class="start-chip-label">{label()}</span>
-        <Icon name="caret" size={12} />
+        <Icon name="caret" />
       </button>
 
       <Show when={open()}>

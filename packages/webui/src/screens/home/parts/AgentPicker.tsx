@@ -51,9 +51,9 @@ export function AgentPicker(props: {
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen((current) => !current)}
       >
-        <Icon name="bot" size={14} />
+        <Icon name="bot" />
         <span>{label()}</span>
-        <Icon name="caret" size={12} />
+        <Icon name="caret" />
       </button>
 
       <Show when={open()}>

@@ -46,9 +46,9 @@ export function WorkspacePicker(props: {
         aria-expanded={open() ? "true" : "false"}
         onClick={() => setOpen((current) => !current)}
       >
-        <Icon name="folder" size={14} />
+        <Icon name="folder" />
         <span>{label()}</span>
-        <Icon name="caret" size={12} />
+        <Icon name="caret" />
       </button>
 
       <Show when={open()}>
