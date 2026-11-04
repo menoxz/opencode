@@ -81,7 +81,7 @@ export function StartBar(props: {
           }
         }}
       >
-        <span aria-hidden="true">+</span>
+        <Icon name="plus" />
       </label>
 
       <div class="start-bar-right">

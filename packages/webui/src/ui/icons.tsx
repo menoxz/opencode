@@ -47,6 +47,7 @@ import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
 import MessageSquarePlus from "lucide-solid/icons/message-square-plus"
 import Pencil from "lucide-solid/icons/pencil"
+import Plus from "lucide-solid/icons/plus"
 import Puzzle from "lucide-solid/icons/puzzle"
 import RefreshCw from "lucide-solid/icons/refresh-cw"
 import Search from "lucide-solid/icons/search"
@@ -71,6 +72,7 @@ export type IconName =
   | "send"
   | "refresh"
   | "pencil"
+  | "plus"
   | "trash"
   | "copy"
   | "archive"
@@ -120,6 +122,9 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   send: ArrowUp,
   refresh: RefreshCw,
   pencil: Pencil,
+  // Un vrai glyphe, pas un caractère `+` : dans un bouton rond, le caractère s'asseoit sur sa ligne de
+  // base et paraît décalé de quelques pixels (mesuré le 2026-11-04). Un tracé se centre exactement.
+  plus: Plus,
   trash: Trash,
   copy: Copy,
   // Boîte d'archive : un couvercle et un corps. Ne dit « supprimer » à personne, et se distingue de
