@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { SearchField } from "./SearchField"
 import { usePopover } from "../../../ui/popover"
 import type { ProviderListing } from "../../../transport/providers"
 
@@ -72,17 +73,7 @@ export function ModelPicker(props: {
 
       <Show when={open()}>
         <div class="start-menu start-menu-model" role="dialog" aria-label="Choose a model">
-          <input
-            class="start-search"
-            type="search"
-            placeholder="Search models or providers"
-            aria-label="Search models"
-            value={query()}
-            onInput={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setOpen(false)
-            }}
-          />
+          <SearchField             value={query()}             onValue={setQuery}             placeholder="Search models or providers"             label="Search models"             onEscape={() => setOpen(false)}           />
           <div class="start-list start-list-model" role="listbox" aria-label="Models">
             <button
               class="start-option"

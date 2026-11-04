@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { SearchField } from "./SearchField"
 import { usePopover } from "../../../ui/popover"
 import type { AgentSummary } from "../../../transport/agents"
 
@@ -58,17 +59,7 @@ export function AgentPicker(props: {
 
       <Show when={open()}>
         <div class="start-menu" role="dialog" aria-label="Choose an agent">
-          <input
-            class="start-search"
-            type="search"
-            placeholder="Search agents"
-            aria-label="Search agents"
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setOpen(false)
-            }}
-          />
+          <SearchField             value={query()}             onValue={setQuery}             placeholder="Search agents"             label="Search agents"             onEscape={() => setOpen(false)}           />
           <ul class="start-list" role="listbox" aria-label="Agents">
             <li>
               <button

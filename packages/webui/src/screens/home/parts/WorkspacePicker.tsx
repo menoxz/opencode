@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { SearchField } from "./SearchField"
 import { usePopover } from "../../../ui/popover"
 
 /**
@@ -53,17 +54,7 @@ export function WorkspacePicker(props: {
 
       <Show when={open()}>
         <div class="start-menu" role="dialog" aria-label="Choose a workspace">
-          <input
-            class="start-search"
-            type="search"
-            placeholder="Search workspaces"
-            aria-label="Search workspaces"
-            value={query()}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setOpen(false)
-            }}
-          />
+          <SearchField             value={query()}             onValue={setQuery}             placeholder="Search workspaces"             label="Search workspaces"             onEscape={() => setOpen(false)}           />
           <ul class="start-list" role="listbox" aria-label="Workspaces">
             <For each={filtered()}>
               {(entry) => (

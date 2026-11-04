@@ -357,12 +357,36 @@
   right: 0;
 }
 
-.start-search {
-  padding: var(--space-2);
-  color: var(--text-1);
+/* Le champ de recherche : la loupe **dans** le champ, à gauche du texte, et le rembourrage porté par le
+   conteneur. L'input n'a ni bordure ni fond, donc l'icône et le texte partagent exactement le même
+   retrait vertical quelle que soit la taille de police (relevé du 2026-11-04 : l'input nu, sans icône,
+   ne se lisait pas comme un champ de recherche). */
+.start-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
   background: var(--wash-2);
   border: 1px solid var(--line-1);
   border-radius: var(--radius-control);
+}
+
+.start-field:focus-within {
+  border-color: var(--wash-4);
+}
+
+.start-field svg {
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+
+.start-search {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
   font-family: inherit;
   font-size: var(--fs-note);
   outline: none;
