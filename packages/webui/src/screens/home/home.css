@@ -523,14 +523,15 @@
   font-size: var(--fs-meta);
 }
 
-/* La vignette se place AU-DESSUS du cadre, alignee a droite : le cadre est la zone ou l on ecrit, une
-   piece jointe n y est pas du texte. Hors du cadre, `order` n a plus d objet — c est l ordre du document
-   qui la place, et la demande du 2026-11-04 etait explicite (« pas dans le champ »). */
+/* Les pieces jointes occupent leur PROPRE ligne au-dessus du cadre, alignees a gauche comme les
+   pastilles et le texte. Alignees a droite, elles flottaient en face des pastilles et se lisaient comme
+   un troisieme controle de la meme rangee (constate le 2026-11-04). Une piece jointe n'est pas un
+   reglage : elle appartient au message, donc elle prend sa ligne et se range dans l'axe du contenu. */
 .start-files {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  align-self: flex-end;
+  justify-content: flex-start;
+  align-self: stretch;
   gap: var(--space-2);
 }
 
