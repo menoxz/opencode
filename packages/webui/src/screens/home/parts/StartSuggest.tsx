@@ -2,42 +2,78 @@ import { For, Show } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import type { CommandGroup } from "../../../transport/commands"
 
+/** Une entrée du dossier de travail — assez pour l'afficher, rien de plus. */
+export type SuggestEntry = { name: string; path: string }
+
 /**
- * `StartSuggest` — la liste `@` / `/` du compositeur de départ, **par catégorie**.
+ * `StartSuggest` — le panneau du déclencheur `@` et `/`, sous le champ.
  *
- * Constat du 2026-11-04 : une seule liste mêlait 209 entrées dont 197 skills. Taper `/comp` rendait une
- * bouillie où rien ne disait si l'on choisissait une commande du dépôt ou une méthode à charger. Le
- * serveur expose pourtant la distinction (`source` vaut `command` ou `skill`, mesuré : 12 et 197) : il
- * suffisait de la montrer.
+ * **Chaque nature a sa section et sa mise en forme** (demande du 2026-11-04) : dossiers, fichiers,
+ * puis commandes et skills. Deux natures dans une seule liste se lisaient comme un seul ensemble, et
+ * l'en-tête comptait des entrées qui n'étaient pas de la même espèce. Les en-têtes partagent la mise en
+ * forme des groupes de commandes (`.start-suggest-group`) : une seule règle, donc une seule lecture.
  *
- * Trois décisions :
- *  - **Un en-tête par catégorie**, avec son compte. C'est ce qui rend la liste lisible : on cherche une
- *    commande, on regarde sous « Commands », pas dans 197 skills.
- *  - **Les dossiers d'abord, sans en-tête.** `@` insère un chemin dans le texte, `/` change la nature de
- *    la ligne : deux gestes, donc deux blocs, et le premier n'a pas besoin d'être nommé.
- *  - **Aucune catégorie vide n'est affichée.** Une section « Instructions » qui n'existe pas côté serveur
- *    serait une promesse sans contenu.
+ * L'icône dit la nature avant le nom : un dossier, une image, un autre fichier. Le nom seul ne suffit
+ * pas — `logo` et `logo.png` ne se distinguent qu'à l'icône quand la liste défile.
  */
+
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico"])
+
+/** L'icône d'un fichier : image, ou document. Un dossier a la sienne, décidée par l'appelant. */
+function iconFor(name: string): "image" | "file-text" {
+  const dot = name.lastIndexOf(".")
+  if (dot <= 0) return "file-text"
+  return IMAGE_EXTENSIONS.has(name.slice(dot + 1).toLowerCase()) ? "image" : "file-text"
+}
+
 export function StartSuggest(props: {
-  folders: Array<{ name: string; path: string }>
+  folders: SuggestEntry[]
+  files: SuggestEntry[]
   groups: CommandGroup[]
   onFolder: (path: string) => void
   onCommand: (name: string) => void
 }) {
+  const hasEntries = () =>
+    props.folders.length > 0 || props.files.length > 0 || props.groups.length > 0
+
   return (
-    <Show when={props.folders.length > 0 || props.groups.length > 0}>
+    <Show when={hasEntries()}>
       <ul class="start-suggest" role="listbox" aria-label="Suggestions">
-        <For each={props.folders}>
-          {(entry) => (
-            <li>
-              <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
-                <Icon name="folder" />
-                <span class="start-suggest-name">{entry.name}</span>
-                <span class="start-suggest-detail">{entry.path}</span>
-              </button>
-            </li>
-          )}
-        </For>
+        <Show when={props.folders.length > 0}>
+          <li class="start-suggest-group" role="presentation">
+            <span>Dossiers</span>
+            <span class="start-suggest-count">{props.folders.length}</span>
+          </li>
+          <For each={props.folders}>
+            {(entry) => (
+              <li>
+                <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
+                  <Icon name="folder" />
+                  <span class="start-suggest-name">{entry.name}</span>
+                  <span class="start-suggest-detail">{entry.path}</span>
+                </button>
+              </li>
+            )}
+          </For>
+        </Show>
+
+        <Show when={props.files.length > 0}>
+          <li class="start-suggest-group" role="presentation">
+            <span>Fichiers</span>
+            <span class="start-suggest-count">{props.files.length}</span>
+          </li>
+          <For each={props.files}>
+            {(entry) => (
+              <li>
+                <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
+                  <Icon name={iconFor(entry.name)} />
+                  <span class="start-suggest-name">{entry.name}</span>
+                  <span class="start-suggest-detail">{entry.path}</span>
+                </button>
+              </li>
+            )}
+          </For>
+        </Show>
 
         <For each={props.groups}>
           {(group) => (

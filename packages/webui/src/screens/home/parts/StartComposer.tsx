@@ -30,7 +30,7 @@ export function StartComposer(props: {
   /** Le modèle que le serveur applique si ni l'utilisateur ni l'agent n'en imposent un (`/config`). */
   defaultModel?: ModelChoice
   commands: CommandView[]
-  folders: Array<{ name: string; path: string }>
+  folders: Array<{ name: string; path: string; kind: "file" | "directory" }>
   workspaces: Array<{ name: string; path: string }>
   scope?: string
   onScope: (path: string | undefined) => void
@@ -96,11 +96,18 @@ export function StartComposer(props: {
     const match = /(?:^|\s)\/([\w-]*)$/.exec(text().slice(0, cursor()))
     return match ? match[1] : undefined
   })
-  const folderMatches = createMemo(() => {
+  /**
+   * Le déclencheur `@` propose **les dossiers et les fichiers** du dossier de travail, chacun dans sa
+   * section et avec son icône (demande du 2026-11-04). Le serveur les donne déjà typés
+   * (`GET /file?path=` → 436 nœuds typés, mesuré), donc rien n'est deviné à partir de l'extension.
+   */
+  const mentionMatches = createMemo(() => {
     if (suggestClosed()) return []
     const state = mention()
-    return state ? filterMentions(props.folders, state.query).slice(0, 6) : []
+    return state ? filterMentions(props.folders, state.query, 24) : []
   })
+  const folderMatches = createMemo(() => mentionMatches().filter((entry) => entry.kind === "directory"))
+  const fileMatches = createMemo(() => mentionMatches().filter((entry) => entry.kind === "file"))
   const commandMatchesList = createMemo(() => {
     const query = slash()
     // **Aucun plafond ici.** La liste était coupée à 12 entrées *avant* le regroupement : sur les 209
@@ -165,6 +172,7 @@ export function StartComposer(props: {
     >
       <StartSuggest
         folders={folderMatches()}
+        files={fileMatches()}
         groups={commandGroups(commandMatchesList())}
         onFolder={applyFolder}
         onCommand={applyCommand}

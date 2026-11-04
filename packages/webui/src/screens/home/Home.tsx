@@ -26,7 +26,7 @@ export function Home(props: {
   /** Le modèle que le serveur applique si ni l'utilisateur ni l'agent n'en imposent un (`/config`). */
   defaultModel?: ModelChoice
   commands: CommandView[]
-  folders: Array<{ name: string; path: string }>
+  folders: Array<{ name: string; path: string; kind: "file" | "directory" }>
   workspaces: Array<{ name: string; path: string }>
   scope?: string
   onScope: (path: string | undefined) => void

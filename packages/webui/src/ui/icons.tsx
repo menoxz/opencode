@@ -43,6 +43,7 @@ import ListTodo from "lucide-solid/icons/list-todo"
 import Shield from "lucide-solid/icons/shield"
 import Terminal from "lucide-solid/icons/terminal"
 import Folder from "lucide-solid/icons/folder"
+import ImageIcon from "lucide-solid/icons/image"
 import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
 import MessageSquarePlus from "lucide-solid/icons/message-square-plus"
@@ -87,6 +88,7 @@ export type IconName =
   | "list"
   | "shield"
   | "file-text"
+  | "image"
   | "paperclip"
   | "mic"
 
@@ -171,6 +173,9 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   list: ListTodo,
   shield: Shield,
   "file-text": FileText,
+  // Une image jointe ou listée se reconnaît à son pictogramme, pas à son extension : dans une liste qui
+  // défile, `logo` et `logo.png` ne se distinguent que par l'icône.
+  image: ImageIcon,
   paperclip: Paperclip,
   mic: Mic,
 }

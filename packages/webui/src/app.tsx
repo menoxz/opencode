@@ -14,7 +14,7 @@ import { fetchBusySessionIds, createSession, sendPrompt } from "./transport/sess
 import { listAgents } from "./transport/agents"
 import { listCommands } from "./transport/commands"
 import { readDefaultModel } from "./transport/config"
-import { listFolders } from "./transport/folder"
+import { listFileNodes } from "./transport/files"
 import { listProviders } from "./transport/providers"
 import { messageParts } from "./domain/attachments"
 import { fetchServerInfo } from "./transport/system"
@@ -93,7 +93,7 @@ export default function App() {
    */
   const [folders] = createResource(
     () => serverInfo()?.worktree,
-    (path) => (path ? listFolders(path) : Promise.resolve({ path: "", entries: [] })),
+    () => listFileNodes("."),
   )
   /**
    * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
@@ -401,7 +401,7 @@ export default function App() {
             defaultModel={serverModel()}
             providersLoading={providers.loading}
             commands={commands() ?? []}
-            folders={folders()?.entries ?? []}
+            folders={folders() ?? []}
             workspaces={workspaces()}
             /**
              * Le dossier **effectif**, pas le filtre : sans portée choisie, la demande part dans le
