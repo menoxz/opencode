@@ -127,9 +127,11 @@
   flex-direction: column;
   /* L'écart entre deux projets, et non entre deux sessions : dedans, `.rail-group` garde 2 px, donc
      les sessions d'un dossier restent un bloc et les dossiers se détachent. Mesuré à 2 px, deux
-     projets se lisaient comme une seule liste continue. Ramené à 12 px le 2026-11-03 : à 16, dix
-     dossiers dont huit sans session faisaient une colonne trouée. */
-  gap: var(--space-4);
+     projets se lisaient comme une seule liste continue. 16 px le 2026-11-03 faisait une colonne trouée
+     (dix dossiers, huit sans session) ; 12 px restait trop aéré à l'usage ; **8 px** depuis le
+     2026-11-04 — mesuré sur la page réelle : lignes de 40 px, donc 48 px d'un dossier au suivant, et
+     le bloc des sessions d'un dossier déplié reste détaché du dossier suivant. */
+  gap: var(--space-3);
   min-height: 0;
   /* `overflow-x: hidden` en plus de `overflow-y: auto` : aucun élément du rail ne doit pouvoir créer
      une barre **horizontale**. Mesuré le 2026-11-03 : une infobulle en `position: fixed` restait

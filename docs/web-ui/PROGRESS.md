@@ -4324,3 +4324,4 @@ adresse électronique ignorée), `parts/ComposerMentions.tsx` (listbox, flèches
 (`thread-controls.css` 175, `thread-input.css` 130).
 - 2026-11-04 — rail : `scrollbar-gutter: stable` sur `.rail-body`. Mesure page réelle : `clientWidth` 246 avec et sans barre (`auto` : 246 → 256). Capture `docs/web-ui/captures/2026-11-04/60-rail-gouttiere-stable.png`.
 - 2026-11-04 — rail : barre de défilement au bord. `.rail-body` gagne `margin-right: calc(--space-1 - --space-4)` + `padding-right` égal : barre 268-278 au lieu de 258-268, contenu inchangé (bord droit des lignes à 258 px avant comme après). Capture `captures/2026-11-04/61-rail-barre-au-bord.png`.
+- 2026-11-04 — rail : écart entre dossiers ramené de 12 à 8 px (`--space-3`). Mesure page réelle : 8 px entre tous les blocs, lignes de 40 px, 13,4 blocs visibles au lieu de 12,4. Capture `captures/2026-11-04/62-rail-ecart-8px.png`.
