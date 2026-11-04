@@ -267,14 +267,18 @@ describe("Rail", () => {
     dispose()
   })
 
-  test("la session active est marquée pour le lecteur d'écran", () => {
+  test("la session active est marquée pour le lecteur d'écran, et son dossier ne l'est plus", () => {
     const { root, dispose } = mount(() => <Rail {...railProps({ activeProjectId: "p1", activeSessionId: "s1" })} />)
 
     const active = root.querySelector('.ui-row.is-nested .ui-row-main[aria-current="true"]')
     expect(active?.textContent).toContain("Salut")
 
+    // Le dossier perd la marque quand une de ses sessions est ouverte (2026-11-04). `activeProjectId`
+    // dérive de la session active : les deux lignes étaient marquées, donc l'affichage montrait deux
+    // fonds pour une sélection et un lecteur d'écran annonçait deux éléments courants. La sélection
+    // appartient à la ligne qu'on a cliquée.
     const owner = root.querySelector('.rail-group > .ui-row > .ui-row-main[aria-current="true"]')
-    expect(owner?.textContent).toContain("opencode-fork")
+    expect(owner).toBeNull()
     dispose()
   })
 

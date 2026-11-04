@@ -62,6 +62,18 @@ export function ProjectBlock(props: {
   const projectKey = () => `p:${props.group.id}`
   const label = () => moreLabel(props.group.sessions.length - slice().shown.length, props.expanded)
 
+  /**
+   * Le dossier n'est **pas** marqué actif quand une de ses sessions l'est (2026-11-04).
+   *
+   * `activeProjectId` dérive de la session active : sélectionner une session allumait donc aussi le
+   * dossier qui la contient. Deux fonds à 7 % pour une seule sélection, et une ligne de dossier qui
+   * garde un effet de focus alors que le focus est ailleurs. La sélection appartient à la ligne qu'on a
+   * cliquée ; le dossier ne s'allume que s'il est l'espace de travail actif **sans** session ouverte.
+   */
+  const folderSelected = () =>
+    props.group.id === props.activeProjectId &&
+    !props.group.sessions.some((session) => session.id === props.activeSessionId)
+
   const projectActions = () => {
     // `Show` ne rétrécit pas le type de `props.group.path` : on lit une valeur sûre, et c'est elle
     // que les rappels capturent. Un chemin vide ne produit aucune commande, pas un bouton mort.
@@ -127,7 +139,7 @@ export function ProjectBlock(props: {
         leading={leading()}
         label={props.group.name}
         meta={collapsedMeta(props.group, collapsed(), props.now)}
-        active={props.group.id === props.activeProjectId}
+        active={folderSelected()}
         expanded={!collapsed()}
         rowKey={projectKey()}
         tabbable={props.tabbable(projectKey())}
