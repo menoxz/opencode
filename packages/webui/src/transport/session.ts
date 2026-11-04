@@ -136,7 +136,7 @@ export type PromptPart =
 export async function sendPrompt(
   sessionId: string,
   parts: PromptPart[],
-  options: { agent?: string } = {},
+  options: { agent?: string; model?: { providerID: string; modelID: string } } = {},
   signal?: AbortSignal,
 ): Promise<void> {
   const path = `/session/${encodeURIComponent(sessionId)}/message`
@@ -148,6 +148,10 @@ export async function sendPrompt(
    */
   const body: Record<string, unknown> = { parts }
   if (options.agent) body.agent = options.agent
+  // `model` est dans `PromptInput` (`{ providerID, modelID }`, relevé dans
+  // `packages/opencode/src/session/prompt.ts:3274`) : le sélecteur de l'accueil peut donc choisir le
+  // modèle sans passer par les réglages du serveur.
+  if (options.model) body.model = options.model
   await postJSON<unknown>(path, body, signal)
 }
 
@@ -200,4 +204,20 @@ export async function fetchBusySessionIds(signal?: AbortSignal): Promise<Set<str
   const raw = await getJSON<unknown>("/session/status", signal)
   if (typeof raw !== "object" || raw === null) return new Set()
   return new Set(Object.keys(raw as Record<string, unknown>).filter((key) => key.length > 0))
+}
+
+/**
+ * Créer une session vide.
+ *
+ * `POST /session` accepte `{title?, parentID?}` et rend la session créée (`{id, ...}`), relevé par sonde
+ * le 2026-11-04 : un corps `{"title":"probe"}` a rendu un identifiant, et la session a ensuite accepté un
+ * message puis un `DELETE`. Le prompt part **après**, dans un second appel : c'est ce qui permet de
+ * choisir l'agent et le modèle au moment de l'envoi, et non à la création.
+ */
+export async function createSession(signal?: AbortSignal): Promise<{ id: string }> {
+  const created = await postJSON<{ id?: unknown }>("/session", {}, signal)
+  if (!created || typeof created.id !== "string" || created.id.length === 0) {
+    throw new TransportError("POST /session did not return an id", "/session")
+  }
+  return { id: created.id }
 }

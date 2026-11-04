@@ -1,21 +1,27 @@
-/* L'écran d'accueil — un titre, une phrase, deux actions, centrés verticalement.
+/* L'écran de départ — un accueil d'une ligne, un champ, ses commandes.
 
-   Il occupe la largeur de lecture que le contenu lui donne (`.app-content > *`), et ne pose donc ni
-   marge latérale ni largeur maximale : c'est la coquille qui décide, l'écran remplit.
-
-   Aucune valeur nue : couleur, taille de police et espacement viennent des jetons. La largeur de la
-   phrase est une **mesure de lecture**, donc déclarée ici plutôt qu'en littéral dans une règle. */
+   Une seule largeur de lecture : `--start-w`. C'est la mesure qui décide de tout le reste (champ, menus,
+   aperçu), pour qu'aucune surface ne se contredise. */
 
 :root {
-  /* Au-delà, la ligne de prose devient trop longue pour se suivre d'un regard à l'autre. */
-  --home-copy-w: 52ch;
+  /* Au-delà, une ligne de demande traverse l'écran et l'œil perd le début. */
+  --start-w: 60ch;
 }
 
 .home {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.home-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(var(--start-w), 100%);
+  margin: 0 auto;
 }
 
 .home-title {
@@ -27,17 +33,225 @@
   line-height: var(--lh-tight);
 }
 
-.home-body {
-  max-width: var(--home-copy-w);
+.home-hint {
   margin: 0;
   color: var(--text-2);
   font-size: var(--fs-base);
   line-height: var(--lh-prose);
 }
 
-.home-actions {
+.home-note {
+  width: min(var(--start-w), 100%);
+  margin: 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+/* ---- le champ ---- */
+
+.start {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(var(--start-w), 100%);
+  margin: 0 auto;
+}
+
+.start-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  /* Le rayon large est ce qui distingue un champ de saisie d'un cadre de formulaire. */
+  border-radius: var(--radius-panel);
+  transition: border-color 120ms ease;
+}
+
+.start-box:focus-within {
+  border-color: var(--wash-4);
+}
+
+.start-input {
+  min-height: 64px;
+  max-height: 40vh;
+  padding: 0;
+  color: var(--text-1);
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: none;
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-prose);
+}
+
+.start-input::placeholder {
+  color: var(--text-3);
+}
+
+.start-preview {
+  min-height: 64px;
+  cursor: text;
+}
+
+/* ---- barre du bas : joindre, agent, modèle, envoyer ---- */
+
+.start-bar {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-top: var(--space-3);
+}
+
+.start-bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.start-icon,
+.start-send,
+.start-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.start-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.start-icon:hover,
+.start-mode:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.start-send {
+  width: 28px;
+  height: 28px;
+  color: var(--text-1);
+  background: var(--wash-5);
+}
+
+.start-send:hover {
+  background: var(--wash-6);
+}
+
+.start-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.start-mode {
+  padding: 0 var(--space-2);
+  height: 24px;
+  font-size: var(--fs-meta);
+}
+
+.start-picker-input {
+  display: none;
+}
+
+/* ---- pièces jointes ---- */
+
+.start-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.start-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-2);
+  background: var(--wash-2);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
+}
+
+.start-file-size {
+  color: var(--text-3);
+}
+
+.start-file-remove {
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.start-file-remove:hover {
+  color: var(--text-1);
+}
+
+.start-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-meta);
+}
+
+/* ---- suggestions `@` et `/` ---- */
+
+.start-suggest {
+  position: absolute;
+  bottom: calc(100% + var(--space-2));
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  list-style: none;
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
+}
+
+.start-suggest-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2);
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.start-suggest-item:hover,
+.start-suggest-item:focus-visible {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.start-suggest-name {
+  flex: 0 0 auto;
+  font-weight: 500;
+}
+
+.start-suggest-detail {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

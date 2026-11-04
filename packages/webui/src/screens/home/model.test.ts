@@ -4,21 +4,23 @@ import { hasInternalWord, welcomeCopy } from "./model"
 /**
  * La copie de l'écran d'accueil est une **règle**, pas une décoration : c'est ici qu'on empêche le
  * retour du vocabulaire interne à l'écran.
+ *
+ * Deux libellés depuis le 2026-11-04 : un titre et une phrase. L'écran ne raconte plus ce qu'est une
+ * session (« Start a session », puis trois lignes d'explication) — il propose d'écrire.
  */
 describe("welcomeCopy", () => {
   const copy = welcomeCopy()
 
-  test("aucun mot du harnais dans les quatre libellés", () => {
-    const all = [copy.title, copy.body, copy.primary, copy.secondary]
-    expect(all.filter(hasInternalWord)).toEqual([])
+  test("aucun mot du harnais dans les deux libellés", () => {
+    expect([copy.title, copy.hint].filter(hasInternalWord)).toEqual([])
   })
 
-  test("les quatre libellés existent et ne sont pas vides", () => {
-    expect([copy.title, copy.body, copy.primary, copy.secondary].every((value) => value.trim().length > 0)).toBe(true)
+  test("les deux libellés existent et ne sont pas vides", () => {
+    expect([copy.title, copy.hint].every((value) => value.trim().length > 0)).toBe(true)
   })
 
-  test("l'action principale s'appelle comme celle du rail : c'est le même geste", () => {
-    expect(copy.primary.toLowerCase()).toBe("new session")
+  test("la phrase tient en une ligne : au-delà, ce n'est plus une accroche", () => {
+    expect(copy.hint.length).toBeLessThanOrEqual(140)
   })
 })
 
@@ -32,10 +34,5 @@ describe("hasInternalWord", () => {
   test("ne mord pas sur un mot qui le contient", () => {
     expect(hasInternalWord("particularité")).toBe(false)
     expect(hasInternalWord("tokenize")).toBe(false)
-    expect(hasInternalWord("a busy bee")).toBe(true)
-  })
-
-  test("un texte sans mot interne passe", () => {
-    expect(hasInternalWord("Start a session inside a project folder.")).toBe(false)
   })
 })

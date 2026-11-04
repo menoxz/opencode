@@ -11,7 +11,12 @@ import { archiveRows, archiveTotals } from "./domain/archived"
 import { destroySessions } from "./shell/archive"
 import { isInside } from "./transport/folder"
 import { fetchRail } from "./transport/rail"
-import { fetchBusySessionIds } from "./transport/session"
+import { fetchBusySessionIds, createSession, sendPrompt } from "./transport/session"
+import { listAgents } from "./transport/agents"
+import { listCommands } from "./transport/commands"
+import { listFolders } from "./transport/folder"
+import { listProviders } from "./transport/providers"
+import { messageParts } from "./domain/attachments"
 import { fetchServerInfo } from "./transport/system"
 import { createRailActions } from "./screens/rail/actions"
 
@@ -65,6 +70,25 @@ export default function App() {
    * dossier soit encore là après un rechargement.
    */
   const [addedFolders, setAddedFolders] = createSignal<string[]>(readRailState().added)
+
+  /**
+   * Les listes que l'écran de départ doit offrir : agents, commandes du harnais, fournisseurs et
+   * dossiers. Chargées une fois, à la demande de l'écran — la coquille est seule à parler au transport
+   * (ADR-014), et un échec de l'une n'empêche pas les autres de s'afficher : `createResource` garde
+   * chaque erreur dans son propre accès, donc une liste vide n'efface pas le compositeur.
+   */
+  const [agents] = createResource(() => listAgents())
+  const [commands] = createResource(() => listCommands())
+  const [providers] = createResource(() => listProviders())
+  /**
+   * `GET /folder` **exige un chemin** : sans paramètre il répond 400 (`{name, data}`), relevé sur la page
+   * le 2026-11-04 — et la liste `@` restait vide, ce qui se lisait comme « aucun dossier ». La ressource
+   * attend donc le dossier de travail du serveur avant de demander quoi que ce soit.
+   */
+  const [folders] = createResource(
+    () => serverInfo()?.worktree,
+    (path) => (path ? listFolders(path) : Promise.resolve({ path: "", entries: [] })),
+  )
   /**
    * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
    * effets de session. `patchRailState` écrit **un** champ sans écraser les autres — le rail possède
@@ -328,7 +352,32 @@ export default function App() {
         />
       }
     >
-      <Show when={activeSessionId()} fallback={<Home onNewSession={start} onOpenFolder={() => setSheet("folder")} />}>
+      <Show
+        when={activeSessionId()}
+        fallback={
+          <Home
+            agents={agents() ?? []}
+            providers={providers()}
+            providersLoading={providers.loading}
+            commands={commands() ?? []}
+            folders={folders()?.entries ?? []}
+            onStart={async (payload) => {
+              /**
+               * Le départ en deux temps, et c'est ce qui rend les choix possibles : la session est
+               * créée vide, puis le prompt part avec `agent` et `model`. En un seul appel, il aurait
+               * fallu connaître l'identifiant de la session avant de l'avoir.
+               */
+              const session = await createSession()
+              await sendPrompt(session.id, messageParts(payload.text, payload.attachments), {
+                agent: payload.agent,
+                model: payload.model,
+              })
+              go({ name: "thread", sessionId: session.id })
+              void refetch()
+            }}
+          />
+        }
+      >
         <Thread sessionId={activeSessionId() as string} title={activeTitle()} onBack={() => go({ name: "home" })} />
       </Show>
     </Shell>

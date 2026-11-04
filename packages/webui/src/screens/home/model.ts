@@ -12,11 +12,8 @@
 
 export type WelcomeCopy = {
   title: string
-  body: string
-  /** L'action principale — la même intention que le bouton du rail. */
-  primary: string
-  /** L'action secondaire : choisir un dossier existant. */
-  secondary: string
+  /** La phrase qui dit ce qu'on peut faire ici, en une ligne. */
+  hint: string
 }
 
 /**
@@ -42,10 +39,8 @@ export const INTERNAL_WORDS = [
 
 export function welcomeCopy(): WelcomeCopy {
   return {
-    title: "Start a session",
-    body: "A session holds one conversation with the agent, inside a project folder. Nothing leaves your machine until you write.",
-    primary: "New session",
-    secondary: "Open a folder",
+    title: "What do you want to build?",
+    hint: "Ask anything. @ mentions a folder, / runs a command, and nothing leaves your machine until you send.",
   }
 }
 
