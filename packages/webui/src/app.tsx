@@ -13,6 +13,7 @@ import { fetchRail } from "./transport/rail"
 import { fetchBusySessionIds, createSession, sendPrompt } from "./transport/session"
 import { listAgents } from "./transport/agents"
 import { listCommands } from "./transport/commands"
+import { readDefaultModel } from "./transport/config"
 import { listFolders } from "./transport/folder"
 import { listProviders } from "./transport/providers"
 import { messageParts } from "./domain/attachments"
@@ -79,6 +80,12 @@ export default function App() {
   const [agents] = createResource(() => listAgents())
   const [commands] = createResource(() => listCommands())
   const [providers] = createResource(() => listProviders())
+  /**
+   * Le modèle que le serveur appliquerait sans choix : `config.model`. Il sert de repli quand l'agent
+   * choisi n'en porte pas (sept agents sur trente et un), pour que la pastille n'affiche jamais un
+   * libellé creux du genre « défaut ».
+   */
+  const [serverModel] = createResource(() => readDefaultModel())
   /**
    * `GET /folder` **exige un chemin** : sans paramètre il répond 400 (`{name, data}`), relevé sur la page
    * le 2026-11-04 — et la liste `@` restait vide, ce qui se lisait comme « aucun dossier ». La ressource
@@ -391,6 +398,7 @@ export default function App() {
           <Home
             agents={agents() ?? []}
             providers={providers()}
+            defaultModel={serverModel()}
             providersLoading={providers.loading}
             commands={commands() ?? []}
             folders={folders()?.entries ?? []}

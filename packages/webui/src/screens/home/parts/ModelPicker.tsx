@@ -3,6 +3,7 @@ import { Icon } from "../../../ui/icons"
 import { SearchField } from "./SearchField"
 import { usePopover } from "../../../ui/popover"
 import type { ProviderListing } from "../../../transport/providers"
+import type { ModelChoice } from "../../../transport/config"
 
 /**
  * `ModelPicker` — choisir le modèle, groupé par fournisseur, avec recherche.
@@ -11,21 +12,21 @@ import type { ProviderListing } from "../../../transport/providers"
  * ceux-là sont proposés : choisir un fournisseur sans clé produit une erreur au premier message, donc ce
  * n'est pas un choix.
  *
- * Trois décisions, dont deux viennent d'un défaut constaté le 2026-11-04 :
+ * Deux décisions, dont une corrigée le 2026-11-04 :
+ *  - **Aucune entrée « défaut » dans la liste.** Un modèle par défaut n'est pas un choix : il est déjà
+ *    celui de l'agent, et la pastille l'affiche. La première ligne du menu, qui portait un badge
+ *    `default`, ressemblait à un modèle sans en être un et se lisait comme une seconde ligne de la
+ *    pastille. Le menu ne contient donc que des modèles réels.
  *  - **Le menu s'ouvre sur le modèle déjà sélectionné.** Avec 8 fournisseurs et leurs dizaines de
  *    modèles, la liste s'ouvrait toujours en haut : il fallait défiler pour retrouver ce qui était coché.
  *    À l'ouverture, l'entrée active est centrée dans la liste.
- *  - **Le défaut montre son vrai nom.** « Default model » ne dit pas quel modèle répond : la pastille et
- *    la première entrée affichent le nom réel (`deepseek-v4.1-flash`), avec un badge `default` pour
- *    rappeler que le choix n'a pas été fait explicitement.
- *  - **Le choix reste facultatif.** Choisir « no model » n'existe pas : le serveur décide, et
- *    l'interface le dit au lieu de laisser croire à un vide.
  */
 export function ModelPicker(props: {
   listing?: ProviderListing
   loading?: boolean
-  value?: { providerID: string; modelID: string }
-  onModel: (value: { providerID: string; modelID: string } | undefined) => void
+  /** Le modèle qui répondra — le choix de l'utilisateur, celui de l'agent, ou celui du serveur. */
+  value?: ModelChoice
+  onModel: (value: ModelChoice) => void
 }) {
   const { open, setOpen, ref: popoverRef } = usePopover()
   const [query, setQuery] = createSignal("")
@@ -48,24 +49,7 @@ export function ModelPicker(props: {
       .filter((provider) => provider.models.length > 0)
   })
 
-  /**
-   * Le modèle que le serveur appliquerait si l'on ne choisissait rien : `fallback` donne
-   * `providerID → modelID`, et l'on retrouve son nom dans la liste déjà projetée. Aucun appel réseau
-   * supplémentaire — l'information était là, elle n'était simplement pas affichée.
-   */
-  const defaultModel = createMemo(() => {
-    const listing = props.listing
-    if (!listing) return undefined
-    for (const provider of listing.providers) {
-      const modelID = listing.fallback[provider.id]
-      if (!modelID) continue
-      const model = provider.models.find((entry) => entry.id === modelID)
-      if (model) return { providerID: provider.id, modelID: model.id, name: model.name }
-      return { providerID: provider.id, modelID, name: modelID }
-    }
-    return undefined
-  })
-
+  /** Le nom du modèle actif, retrouvé dans la liste déjà projetée — aucun appel réseau supplémentaire. */
   const label = () => {
     const current = props.value
     if (current) {
@@ -74,10 +58,8 @@ export function ModelPicker(props: {
       return model?.name ?? current.modelID
     }
     if (props.loading) return "Loading models…"
-    return defaultModel()?.name ?? "Server default"
+    return "Server default"
   }
-
-  const isDefault = () => props.value === undefined
 
   const choose = (providerID: string, modelID: string) => {
     props.onModel({ providerID, modelID })
@@ -85,7 +67,7 @@ export function ModelPicker(props: {
     setQuery("")
   }
 
-  /** À l'ouverture, centre l'entrée active — ou l'entrée par défaut quand rien n'est choisi. */
+  /** À l'ouverture, centre l'entrée active. */
   createEffect(() => {
     if (!open()) return
     queueMicrotask(() => {
@@ -101,13 +83,9 @@ export function ModelPicker(props: {
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open() ? "true" : "false"}
-        title={label()}
         onClick={() => setOpen((current) => !current)}
       >
         <span class="start-chip-label">{label()}</span>
-        <Show when={isDefault()}>
-          <span class="start-option-badge">default</span>
-        </Show>
         <Icon name="caret" />
       </button>
 
@@ -121,22 +99,6 @@ export function ModelPicker(props: {
             onEscape={() => setOpen(false)}
           />
           <div class="start-list start-list-model" role="listbox" aria-label="Models" ref={list}>
-            <button
-              class="start-option"
-              classList={{ "is-picked": isDefault() }}
-              type="button"
-              role="option"
-              aria-selected={isDefault() ? "true" : "false"}
-              onClick={() => {
-                props.onModel(undefined)
-                setOpen(false)
-              }}
-            >
-              <span class="start-option-name">
-                {defaultModel()?.name ?? "Server default"}
-                <span class="start-option-badge">default</span>
-              </span>
-            </button>
             <For each={groups()}>
               {(provider) => (
                 <>
@@ -158,12 +120,7 @@ export function ModelPicker(props: {
                         }
                         onClick={() => choose(provider.id, model.id)}
                       >
-                        <span class="start-option-name">
-                          {model.name}
-                          <Show when={props.listing?.fallback[provider.id] === model.id}>
-                            <span class="start-option-badge">default</span>
-                          </Show>
-                        </span>
+                        <span class="start-option-name">{model.name}</span>
                       </button>
                     )}
                   </For>

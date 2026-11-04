@@ -1,15 +1,14 @@
 import { Show, createMemo, createSignal } from "solid-js"
-import { Icon } from "../../../ui/icons"
 import { Markdown } from "../../../ui/Markdown"
 import type { AgentSummary } from "../../../transport/agents"
 import type { ProviderListing } from "../../../transport/providers"
+import type { ModelChoice } from "../../../transport/config"
 import { addAttachments, mimeOf, rejectAttachment, type Attachment } from "../../../domain/attachments"
 import { applyMention, filterMentions, mentionState } from "../../../domain/mention"
 import { commandGroups, commandMatches, type CommandView } from "../../../transport/commands"
 import { welcomeCopy } from "../model"
 import { AgentPicker } from "./AgentPicker"
-import { MicButton } from "./MicButton"
-import { ModelPicker } from "./ModelPicker"
+import { StartBar } from "./StartBar"
 import { StartFiles } from "./StartFiles"
 import { StartSuggest } from "./StartSuggest"
 import { WorkspacePicker } from "./WorkspacePicker"
@@ -29,6 +28,8 @@ export function StartComposer(props: {
   agents: AgentSummary[]
   providers?: ProviderListing
   providersLoading?: boolean
+  /** Le modèle que le serveur applique si ni l'utilisateur ni l'agent n'en imposent un (`/config`). */
+  defaultModel?: ModelChoice
   commands: CommandView[]
   folders: Array<{ name: string; path: string }>
   workspaces: Array<{ name: string; path: string }>
@@ -43,7 +44,23 @@ export function StartComposer(props: {
   const copy = welcomeCopy()
   const [text, setText] = createSignal("")
   const [agent, setAgent] = createSignal<string>()
-  const [model, setModel] = createSignal<{ providerID: string; modelID: string }>()
+  const [picked, setPicked] = createSignal<ModelChoice>()
+  /**
+   * Le modèle qui répondra : le choix explicite s'il existe, sinon celui de l'agent choisi, sinon celui
+   * du serveur. Changer d'agent efface le choix explicite — c'est ce qui fait qu'on « prend le modèle de
+   * l'agent » sans avoir à le choisir. Les trois valeurs viennent du serveur (`/agent` porte `model`,
+   * `/config` porte le modèle global), donc la pastille n'a jamais à afficher « défaut ».
+   */
+  const model = createMemo(() => {
+    const explicit = picked()
+    if (explicit) return explicit
+    const name = agent()
+    if (name) {
+      const chosen = props.agents.find((entry) => entry.name === name)
+      if (chosen?.model) return chosen.model
+    }
+    return props.defaultModel
+  })
   const [files, setFiles] = createSignal<Attachment[]>([])
   const [rejected, setRejected] = createSignal<string>()
   // Le champ s affiche en rendu par defaut : on relit ce qu on a ecrit avant de l envoyer.
@@ -51,7 +68,6 @@ export function StartComposer(props: {
   const [cursor, setCursor] = createSignal(0)
 
   let field: HTMLTextAreaElement | undefined
-  let picker: HTMLInputElement | undefined
 
   const mention = createMemo(() => mentionState(text().slice(0, cursor())))
   const slash = createMemo(() => {
@@ -130,7 +146,15 @@ export function StartComposer(props: {
 
       <div class="start-tools">
       <WorkspacePicker current={props.scope} options={props.workspaces} onPick={props.onScope} onAdd={props.onAddFolder} />
-        <AgentPicker agents={props.agents} agent={agent()} onAgent={setAgent} />
+        <AgentPicker
+          agents={props.agents}
+          agent={agent()}
+          onAgent={(name) => {
+            setAgent(name)
+            // L'agent apporte son modèle : garder un choix explicite d'un autre agent serait un mensonge.
+            setPicked(undefined)
+          }}
+        />
       </div>
 
       <div class="start-box">
@@ -181,57 +205,20 @@ export function StartComposer(props: {
           </p>
         </Show>
 
-        <div class="start-bar">
-          <input
-            ref={picker}
-            class="start-picker-input"
-            type="file"
-            multiple
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={(event) => {
-              const list = event.currentTarget.files
-              if (list) void read(list)
-              event.currentTarget.value = ""
-            }}
-          />
-          <button
-            class="start-plus"
-            type="button"
-            aria-label="Attach files"
-            title="Attach files"
-            onClick={() => picker?.click()}
-          >
-            <span aria-hidden="true">+</span>
-          </button>
-
-          <div class="start-bar-right">
-            <ModelPicker listing={props.providers} loading={props.providersLoading} value={model()} onModel={setModel} />
-            <MicButton
-              onText={(spoken) => {
-                const next = text().trim().length > 0 ? `${text()} ${spoken}` : spoken
-                place(next)
-              }}
-            />
-            <Show
-              when={props.busy}
-              fallback={
-                <button
-                  class="start-send"
-                  type="submit"
-                  aria-label="Send"
-                  disabled={text().trim().length === 0}
-                >
-                  <Icon name="send" />
-                </button>
-              }
-            >
-              <button class="start-send" type="button" aria-label="Stop" onClick={() => props.onStop?.()}>
-                <Icon name="stop" />
-              </button>
-            </Show>
-          </div>
-        </div>
+        <StartBar
+          text={text()}
+          busy={props.busy}
+          model={model()}
+          listing={props.providers}
+          loading={props.providersLoading}
+          onModel={setPicked}
+          onFiles={(list) => void read(list)}
+          onDictate={(spoken) => {
+            const next = text().trim().length > 0 ? `${text()} ${spoken}` : spoken
+            place(next)
+          }}
+          onStop={props.onStop}
+        />
       </div>
     </form>
   )

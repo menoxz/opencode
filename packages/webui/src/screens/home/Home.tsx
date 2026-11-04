@@ -2,6 +2,7 @@ import { Show, createSignal } from "solid-js"
 import type { AgentSummary } from "../../transport/agents"
 import type { CommandView } from "../../transport/commands"
 import type { ProviderListing } from "../../transport/providers"
+import type { ModelChoice } from "../../transport/config"
 import { welcomeCopy } from "./model"
 import { StartComposer, type StartPayload } from "./parts/StartComposer"
 import { Welcome } from "./parts/Welcome"
@@ -22,6 +23,8 @@ export function Home(props: {
   agents: AgentSummary[]
   providers?: ProviderListing
   providersLoading?: boolean
+  /** Le modèle que le serveur applique si ni l'utilisateur ni l'agent n'en imposent un (`/config`). */
+  defaultModel?: ModelChoice
   commands: CommandView[]
   folders: Array<{ name: string; path: string }>
   workspaces: Array<{ name: string; path: string }>
@@ -44,6 +47,7 @@ export function Home(props: {
         agents={props.agents}
         providers={props.providers}
         providersLoading={props.providersLoading}
+        defaultModel={props.defaultModel}
         commands={props.commands}
         folders={props.folders}
         workspaces={props.workspaces}
