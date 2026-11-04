@@ -575,3 +575,13 @@
 .start-suggest-count {
   font-variant-numeric: tabular-nums;
 }
+
+/* Le texte d'invite, en mode rendu : il occupe la place du texte rendu et se lit comme le placeholder
+   d'une zone de saisie — meme gris, meme interligne. C'est ce qui manquait : sans lui, le champ au
+   repos paraissait vide (releve du 2026-11-04). */
+.start-placeholder {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-base);
+  line-height: var(--lh-prose);
+}

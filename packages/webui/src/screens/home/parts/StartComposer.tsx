@@ -138,7 +138,13 @@ export function StartComposer(props: {
           when={!preview()}
           fallback={
             <div class="start-preview" onClick={() => { setPreview(false); queueMicrotask(() => field?.focus()) }}>
-              <Markdown text={text()} />
+              {/* Un champ vide montre son texte d'invite, comme la zone de saisie qu'il remplace : sans ça l'écran paraissait muet (relevé du 2026-11-04). */}
+              <Show
+                when={text().trim().length > 0}
+                fallback={<p class="start-placeholder">{copy.placeholder}</p>}
+              >
+                <Markdown text={text()} />
+              </Show>
             </div>
           }
         >
