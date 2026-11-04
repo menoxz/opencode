@@ -8,7 +8,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  /* 8 px : à 4 px le glyphe touchait son libellé et les deux se lisaient comme un seul mot
+     (« ▣New session »). Même écart que les lignes et les menus, qui portent déjà `--space-3`. */
+  gap: var(--space-3);
   height: var(--control-h);
   padding: 0 var(--space-4);
   color: var(--text-2);

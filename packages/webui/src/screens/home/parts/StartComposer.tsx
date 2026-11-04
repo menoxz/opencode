@@ -157,6 +157,11 @@ export function StartComposer(props: {
         />
       </div>
 
+      <StartFiles
+        files={files()}
+        onRemove={(name) => setFiles((current) => current.filter((entry) => entry.name !== name))}
+      />
+
       <div class="start-box">
         <Show
           when={!preview()}
@@ -193,11 +198,6 @@ export function StartComposer(props: {
             }}
           />
         </Show>
-
-        <StartFiles
-          files={files()}
-          onRemove={(name) => setFiles((current) => current.filter((entry) => entry.name !== name))}
-        />
 
         <Show when={rejected()}>
           <p class="start-error" role="alert">

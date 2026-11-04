@@ -92,7 +92,9 @@
      → 12/16 → 16/24, cette dernière jugée **trop grande** à l'usage. On s'arrête donc ici : à 16/24 la
      pastille faisait 49 px de haut, soit un bouton, et les deux contrôles cessaient de se lire comme une
      ligne de contexte. 8/12 donne 33 px, la taille de la référence. */
-  gap: var(--space-2);
+  /* 8 px entre le glyphe et son libellé : à 4 px l'icône collait au texte et la pastille se lisait
+     comme un seul mot (« 📁boutikV2 »). Le glyphe annonce, le libellé nomme — deux choses, deux écarts. */
+  gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   /* Blanc primaire : c'est le libellé qui porte l'information (quel dossier, quel agent), il doit
      se lire au même niveau que la demande qu'on écrit. Les glyphes restent secondaires, juste en dessous. */
@@ -521,12 +523,15 @@
   font-size: var(--fs-meta);
 }
 
-/* La vignette se place AU-DESSUS du champ, alignee a droite : l oeil la trouve sans quitter la ligne
-   qu il vient d ecrire, et elle ne pousse pas le bouton d envoi (demande du 2026-11-04). */
+/* La vignette se place AU-DESSUS du cadre, alignee a droite : le cadre est la zone ou l on ecrit, une
+   piece jointe n y est pas du texte. Hors du cadre, `order` n a plus d objet — c est l ordre du document
+   qui la place, et la demande du 2026-11-04 etait explicite (« pas dans le champ »). */
 .start-files {
-  order: -1;
-  align-self: flex-end;
+  display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  align-self: flex-end;
+  gap: var(--space-2);
 }
 
 .start-file.is-image {
