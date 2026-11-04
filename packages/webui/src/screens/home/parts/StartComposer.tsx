@@ -83,7 +83,11 @@ export function StartComposer(props: {
   })
   const commandMatchesList = createMemo(() => {
     const query = slash()
-    return query === undefined ? [] : commandMatches(props.commands, query).slice(0, 12)
+    // **Aucun plafond ici.** La liste était coupée à 12 entrées *avant* le regroupement : sur les 209
+    // du serveur (12 commandes + 197 skills), il n'en restait que 12 par ordre alphabétique, d'où un
+    // en-tête « Commands 1 » mensonger (constaté le 2026-11-04). La liste défile (`max-height` +
+    // `overflow-y` sur `.start-suggest`), donc elle peut porter les 209 sans rien perdre.
+    return query === undefined ? [] : commandMatches(props.commands, query)
   })
 
   const read = async (list: FileList | File[]) => {
