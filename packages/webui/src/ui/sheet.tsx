@@ -1,4 +1,5 @@
 import { Show, createEffect, onCleanup } from "solid-js"
+import { markFocusRestored } from "./overlay"
 import type { JSX } from "solid-js"
 
 /**
@@ -81,6 +82,9 @@ export function Sheet(props: {
 
     onCleanup(() => {
       document.removeEventListener("keydown", onKey)
+      // Marqué **avant** la restitution : le focus revient à l'ouvreur, et ce focus n'est pas une
+      // demande de lire son infobulle. Les infobulles se taisent pendant la fenêtre courte qui suit.
+      markFocusRestored()
       opener?.focus()
     })
   })

@@ -1,6 +1,7 @@
 import { Show, createSignal, onCleanup } from "solid-js"
 import type { JSX } from "solid-js"
 import { Portal } from "solid-js/web"
+import { focusWasRestored } from "./overlay"
 
 /**
  * `Tooltip` — l'infobulle de l'application, une seule apparence pour tout le reste.
@@ -41,14 +42,30 @@ export function Tooltip(props: {
     setAnchor()
   }
 
-  const open = () => {
+  const open = (fromFocus = false) => {
     if (menuOpen()) return
+    /**
+     * **Aucune bulle pendant la fenêtre qui suit la fermeture d'un panneau**, quel que soit le chemin —
+     * survol compris.
+     *
+     * C'était la vraie cause du défaut du 2026-11-04 : on clique l'icône « Scope to a folder », le
+     * pointeur reste dessus, la feuille s'ouvre par-dessus, on ferme avec `Échap`, la feuille disparaît —
+     * et le pointeur se retrouve de nouveau **sur** l'icône. Le navigateur émet alors un `mouseenter`
+     * sans que personne n'ait bougé, et l'infobulle s'affichait « toute seule ». Fermer un panneau n'est
+     * pas une demande de lire une bulle : elle réapparaîtra au prochain vrai survol, c'est-à-dire quand
+     * le pointeur aura quitté la cible puis y sera revenu.
+     */
+    if (focusWasRestored()) return
     const element = target()
     if (!element) return
+    // Un focus qui vient d'un clic souris n'ouvre pas de bulle : le survol s'en charge, et le clavier
+    // garde `:focus-visible` pour l'obtenir sans souris.
+    if (fromFocus && !element.matches(":focus-visible")) return
     const rect = element.getBoundingClientRect()
     if (rect.width === 0 && rect.height === 0) return
     timer = window.setTimeout(() => {
       if (menuOpen()) return
+      if (fromFocus && focusWasRestored()) return
       setAnchor(
         props.side === "bottom"
           ? { top: rect.bottom + 6, left: rect.left }
@@ -63,9 +80,9 @@ export function Tooltip(props: {
     <span
       ref={host}
       class="ui-tip-host"
-      onMouseEnter={open}
+      onMouseEnter={() => open(false)}
       onMouseLeave={close}
-      onFocusIn={open}
+      onFocusIn={() => open(true)}
       onFocusOut={close}
       onMouseDown={close}
       onKeyDown={(event) => {
