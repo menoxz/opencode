@@ -3,14 +3,16 @@ import { Icon } from "../../../ui/icons"
 import { formatBytes, type Attachment } from "../../../domain/attachments"
 
 /**
- * `StartFiles` — les pièces jointes, en vignette pour les images.
+ * `StartFiles` — les pièces jointes du message, en pastilles de 24 px.
  *
- * Une image jointe se reconnaît à son aperçu, pas à son nom de fichier : `capture.png` ne dit pas ce
- * qu'on envoie, la vignette le dit. Les autres fichiers gardent leur puce avec leur poids — une pièce
- * jointe dont on ignore la taille est une pièce jointe dont on ne sait pas si elle passera.
+ * **Dans la barre du champ, pas au-dessus.** Une rangée à part faisait grandir le compositeur de 60 px :
+ * l'accueil étant centré verticalement, les pastilles de contexte (dossier, agent) sautaient à chaque
+ * image ajoutée (constaté le 2026-11-04). Dans la barre, qui existe déjà, la hauteur ne bouge pas d'un
+ * pixel — et une pièce jointe est une propriété du message, donc sa place est dans le champ.
  *
- * Le bloc est placé **au-dessus du champ, aligné à droite** (voir `home.css`) : c'est la zone que l'œil
- * trouve sans quitter la ligne qu'il vient d'écrire, et elle ne pousse pas le bouton d'envoi.
+ * Une image se reconnaît à son aperçu, pas à son nom : `capture.png` ne dit pas ce qu'on envoie. Les
+ * autres fichiers gardent leur nom et leur poids — une pièce jointe dont on ignore la taille est une
+ * pièce jointe dont on ne sait pas si elle passera.
  */
 export function StartFiles(props: { files: Attachment[]; onRemove: (name: string) => void }) {
   return (
@@ -19,10 +21,7 @@ export function StartFiles(props: { files: Attachment[]; onRemove: (name: string
         <For each={props.files}>
           {(file) => (
             <span class="start-file" classList={{ "is-image": file.mime.startsWith("image/") }}>
-              <Show
-                when={file.mime.startsWith("image/")}
-                fallback={<Icon name="file-text" />}
-              >
+              <Show when={file.mime.startsWith("image/")} fallback={<Icon name="file-text" />}>
                 <img class="start-thumb" src={file.url} alt={file.name} />
               </Show>
               <Show when={!file.mime.startsWith("image/")}>

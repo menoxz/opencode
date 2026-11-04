@@ -9,7 +9,6 @@ import { commandGroups, commandMatches, type CommandView } from "../../../transp
 import { welcomeCopy } from "../model"
 import { AgentPicker } from "./AgentPicker"
 import { StartBar } from "./StartBar"
-import { StartFiles } from "./StartFiles"
 import { StartSuggest } from "./StartSuggest"
 import { WorkspacePicker } from "./WorkspacePicker"
 
@@ -157,11 +156,6 @@ export function StartComposer(props: {
         />
       </div>
 
-      <StartFiles
-        files={files()}
-        onRemove={(name) => setFiles((current) => current.filter((entry) => entry.name !== name))}
-      />
-
       <div class="start-box">
         <Show
           when={!preview()}
@@ -207,6 +201,8 @@ export function StartComposer(props: {
 
         <StartBar
           text={text()}
+          files={files()}
+          onRemoveFile={(name) => setFiles((current) => current.filter((entry) => entry.name !== name))}
           busy={props.busy}
           model={model()}
           listing={props.providers}

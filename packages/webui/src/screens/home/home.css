@@ -9,6 +9,8 @@
   --start-w: 720px;
   /* 16 px : le rayon qui distingue une zone de saisie d'un cadre de formulaire. */
   --radius-hero: 16px;
+  /* Au-delà, le nom d'un fichier joint est tronqué : la barre ne doit pas s'étirer sans fin. */
+  --start-file-name-w: 160px;
 }
 
 .home {
@@ -523,40 +525,68 @@
   font-size: var(--fs-meta);
 }
 
-/* Les pieces jointes occupent leur PROPRE ligne au-dessus du cadre, alignees a gauche comme les
-   pastilles et le texte. Alignees a droite, elles flottaient en face des pastilles et se lisaient comme
-   un troisieme controle de la meme rangee (constate le 2026-11-04). Une piece jointe n'est pas un
-   reglage : elle appartient au message, donc elle prend sa ligne et se range dans l'axe du contenu. */
+/* Les pieces jointes tiennent dans la barre du champ, en pastilles de 24 px : la barre existe deja, donc
+   ajouter une image ne change pas la hauteur du compositeur. Une rangee a part le faisait grandir de
+   60 px et, l accueil etant centre verticalement, les pastilles de contexte sautaient a chaque image
+   (constate le 2026-11-04). Une piece jointe appartient au message : sa place est dans le champ. */
 .start-files {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-start;
-  align-self: stretch;
+  align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+}
+
+.start-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--space-6);
+  padding: 0 var(--space-2);
+  color: var(--text-2);
+  background: var(--wash-2);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
 }
 
 .start-file.is-image {
-  position: relative;
-  padding: var(--space-1);
+  padding: 0;
+  background: none;
+}
+
+.start-file-name {
+  max-width: var(--start-file-name-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.start-file-size {
+  color: var(--text-3);
+  white-space: nowrap;
 }
 
 .start-thumb {
   display: block;
-  width: 56px;
-  height: 56px;
+  width: var(--space-6);
+  height: var(--space-6);
   object-fit: cover;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-chip);
 }
 
-.start-file.is-image .start-file-remove {
-  position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
-  width: 18px;
-  height: 18px;
-  color: var(--text-1);
-  background: var(--bg-1);
+.start-file-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  color: var(--text-3);
+  background: none;
+  border: 0;
   border-radius: var(--radius-pill);
+  font-size: var(--fs-meta);
+  line-height: 1;
+  cursor: pointer;
 }
 
 /* En-tete de categorie dans la liste du declencheur : colle en haut du defilement, pour qu on sache
