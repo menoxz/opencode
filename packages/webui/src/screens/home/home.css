@@ -133,7 +133,10 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  background: var(--wash-1);
+  /* 6 % de blanc (2026-11-04) : à 2 %, le cadre se confondait avec la page et seule la bordure disait
+     qu'on pouvait écrire dedans. Deux crans plus clair, il se lit comme la surface où l'on tape. Les
+     pastilles restent à 1 % : la hiérarchie garde le champ au-dessus du contexte. */
+  background: var(--wash-4);
   border: 1px solid var(--line-1);
   border-radius: var(--radius-hero);
   transition: border-color 120ms ease;
