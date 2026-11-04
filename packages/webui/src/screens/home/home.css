@@ -585,3 +585,16 @@
   font-size: var(--fs-base);
   line-height: var(--lh-prose);
 }
+
+/* Badge « default » : il dit que le modele affiche n a pas ete choisi explicitement mais applique
+   par le serveur. Un badge, pas une phrase : c est une etiquette sur un nom, pas une explication. */
+.start-option-badge {
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--text-3);
+  background: var(--wash-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-meta);
+  text-transform: lowercase;
+  letter-spacing: 0;
+}
