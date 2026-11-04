@@ -141,24 +141,3 @@ export function attachmentToken(name: string): string {
 export function citedAttachments(text: string, attachments: readonly Attachment[]): Attachment[] {
   return attachments.filter((attachment) => text.includes(attachmentToken(attachment.name)))
 }
-
-/**
- * Insère les jetons **à la position du curseur** et rend le texte obtenu avec la nouvelle position.
- *
- * Un espace est ajouté de part et d'autre quand le jeton touche un mot : sans lui, `voir[[a.png]]ici`
- * ne serait pas découpable et la pastille collerait au texte. Le calcul est ici, pas dans le composant,
- * parce qu'il est pur — donc testable sans DOM.
- */
-export function insertTokens(
-  text: string,
-  at: number,
-  names: readonly string[],
-): { text: string; cursor: number } {
-  const tokens = names.map(attachmentToken).join(" ")
-  const position = Math.max(0, Math.min(at, text.length))
-  const before = text.slice(0, position)
-  const after = text.slice(position)
-  const glue = before.length > 0 && !/\s$/.test(before) ? " " : ""
-  const tail = after.length > 0 && !/^\s/.test(after) ? " " : ""
-  return { text: `${before}${glue}${tokens}${tail}${after}`, cursor: before.length + glue.length + tokens.length }
-}

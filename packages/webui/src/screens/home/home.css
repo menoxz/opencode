@@ -177,8 +177,52 @@
   line-height: var(--lh-prose);
 }
 
-.start-input::placeholder {
+/* Le champ est un `contenteditable` : le texte s'y tient comme dans un paragraphe. `pre-wrap` garde les
+   retours à la ligne, `break-word` empêche un nom de pièce jointe de déborder du cadre. */
+.start-input {
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+/* Un `contenteditable` n'a pas d'attribut `placeholder` : l'invite est un pseudo-élément, affiché
+   seulement quand le champ est vide. */
+.start-input:empty::before {
+  content: attr(data-placeholder);
   color: var(--text-3);
+  pointer-events: none;
+}
+
+/* La pièce jointe dans le champ : **le rendu ne disparaît pas quand on tape**, parce que ce n'est pas
+   du texte mais un nœud non éditable. Une image montre sa vignette, un fichier son nom. */
+.start-attach {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--space-5);
+  padding: 0 var(--space-2) 0 0;
+  margin: 0 var(--space-1);
+  vertical-align: middle;
+  color: var(--text-2);
+  background: var(--wash-3);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.start-attach-thumb {
+  width: var(--space-5);
+  height: var(--space-5);
+  object-fit: cover;
+  border-radius: var(--radius-chip);
+}
+
+.start-attach-name {
+  max-width: var(--attach-name-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .start-preview {

@@ -1,14 +1,14 @@
 import { Show, createMemo, createSignal } from "solid-js"
-import { Markdown } from "../../../ui/Markdown"
 import type { AgentSummary } from "../../../transport/agents"
 import type { ProviderListing } from "../../../transport/providers"
 import type { ModelChoice } from "../../../transport/config"
-import { addAttachments, citedAttachments, insertTokens, mimeOf, rejectAttachment, type Attachment } from "../../../domain/attachments"
+import { addAttachments, citedAttachments, mimeOf, rejectAttachment, type Attachment } from "../../../domain/attachments"
 import { applyMention, filterMentions, mentionState } from "../../../domain/mention"
 import { commandGroups, commandMatches, type CommandView } from "../../../transport/commands"
 import { welcomeCopy } from "../model"
 import { AgentPicker } from "./AgentPicker"
 import { StartBar } from "./StartBar"
+import { StartField, type StartFieldApi } from "./StartField"
 import { StartSuggest } from "./StartSuggest"
 import { WorkspacePicker } from "./WorkspacePicker"
 
@@ -68,11 +68,9 @@ export function StartComposer(props: {
    */
   const files = createMemo(() => citedAttachments(text(), attached()))
   const [rejected, setRejected] = createSignal<string>()
-  // Le champ s affiche en rendu par defaut : on relit ce qu on a ecrit avant de l envoyer.
-  const [preview, setPreview] = createSignal(true)
   const [cursor, setCursor] = createSignal(0)
 
-  let field: HTMLTextAreaElement | undefined
+  let field: StartFieldApi | undefined
 
   const mention = createMemo(() => mentionState(text().slice(0, cursor())))
   const slash = createMemo(() => {
@@ -101,18 +99,8 @@ export function StartComposer(props: {
     }
     if (accepted.length === 0) return
     setAttached((current) => addAttachments(current, accepted))
-    /**
-     * Le jeton s'insère **là où l'on écrit** : la pièce jointe fait partie du message, elle se déplace
-     * avec le texte et disparaît si on l'efface. C'est ce qui fait qu'elle ne décale plus rien autour
-     * d'elle et qu'elle part avec le prompt au lieu de vivre dans une barre à côté.
-     */
-    const inserted = insertTokens(text(), cursor(), accepted.map((file) => file.name))
-    setText(inserted.text)
-    setCursor(inserted.cursor)
-    queueMicrotask(() => {
-      field?.focus()
-      field?.setSelectionRange(inserted.cursor, inserted.cursor)
-    })
+    // Le champ insère les pastilles lui-même : c'est lui qui connaît la position du curseur et le DOM.
+    field?.insert(accepted)
   }
 
   const submit = async () => {
@@ -121,16 +109,12 @@ export function StartComposer(props: {
     await props.onSend({ text: trimmed, agent: agent(), model: model(), attachments: files() })
     setText("")
     setAttached([])
-    setPreview(false)
   }
   /** Insère la complétion et remet le curseur après elle : sans ça, la frappe suivante part au début. */
   const place = (next: string) => {
     setText(next)
-    queueMicrotask(() => {
-      field?.focus()
-      field?.setSelectionRange(next.length, next.length)
-      setCursor(next.length)
-    })
+    setCursor(next.length)
+    queueMicrotask(() => field?.caretToEnd())
   }
 
   const applyFolder = (path: string) => {
@@ -176,41 +160,15 @@ export function StartComposer(props: {
       </div>
 
       <div class="start-box">
-        <Show
-          when={!preview()}
-          fallback={
-            <div class="start-preview" onClick={() => { setPreview(false); queueMicrotask(() => field?.focus()) }}>
-              {/* Un champ vide montre son texte d'invite, comme la zone de saisie qu'il remplace : sans ça l'écran paraissait muet (relevé du 2026-11-04). */}
-              <Show
-                when={text().trim().length > 0}
-                fallback={<p class="start-placeholder">{copy.placeholder}</p>}
-              >
-                <Markdown text={text()} />
-              </Show>
-            </div>
-          }
-        >
-          <textarea
-            ref={field}
-            class="start-input"
-            aria-label="Message"
-            rows={3}
-            placeholder={copy.placeholder}
-            value={text()}
-            onInput={(event) => {
-              setText(event.currentTarget.value)
-              setCursor(event.currentTarget.selectionStart ?? 0)
-            }}
-            onClick={(event) => setCursor(event.currentTarget.selectionStart ?? 0)}
-            onBlur={() => { if (text().trim().length > 0) setPreview(true) }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault()
-                void submit()
-              }
-            }}
-          />
-        </Show>
+        <StartField
+          text={text()}
+          placeholder={copy.placeholder}
+          attachments={attached()}
+          onText={setText}
+          onCursor={setCursor}
+          onSubmit={() => void submit()}
+          onReady={(api) => (field = api)}
+        />
 
         <Show when={rejected()}>
           <p class="start-error" role="alert">
