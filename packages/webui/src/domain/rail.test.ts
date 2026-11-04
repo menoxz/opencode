@@ -147,7 +147,7 @@ describe("projectRail", () => {
 
   test("un dossier sans session n'apparaît pas s'il n'a pas bougé depuis trente jours", () => {
     const now = Date.UTC(2026, 10, 3)
-    const out = projectRail([], [project("p1", "C:/jeanluc/opencode-fork")], new Set(), now)
+    const out = projectRail([], [project("p1", "C:/jeanluc/opencode-fork")], new Set(), [], now)
     expect(out).toHaveLength(0)
   })
 
@@ -157,6 +157,7 @@ describe("projectRail", () => {
       [],
       [{ id: "p1", worktree: "C:/jeanluc/opencode-fork", time: { updated: now - 86_400_000 } }],
       new Set(),
+      [],
       now,
     )
     expect(out.map((entry) => entry.name)).toEqual(["opencode-fork"])

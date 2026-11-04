@@ -111,9 +111,10 @@ export function projectRail(
   sessions: ApiSession[],
   projects: ApiProject[],
   busyIds: ReadonlySet<string> = new Set(),
+  extraPaths: readonly string[] = [],
   now: number = Date.now(),
 ): RailProject[] {
-  type Draft = { key: string; path: string; name: string; bucket: ApiSession[]; time: number }
+  type Draft = { key: string; path: string; name: string; bucket: ApiSession[]; time: number; pinned?: boolean }
 
   const drafts = new Map<string, Draft>()
 
@@ -138,7 +139,17 @@ export function projectRail(
     ensure(path, projectName(project, []), Number.isFinite(updated) ? (updated as number) : 0)
   }
 
-  // 2. Les sessions, rattachées à leur dossier — jamais à leur projet.
+  // 2. Les dossiers **ajoutés à la main**. Un dossier neuf n'a ni projet serveur ni session : sans cette
+  //    entrée il n'apparaîtrait nulle part, et le geste « + » ne produirait rien de visible. `pinned`
+  //    les protège du filtre de récence plus bas — un dossier qu'on vient de choisir n'est pas périmé.
+  for (const path of extraPaths) {
+    const trimmed = path.trim()
+    if (trimmed.length === 0) continue
+    const draft = ensure(trimmed, baseName(trimmed) || UNKNOWN_PROJECT, 0)
+    draft.pinned = true
+  }
+
+  // 3. Les sessions, rattachées à leur dossier — jamais à leur projet.
   for (const session of sessions) {
     const time = sessionTime(session)
     const path = session.directory ?? ""
@@ -150,7 +161,7 @@ export function projectRail(
   }
 
   return [...drafts.values()]
-    .filter((draft) => draft.bucket.length > 0 || draft.time >= now - RECENT_WINDOW_MS)
+    .filter((draft) => draft.pinned === true || draft.bucket.length > 0 || draft.time >= now - RECENT_WINDOW_MS)
     .sort((a, b) => b.time - a.time)
     .slice(0, MAX_PROJECTS)
     .map((draft) => ({

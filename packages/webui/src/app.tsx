@@ -56,6 +56,16 @@ export default function App() {
   const [serverInfo] = createResource(() => fetchServerInfo())
   const [sheet, setSheet] = createSignal<"folder" | "server" | "archived">()
   /**
+   * Dossiers ajoutés à la main par le « + » du rail.
+   *
+   * Le serveur n'expose **aucune** route de création de projet (`GET /project`,
+   * `PATCH /project/:id`, `POST /project/git/init` seulement, relevé le 2026-11-04). Un dossier choisi
+   * n'existe donc pour personne tant qu'il n'a pas de session : il n'apparaît ni dans `/project` ni dans
+   * les sessions. La liste est tenue ici et persiste dans `localStorage` (`persist.ts`) pour que le
+   * dossier soit encore là après un rechargement.
+   */
+  const [addedFolders, setAddedFolders] = createSignal<string[]>(readRailState().added)
+  /**
    * Le repli et la portée survivent au rechargement : ce sont des choix d'espace de travail, pas des
    * effets de session. `patchRailState` écrit **un** champ sans écraser les autres — le rail possède
    * les projets ouverts, la coque possède les autres, et une écriture complète depuis l'un effacerait
@@ -120,14 +130,14 @@ export default function App() {
   const groups = createMemo(() => {
     const root = scope()
     const scoped = root ? sessions().filter((session) => isInside(session.directory ?? "", root)) : sessions()
-    return projectRail(scoped, payload()?.projects ?? [], busy() ?? new Set())
+    return projectRail(scoped, payload()?.projects ?? [], busy() ?? new Set(), addedFolders())
   })
 
   /**
    * La projection **non filtrée** par la portée. L'écran d'archive ne doit pas se vider parce que le
    * rail est restreint à un autre dossier : on y range des dossiers, pas des vues.
    */
-  const allGroups = createMemo(() => projectRail(sessions(), payload()?.projects ?? [], busy() ?? new Set()))
+  const allGroups = createMemo(() => projectRail(sessions(), payload()?.projects ?? [], busy() ?? new Set(), addedFolders()))
   const shelved = createMemo(() => archiveRows(archived(), allGroups()))
   const shelvedTotals = createMemo(() => archiveTotals(shelved()))
 
@@ -269,7 +279,20 @@ export default function App() {
             scope: scope(),
             onClose: () => setSheet(),
             onUse: (path) => {
-              setScope(path)
+              /**
+               * Le geste « + » **ajoute** le dossier au rail, il ne le filtre pas. Filtrer (l'ancien
+               * comportement) donnait l'impression que rien ne s'était passé dès que le dossier n'avait
+               * aucune session : le rail se vidait au lieu de s'enrichir. La portée est donc remise à
+               * zéro ici — on regarde ce qu'on vient d'ajouter, pas un sous-ensemble.
+               */
+              const trimmed = path.trim()
+              if (trimmed.length > 0) {
+                const next = [...new Set([...addedFolders(), trimmed])]
+                setAddedFolders(next)
+                patchRailState({ added: next })
+                setNotice(`${trimmed.split(/[\\/]/).filter(Boolean).pop() ?? trimmed} added to the rail`)
+              }
+              setScope()
               setSheet()
             },
           }}

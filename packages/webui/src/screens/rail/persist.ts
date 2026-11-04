@@ -29,13 +29,19 @@ export type RailState = {
    * archive. Restaurable depuis les réglages — c'est ce qui distingue l'archivage d'une suppression.
    */
   archived: string[]
+  /**
+   * Dossiers **ajoutés à la main** par le geste « + » de l'en-tête du rail. Le serveur n'expose aucune
+   * route de création de projet, donc un dossier sans session n'existe nulle part : il n'apparaît que
+   * s'il est tenu ici.
+   */
+  added: string[]
   hidden: boolean
 }
 
 export const RAIL_STORAGE_KEY = "opencodev2.rail.v1"
 
 export function defaultRailState(): RailState {
-  return { scope: undefined, open: [], closed: [], archived: [], hidden: false }
+  return { scope: undefined, open: [], closed: [], archived: [], hidden: false, added: [] }
 }
 
 /** Lit une chaîne de stockage. Ne jette jamais. */
@@ -64,11 +70,15 @@ export function parseRailState(raw: string | null | undefined): RailState {
     ? record.archived.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 200)
     : []
 
-  return { scope, open, closed, archived, hidden }
+  const added = Array.isArray(record.added)
+    ? record.added.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 50)
+    : []
+
+  return { scope, open, closed, archived, hidden, added }
 }
 
 export function serializeRailState(state: RailState): string {
-  return JSON.stringify({ scope: state.scope, open: state.open, closed: state.closed, archived: state.archived, hidden: state.hidden })
+  return JSON.stringify({ scope: state.scope, open: state.open, closed: state.closed, archived: state.archived, hidden: state.hidden, added: state.added })
 }
 
 /** Lecture du stockage local, tolérante à son absence (jsdom, navigation privée). */
