@@ -43,8 +43,19 @@
   color: var(--text-2);
 }
 
+/* Un dossier **ouvert** montre son chevron en permanence (2026-11-04). Avant, le chevron n'apparaissait
+   qu'au survol, y compris pour un dossier ouvert : en quittant la ligne, rien ne disait plus que le
+   dossier était déplié — la liste des sessions flottait sous une ligne refermée en apparence. Le
+   chevron vers le bas est donc l'état au repos d'un dossier ouvert, et il remplace l'icône de dossier.
+   Un dossier replié garde son icône de dossier au repos : c'est l'état le plus fréquent, et une colonne
+   de chevrons à droite ne dit rien de plus que des dossiers. */
 .rail-disclose.is-open .rail-disclose-caret {
+  opacity: 1;
   transform: rotate(90deg);
+}
+
+.rail-disclose.is-open .rail-disclose-folder {
+  opacity: 0;
 }
 
 .ui-row:hover .rail-disclose-folder,
