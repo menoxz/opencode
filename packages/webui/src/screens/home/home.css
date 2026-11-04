@@ -368,6 +368,18 @@
   outline: none;
 }
 
+/* Le pied du panneau : hors de la liste defilante, il reste sous les yeux quel que soit le nombre de
+   dossiers parcourus. C'est la meme lecon que le pied de la feuille d'ajout : une action permanente ne
+   se met pas au bout d'une liste (releve du 2026-11-04). */
+.start-menu-footer {
+  flex: 0 0 auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line-1);
+}
+
+.start-menu-footer .start-option {
+  width: 100%;
+}
 .start-list {
   display: flex;
   flex-direction: column;

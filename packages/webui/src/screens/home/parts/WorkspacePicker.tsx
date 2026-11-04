@@ -86,22 +86,22 @@ export function WorkspacePicker(props: {
                 </li>
               )}
             </For>
-            <li>
-              <button
-                class="start-option"
-                type="button"
-                role="option"
-                aria-selected="false"
-                onClick={() => {
-                  props.onAdd?.()
-                  setOpen(false)
-                }}
-              >
-                <span class="start-option-name">Add a folder…</span>
-                <span class="start-option-detail">opens the folder browser</span>
-              </button>
-            </li>
           </ul>
+          <div class="start-menu-footer">
+            <button
+              class="start-option"
+              type="button"
+              role="option"
+              aria-selected="false"
+              onClick={() => {
+                props.onAdd?.()
+                setOpen(false)
+              }}
+            >
+              <span class="start-option-name">Add a folder…</span>
+              <span class="start-option-detail">opens the folder browser</span>
+            </button>
+          </div>
         </div>
       </Show>
     </div>
