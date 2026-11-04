@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { usePopover } from "../../../ui/popover"
 import type { AgentSummary } from "../../../transport/agents"
 
 /**
@@ -21,7 +22,7 @@ export function AgentPicker(props: {
   agent?: string
   onAgent: (name: string | undefined) => void
 }) {
-  const [open, setOpen] = createSignal(false)
+  const { open, setOpen, ref: popoverRef } = usePopover()
   const [query, setQuery] = createSignal("")
 
   const filtered = createMemo(() => {
@@ -42,7 +43,7 @@ export function AgentPicker(props: {
   }
 
   return (
-    <div class="start-picker">
+    <div class="start-picker" ref={popoverRef}>
       <button
         class="start-chip"
         type="button"

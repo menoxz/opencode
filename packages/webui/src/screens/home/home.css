@@ -137,7 +137,10 @@
      qu'on pouvait écrire dedans. Deux crans plus clair, il se lit comme la surface où l'on tape. Les
      pastilles restent à 1 % : la hiérarchie garde le champ au-dessus du contexte. */
   background: var(--wash-4);
-  border: 1px solid var(--line-1);
+  /* `--line-2` (12 %) et non `--line-1` : le fond étant passé à 6 %, un filet à 6 % disparaissait dans sa
+     propre surface — le cadre n'avait plus de bord (mesuré le 2026-11-04 : fond et bordure tous deux à
+     0.06). Le filet doit rester le plus clair des deux pour dire où le champ s'arrête. */
+  border: 1px solid var(--line-2);
   border-radius: var(--radius-hero);
   transition: border-color 120ms ease;
 }

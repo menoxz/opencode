@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { usePopover } from "../../../ui/popover"
 import type { ProviderListing } from "../../../transport/providers"
 
 /**
@@ -20,7 +21,7 @@ export function ModelPicker(props: {
   value?: { providerID: string; modelID: string }
   onModel: (value: { providerID: string; modelID: string } | undefined) => void
 }) {
-  const [open, setOpen] = createSignal(false)
+  const { open, setOpen, ref: popoverRef } = usePopover()
   const [query, setQuery] = createSignal("")
 
   const groups = createMemo(() => {
@@ -56,7 +57,7 @@ export function ModelPicker(props: {
   }
 
   return (
-    <div class="start-picker start-picker-model">
+    <div class="start-picker start-picker-model" ref={popoverRef}>
       <button
         class="start-chip start-chip-quiet"
         type="button"

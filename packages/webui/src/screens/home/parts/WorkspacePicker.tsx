@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { usePopover } from "../../../ui/popover"
 
 /**
  * `WorkspacePicker` — la pastille qui dit **dans quel dossier** la demande part, et permet d'en changer.
@@ -17,7 +18,7 @@ export function WorkspacePicker(props: {
   options: Array<{ name: string; path: string }>
   onPick: (path: string | undefined) => void
 }) {
-  const [open, setOpen] = createSignal(false)
+  const { open, setOpen, ref: popoverRef } = usePopover()
   const [query, setQuery] = createSignal("")
 
   const filtered = createMemo(() => {
@@ -35,7 +36,7 @@ export function WorkspacePicker(props: {
   }
 
   return (
-    <div class="start-picker">
+    <div class="start-picker" ref={popoverRef}>
       <button
         class="start-workspace"
         type="button"
