@@ -50,7 +50,14 @@ export function ProjectBlock(props: {
   const [renamingId, setRenamingId] = createSignal<string>()
   const [confirmingId, setConfirmingId] = createSignal<string>()
 
-  const collapsed = () => isCollapsed(props.group, props.activeProjectId, props.openIds, props.closedIds)
+  /**
+   * Un dossier **sans session ne se déplie pas** (2026-11-04). Il n'y a rien à révéler : déplier
+   * n'affichait qu'une ligne vide, et le clic laissait croire à un contenu qui n'existe pas. Deux
+   * chemins sont fermés — l'état est forcé à « replié », et le clic ne bascule plus — parce qu'un
+   * dossier peut perdre sa dernière session alors qu'il était ouvert.
+   */
+  const hasSessions = () => props.group.sessions.length > 0
+  const collapsed = () => !hasSessions() || isCollapsed(props.group, props.activeProjectId, props.openIds, props.closedIds)
   const slice = () => sliceSessions(props.group, props.expanded, props.activeSessionId)
   const projectKey = () => `p:${props.group.id}`
   const label = () => moreLabel(props.group.sessions.length - slice().shown.length, props.expanded)
@@ -102,13 +109,15 @@ export function ProjectBlock(props: {
    * change de forme apparaîtrait d'un coup.
    */
   const leading = () => (
-    <span class="rail-disclose" classList={{ "is-open": !collapsed() }}>
+    <span class="rail-disclose" classList={{ "is-open": !collapsed(), "is-static": !hasSessions() }}>
       <span class="rail-disclose-folder">
         <Icon name="folder" />
       </span>
-      <span class="rail-disclose-caret">
-        <Icon name="caret" />
-      </span>
+      <Show when={hasSessions()}>
+        <span class="rail-disclose-caret">
+          <Icon name="caret" />
+        </span>
+      </Show>
     </span>
   )
 
@@ -125,6 +134,7 @@ export function ProjectBlock(props: {
         tip={<span>{props.group.path || props.group.name}</span>}
         action={projectActions()}
         onClick={(event) => {
+          if (!hasSessions()) return
           props.onToggleProject(props.group.id)
           /**
            * Un clic pointeur ne doit pas laisser la ligne en focus : le dossier se replie, et la

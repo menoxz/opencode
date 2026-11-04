@@ -58,6 +58,15 @@
   opacity: 0;
 }
 
+/* Un dossier **sans session** n'est pas un pli : il n'a pas de chevron, et l'icône de dossier doit donc
+   rester visible au survol — sinon la règle « le dossier cède la place au chevron » viderait la case,
+   et l'on verrait un trou à gauche d'un dossier qui, justement, ne s'ouvre pas. */
+.rail-disclose.is-static .rail-disclose-folder,
+.ui-row:hover .rail-disclose.is-static .rail-disclose-folder,
+.ui-row:focus-within .rail-disclose.is-static .rail-disclose-folder {
+  opacity: 1;
+}
+
 .ui-row:hover .rail-disclose-folder,
 .ui-row:focus-within .rail-disclose-folder {
   opacity: 0;
