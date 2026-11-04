@@ -11,6 +11,13 @@
   --radius-hero: 16px;
   /* Au-delà, le nom d'une pièce jointe citée est tronqué : la phrase ne doit pas s'étirer sans fin. */
   --attach-name-w: 160px;
+  /* Les teintes des icônes de liste. Elles disent la nature d'une entrée avant qu'on lise son nom ;
+     ce sont des teintes de pictogramme, jamais des fonds, pour que la ligne garde son silence. */
+  --glyph-folder: #7fb0ff;
+  --glyph-image: #c08cff;
+  --glyph-code: #6fd3a2;
+  --glyph-doc: #e0b96a;
+  --glyph-file: var(--text-3);
 }
 
 .home {
@@ -358,7 +365,9 @@
 
 .start-suggest-item {
   display: flex;
-  align-items: baseline;
+  /* `center` et non `baseline` : une icône SVG n'a pas de ligne de base, elle s'asseyait donc sur celle
+     du texte et paraissait décalée vers le bas (constaté le 2026-11-04). */
+  align-items: center;
   gap: var(--space-2);
   width: 100%;
   padding: var(--space-2);
@@ -374,6 +383,35 @@
 .start-suggest-item:focus-visible {
   color: var(--text-1);
   background: var(--wash-3);
+}
+
+/* Le glyphe occupe une colonne **fixe** : sans largeur réservée, un nom de fichier et un nom de dossier
+   ne commençaient pas à la même abscisse, ce qui se lisait comme un désalignement. La couleur dit la
+   nature — dossier, image, code, document — et reste une teinte de trait, jamais un fond. */
+.start-suggest-glyph {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  color: var(--glyph-file);
+}
+
+.start-suggest-glyph[data-tone="folder"] {
+  color: var(--glyph-folder);
+}
+
+.start-suggest-glyph[data-tone="image"] {
+  color: var(--glyph-image);
+}
+
+.start-suggest-glyph[data-tone="code"] {
+  color: var(--glyph-code);
+}
+
+.start-suggest-glyph[data-tone="doc"] {
+  color: var(--glyph-doc);
 }
 
 .start-suggest-name {

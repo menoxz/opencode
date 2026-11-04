@@ -18,12 +18,26 @@ export type SuggestEntry = { name: string; path: string }
  */
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico"])
+const CODE_EXTENSIONS = new Set([
+  "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "jsonc", "css", "scss", "html", "py", "rs", "go",
+  "sh", "ps1", "yml", "yaml", "toml", "sql", "java", "kt", "c", "h", "cpp", "cs", "rb", "php",
+])
+const TEXT_EXTENSIONS = new Set(["md", "mdx", "txt", "pdf", "doc", "docx", "csv", "log"])
 
-/** L'icône d'un fichier : image, ou document. Un dossier a la sienne, décidée par l'appelant. */
-function iconFor(name: string): "image" | "file-text" {
+/**
+ * L'icône d'un fichier **et sa teinte** : image, code, document, ou neutre.
+ *
+ * La couleur dit la nature avant la lecture du nom — c'est ce qui manquait quand toute la liste était
+ * du même gris (demande du 2026-11-04). Elle reste une teinte d'icône, jamais un fond : la ligne garde
+ * son silence, seule la nature parle.
+ */
+function glyphFor(name: string): { icon: "image" | "file-text"; tone: string } {
   const dot = name.lastIndexOf(".")
-  if (dot <= 0) return "file-text"
-  return IMAGE_EXTENSIONS.has(name.slice(dot + 1).toLowerCase()) ? "image" : "file-text"
+  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : ""
+  if (IMAGE_EXTENSIONS.has(extension)) return { icon: "image", tone: "image" }
+  if (CODE_EXTENSIONS.has(extension)) return { icon: "file-text", tone: "code" }
+  if (TEXT_EXTENSIONS.has(extension)) return { icon: "file-text", tone: "doc" }
+  return { icon: "file-text", tone: "file" }
 }
 
 export function StartSuggest(props: {
@@ -48,7 +62,9 @@ export function StartSuggest(props: {
             {(entry) => (
               <li>
                 <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
-                  <Icon name="folder" />
+                  <span class="start-suggest-glyph" data-tone="folder">
+                    <Icon name="folder" />
+                  </span>
                   <span class="start-suggest-name">{entry.name}</span>
                   <span class="start-suggest-detail">{entry.path}</span>
                 </button>
@@ -66,7 +82,9 @@ export function StartSuggest(props: {
             {(entry) => (
               <li>
                 <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
-                  <Icon name={iconFor(entry.name)} />
+                  <span class="start-suggest-glyph" data-tone={glyphFor(entry.name).tone}>
+                    <Icon name={glyphFor(entry.name).icon} />
+                  </span>
                   <span class="start-suggest-name">{entry.name}</span>
                   <span class="start-suggest-detail">{entry.path}</span>
                 </button>
