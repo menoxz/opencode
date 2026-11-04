@@ -136,6 +136,13 @@
      comptée dans le débordement du conteneur (280 px), et la barre apparaissait au-dessus du pied. */
   overflow-x: hidden;
   overflow-y: auto;
+  /* La gouttière est réservée **en permanence** : sans elle, déplier un dossier chargé de sessions fait
+     apparaître la barre, la largeur du contenu tombe d'autant et tout le rail — libellés, icônes,
+     pastilles — se décale vers la gauche sous le curseur. Mesuré le 2026-11-04 sur la page réelle :
+     `clientWidth` 246 → 256 avec la barre retirée quand la gouttière est `auto` (10 px de barre sur ce
+     poste), et 246 → 246 avec `stable`. `stable` paie ces 10 px tout le temps, ce qui est le prix d'un
+     rail qui ne bouge pas. */
+  scrollbar-gutter: stable;
 }
 
 /* L'en-tête et la portée forment un bloc : la portée se lit sous le titre, pas à côté — à 280 px,

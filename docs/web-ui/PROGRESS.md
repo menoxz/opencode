@@ -4322,3 +4322,4 @@ adresse électronique ignorée), `parts/ComposerMentions.tsx` (listbox, flèches
 **Mesures** : `tsgo --noEmit` 0 · `vitest` **20 fichiers / 199 tests** 0 · `parts/` respecte « 1 fichier =
 1 composant » (le helper de pièces jointes est sorti dans `screens/thread/`) · aucun fichier > 250 lignes
 (`thread-controls.css` 175, `thread-input.css` 130).
+- 2026-11-04 — rail : `scrollbar-gutter: stable` sur `.rail-body`. Mesure page réelle : `clientWidth` 246 avec et sans barre (`auto` : 246 → 256). Capture `docs/web-ui/captures/2026-11-04/60-rail-gouttiere-stable.png`.
