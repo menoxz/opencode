@@ -329,7 +329,10 @@
   flex-direction: column;
   gap: var(--space-2);
   width: 280px;
-  padding: var(--space-2);
+  /* 8 px autour du panneau et entre ses éléments (2026-11-04) : à 4 px, la recherche collait au premier
+     élément de la liste et les entrées se lisaient comme un bloc compact — la liste d'agents faisait
+     neuf lignes sans respiration. */
+  padding: var(--space-3);
   background: var(--bg-1);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-panel);
@@ -371,7 +374,9 @@
   flex-direction: column;
   gap: 2px;
   width: 100%;
-  padding: var(--space-2);
+  /* 8 px : une entrée de menu se vise au curseur, et une ligne de 4 px de rembourrage se cliquait à
+     côté. La cible grandit sans que la typographie change. */
+  padding: var(--space-3);
   color: var(--text-2);
   background: transparent;
   border: 0;
