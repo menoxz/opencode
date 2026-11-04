@@ -222,12 +222,12 @@ export function StartComposer(props: {
                   aria-label="Send"
                   disabled={text().trim().length === 0}
                 >
-                  <Icon name="send" size={16} />
+                  <Icon name="send" />
                 </button>
               }
             >
               <button class="start-send" type="button" aria-label="Stop" onClick={() => props.onStop?.()}>
-                <Icon name="stop" size={16} />
+                <Icon name="stop" />
               </button>
             </Show>
           </div>

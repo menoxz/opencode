@@ -15,7 +15,7 @@ export function StartFiles(props: { files: Attachment[]; onRemove: (name: string
         <For each={props.files}>
           {(file) => (
             <span class="start-file">
-              <Icon name="file-text" size={14} />
+              <Icon name="file-text" />
               <span class="start-file-name">{file.name}</span>
               <span class="start-file-size">{formatBytes(file.size)}</span>
               <button

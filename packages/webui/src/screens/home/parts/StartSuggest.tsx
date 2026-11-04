@@ -25,7 +25,7 @@ export function StartSuggest(props: {
           {(entry) => (
             <li>
               <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
-                <Icon name="folder" size={14} />
+                <Icon name="folder" />
                 <span class="start-suggest-name">{entry.name}</span>
                 <span class="start-suggest-detail">{entry.path}</span>
               </button>
@@ -36,7 +36,7 @@ export function StartSuggest(props: {
           {(command) => (
             <li>
               <button class="start-suggest-item" type="button" onClick={() => props.onCommand(command.name)}>
-                <Icon name="terminal" size={14} />
+                <Icon name="terminal" />
                 <span class="start-suggest-name">/{command.name}</span>
                 <span class="start-suggest-detail">{command.description}</span>
               </button>

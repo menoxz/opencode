@@ -72,7 +72,7 @@ export function MicButton(props: { onText: (text: string) => void; disabled?: bo
         disabled={props.disabled}
         onClick={() => (listening() ? stop() : start())}
       >
-        <Icon name="mic" size={16} />
+        <Icon name="mic" />
       </button>
     </Show>
   )
