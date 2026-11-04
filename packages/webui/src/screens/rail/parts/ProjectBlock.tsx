@@ -134,8 +134,10 @@ export function ProjectBlock(props: {
         tip={<span>{props.group.path || props.group.name}</span>}
         action={projectActions()}
         onClick={(event) => {
-          if (!hasSessions()) return
-          props.onToggleProject(props.group.id)
+          // Un dossier vide ne bascule rien, mais il **perd le focus** comme les autres : sortir avant
+          // le `blur` laissait `:focus-within` allumé sur la ligne, donc le bouton « … » restait visible
+          // au repos après un clic, alors que le survol était terminé (constaté le 2026-11-04).
+          if (hasSessions()) props.onToggleProject(props.group.id)
           /**
            * Un clic pointeur ne doit pas laisser la ligne en focus : le dossier se replie, et la
            * ligne continuait d'afficher l'anneau de focus et la flèche de survol sur un groupe qu'on
