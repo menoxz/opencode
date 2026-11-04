@@ -5,7 +5,7 @@ import type { AgentSummary } from "../../../transport/agents"
 import type { ProviderListing } from "../../../transport/providers"
 import { addAttachments, mimeOf, rejectAttachment, type Attachment } from "../../../domain/attachments"
 import { applyMention, filterMentions, mentionState } from "../../../domain/mention"
-import { commandMatches, type CommandView } from "../../../transport/commands"
+import { commandGroups, commandMatches, type CommandView } from "../../../transport/commands"
 import { welcomeCopy } from "../model"
 import { AgentPicker } from "./AgentPicker"
 import { MicButton } from "./MicButton"
@@ -46,7 +46,8 @@ export function StartComposer(props: {
   const [model, setModel] = createSignal<{ providerID: string; modelID: string }>()
   const [files, setFiles] = createSignal<Attachment[]>([])
   const [rejected, setRejected] = createSignal<string>()
-  const [preview, setPreview] = createSignal(false)
+  // Le champ s affiche en rendu par defaut : on relit ce qu on a ecrit avant de l envoyer.
+  const [preview, setPreview] = createSignal(true)
   const [cursor, setCursor] = createSignal(0)
 
   let field: HTMLTextAreaElement | undefined
@@ -63,7 +64,7 @@ export function StartComposer(props: {
   })
   const commandMatchesList = createMemo(() => {
     const query = slash()
-    return query === undefined ? [] : commandMatches(props.commands, query).slice(0, 6)
+    return query === undefined ? [] : commandMatches(props.commands, query).slice(0, 12)
   })
 
   const read = async (list: FileList | File[]) => {
@@ -122,7 +123,7 @@ export function StartComposer(props: {
     >
       <StartSuggest
         folders={folderMatches()}
-        commands={commandMatchesList()}
+        groups={commandGroups(commandMatchesList())}
         onFolder={applyFolder}
         onCommand={applyCommand}
       />
@@ -130,21 +131,13 @@ export function StartComposer(props: {
       <div class="start-tools">
       <WorkspacePicker current={props.scope} options={props.workspaces} onPick={props.onScope} onAdd={props.onAddFolder} />
         <AgentPicker agents={props.agents} agent={agent()} onAgent={setAgent} />
-        <button
-          class="start-mode"
-          type="button"
-          aria-pressed={preview() ? "true" : "false"}
-          onClick={() => setPreview((current) => !current)}
-        >
-          {preview() ? "Write" : "Preview"}
-        </button>
       </div>
 
       <div class="start-box">
         <Show
           when={!preview()}
           fallback={
-            <div class="start-preview" onClick={() => setPreview(false)}>
+            <div class="start-preview" onClick={() => { setPreview(false); queueMicrotask(() => field?.focus()) }}>
               <Markdown text={text()} />
             </div>
           }
@@ -161,6 +154,7 @@ export function StartComposer(props: {
               setCursor(event.currentTarget.selectionStart ?? 0)
             }}
             onClick={(event) => setCursor(event.currentTarget.selectionStart ?? 0)}
+            onBlur={() => { if (text().trim().length > 0) setPreview(true) }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault()

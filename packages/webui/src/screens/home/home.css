@@ -520,3 +520,58 @@
   border-radius: var(--radius-control);
   font-size: var(--fs-meta);
 }
+
+/* La vignette se place AU-DESSUS du champ, alignee a droite : l oeil la trouve sans quitter la ligne
+   qu il vient d ecrire, et elle ne pousse pas le bouton d envoi (demande du 2026-11-04). */
+.start-files {
+  order: -1;
+  align-self: flex-end;
+  justify-content: flex-end;
+}
+
+.start-file.is-image {
+  position: relative;
+  padding: var(--space-1);
+}
+
+.start-thumb {
+  display: block;
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: var(--radius-control);
+}
+
+.start-file.is-image .start-file-remove {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: 18px;
+  height: 18px;
+  color: var(--text-1);
+  background: var(--bg-1);
+  border-radius: var(--radius-pill);
+}
+
+/* En-tete de categorie dans la liste du declencheur : colle en haut du defilement, pour qu on sache
+   toujours sous quelle categorie on lit. Le compte evite de croire que la liste est finie. */
+.start-suggest-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  color: var(--text-3);
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line-1);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.start-suggest-count {
+  font-variant-numeric: tabular-nums;
+}

@@ -47,3 +47,32 @@ export async function listCommands(signal?: AbortSignal): Promise<CommandView[]>
 
   return commands.sort((a, b) => a.name.localeCompare(b.name))
 }
+
+/**
+ * Les commandes groupees par categorie, telles que le serveur les distingue.
+ *
+ * Mesure du 2026-11-04 sur GET /command : 209 entrees, source valant command (12) ou skill (197).
+ * Il n existe PAS de source instruction : les AGENTS.md ne sont pas des commandes, donc une
+ * categorie instructions serait une liste vide - un mensonge d interface.
+ *
+ * L ordre est stable et explicite : les commandes d abord (elles agissent sur le depot), les skills
+ * ensuite (elles chargent une methode). A l interieur, l ordre alphabetique recu du serveur.
+ */
+export type CommandGroup = { kind: string; label: string; commands: CommandView[] }
+
+export function commandGroups(commands: CommandView[]): CommandGroup[] {
+  const labels: Record<string, string> = { command: "Commands", skill: "Skills" }
+  const order = ["command", "skill"]
+  const groups: CommandGroup[] = []
+
+  for (const kind of order) {
+    const bucket = commands.filter((command) => command.source === kind)
+    if (bucket.length > 0) groups.push({ kind, label: labels[kind] ?? kind, commands: bucket })
+  }
+
+  // Une source inconnue - un plugin peut en ajouter une - ne disparait pas en silence.
+  const unknown = commands.filter((command) => !order.includes(command.source))
+  if (unknown.length > 0) groups.push({ kind: "other", label: "Other", commands: unknown })
+
+  return groups
+}
