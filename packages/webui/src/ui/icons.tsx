@@ -44,6 +44,12 @@ import Shield from "lucide-solid/icons/shield"
 import Terminal from "lucide-solid/icons/terminal"
 import Folder from "lucide-solid/icons/folder"
 import ImageIcon from "lucide-solid/icons/image"
+import FileImage from "lucide-solid/icons/file-image"
+import FileCode from "lucide-solid/icons/file-code"
+import FileSpreadsheet from "lucide-solid/icons/file-spreadsheet"
+import FileArchive from "lucide-solid/icons/file-archive"
+import FileAudio from "lucide-solid/icons/file-music"
+import FileVideo from "lucide-solid/icons/file-video-camera"
 import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
 import MessageSquarePlus from "lucide-solid/icons/message-square-plus"
@@ -89,6 +95,12 @@ export type IconName =
   | "shield"
   | "file-text"
   | "image"
+  | "file-image"
+  | "file-code"
+  | "file-spreadsheet"
+  | "file-archive"
+  | "file-audio"
+  | "file-video"
   | "paperclip"
   | "mic"
 
@@ -176,6 +188,14 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   // Une image jointe ou listée se reconnaît à son pictogramme, pas à son extension : dans une liste qui
   // défile, `logo` et `logo.png` ne se distinguent que par l'icône.
   image: ImageIcon,
+  // Une famille par nature de fichier (`domain/glyph.ts` décide laquelle) : le tracé dit ce qu'est le
+  // fichier avant qu'on lise son nom dans une liste qui défile.
+  "file-image": FileImage,
+  "file-code": FileCode,
+  "file-spreadsheet": FileSpreadsheet,
+  "file-archive": FileArchive,
+  "file-audio": FileAudio,
+  "file-video": FileVideo,
   paperclip: Paperclip,
   mic: Mic,
 }

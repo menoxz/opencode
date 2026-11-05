@@ -1,5 +1,9 @@
 import { createEffect, onMount } from "solid-js"
+import { render } from "solid-js/web"
 import { serializeField, splitField, type FieldNode } from "../../../domain/field"
+import { fileTone } from "../../../domain/glyph"
+import { Icon } from "../../../ui/icons"
+import { fileIconName } from "../../../ui/file-icon"
 import type { Attachment } from "../../../domain/attachments"
 
 /** Ce que la barre et le compositeur peuvent demander au champ, sans connaître son DOM. */
@@ -145,19 +149,22 @@ export function StartField(props: {
   )
 }
 
-/** Une pastille : vignette pour une image, simple marque pour un fichier. Jamais de HTML interprété. */
-function chipFor(name: string, attachment?: Attachment): HTMLElement {
+/** Une pastille : bordure, fond, icône de nature à gauche, puis le nom. Jamais de HTML interprété. */
+function chipFor(name: string, _attachment?: Attachment): HTMLElement {
   const chip = document.createElement("span")
   chip.className = "start-attach"
   chip.dataset.attach = name
+  chip.dataset.tone = fileTone(name)
   chip.setAttribute("contenteditable", "false")
-  if (attachment?.mime.startsWith("image/")) {
-    const image = document.createElement("img")
-    image.className = "start-attach-thumb"
-    image.src = attachment.url
-    image.alt = ""
-    chip.append(image)
-  }
+  const glyph = document.createElement("span")
+  glyph.className = "start-attach-glyph"
+  // L'icône vient du jeu partagé (`ui/file-icon.ts`) : la même nature porte le même tracé ici et dans
+  // les listes du panneau `@` (demande du 2026-11-04).
+  // Monté par `render` et non appelé comme une fonction : `Icon` s'appuie sur `Dynamic`, et un appel
+  // hors racine réactive rend une fonction — la pastille affichait alors `function () { [native code] }`
+  // à la place du dessin (mesuré le 2026-11-04).
+  render(() => <Icon name={fileIconName(fileTone(name))} />, glyph)
+  chip.append(glyph)
   const label = document.createElement("span")
   label.className = "start-attach-name"
   label.textContent = name

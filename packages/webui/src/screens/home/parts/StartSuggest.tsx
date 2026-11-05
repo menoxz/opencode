@@ -1,5 +1,7 @@
 import { For, Show } from "solid-js"
 import { Icon } from "../../../ui/icons"
+import { fileIconName } from "../../../ui/file-icon"
+import { fileTone } from "../../../domain/glyph"
 import type { CommandGroup } from "../../../transport/commands"
 
 /** Une entrée du dossier de travail — assez pour l'afficher, rien de plus. */
@@ -13,33 +15,10 @@ export type SuggestEntry = { name: string; path: string }
  * l'en-tête comptait des entrées qui n'étaient pas de la même espèce. Les en-têtes partagent la mise en
  * forme des groupes de commandes (`.start-suggest-group`) : une seule règle, donc une seule lecture.
  *
- * L'icône dit la nature avant le nom : un dossier, une image, un autre fichier. Le nom seul ne suffit
- * pas — `logo` et `logo.png` ne se distinguent qu'à l'icône quand la liste défile.
+ * L'icône dit la nature avant le nom : un dossier, une image, du code, une archive. Le dessin et la
+ * teinte viennent de `domain/glyph.ts` + `ui/file-icon.ts` — **le même jeu que la pastille du champ**,
+ * sinon un PDF porterait deux icônes différentes dans la même journée.
  */
-
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "bmp", "ico"])
-const CODE_EXTENSIONS = new Set([
-  "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "jsonc", "css", "scss", "html", "py", "rs", "go",
-  "sh", "ps1", "yml", "yaml", "toml", "sql", "java", "kt", "c", "h", "cpp", "cs", "rb", "php",
-])
-const TEXT_EXTENSIONS = new Set(["md", "mdx", "txt", "pdf", "doc", "docx", "csv", "log"])
-
-/**
- * L'icône d'un fichier **et sa teinte** : image, code, document, ou neutre.
- *
- * La couleur dit la nature avant la lecture du nom — c'est ce qui manquait quand toute la liste était
- * du même gris (demande du 2026-11-04). Elle reste une teinte d'icône, jamais un fond : la ligne garde
- * son silence, seule la nature parle.
- */
-function glyphFor(name: string): { icon: "image" | "file-text"; tone: string } {
-  const dot = name.lastIndexOf(".")
-  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : ""
-  if (IMAGE_EXTENSIONS.has(extension)) return { icon: "image", tone: "image" }
-  if (CODE_EXTENSIONS.has(extension)) return { icon: "file-text", tone: "code" }
-  if (TEXT_EXTENSIONS.has(extension)) return { icon: "file-text", tone: "doc" }
-  return { icon: "file-text", tone: "file" }
-}
-
 export function StartSuggest(props: {
   folders: SuggestEntry[]
   files: SuggestEntry[]
@@ -82,8 +61,8 @@ export function StartSuggest(props: {
             {(entry) => (
               <li>
                 <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
-                  <span class="start-suggest-glyph" data-tone={glyphFor(entry.name).tone}>
-                    <Icon name={glyphFor(entry.name).icon} />
+                  <span class="start-suggest-glyph" data-tone={fileTone(entry.name)}>
+                    <Icon name={fileIconName(fileTone(entry.name))} />
                   </span>
                   <span class="start-suggest-name">{entry.name}</span>
                   <span class="start-suggest-detail">{entry.path}</span>
@@ -104,7 +83,9 @@ export function StartSuggest(props: {
                 {(command) => (
                   <li>
                     <button class="start-suggest-item" type="button" onClick={() => props.onCommand(command.name)}>
-                      <Icon name={group.kind === "skill" ? "puzzle" : "terminal"} />
+                      <span class="start-suggest-glyph" data-tone={group.kind === "skill" ? "skill" : "command"}>
+                        <Icon name={group.kind === "skill" ? "puzzle" : "terminal"} />
+                      </span>
                       <span class="start-suggest-name">/{command.name}</span>
                       <span class="start-suggest-detail">{command.description}</span>
                     </button>
