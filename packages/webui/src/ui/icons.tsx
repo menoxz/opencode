@@ -35,7 +35,6 @@ import Clock from "lucide-solid/icons/clock"
 import Copy from "lucide-solid/icons/copy"
 import Ellipsis from "lucide-solid/icons/ellipsis"
 import Bot from "lucide-solid/icons/bot"
-import FileText from "lucide-solid/icons/file-text"
 import Paperclip from "lucide-solid/icons/paperclip"
 import Mic from "lucide-solid/icons/mic"
 import Globe from "lucide-solid/icons/globe"
@@ -44,21 +43,7 @@ import Shield from "lucide-solid/icons/shield"
 import Terminal from "lucide-solid/icons/terminal"
 import Folder from "lucide-solid/icons/folder"
 import ImageIcon from "lucide-solid/icons/image"
-import FileImage from "lucide-solid/icons/file-image"
-import FileCode from "lucide-solid/icons/file-code"
-import FileSpreadsheet from "lucide-solid/icons/file-spreadsheet"
-import FileArchive from "lucide-solid/icons/file-archive"
-import FileAudio from "lucide-solid/icons/file-music"
-import FileVideo from "lucide-solid/icons/file-video-camera"
-import FileBraces from "lucide-solid/icons/file-braces"
-import FileCodeCorner from "lucide-solid/icons/file-code-corner"
-import FileTerminal from "lucide-solid/icons/file-terminal"
-import FileDigit from "lucide-solid/icons/file-digit"
-import FileLock from "lucide-solid/icons/file-lock"
-import FileType from "lucide-solid/icons/file-type"
-import FileChartLine from "lucide-solid/icons/file-chart-line"
-import FileSliders from "lucide-solid/icons/file-sliders"
-import FileCog from "lucide-solid/icons/file-cog"
+import { FILE_GLYPHS } from "./file-glyphs"
 import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
 import MessageSquarePlus from "lucide-solid/icons/message-square-plus"
@@ -119,6 +104,9 @@ export type IconName =
   | "file-chart-line"
   | "file-sliders"
   | "file-cog"
+  | "workflow"
+  | "database"
+  | "file-axis-3d"
   | "paperclip"
   | "mic"
 
@@ -202,27 +190,12 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   bot: Bot,
   list: ListTodo,
   shield: Shield,
-  "file-text": FileText,
   // Une image jointe ou listée se reconnaît à son pictogramme, pas à son extension : dans une liste qui
   // défile, `logo` et `logo.png` ne se distinguent que par l'icône.
   image: ImageIcon,
-  // Une famille par nature de fichier (`domain/glyph.ts` décide laquelle) : le tracé dit ce qu'est le
-  // fichier avant qu'on lise son nom dans une liste qui défile.
-  "file-image": FileImage,
-  "file-code": FileCode,
-  "file-spreadsheet": FileSpreadsheet,
-  "file-archive": FileArchive,
-  "file-audio": FileAudio,
-  "file-video": FileVideo,
-  "file-braces": FileBraces,
-  "file-code-corner": FileCodeCorner,
-  "file-terminal": FileTerminal,
-  "file-digit": FileDigit,
-  "file-lock": FileLock,
-  "file-type": FileType,
-  "file-chart-line": FileChartLine,
-  "file-sliders": FileSliders,
-  "file-cog": FileCog,
+  // Les tracés de fichiers vivent dans `file-glyphs.ts` : cette famille grandit à chaque format et
+  // `icons.tsx` dépassait le plafond de 250 lignes du contrat de structure (mesuré le 2026-11-05).
+  ...FILE_GLYPHS,
   paperclip: Paperclip,
   mic: Mic,
 }

@@ -35,7 +35,12 @@ function declare(icon: IconName, extensions: readonly string[]) {
 }
 
 declare("file-braces", ["json", "jsonc", "json5", "geojson"])
-declare("file-code", ["ts", "tsx", "js", "jsx", "mjs", "cjs", "vue", "svelte", "astro", "py", "rb", "php", "java", "kt", "swift", "go", "rs", "c", "h", "cpp", "hpp", "cs", "lua", "ex", "exs", "dart", "scala", "clj"])
+declare("file-code", ["ts", "tsx", "js", "jsx", "mjs", "cjs", "vue", "svelte", "astro", "py", "rb", "php", "java", "kt", "swift", "go", "rs", "c", "h", "cpp", "hpp", "cs", "lua", "ex", "exs", "dart", "scala", "clj", "cljs", "hs", "lhs", "ml", "mli", "erl", "hrl", "jl", "r", "pl", "pm", "nim", "zig", "v", "tf", "hcl", "nix", "proto", "graphql", "gql", "prisma", "asm", "s", "vhd", "vhdl", "dsh"])
+// Un BPMN n'est pas du code : c'est un **diagramme de flux**. `workflow` dit cela ; `file-code` dirait
+// qu'on va lire des instructions, ce qui est faux et donne le mauvais réflexe.
+declare("workflow", ["bpmn", "bpmn20", "drawio", "puml", "plantuml", "mmd", "vsdx"])
+declare("database", ["sql", "db", "sqlite", "sqlite3", "mdb", "accdb", "psql", "dump"])
+declare("file-axis-3d", ["obj", "fbx", "stl", "blend", "gltf", "glb", "3ds", "dae"])
 declare("file-code-corner", ["css", "scss", "sass", "less", "styl", "html", "htm", "xml", "xsl", "plist"])
 declare("file-terminal", ["sh", "bash", "zsh", "fish", "ps1", "psm1", "bat", "cmd"])
 declare("file-sliders", ["yml", "yaml", "toml", "ini", "cfg", "conf", "env", "properties", "gitignore", "dockerignore", "npmrc", "editorconfig"])
