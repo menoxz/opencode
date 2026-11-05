@@ -3,7 +3,7 @@ import { render } from "solid-js/web"
 import { serializeField, splitField, type FieldNode } from "../../../domain/field"
 import { fileTone } from "../../../domain/glyph"
 import { Icon } from "../../../ui/icons"
-import { fileIconName } from "../../../ui/file-icon"
+import { iconForFile } from "../../../ui/file-icon"
 import type { Attachment } from "../../../domain/attachments"
 
 /** Ce que la barre et le compositeur peuvent demander au champ, sans connaître son DOM. */
@@ -163,7 +163,7 @@ function chipFor(name: string, _attachment?: Attachment): HTMLElement {
   // Monté par `render` et non appelé comme une fonction : `Icon` s'appuie sur `Dynamic`, et un appel
   // hors racine réactive rend une fonction — la pastille affichait alors `function () { [native code] }`
   // à la place du dessin (mesuré le 2026-11-04).
-  render(() => <Icon name={fileIconName(fileTone(name))} />, glyph)
+  render(() => <Icon name={iconForFile(name)} />, glyph)
   chip.append(glyph)
   const label = document.createElement("span")
   label.className = "start-attach-name"

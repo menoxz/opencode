@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js"
 import { Icon } from "../../../ui/icons"
-import { fileIconName } from "../../../ui/file-icon"
+import { iconForFile } from "../../../ui/file-icon"
 import { fileTone } from "../../../domain/glyph"
 import type { CommandGroup } from "../../../transport/commands"
 
@@ -62,7 +62,7 @@ export function StartSuggest(props: {
               <li>
                 <button class="start-suggest-item" type="button" onClick={() => props.onFolder(entry.path)}>
                   <span class="start-suggest-glyph" data-tone={fileTone(entry.name)}>
-                    <Icon name={fileIconName(fileTone(entry.name))} />
+                    <Icon name={iconForFile(entry.name)} />
                   </span>
                   <span class="start-suggest-name">{entry.name}</span>
                   <span class="start-suggest-detail">{entry.path}</span>

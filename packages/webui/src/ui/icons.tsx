@@ -50,6 +50,15 @@ import FileSpreadsheet from "lucide-solid/icons/file-spreadsheet"
 import FileArchive from "lucide-solid/icons/file-archive"
 import FileAudio from "lucide-solid/icons/file-music"
 import FileVideo from "lucide-solid/icons/file-video-camera"
+import FileBraces from "lucide-solid/icons/file-braces"
+import FileCodeCorner from "lucide-solid/icons/file-code-corner"
+import FileTerminal from "lucide-solid/icons/file-terminal"
+import FileDigit from "lucide-solid/icons/file-digit"
+import FileLock from "lucide-solid/icons/file-lock"
+import FileType from "lucide-solid/icons/file-type"
+import FileChartLine from "lucide-solid/icons/file-chart-line"
+import FileSliders from "lucide-solid/icons/file-sliders"
+import FileCog from "lucide-solid/icons/file-cog"
 import FolderPlus from "lucide-solid/icons/folder-plus"
 import LayoutGrid from "lucide-solid/icons/layout-grid"
 import MessageSquarePlus from "lucide-solid/icons/message-square-plus"
@@ -101,6 +110,15 @@ export type IconName =
   | "file-archive"
   | "file-audio"
   | "file-video"
+  | "file-braces"
+  | "file-code-corner"
+  | "file-terminal"
+  | "file-digit"
+  | "file-lock"
+  | "file-type"
+  | "file-chart-line"
+  | "file-sliders"
+  | "file-cog"
   | "paperclip"
   | "mic"
 
@@ -196,6 +214,15 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   "file-archive": FileArchive,
   "file-audio": FileAudio,
   "file-video": FileVideo,
+  "file-braces": FileBraces,
+  "file-code-corner": FileCodeCorner,
+  "file-terminal": FileTerminal,
+  "file-digit": FileDigit,
+  "file-lock": FileLock,
+  "file-type": FileType,
+  "file-chart-line": FileChartLine,
+  "file-sliders": FileSliders,
+  "file-cog": FileCog,
   paperclip: Paperclip,
   mic: Mic,
 }
