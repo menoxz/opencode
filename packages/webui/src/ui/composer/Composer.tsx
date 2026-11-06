@@ -32,6 +32,8 @@ export function Composer(props: {
   commands: CommandView[]
   folders: Array<{ name: string; path: string; kind: "file" | "directory" }>
   workspaces: Array<{ name: string; path: string }>
+  /** `start` (accueil) ou `chat` (fil) : dans le fil, pas de workspace, et l agent descend dans la barre. */
+  variant?: "start" | "chat"
   scope?: string
   onScope: (path: string | undefined) => void
   /** Ouvre le parcours d'ajout d'un dossier aux espaces de travail. */
@@ -157,6 +159,18 @@ export function Composer(props: {
     place(text().replace(/(?:^|\s)\/[\w-]*$/, (match) => `${match.startsWith(" ") ? " " : ""}/${name} `))
   }
 
+  /** Le selecteur d agent : rangee haute sur l accueil, barre basse dans le fil. */
+  const agentPicker = () => (
+    <AgentPicker
+      agents={props.agents}
+      agent={agent()}
+      onAgent={(name) => {
+        setAgent(name)
+        setPicked(undefined)
+      }}
+    />
+  )
+
   return (
     <form
       class="start"
@@ -178,18 +192,12 @@ export function Composer(props: {
         onCommand={applyCommand}
       />
 
-      <div class="start-tools">
-      <WorkspacePicker current={props.scope} options={props.workspaces} onPick={props.onScope} onAdd={props.onAddFolder} />
-        <AgentPicker
-          agents={props.agents}
-          agent={agent()}
-          onAgent={(name) => {
-            setAgent(name)
-            // L'agent apporte son modèle : garder un choix explicite d'un autre agent serait un mensonge.
-            setPicked(undefined)
-          }}
-        />
-      </div>
+      <Show when={props.variant !== "chat"}>
+        <div class="start-tools">
+          <WorkspacePicker current={props.scope} options={props.workspaces} onPick={props.onScope} onAdd={props.onAddFolder} />
+          {agentPicker()}
+        </div>
+      </Show>
 
       <div class="start-box">
         <StartField
@@ -209,6 +217,7 @@ export function Composer(props: {
         </Show>
 
         <StartBar
+          agent={props.variant === "chat" ? agentPicker() : undefined}
           text={text()}
           busy={props.busy}
           model={model()}

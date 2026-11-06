@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+import { Show, type JSX } from "solid-js"
 import { Icon } from "../icons"
 import type { ProviderListing } from "../../transport/providers"
 import type { ModelChoice } from "../../transport/config"
@@ -13,6 +13,8 @@ import { ModelPicker } from "./ModelPicker"
  * nette du compositeur — ce qui agit sur l'envoi d'un côté, ce qui le compose de l'autre.
  */
 export function StartBar(props: {
+  /** Le selecteur d agent, quand la variante le place dans la barre (fil). */
+  agent?: JSX.Element
   text: string
   busy?: boolean
   /** Le modèle qui répondra : choix explicite, modèle de l'agent, ou défaut du serveur. */
@@ -83,6 +85,8 @@ export function StartBar(props: {
       >
         <Icon name="plus" />
       </label>
+
+      {props.agent}
 
       <div class="start-bar-right">
         <ModelPicker
