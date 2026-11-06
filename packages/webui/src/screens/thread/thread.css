@@ -8,8 +8,11 @@
    nommées ici. */
 
 :root {
-  /* La largeur de lecture d'un message : au-delà, suivre une ligne de prose devient un effort. */
+  /* La largeur de lecture d'un message : au-delà, suivre une ligne de prose devient un effort.
+     C'est le **défaut** ; le bloc se règle ensuite par ses deux bords (voir `.thread-column`). */
   --thread-copy: 68ch;
+  /* Le décalage du bloc depuis la gauche du corps : le bord gauche le déplace, le bord droit l'étire. */
+  --thread-left: 0px;
   /* La hauteur de la zone de saisie : deux lignes, redimensionnable à la main. */
   --composer-h: 64px;
 }
@@ -65,12 +68,66 @@
 /* ---- corps défilant ---- */
 
 .thread-body {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
   min-height: 0;
   overflow-y: auto;
+  /* Le bloc peut dépasser la largeur du corps quand on l'étire « à souhait » : le dépassement reste
+     atteignable au lieu d'être rogné. Borné par la fenêtre dans `width.ts`, donc jamais infini. */
+  overflow-x: auto;
   padding-bottom: var(--space-5);
+}
+
+/* La colonne de lecture : sa largeur est un **réglage**, pas une constante. Elle portait un `max-width`
+   figé sur chaque tour ; la voici à un seul endroit, pilotée par `--thread-copy` que la poignée déplace.
+   Un tour qui poserait encore sa propre limite se battrait contre le réglage. */
+.thread-column {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: var(--thread-copy);
+  /* Le bloc se déplace **et** s'étire : `--thread-left` le pousse depuis la gauche, `--thread-copy` en
+     donne la largeur. Le maximum tient compte du décalage, sinon pousser à droite puis élargir
+     débordait le corps du fil. */
+  margin-left: var(--thread-left, 0px);
+  max-width: calc(100% - var(--thread-left, 0px));
+}
+
+/* La poignée : 12 px de large au bord droit de la colonne. Invisible au repos, elle se signale au
+   survol et au clavier — le silence au repos reste tenu (ADR-013 §1), et rien n'est caché. */
+.thread-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: var(--space-3);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.thread-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 1px;
+  background: transparent;
+}
+
+.thread-resize:hover::after,
+.thread-resize:focus-visible::after,
+.thread-resize[data-dragging="true"]::after {
+  background: var(--line-2);
+}
+
+/* Le bord gauche : même bande, de l'autre côté. Elle déplace le bloc, l'autre l'étire. */
+.thread-resize-left {
+  left: 0;
+  right: auto;
 }
 
 .thread-note {

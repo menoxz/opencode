@@ -13,6 +13,8 @@ import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
 import { ThreadHead } from "./parts/ThreadHead"
 import { Turn } from "./parts/Turn"
+import { ThreadGrip } from "./parts/ThreadGrip"
+import { useThreadWidth } from "./width"
 
 /**
  * `Thread` — le fil d'une session, **en direct** (ADR-016).
@@ -35,6 +37,13 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const [agent, setAgent] = createSignal<string>()
   const [failure, setFailure] = createSignal<string>()
   let body: HTMLDivElement | undefined
+
+  /**
+   * La largeur de lecture : réglable au glissement, bornée à la place disponible, retenue d'une visite à
+   * l'autre. La mécanique vit dans `width.ts` — ce fichier dépassait le plafond de 250 lignes, et un
+   * réglage de largeur n'a rien à voir avec le rendu d'un message.
+   */
+  const threadWidth = useThreadWidth(() => window.innerWidth)
 
   const turns = () => threadTurns(Object.values(state().messages).length ? ordered(state()) : [])
   const ordered = (current: ChatState) =>
@@ -125,7 +134,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const busy = () => state().status !== "idle" || turns().some((turn) => turn.streaming)
 
   return (
-    <div class="thread">
+    <div class="thread" style={threadWidth.style()}>
       <ThreadHead
         title={props.title}
         status={state().status}
@@ -140,6 +149,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       />
 
       <div class="thread-body" ref={body}>
+        <div class="thread-column">
         <Show when={failure()}>
           <p class="thread-error">{failure()}</p>
         </Show>
@@ -159,6 +169,22 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         <For each={state().permissions}>
           {(request) => <PermissionCard request={request} onReply={resolvePermission} />}
         </For>
+
+          <ThreadGrip
+            side="left"
+            dragging={threadWidth.dragging()}
+            onDrag={threadWidth.startResize}
+            onReset={threadWidth.reset}
+            onNudge={threadWidth.nudge}
+          />
+          <ThreadGrip
+            side="right"
+            dragging={threadWidth.dragging()}
+            onDrag={threadWidth.startResize}
+            onReset={threadWidth.reset}
+            onNudge={threadWidth.nudge}
+          />
+        </div>
       </div>
 
       <Composer
