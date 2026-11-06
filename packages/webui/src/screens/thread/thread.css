@@ -9,10 +9,8 @@
 
 :root {
   /* La largeur de lecture d'un message : au-delà, suivre une ligne de prose devient un effort.
-     C'est le **défaut** ; le bloc se règle ensuite par ses deux bords (voir `.thread-column`). */
+     C'est le **défaut** ; le bloc est centré et se règle ensuite par ses deux bords. */
   --thread-copy: 68ch;
-  /* Le décalage du bloc depuis la gauche du corps : le bord gauche le déplace, le bord droit l'étire. */
-  --thread-left: 0px;
   /* La hauteur de la zone de saisie : deux lignes, redimensionnable à la main. */
   --composer-h: 64px;
 }
@@ -91,10 +89,12 @@
 .thread-stage {
   position: relative;
   display: flex;
-  justify-self: start;
+  /* **Centré** : c'est la largeur qui se règle, pas la position. Le bloc reste dans l'axe du fil, donc
+     dans l'axe de l'en-tête et de la saisie — tirer un bord élargit des deux côtés à la fois
+     (demande du 2026-11-06). */
+  justify-self: center;
   width: var(--thread-copy);
   max-width: 100%;
-  transform: translateX(var(--thread-left, 0px));
   min-height: 0;
 }
 
@@ -130,20 +130,54 @@
   z-index: 2;
 }
 
+/* Une **lueur fine en fondu** : deux couches, un halo flou et un trait net, toutes deux en dégradé
+   vertical. Un trait plein dessinait un bord franc sur toute la hauteur du fil ; le fondu le fait
+   naître et mourir, comme une arête éclairée (demande du 2026-11-06). */
+.thread-resize::before,
 .thread-resize::after {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
   right: 0;
-  width: 1px;
-  background: transparent;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--line-2) 18%,
+    var(--line-2) 82%,
+    transparent
+  );
 }
 
+/* Le halo : large, flou, discret. Il ne prend aucune place (pas de boîte) et ne décale rien. */
+.thread-resize::before {
+  width: 4px;
+  filter: blur(3px);
+  opacity: 0.55;
+}
+
+/* Le trait : un pixel, la même découpe. C'est lui qui rend le bord lisible. */
+.thread-resize::after {
+  width: 1px;
+  opacity: 0.6;
+}
+
+/* Au survol, au focus et pendant le glissement, la lueur s'affirme : c'est le seul moment où le bord
+   doit se faire remarquer. Pas de transition — le fil n'anime rien (ADR-013). */
+.thread-resize:hover::before,
 .thread-resize:hover::after,
+.thread-resize:focus-visible::before,
 .thread-resize:focus-visible::after,
+.thread-resize[data-dragging="true"]::before,
 .thread-resize[data-dragging="true"]::after {
-  background: var(--line-2);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--text-3) 18%,
+    var(--text-3) 82%,
+    transparent
+  );
+  opacity: 1;
 }
 
 /* Chaque bande est collée à son bord du cadre : plus de calcul de marge, la géométrie du cadre fait foi
