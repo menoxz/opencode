@@ -162,14 +162,12 @@
   opacity: 0.5;
 }
 
-/* Au focus clavier et pendant le glissement, la lueur s'affirme **sans éblouir** : même teinte, un cran
-   plus dense. Le survol, lui, ne change plus rien (demande du 2026-11-06) : effleurer un bord n'est pas
-   une action, et faire réagir une bande invisible faisait clignoter le fil au passage de la souris.
-   Pas de transition : le fil n'anime rien. */
+/* Seul le **focus clavier** fait varier la lueur : sans lui, un utilisateur au clavier n'aurait aucun
+   repère. Ni le survol ni le glissement ne changent plus rien (demande du 2026-11-06) : la bande est
+   invisible, donc la faire réagir au passage de la souris ou pendant qu'on la tire attirait l'œil sur
+   un bord qu'on est en train de régler — le mouvement suffit. Pas de transition : le fil n'anime rien. */
 .thread-resize:focus-visible::before,
-.thread-resize:focus-visible::after,
-.thread-resize[data-dragging="true"]::before,
-.thread-resize[data-dragging="true"]::after {
+.thread-resize:focus-visible::after {
   background: linear-gradient(
     to bottom,
     transparent,
@@ -179,13 +177,11 @@
   );
 }
 
-.thread-resize:focus-visible::before,
-.thread-resize[data-dragging="true"]::before {
+.thread-resize:focus-visible::before {
   opacity: 0.7;
 }
 
-.thread-resize:focus-visible::after,
-.thread-resize[data-dragging="true"]::after {
+.thread-resize:focus-visible::after {
   opacity: 0.85;
 }
 
