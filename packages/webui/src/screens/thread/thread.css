@@ -131,8 +131,8 @@
 }
 
 /* Une **lueur fine en fondu** : deux couches, un halo flou et un trait net, toutes deux en dégradé
-   vertical. Un trait plein dessinait un bord franc sur toute la hauteur du fil ; le fondu le fait
-   naître et mourir, comme une arête éclairée (demande du 2026-11-06). */
+   vertical. Le palier clair n'occupe que le **tiers central** (38 %–62 %) : plus bas dans le fil, une
+   lueur doit naître et mourir, pas border la colonne sur toute sa hauteur (demande du 2026-11-06). */
 .thread-resize::before,
 .thread-resize::after {
   content: "";
@@ -143,8 +143,8 @@
   background: linear-gradient(
     to bottom,
     transparent,
-    var(--line-2) 18%,
-    var(--line-2) 82%,
+    var(--line-2) 38%,
+    var(--line-2) 62%,
     transparent
   );
 }
@@ -153,17 +153,18 @@
 .thread-resize::before {
   width: 4px;
   filter: blur(3px);
-  opacity: 0.55;
+  opacity: 0.4;
 }
 
 /* Le trait : un pixel, la même découpe. C'est lui qui rend le bord lisible. */
 .thread-resize::after {
   width: 1px;
-  opacity: 0.6;
+  opacity: 0.5;
 }
 
-/* Au survol, au focus et pendant le glissement, la lueur s'affirme : c'est le seul moment où le bord
-   doit se faire remarquer. Pas de transition — le fil n'anime rien (ADR-013). */
+/* Au survol, au focus et pendant le glissement, la lueur s'affirme **sans éblouir** : même teinte, un
+   cran plus dense. Un `--text-3` à pleine opacité faisait une barre blanche sur toute la hauteur — trop
+   fort pour un bord qu'on effleure (constaté le 2026-11-06). Pas de transition : le fil n'anime rien. */
 .thread-resize:hover::before,
 .thread-resize:hover::after,
 .thread-resize:focus-visible::before,
@@ -173,11 +174,22 @@
   background: linear-gradient(
     to bottom,
     transparent,
-    var(--text-3) 18%,
-    var(--text-3) 82%,
+    var(--text-3) 38%,
+    var(--text-3) 62%,
     transparent
   );
-  opacity: 1;
+}
+
+.thread-resize:hover::before,
+.thread-resize:focus-visible::before,
+.thread-resize[data-dragging="true"]::before {
+  opacity: 0.7;
+}
+
+.thread-resize:hover::after,
+.thread-resize:focus-visible::after,
+.thread-resize[data-dragging="true"]::after {
+  opacity: 0.85;
 }
 
 /* Chaque bande est collée à son bord du cadre : plus de calcul de marge, la géométrie du cadre fait foi
