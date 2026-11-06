@@ -19,17 +19,24 @@
 
 /* Le fil n'est pas un texte : il porte des tableaux, des traces d'outil et des blocs de code côte à
    côte. Le cadre de lecture général (`--measure`, sur `.app-content > *`) le bridait à la largeur d'une
-   colonne de prose, donc élargir le bloc ne servait à rien au-delà. Le fil prend donc **toute la zone
-   applicative**, et c'est lui qui porte son padding — un cadre de lecture n'a pas de sens ici, c'est le
-   bloc réglable qui décide de sa largeur (demande du 2026-11-06). */
+   colonne de prose. Ici le fil prend **toute la place restante**, le padding est porté par `.app-content`
+   (shell.css) et non par l'écran : un même retrait pour tous les écrans, une seule règle qui le décide
+   (demande du 2026-11-06). */
 .app-content > .thread {
   max-width: none;
-  padding: var(--space-6) var(--space-6) 0;
+  padding: 0;
+  height: 100%;
+  min-height: 0;
 }
 
 .thread {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;
+  /* Tous les enfants du fil sont **centrés horizontalement par rapport au fil** : en-tête, corps,
+     saisie. C'est le fil qui décide de l'aplat, pas chaque composant de son côté — sinon trois
+     centrages différents finissent désalignés dès qu'une largeur change. */
+  justify-items: center;
+  width: 100%;
   height: 100%;
   min-height: 0;
 }
@@ -82,28 +89,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
+  /* C'est **lui** le bloc réglable — pas un enfant de plus. Sa largeur et son décalage viennent du
+     réglage, et son padding sépare ses bords de son contenu : sans ce retrait, le texte touchait la
+     limite et la poignée, donc la limite *était* le texte (demande du 2026-11-06). */
+  width: var(--thread-copy);
+  max-width: 100%;
+  transform: translateX(var(--thread-left, 0px));
+  padding: var(--space-2) var(--space-6) var(--space-5);
   min-height: 0;
   overflow-y: auto;
-  /* Le bloc peut dépasser la largeur du corps quand on l'étire « à souhait » : le dépassement reste
-     atteignable au lieu d'être rogné. Borné par la fenêtre dans `width.ts`, donc jamais infini. */
-  overflow-x: auto;
-  padding-bottom: var(--space-5);
-}
-
-/* La colonne de lecture : sa largeur est un **réglage**, pas une constante. Elle portait un `max-width`
-   figé sur chaque tour ; la voici à un seul endroit, pilotée par `--thread-copy` que la poignée déplace.
-   Un tour qui poserait encore sa propre limite se battrait contre le réglage. */
-.thread-column {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  width: var(--thread-copy);
-  /* Le bloc se déplace **et** s'étire : `--thread-left` le pousse depuis la gauche, `--thread-copy` en
-     donne la largeur. Le maximum tient compte du décalage, sinon pousser à droite puis élargir
-     débordait le corps du fil. */
-  margin-left: var(--thread-left, 0px);
-  max-width: calc(100% - var(--thread-left, 0px));
+  /* Le contenu large défile dans le bloc, il ne pousse pas le fil : la largeur est un réglage, pas une
+     conséquence du contenu. */
+  overflow-x: hidden;
 }
 
 /* La poignée : 12 px de large au bord droit de la colonne. Invisible au repos, elle se signale au

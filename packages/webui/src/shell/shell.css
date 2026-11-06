@@ -124,6 +124,10 @@
   grid-row: 2;
   min-height: 0;
   overflow-y: auto;
+  /* Le retrait appartient au **conteneur**, pas à chaque écran : c'est la règle de cette passe
+     (demande du 2026-11-06). Un écran qui veut tenir compte du bord lit cette place, il ne la recrée
+     pas — sinon deux écrans finissent avec deux marges différentes. */
+  padding: var(--space-8) var(--space-6);
   /* Le contenu est une **surface posée** sur le rail : ses deux coins gauches s'arrondissent, et
      c'est la couleur du parent (`--bg-rail`) qui apparaît dessous. Sans ce fond, l'arrondi ne se
      verrait pas — deux surfaces de même couleur ne montrent pas de joint. */
@@ -133,12 +137,13 @@
 }
 
 /* Le cadre de lecture, appliqué à l'enfant direct : l'écran n'a rien à poser lui-même. `min-height`
-   à 100 % laisse un écran court se centrer verticalement au lieu de flotter en haut de la fenêtre. */
+   à 100 % laisse un écran court se centrer verticalement au lieu de flotter en haut de la fenêtre.
+   Le padding vit sur `.app-content` désormais ; l'enfant n'en porte plus. */
 .app-content > * {
   max-width: var(--measure);
   min-height: 100%;
   margin: 0 auto;
-  padding: var(--space-8) var(--space-6);
+  padding: 0;
 }
 
 .app-footer {
