@@ -5,16 +5,20 @@ import { createSignal } from "solid-js"
  *
  * La largeur était figée à `68ch` : valeur juste pour de la prose, fausse pour un tableau large, une
  * trace d'outil ou deux blocs comparés. Un seul bord réglable ne suffisait pas : on veut aussi pousser
- * le bloc vers la droite pour lire à côté du rail, ou le rétrécir par la gauche. Le bloc est donc
- * décrit par **deux nombres** — le décalage à gauche et la largeur — et chaque poignée en déplace un
- * (demande du 2026-11-06, corrigée le même jour : « extensible de gauche comme de droite »).
+ * le bloc vers la droite pour lire à côté du rail, ou le rétrécir par la gauche (demande du 2026-11-06).
+ *
+ * **Le calcul se fait au déplacement, pas à la position.** Une première version prenait la position du
+ * pointeur dans le repère du bloc : comme le bloc était centré par la grille du fil, chaque pixel gagné
+ * déplaçait les deux bords, le pointeur décrochait et le glissement ne suivait plus rien. Au delta, le
+ * bord saisi suit le pointeur quel que soit l'alignement.
+ *
+ * Deuxième défaut corrigé le même jour : les poignées vivaient **dans** le corps défilant, donc elles
+ * défilaient avec le contenu et n'étaient atteignables qu'en haut du fil (`rect.top` mesuré à
+ * `-3574`). Elles sont maintenant frères du corps, dans la grille du fil.
  *
  * Mesures en **pixels** : une poignée qu'on glisse parle en pixels, et reconvertir en `ch` à chaque
  * mouvement ferait dépendre la largeur de la police. `68ch` reste le défaut, donc le CSS garde la
  * valeur de départ et le réglage ne fait que la remplacer.
- *
- * La mécanique vit ici et non dans `Thread.tsx` : celui-ci dépassait le plafond de 250 lignes du
- * contrat de structure, et un réglage de largeur n'a rien à voir avec le rendu d'un message.
  */
 const KEY = "webui:thread-box"
 
@@ -60,22 +64,13 @@ export function useThreadWidth(room: () => number) {
   const [box, setBox] = createSignal<ThreadBox | undefined>(readThreadBox())
   const [dragging, setDragging] = createSignal<"left" | "right" | undefined>()
 
-  /** Les dimensions effectives : celles du réglage, ou celles que la feuille de style applique. */
-  const current = (column?: HTMLElement): ThreadBox => {
-    const saved = box()
-    if (saved) return saved
-    const rect = column?.getBoundingClientRect()
-    return { left: 0, width: rect?.width ?? Math.min(room(), 640) }
-  }
-
-  /** Borner la largeur à la place réellement disponible, sans jamais écraser sous `THREAD_MIN`. */
   const clamp = (next: ThreadBox): ThreadBox => {
-    const left = Math.max(0, Math.min(next.left, room() - THREAD_MIN))
+    const left = Math.max(0, Math.min(next.left, Math.max(0, room() - THREAD_MIN)))
     const width = Math.max(THREAD_MIN, Math.min(next.width, room() - left))
     return { left: Math.round(left), width: Math.round(width) }
   }
 
-  const apply = (next: ThreadBox) => {
+  const commit = (next: ThreadBox) => {
     const bounded = clamp(next)
     setBox(bounded)
     return bounded
@@ -94,25 +89,33 @@ export function useThreadWidth(room: () => number) {
   }
 
   /**
-   * Un glissement. Chaque bord ne déplace qu'un nombre : à droite la largeur, à gauche le décalage —
-   * et quand on pousse la gauche, le bord droit reste où il est, sinon le bloc glisserait au lieu de
-   * s'étendre. `setPointerCapture` garde le mouvement sur la poignée même quand le curseur la quitte.
+   * Un glissement, mesuré **au déplacement** : on retient la géométrie du bloc au moment où l'on saisit,
+   * puis on l'ajuste de ce que le pointeur a parcouru. Le bord gauche garde le bord droit en place,
+   * l'inverse pour le droit — c'est ce qu'on attend d'un cadre qu'on étire.
    */
-  const startResize = (event: PointerEvent & { currentTarget: HTMLElement }, side: "left" | "right") => {
+  const startResize = (
+    event: PointerEvent & { currentTarget: HTMLElement },
+    side: "left" | "right",
+    element?: HTMLElement | null,
+  ) => {
+    const target = element ?? undefined
+    if (!target) return
     event.preventDefault()
     const handle = event.currentTarget
-    const column = handle.parentElement
-    const origin = column?.getBoundingClientRect()
-    const base = current(column ?? undefined)
-    const startX = origin?.left ?? 0
-    const rightEdge = base.left + base.width
+    const rect = target.getBoundingClientRect()
+    const startX = event.clientX
+    const startWidth = Math.round(rect.width)
+    const startLeft = box()?.left ?? 0
     handle.setPointerCapture(event.pointerId)
     setDragging(side)
 
     const move = (moveEvent: PointerEvent) => {
-      const x = Math.round(moveEvent.clientX - startX)
-      if (side === "right") apply({ left: base.left, width: x - base.left })
-      else apply({ left: Math.max(0, Math.min(x, rightEdge - THREAD_MIN)), width: rightEdge - Math.min(x, rightEdge - THREAD_MIN) })
+      const delta = Math.round(moveEvent.clientX - startX)
+      if (side === "right") commit({ left: startLeft, width: startWidth + delta })
+      else {
+        const width = startWidth - delta
+        commit({ left: Math.max(0, startLeft + delta), width })
+      }
     }
     const stop = () => {
       setDragging(undefined)
@@ -128,13 +131,14 @@ export function useThreadWidth(room: () => number) {
   }
 
   /** Les flèches, pour qui n'a pas de souris précise : même bornes, même persistance. */
-  const nudge = (side: "left" | "right", direction: 1 | -1, column?: HTMLElement) => {
-    const base = current(column)
+  const nudge = (side: "left" | "right", direction: 1 | -1, element?: HTMLElement | null) => {
+    const measured = element?.getBoundingClientRect().width
+    const base = box() ?? { left: 0, width: Math.round(measured ?? room()) }
     const next =
       side === "right"
         ? { left: base.left, width: base.width + direction * STEP }
-        : { left: base.left + direction * STEP, width: base.width - direction * STEP }
-    saveThreadBox(apply(next))
+        : { left: Math.max(0, base.left + direction * STEP), width: base.width - direction * STEP }
+    saveThreadBox(commit(next))
   }
 
   return { box, dragging, style, startResize, reset, nudge }

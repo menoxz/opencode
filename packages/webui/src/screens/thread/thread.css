@@ -84,17 +84,28 @@
 
 /* ---- corps défilant ---- */
 
-.thread-body {
+/* Le cadre du bloc : il porte la géométrie (largeur, décalage) et **ne défile pas**, ce qui permet aux
+   poignées d'occuper toute la hauteur. Le corps, lui, défile à l'intérieur.
+   Une bande de bord posée directement dans le grid n'avait aucune hauteur (`h: 0` mesuré) : une piste
+   `1fr` ne donne pas de hauteur résolue à un enfant vide, et il n'y avait donc rien à saisir. */
+.thread-stage {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  /* C'est **lui** le bloc réglable — pas un enfant de plus. Sa largeur et son décalage viennent du
-     réglage, et son padding sépare ses bords de son contenu : sans ce retrait, le texte touchait la
-     limite et la poignée, donc la limite *était* le texte (demande du 2026-11-06). */
+  justify-self: start;
   width: var(--thread-copy);
   max-width: 100%;
   transform: translateX(var(--thread-left, 0px));
+  min-height: 0;
+}
+
+.thread-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-5);
+  /* Le padding sépare les bords du bloc de son texte : sans lui, la limite *était* le texte. */
   padding: var(--space-2) var(--space-6) var(--space-5);
   min-height: 0;
   overflow-y: auto;
@@ -103,16 +114,20 @@
   overflow-x: hidden;
 }
 
-/* La poignée : 12 px de large au bord droit de la colonne. Invisible au repos, elle se signale au
-   survol et au clavier — le silence au repos reste tenu (ADR-013 §1), et rien n'est caché. */
+/* La poignée occupe la **rangée du corps** dans la grille du fil, et se place sur le bord réglable :
+   8 px de large, invisibles au repos. Elle ne vit pas dans le corps défilant — sinon elle défilait avec
+   le contenu et n'était atteignable qu'en haut du fil (mesuré : `rect.top = -3574`). */
+/* La poignée occupe toute la hauteur du cadre, collée au bord réglable : 8 px de large, invisible au
+   repos. Absolue **dans le cadre non défilant** — posée dans le grid ou dans le corps défilant, elle
+   n'avait aucune hauteur exploitable (mesuré : `h: 0`). */
 .thread-resize {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 0;
   width: var(--space-3);
   cursor: col-resize;
   touch-action: none;
+  z-index: 2;
 }
 
 .thread-resize::after {
@@ -131,10 +146,14 @@
   background: var(--line-2);
 }
 
-/* Le bord gauche : même bande, de l'autre côté. Elle déplace le bloc, l'autre l'étire. */
+/* Chaque bande est collée à son bord du cadre : plus de calcul de marge, la géométrie du cadre fait foi
+   (le cadre porte déjà la largeur et le décalage). */
 .thread-resize-left {
   left: 0;
-  right: auto;
+}
+
+.thread-resize:not(.thread-resize-left) {
+  right: 0;
 }
 
 .thread-note {

@@ -45,7 +45,11 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
    */
   // La borne est la place que le fil laisse à son corps — pas la largeur du corps lui-même, qui est
   // justement ce qu'on règle (une borne sur soi-même ne laisse aucune marge de manœuvre).
-  const threadWidth = useThreadWidth(() => body?.parentElement?.clientWidth ?? window.innerWidth)
+  // La borne est la place que le fil laisse à son bloc : `body.parentElement` est le cadre (dont la
+  // largeur est justement ce qu'on règle — s'y borner interdisait de s'agrandir), son parent est le fil.
+  const threadWidth = useThreadWidth(
+    () => body?.parentElement?.parentElement?.clientWidth ?? window.innerWidth,
+  )
 
   const turns = () => threadTurns(Object.values(state().messages).length ? ordered(state()) : [])
   const ordered = (current: ChatState) =>
@@ -150,7 +154,8 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         }}
       />
 
-      <div class="thread-body" ref={body}>
+      <div class="thread-stage">
+        <div class="thread-body" ref={body}>
         <Show when={failure()}>
           <p class="thread-error">{failure()}</p>
         </Show>
@@ -171,20 +176,24 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
           {(request) => <PermissionCard request={request} onReply={resolvePermission} />}
         </For>
 
-          <ThreadGrip
-            side="left"
-            dragging={threadWidth.dragging()}
-            onDrag={threadWidth.startResize}
-            onReset={threadWidth.reset}
-            onNudge={threadWidth.nudge}
-          />
-          <ThreadGrip
-            side="right"
-            dragging={threadWidth.dragging()}
-            onDrag={threadWidth.startResize}
-            onReset={threadWidth.reset}
-            onNudge={threadWidth.nudge}
-          />
+      </div>
+
+      {/* Les poignées vivent **hors** du corps : dans le corps défilant, elles défilaient avec le
+          contenu et n'étaient atteignables qu'en haut du fil (`rect.top` mesuré à -3574). */}
+      <ThreadGrip
+        side="left"
+        dragging={threadWidth.dragging()}
+        onDrag={(event, side) => threadWidth.startResize(event, side, body)}
+        onReset={threadWidth.reset}
+        onNudge={(side, direction) => threadWidth.nudge(side, direction, body)}
+      />
+      <ThreadGrip
+        side="right"
+        dragging={threadWidth.dragging()}
+        onDrag={(event, side) => threadWidth.startResize(event, side, body)}
+        onReset={threadWidth.reset}
+        onNudge={(side, direction) => threadWidth.nudge(side, direction, body)}
+      />
       </div>
 
       <Composer
