@@ -1,8 +1,8 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
-import { Icon } from "../../../ui/icons"
+import { Icon } from "../icons"
 import { SearchField } from "./SearchField"
-import { usePopover } from "../../../ui/popover"
-import type { AgentSummary } from "../../../transport/agents"
+import { usePopover } from "../popover"
+import type { AgentSummary } from "../../transport/agents"
 
 /**
  * `AgentPicker` — choisir l'agent qui recevra le message, **avec recherche**.

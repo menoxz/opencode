@@ -4,7 +4,7 @@ import type { CommandView } from "../../transport/commands"
 import type { ProviderListing } from "../../transport/providers"
 import type { ModelChoice } from "../../transport/config"
 import { welcomeCopy } from "./model"
-import { StartComposer, type StartPayload } from "./parts/StartComposer"
+import { Composer, type StartPayload } from "../../ui/composer/Composer"
 import { Welcome } from "./parts/Welcome"
 
 /**
@@ -43,7 +43,7 @@ export function Home(props: {
   return (
     <section class="home">
       <Welcome title={copy.title} version={props.version} />
-      <StartComposer
+      <Composer
         agents={props.agents}
         providers={props.providers}
         providersLoading={props.providersLoading}

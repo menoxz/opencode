@@ -10,15 +10,6 @@
  * pour en ouvrir une, et que rien ne part sans qu'on écrive.
  */
 
-export type WelcomeCopy = {
-  title: string
-  /**
-   * Le texte d'invite du champ. Il porte l'explication que l'ancien écran mettait dans un paragraphe :
-   * `@` pour un dossier, `/` pour une commande. Dit à l'endroit où le geste se fait, il n'y a plus rien
-   * à lire avant d'écrire.
-   */
-  placeholder: string
-}
 
 /**
  * Les mots qui n'ont rien à faire à l'écran : vocabulaire interne du harnais, ou identifiants de
@@ -41,15 +32,10 @@ export const INTERNAL_WORDS = [
   "sdk",
 ] as const
 
-export function welcomeCopy(): WelcomeCopy {
-  return {
-    title: "What do you want to build?",
-    placeholder: "Describe what you want to build. / commands, @ files or sessions",
-  }
-}
 
 /** Vrai si le texte contient un mot interne, en mot entier et sans casse. */
 export function hasInternalWord(text: string): boolean {
   const words = text.toLowerCase().match(/[a-z_]+/g) ?? []
   return words.some((word) => (INTERNAL_WORDS as readonly string[]).includes(word))
 }
+export { welcomeCopy, type WelcomeCopy } from "../../ui/composer/copy"

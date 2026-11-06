@@ -1,4 +1,4 @@
-import { Icon } from "../../../ui/icons"
+import { Icon } from "../icons"
 
 /**
  * `SearchField` — le champ de recherche des menus, avec sa loupe **dans** le champ.

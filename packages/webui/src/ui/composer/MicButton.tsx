@@ -1,5 +1,5 @@
 import { Show, createSignal, onCleanup } from "solid-js"
-import { Icon } from "../../../ui/icons"
+import { Icon } from "../icons"
 
 type Recognition = {
   lang: string

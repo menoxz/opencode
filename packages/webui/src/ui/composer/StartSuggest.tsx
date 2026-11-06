@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js"
-import { Icon } from "../../../ui/icons"
-import { iconForFile } from "../../../ui/file-icon"
-import { fileTone } from "../../../domain/glyph"
-import type { CommandGroup } from "../../../transport/commands"
+import { Icon } from "../icons"
+import { iconForFile } from "../file-icon"
+import { fileTone } from "../../domain/glyph"
+import type { CommandGroup } from "../../transport/commands"
 
 /** Une entrée du dossier de travail — assez pour l'afficher, rien de plus. */
 export type SuggestEntry = { name: string; path: string }

@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from "solid-js"
-import { Icon } from "../../../ui/icons"
+import { Icon } from "../icons"
 import { SearchField } from "./SearchField"
-import { usePopover } from "../../../ui/popover"
+import { usePopover } from "../popover"
 
 /**
  * `WorkspacePicker` — la pastille qui dit **dans quel dossier** la demande part, et permet d'en changer.

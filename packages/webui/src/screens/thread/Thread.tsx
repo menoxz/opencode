@@ -1,13 +1,15 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
+import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { threadTurns } from "../../domain/thread"
 import type { ChatState } from "../../domain/stream"
 import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
-import { listFolders } from "../../transport/folder"
+import { listFileNodes } from "../../transport/files"
 import { listAgents, type AgentSummary } from "../../transport/agents"
-import { messageParts, type Attachment } from "../../domain/attachments"
+import { listCommands } from "../../transport/commands"
+import { listProviders } from "../../transport/providers"
+import { messageParts } from "../../domain/attachments"
 import { listPermissions, listQuestions, rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
 import { chatState, hydrateChat, patchChat, subscribeChat } from "../../shell/live"
-import { Composer } from "./parts/Composer"
+import { Composer, type StartPayload } from "../../ui/composer/Composer"
 import { PermissionCard } from "./parts/PermissionCard"
 import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
@@ -34,7 +36,12 @@ import { useThreadWidth } from "./width"
 export function Thread(props: { sessionId: string; title?: string; onBack: () => void }) {
   const [state, setState] = createSignal<ChatState>(chatState(props.sessionId))
   const [agents, setAgents] = createSignal<AgentSummary[]>([])
-  const [agent, setAgent] = createSignal<string>()
+  // Le compositeur partage avec l accueil charge ses listes : commandes (/), entrees du dossier (@),
+  // fournisseurs connectes (modele). Sans elles il serait complet de forme et vide de contenu.
+  const [commands] = createResource(() => listCommands())
+  const [folders] = createResource(() => listFileNodes("."))
+  const [providers] = createResource(() => listProviders())
+
   const [failure, setFailure] = createSignal<string>()
   let body: HTMLDivElement | undefined
 
@@ -94,27 +101,20 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       .catch(() => setAgents([]))
   })
 
-  const send = async (text: string, attachments: Attachment[]): Promise<boolean> => {
+  /** Le compositeur partage remet son contenu complet : texte, pieces jointes, agent et modele. */
+  const send = async (payload: StartPayload): Promise<void> => {
     setFailure()
     try {
-      await sendPrompt(props.sessionId, messageParts(text, attachments), { agent: agent() })
+      await sendPrompt(props.sessionId, messageParts(payload.text, payload.attachments), {
+        agent: payload.agent,
+        model: payload.model,
+      })
       scrollToEnd()
-      return true
     } catch (cause) {
       setFailure(`Could not send — ${message(cause)}`)
-      return false
     }
   }
 
-  /**
-   * La complétion `@` lit **le dossier de travail du serveur** (`GET /folder` sans chemin rend la
-   * racine). Une seule lecture, mise en cache par le composeur : ouvrir la liste à chaque frappe
-   * demanderait une requête par caractère.
-   */
-  const loadMentions = async () => {
-    const listing = await listFolders()
-    return listing.entries
-  }
 
   const stop = () => {
     void abortSession(props.sessionId).catch((cause: unknown) => setFailure(`Could not stop — ${message(cause)}`))
@@ -199,9 +199,12 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       <Composer
         busy={busy()}
         agents={agents()}
-        agent={agent()}
-        onAgent={setAgent}
-        loadMentions={loadMentions}
+        providers={providers()}
+        providersLoading={providers.loading}
+        commands={commands() ?? []}
+        folders={folders() ?? []}
+        workspaces={[]}
+        onScope={() => {}}
         onSend={send}
         onStop={stop}
       />

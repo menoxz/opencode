@@ -1,11 +1,11 @@
 import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
-import type { AgentSummary } from "../../../transport/agents"
-import type { ProviderListing } from "../../../transport/providers"
-import type { ModelChoice } from "../../../transport/config"
-import { addAttachments, citedAttachments, mimeOf, rejectAttachment, type Attachment } from "../../../domain/attachments"
-import { applyMention, filterMentions, mentionState } from "../../../domain/mention"
-import { commandGroups, commandMatches, type CommandView } from "../../../transport/commands"
-import { welcomeCopy } from "../model"
+import type { AgentSummary } from "../../transport/agents"
+import type { ProviderListing } from "../../transport/providers"
+import type { ModelChoice } from "../../transport/config"
+import { addAttachments, citedAttachments, mimeOf, rejectAttachment, type Attachment } from "../../domain/attachments"
+import { applyMention, filterMentions, mentionState } from "../../domain/mention"
+import { commandGroups, commandMatches, type CommandView } from "../../transport/commands"
+import { welcomeCopy } from "./copy"
 import { AgentPicker } from "./AgentPicker"
 import { StartBar } from "./StartBar"
 import { StartField, type StartFieldApi } from "./StartField"
@@ -23,7 +23,7 @@ export type StartPayload = {
  * StartComposer — contexte, saisie, pièces jointes, envoi, dans **un seul cadre** : pastilles
  * au-dessus (workspace, agent), puis le champ et sa barre (+, modèle, micro, envoi rond).
  */
-export function StartComposer(props: {
+export function Composer(props: {
   agents: AgentSummary[]
   providers?: ProviderListing
   providersLoading?: boolean

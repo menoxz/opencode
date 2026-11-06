@@ -1,10 +1,10 @@
 import { createEffect, onMount } from "solid-js"
 import { render } from "solid-js/web"
-import { serializeField, splitField, type FieldNode } from "../../../domain/field"
-import { fileTone } from "../../../domain/glyph"
-import { Icon } from "../../../ui/icons"
-import { iconForFile } from "../../../ui/file-icon"
-import type { Attachment } from "../../../domain/attachments"
+import { serializeField, splitField, type FieldNode } from "../../domain/field"
+import { fileTone } from "../../domain/glyph"
+import { Icon } from "../icons"
+import { iconForFile } from "../file-icon"
+import type { Attachment } from "../../domain/attachments"
 
 /** Ce que la barre et le compositeur peuvent demander au champ, sans connaître son DOM. */
 export type StartFieldApi = {

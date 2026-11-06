@@ -1,7 +1,7 @@
 import { Show } from "solid-js"
-import { Icon } from "../../../ui/icons"
-import type { ProviderListing } from "../../../transport/providers"
-import type { ModelChoice } from "../../../transport/config"
+import { Icon } from "../icons"
+import type { ProviderListing } from "../../transport/providers"
+import type { ModelChoice } from "../../transport/config"
 import { MicButton } from "./MicButton"
 import { ModelPicker } from "./ModelPicker"
 

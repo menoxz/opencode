@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { render } from "solid-js/web"
 import { Turn } from "./parts/Turn"
-import { Composer } from "./parts/Composer"
 import { QuestionCard } from "./parts/QuestionCard"
 import { PermissionCard } from "./parts/PermissionCard"
 import type { StreamMessage } from "../../domain/stream"
@@ -124,46 +123,6 @@ describe("Turn — les états d'exécution", () => {
     expect(details.open).toBe(false)
     expect(details.querySelector(".turn-reasoning-head")?.textContent).toBe("Reasoning · 31 characters")
     expect(details.querySelector(".turn-reasoning-body")?.textContent).toBe("il faut d'abord lire le fichier")
-    dispose()
-  })
-})
-
-describe("Composer", () => {
-  test("pendant un tour, « Send » cède la place à « Stop », et le clic arrête", () => {
-    const onStop = vi.fn()
-    const { root, dispose } = mount(() => (
-      <Composer busy agents={[]} onAgent={vi.fn()} onSend={vi.fn()} onStop={onStop} />
-    ))
-
-    const buttons = [...root.querySelectorAll("button")].map((node) => node.textContent?.trim())
-    expect(buttons).toContain("Stop")
-    expect(buttons).not.toContain("Send")
-
-    ;(root.querySelector(".ui-button") as HTMLButtonElement).click()
-    expect(onStop).toHaveBeenCalledTimes(1)
-    dispose()
-  })
-
-  test("le choix de l'agent est un rang de boutons, et le défaut est sélectionné", () => {
-    const onAgent = vi.fn()
-    const { root, dispose } = mount(() => (
-      <Composer
-        agents={[
-          { name: "build", description: "d", mode: "primary" },
-          { name: "plan", description: "d", mode: "primary" },
-        ]}
-        onAgent={onAgent}
-        onSend={vi.fn()}
-        onStop={vi.fn()}
-      />
-    ))
-
-    const chips = [...root.querySelectorAll(".composer-agent")]
-    expect(chips.map((node) => node.textContent)).toEqual(["Default agent", "build", "plan"])
-    expect(chips[0].getAttribute("aria-pressed")).toBe("true")
-
-    ;(chips[1] as HTMLButtonElement).click()
-    expect(onAgent).toHaveBeenCalledWith("build")
     dispose()
   })
 })

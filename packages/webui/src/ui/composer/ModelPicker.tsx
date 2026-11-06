@@ -1,9 +1,9 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js"
-import { Icon } from "../../../ui/icons"
+import { Icon } from "../icons"
 import { SearchField } from "./SearchField"
-import { usePopover } from "../../../ui/popover"
-import type { ProviderListing } from "../../../transport/providers"
-import type { ModelChoice } from "../../../transport/config"
+import { usePopover } from "../popover"
+import type { ProviderListing } from "../../transport/providers"
+import type { ModelChoice } from "../../transport/config"
 
 /**
  * `ModelPicker` — choisir le modèle, groupé par fournisseur, avec recherche.
