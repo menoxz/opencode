@@ -17,6 +17,16 @@
   --composer-h: 64px;
 }
 
+/* Le fil n'est pas un texte : il porte des tableaux, des traces d'outil et des blocs de code côte à
+   côte. Le cadre de lecture général (`--measure`, sur `.app-content > *`) le bridait à la largeur d'une
+   colonne de prose, donc élargir le bloc ne servait à rien au-delà. Le fil prend donc **toute la zone
+   applicative**, et c'est lui qui porte son padding — un cadre de lecture n'a pas de sens ici, c'est le
+   bloc réglable qui décide de sa largeur (demande du 2026-11-06). */
+.app-content > .thread {
+  max-width: none;
+  padding: var(--space-6) var(--space-6) 0;
+}
+
 .thread {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto auto;

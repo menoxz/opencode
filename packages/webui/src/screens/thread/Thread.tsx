@@ -43,7 +43,9 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
    * l'autre. La mécanique vit dans `width.ts` — ce fichier dépassait le plafond de 250 lignes, et un
    * réglage de largeur n'a rien à voir avec le rendu d'un message.
    */
-  const threadWidth = useThreadWidth(() => window.innerWidth)
+  // La borne est la zone utile du fil, donc toute la largeur de la zone applicative moins son padding :
+  // élargir au-delà n'a pas de sens, et s'arrêter à la largeur du corps bridait tout (mesuré le 2026-11-06).
+  const threadWidth = useThreadWidth(() => body?.clientWidth ?? window.innerWidth)
 
   const turns = () => threadTurns(Object.values(state().messages).length ? ordered(state()) : [])
   const ordered = (current: ChatState) =>
