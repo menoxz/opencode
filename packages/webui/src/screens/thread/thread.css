@@ -162,11 +162,10 @@
   opacity: 0.5;
 }
 
-/* Au survol, au focus et pendant le glissement, la lueur s'affirme **sans éblouir** : même teinte, un
-   cran plus dense. Un `--text-3` à pleine opacité faisait une barre blanche sur toute la hauteur — trop
-   fort pour un bord qu'on effleure (constaté le 2026-11-06). Pas de transition : le fil n'anime rien. */
-.thread-resize:hover::before,
-.thread-resize:hover::after,
+/* Au focus clavier et pendant le glissement, la lueur s'affirme **sans éblouir** : même teinte, un cran
+   plus dense. Le survol, lui, ne change plus rien (demande du 2026-11-06) : effleurer un bord n'est pas
+   une action, et faire réagir une bande invisible faisait clignoter le fil au passage de la souris.
+   Pas de transition : le fil n'anime rien. */
 .thread-resize:focus-visible::before,
 .thread-resize:focus-visible::after,
 .thread-resize[data-dragging="true"]::before,
@@ -180,13 +179,11 @@
   );
 }
 
-.thread-resize:hover::before,
 .thread-resize:focus-visible::before,
 .thread-resize[data-dragging="true"]::before {
   opacity: 0.7;
 }
 
-.thread-resize:hover::after,
 .thread-resize:focus-visible::after,
 .thread-resize[data-dragging="true"]::after {
   opacity: 0.85;
