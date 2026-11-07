@@ -144,17 +144,28 @@
 
 /* ---- raisonnement replié ----
 
-   Utile, jamais au repos : une ligne au repos, le texte au dépliage. Il ne prend donc pas la place de
-   la réponse, et il reste vérifiable quand un agent semble avoir inventé une contrainte. */
+   Un repère d'exécution, pas un filet : il marque le début de chaque appel d'outil, donc il se lit
+   comme une ligne d'étape (icône propre, état, durée, taille), le texte restant replié.
+
+   Pas de bordure gauche (demande du 2026-11-07) : le trait dessinait un filet de citation autour d'un
+   contenu qui n'est pas une citation, et décalait la ligne de `--space-4` par rapport aux étapes.
+   La ligne s'aligne donc exactement comme une exécution.
+
+   Le libellé est en `--text-1`, le ton du texte primaire : c'est le nom de ce que fait l'agent, pas
+   une métadonnée. Les mesures (état, durée, taille) restent en retrait. */
 
 .turn-reasoning {
-  border-left: 2px solid var(--line-2);
-  padding-left: var(--space-4);
+  border-radius: var(--radius-control);
 }
 
 .turn-reasoning-head {
-  color: var(--text-3);
-  font-size: var(--fs-meta);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-h);
+  padding: 0 var(--space-2);
+  color: var(--text-1);
+  font-size: var(--fs-note);
   list-style: none;
   cursor: pointer;
 }
@@ -164,11 +175,42 @@
 }
 
 .turn-reasoning-head:hover {
+  background: var(--wash-2);
+}
+
+.turn-reasoning-label {
+  flex: 0 0 auto;
+  color: var(--text-1);
+}
+
+.turn-reasoning-state {
+  flex: 0 0 auto;
   color: var(--text-2);
+  font-size: var(--fs-meta);
+}
+
+/* Un raisonnement en cours se lit au mot et à l'icône, jamais à une couleur d'accent : le rouge reste
+   réservé à l'erreur (ADR-013 §1). */
+.turn-reasoning.is-running .turn-reasoning-state {
+  color: var(--text-1);
+}
+
+.turn-reasoning-time,
+.turn-reasoning-size {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.turn-reasoning-size {
+  margin-left: auto;
 }
 
 .turn-reasoning-body {
-  margin: var(--space-2) 0 0;
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3);
   color: var(--text-3);
   font-size: var(--fs-note);
   line-height: var(--lh-prose);
