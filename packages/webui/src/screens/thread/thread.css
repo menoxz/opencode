@@ -356,3 +356,106 @@
   }
 }
 
+
+/* ---- contenu markdown d'un message ----
+
+   `ui/Markdown` ne portait aucun style : les classes `.md-*` existaient dans le composant et nulle part
+   dans une feuille. Montees ici, elles prennent les jetons de l'ecran. Chaque regle reste sur un jeton :
+   marge, taille, couleur, rayon. Aucune couleur d'accent — l'accent est reserve a l'erreur (ADR-013). */
+
+.md {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.md-p {
+  margin: 0;
+  /* `pre-wrap` : les retours a la ligne du modele sont du contenu, pas de la mise en forme perdue. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-h {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+}
+
+.md-pre {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  color: var(--text-2);
+  background: var(--wash-3);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+.md-pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.md-code {
+  padding: 0 var(--space-1);
+  background: var(--wash-3);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+}
+
+.md-list {
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.md-list li + li {
+  margin-top: var(--space-1);
+}
+
+.md-quote {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--text-2);
+  border-left: 1px solid var(--line-2);
+}
+
+.md-rule {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+}
+
+.md-link {
+  color: var(--text-1);
+  text-decoration: underline;
+}
+
+.md-attach {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-1);
+  vertical-align: middle;
+  color: var(--text-2);
+  background: var(--wash-3);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.md-attach svg {
+  color: var(--glyph-file);
+}
+
+.md-attach-name {
+  max-width: var(--attach-name-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

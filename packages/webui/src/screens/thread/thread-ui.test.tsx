@@ -3,6 +3,7 @@ import { render } from "solid-js/web"
 import { Turn } from "./parts/Turn"
 import { QuestionCard } from "./parts/QuestionCard"
 import { PermissionCard } from "./parts/PermissionCard"
+import { TurnText } from "./parts/TurnText"
 import type { StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
 
@@ -14,6 +15,40 @@ import { threadTurns } from "../../domain/thread"
  * pas une course d'événements réseau. Ce qu'ils ne prouvent pas — la connexion réelle, la reconnexion,
  * le rendu à l'échelle — est relevé sur la page, et le rapport le dit.
  */
+
+/** Un paragraphe de prose, un bloc de code et une liste : les trois formes qu'un message prend le plus. */
+const RICH = ["Introduction.", "", "```ts", "const a = 1", "```", "", "- un", "- deux", "- trois"].join("\n")
+
+describe("TurnText", () => {
+  test("le texte passe par le parseur : paragraphe, bloc de code, liste", () => {
+    const { root, dispose } = mount(() => <TurnText text={RICH} role="assistant" />)
+    expect(root.querySelectorAll(".md-p").length).toBe(1)
+    expect(root.querySelector(".md-pre")?.getAttribute("data-lang")).toBe("ts")
+    expect(root.querySelectorAll(".md-list li").length).toBe(3)
+    dispose()
+  })
+
+  test("le role est porte par le DOM, pas seulement par la classe du parent", () => {
+    const { root, dispose } = mount(() => <TurnText text="bonjour" role="user" />)
+    expect(root.querySelector(".turn-text")?.getAttribute("data-role")).toBe("user")
+    dispose()
+  })
+
+  test("une piece jointe citee devient une pastille inerte", () => {
+    const { root, dispose } = mount(() => <TurnText text="voir [[photo.png]] ici" role="user" />)
+    expect(root.querySelectorAll(".md-attach").length).toBe(1)
+    expect(root.querySelector(".md-attach-name")?.textContent).toBe("photo.png")
+    expect(root.querySelector(".md-attach a")).toBeNull()
+    dispose()
+  })
+
+  test("le balisage saisi reste du texte : aucun noeud n est interprete", () => {
+    const { root, dispose } = mount(() => <TurnText text={'<img src=x onerror="alert(1)">'} role="assistant" />)
+    expect(root.querySelectorAll("img").length).toBe(0)
+    expect(root.textContent).toContain("<img")
+    dispose()
+  })
+})
 
 function mount(node: () => unknown) {
   const root = document.createElement("div")

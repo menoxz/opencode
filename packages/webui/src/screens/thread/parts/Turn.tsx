@@ -2,6 +2,7 @@ import { For, Show } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { streamCopy, threadCopy } from "../model"
 import { StepLine } from "./StepLine"
+import { TurnText } from "./TurnText"
 
 /**
  * `Turn` — un message du fil : qui parle, ce qui a été exécuté, et le texte.
@@ -35,7 +36,7 @@ export function Turn(props: { turn: ThreadTurn }) {
       </Show>
 
       <Show when={props.turn.text}>
-        <p class="turn-text">{props.turn.text}</p>
+        <TurnText text={props.turn.text} role={props.turn.role} />
       </Show>
 
       <Show when={props.turn.reasoning}>
