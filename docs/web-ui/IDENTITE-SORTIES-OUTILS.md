@@ -59,9 +59,12 @@ tranche les désaccords ensuite : une donnée qui ne sert aucune de ces question
 - **Identité visuelle** : ce qui rend la sortie reconnaissable en un dixième de seconde, sans lire.
 
 ### 2.3 États
-Parmi les quatre existants, plus deux cas limites à nommer quand ils s'appliquent :
-`queued` · `running` · `done` · `failed` · **`denied`** (permission refusée) · **`empty`** (sortie vide,
-qui n'est pas un échec).
+**Quatre états, et quatre seulement** : `pending` · `running` · `executed` · `failed` dans
+`domain/stream.ts:14`, rendus `queued` · `running` · `done` · `failed` par
+`screens/thread/model.ts:80-85`. Il n'existe **ni** `denied` **ni** `empty` : un refus de permission
+arrive en `failed` avec le message du harnais, une sortie vide arrive en `executed` avec le texte de
+l'outil (« No files found »). Une fiche qui inventerait ces deux états mentirait sur le code —
+constaté le 2026-11-07 en rédigeant `sorties/lecture.md`.
 
 ### 2.4 Donnée en entrée
 Ce que l'agent a demandé, tel qu'il s'affiche dans le bloc « Input » : les champs réels de l'outil, pas
