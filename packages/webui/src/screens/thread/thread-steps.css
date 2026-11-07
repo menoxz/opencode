@@ -159,6 +159,13 @@
   /* Une respiration au-dessus du bloc : il ouvre une séquence d'actions, il ne la prolonge pas
      (demande du 2026-11-07). */
   margin-top: var(--space-4);
+  /* Espace sous le bloc reduit (demande du 2026-11-07, corrigee : c etait le margin bottom, pas le
+     padding). Mesure : le bloc est le **dernier enfant** de son article, `margin-bottom: 0px`,
+     `padding-bottom: 0px`, `spaceInsideTurnBelowBlock: 0` — l espace sous lui n est donc pas une
+     marge, c est le `row-gap` du conteneur des tours (16 px, `.thread-body`). Une marge basse
+     negative le ramene a 8 px **pour ce bloc seulement**, sans resserrer la densite des autres
+     tours. */
+  margin-bottom: calc(-1 * var(--space-3));
   /* Le bloc porte l'orange ; l'icône et le libellé héritent. Les métadonnées gardent leur retrait
      (`--text-2` / `--text-3`) : un état et une durée en orange plein se liraient aussi fort que le
      nom de l'activité, ce qui inverse la hiérarchie. */
