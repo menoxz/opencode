@@ -9,10 +9,14 @@
    distinguent pas par la teinte — et le seul mouvement du fichier est l'anneau de `running`, lié à un
    état qui finit. */
 
+/* Les lignes d'exécution sont **collées** (demande du 2026-11-07) : chacune fait déjà une hauteur de
+   rangée avec son propre retrait interne, donc un `gap` ajoutait un blanc entre des lignes qui forment
+   une suite continue. Le seul espacement conservé est celui du bloc de raisonnement, qui ouvre un
+   paragraphe et non une ligne. */
 .turn-steps {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0;
 }
 
 .step {
@@ -165,7 +169,7 @@
      marge, c est le `row-gap` du conteneur des tours (16 px, `.thread-body`). Une marge basse
      negative le ramene a 8 px **pour ce bloc seulement**, sans resserrer la densite des autres
      tours. */
-  margin-bottom: calc(-1 * var(--space-3));
+  margin-bottom: 0;
   /* Le bloc porte l'orange ; l'icône et le libellé héritent. Les métadonnées gardent leur retrait
      (`--text-2` / `--text-3`) : un état et une durée en orange plein se liraient aussi fort que le
      nom de l'activité, ce qui inverse la hiérarchie. */

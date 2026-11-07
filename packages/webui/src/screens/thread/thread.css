@@ -126,7 +126,11 @@
   flex: 1 1 auto;
   width: 100%;
   min-width: 0;
-  gap: var(--space-5);
+  /* Pas de `gap` entre les tours (demande du 2026-11-07) : un fil d'exécution est une suite de lignes,
+     et l'espacement du conteneur s'ajoutait à celui des lignes — d'où un rythme irrégulier (mesuré :
+     de 2 px à 446 px entre deux lignes voisines). L'espacement appartient désormais aux éléments qui en
+     ont besoin : le texte et le bloc de raisonnement portent leur marge, les lignes d'outil aucune. */
+  gap: 0;
   /* Le padding sépare les bords du bloc de son texte : sans lui, la limite *était* le texte. */
   padding: var(--space-2) var(--space-6) var(--space-5);
   min-height: 0;
@@ -247,7 +251,7 @@
 .turn {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 0;
   max-width: var(--thread-copy);
 }
 
@@ -282,8 +286,10 @@
 }
 
 /* `pre-wrap` : les retours à la ligne du modèle sont du contenu, pas de la mise en forme perdue. */
+/* Le texte, lui, respire : sans le `gap` du conteneur, c'est sa marge qui rythme la lecture. Une
+   réponse n'est pas une ligne d'exécution — elle se lit, elle ne se survole pas (demande du 2026-11-07). */
 .turn-text {
-  margin: 0;
+  margin: var(--space-5) 0;
   color: var(--text-1);
   font-size: var(--fs-base);
   line-height: var(--lh-prose);
