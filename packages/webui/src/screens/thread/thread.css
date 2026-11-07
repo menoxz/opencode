@@ -363,6 +363,25 @@
    dans une feuille. Montees ici, elles prennent les jetons de l'ecran. Chaque regle reste sur un jeton :
    marge, taille, couleur, rayon. Aucune couleur d'accent — l'accent est reserve a l'erreur (ADR-013). */
 
+/* La palette markdown vient du **TUI du harnais** (theme opencode, mode sombre) : les noms sont ceux de
+   ses cles (markdownHeading, markdownCode, markdownLinkText, markdownStrong…), pour qu une correction
+   du theme se transpose ici sans traduction. Ces teintes colorent du **contenu**, pas des actions :
+   l accent reserve a l erreur (ADR-013) reste intact sur les controles. */
+:root {
+  --md-text: #eeeeee;
+  --md-heading: #9d7cd8;
+  --md-link: #fab283;
+  --md-link-text: #56b6c2;
+  --md-code: #7fd88f;
+  --md-quote: #e5c07b;
+  --md-emph: #e5c07b;
+  --md-strong: #f5a742;
+  --md-rule: #808080;
+  --md-list: #fab283;
+  --md-list-enum: #56b6c2;
+  --md-code-block: #eeeeee;
+}
+
 .md {
   display: flex;
   flex-direction: column;
@@ -379,7 +398,7 @@
 
 .md-h {
   margin: 0;
-  color: var(--text-1);
+  color: var(--md-heading);
   font-size: var(--fs-title);
   font-weight: 600;
   line-height: var(--lh-tight);
@@ -387,7 +406,7 @@
 
 .md-pre {
   margin: 0;
-  border-left: 1px solid var(--glyph-code);
+  border-left: 1px solid var(--md-code);
   /* Liseret de la teinte code : le bloc se distingue du texte sans devenir une alerte. */
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
@@ -405,7 +424,7 @@
 }
 
 .md-code {
-  color: var(--glyph-code);
+  color: var(--md-code);
   /* Teinte code : du code se repere avant d etre lu, comme dans les listes de fichiers. */
   padding: 0 var(--space-1);
   background: var(--wash-3);
@@ -419,7 +438,7 @@
 }
 
 .md-list li::marker {
-  color: var(--text-3);
+  color: var(--md-list);
 }
 
 .md-list li + li {
@@ -430,18 +449,18 @@
   margin: 0;
   padding-left: var(--space-4);
   color: var(--text-2);
-  border-left: 1px solid var(--glyph-doc);
+  border-left: 1px solid var(--md-quote);
 }
 
 .md-rule {
   width: 100%;
   margin: 0;
   border: 0;
-  border-top: 1px solid var(--line-2);
+  border-top: 1px solid var(--md-rule);
 }
 
 .md-link {
-  color: var(--glyph-folder);
+  color: var(--md-link-text);
   text-decoration: underline;
 }
 
@@ -466,4 +485,14 @@
   max-width: var(--attach-name-w);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Le gras et l'italique portent une teinte dans le TUI (markdownStrong orange, markdownEmph jaune) : ils
+   se distinguent donc par la couleur autant que par la graisse, ce qui rend une reponse dense lisible. */
+.md strong {
+  color: var(--md-strong);
+}
+
+.md em {
+  color: var(--md-emph);
 }
