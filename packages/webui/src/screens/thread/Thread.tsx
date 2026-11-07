@@ -162,11 +162,10 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
 
   return (
     <div class="thread" style={threadWidth.style()}>
-    <ThreadHead
-      sessionId={props.sessionId}
-      title={props.title}
+      <ThreadHead
+        sessionId={props.sessionId}
+        title={props.title}
         status={state().status}
-        connected={state().connected}
         retry={state().retry}
         onBack={() => props.onBack()}
         onRefresh={() => {

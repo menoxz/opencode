@@ -66,8 +66,6 @@ export type StreamCopy = {
   reasoningThought: string
   /** La taille du brouillon, en caractères. */
   reasoningSize: (chars: number) => string
-  connected: string
-  reconnecting: string
   retrying: string
   stop: string
   stopped: string
@@ -98,8 +96,6 @@ export function streamCopy(): StreamCopy {
     reasoningThinking: "thinking",
     reasoningThought: "thought",
     reasoningSize: (chars) => `${chars} characters`,
-    connected: "Live",
-    reconnecting: "Reconnecting…",
     retrying: "Retrying…",
     stop: "Stop",
     stopped: "Stopped",

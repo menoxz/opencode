@@ -90,8 +90,12 @@
   background: var(--wash-3);
 }
 
+/* `flex: 0 1 auto` et non `1 1 auto` : le titre ne s'étire plus sur toute la ligne d'en-tête. Il le
+   faisait, et rejetait à l'extrémité droite tout ce qui le suit — le bouton du goal atterrissait collé
+   au rafraîchissement au lieu de se lire après le nom de la session (mesuré le 2026-11-07 : 1747 px
+   avant, 611 px après). Il rétrécit toujours quand la place manque, l'ellipse fait le reste. */
 .thread-title {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -602,6 +606,42 @@
      tout padding est explicite, même nul). */
   padding: 0;
   overflow-wrap: anywhere;
+}
+
+/* Le déclencheur du goal : icône **et** libellé, posé juste après le nom de la session (demande du
+   2026-11-07). Sans bordure ni fond au repos : il se lit comme une ligne de contexte, pas comme un
+   champ ; le survol donne le seul retour visuel. `margin-right: auto` le maintient collé au titre et
+   rejette le reste de l'en-tête à droite, quelle que soit la largeur de la fenêtre ; la marge gauche
+   porte la distance au titre (règle d'espacement explicite du 2026-11-07). */
+.goal-trigger {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-6);
+  margin-left: var(--space-3);
+  margin-right: auto;
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.goal-trigger svg {
+  color: var(--text-3);
+}
+
+.goal-trigger:hover {
+  color: var(--text-1);
+  background: var(--wash-2);
+}
+
+.goal-trigger:hover svg {
+  color: var(--text-2);
 }
 
 /* ---- goal : formulaire du contrat d'objectif ----

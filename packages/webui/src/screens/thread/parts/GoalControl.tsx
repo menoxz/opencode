@@ -41,14 +41,18 @@ export function GoalControl(props: { sessionId: string }) {
 
   return (
     <>
+      {/* Le libellé accompagne l'icône (demande du 2026-11-07) : seule, une icône de bouclier ne dit
+          pas qu'elle ouvre un contrat d'objectif. `.thread-icon` est carré (24 × 24), donc le bouton
+          prend sa propre classe, dimensionnée par son contenu. */}
       <button
-        class="thread-icon"
+        class="goal-trigger"
         type="button"
-        aria-label="Goal"
-        title={failure() ?? "Goal"}
+        aria-label="Goal definition"
+        title={failure() ?? "Goal definition"}
         onClick={() => setOpen(true)}
       >
         <Icon name="shield" size={16} />
+        <span>Goal definition</span>
       </button>
 
       <GoalSheet

@@ -64,17 +64,29 @@ describe("nextGoal", () => {
     const next = nextGoal(goal({ anchorUserID: "msg_1" }), { goal: "x", dod: [], outOfScope: [] })
     expect(next.anchorUserID).toBe("msg_1")
   })
+
+  test("le deliverable existant survit a une edition, sans etre edite", () => {
+    // Le modal ne l'affiche plus. L'ecriture ne doit pas pour autant l'effacer : le serveur s'en sert
+    // pour ses regles de cloture (un audit documente, une implementation corrige).
+    const next = nextGoal(goal({ deliverable: "audit" }), { goal: "x", dod: [], outOfScope: [] })
+    expect(next.deliverable).toBe("audit")
+  })
 })
 
 describe("draftFrom", () => {
   test("un contrat existant remplit le brouillon", () => {
-    const draft = draftFrom(goal({ goal: "g", dod: ["a"], outOfScope: ["b"], deliverable: "audit" }))
-    expect(draft).toEqual({ goal: "g", dod: ["a"], outOfScope: ["b"], deliverable: "audit" })
+    const draft = draftFrom(goal({ goal: "g", dod: ["a"], outOfScope: ["b"] }))
+    expect(draft).toEqual({ goal: "g", dod: ["a"], outOfScope: ["b"] })
   })
 
   test("sans contrat, le brouillon est vide mais jamais undefined", () => {
     // Un champ `undefined` dans un textarea de Solid affiche « undefined ».
-    expect(draftFrom(null)).toEqual({ goal: "", dod: [], outOfScope: [], deliverable: undefined })
+    expect(draftFrom(null)).toEqual({ goal: "", dod: [], outOfScope: [] })
+  })
+
+  test("le deliverable n est pas edite, donc il n entre pas dans le brouillon", () => {
+    // Retire de l'edition le 2026-11-07 : ce n'est pas une donnee de definition d'objectif.
+    expect(draftFrom(goal({ deliverable: "audit" }))).not.toHaveProperty("deliverable")
   })
 })
 

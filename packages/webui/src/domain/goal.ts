@@ -32,12 +32,17 @@ export type Goal = {
   updatedAt: number
 }
 
-/** Les trois champs que l'utilisateur édite réellement dans le modal. */
+/**
+ * Les champs que l'utilisateur édite réellement dans le modal.
+ *
+ * `deliverable` n'en fait **pas** partie (demande du 2026-11-07) : ce n'est pas une donnée de
+ * définition d'objectif, c'est une conséquence du travail demandé. Il reste dans `Goal` et il est
+ * **conservé** à l'écriture — le retirer de l'édition ne doit pas effacer ce que le serveur porte déjà.
+ */
 export type GoalDraft = {
   goal: string
   dod: string[]
   outOfScope: string[]
-  deliverable?: GoalDeliverable
 }
 
 /**
@@ -62,7 +67,8 @@ export function nextGoal(base: Goal | null, draft: GoalDraft): Goal {
     goal,
     dod,
     outOfScope,
-    deliverable: draft.deliverable,
+    // Conservé tel quel : le modal ne l'édite plus, mais l'écriture ne doit pas l'effacer.
+    deliverable: base?.deliverable,
     anchorUserID: base?.anchorUserID,
     version: (base?.version ?? 0) + 1,
     updatedAt: Date.now(),
@@ -76,7 +82,6 @@ export function draftFrom(base: Goal | null): GoalDraft {
     goal: base?.goal ?? "",
     dod: base?.dod ?? [],
     outOfScope: base?.outOfScope ?? [],
-    deliverable: base?.deliverable,
   }
 }
 

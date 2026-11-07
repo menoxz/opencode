@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal, on } from "solid-js"
-import { canSave, draftFrom, type Goal, type GoalDeliverable, type GoalDraft } from "../../../domain/goal"
+import { canSave, draftFrom, type Goal, type GoalDraft } from "../../../domain/goal"
 import { Sheet } from "../../../ui/sheet"
 
 /**
@@ -42,12 +42,10 @@ export function GoalSheet(props: {
     set: (values: string[]) => patch({ [key]: values } as Partial<GoalDraft>),
   })
 
-  const deliveries: GoalDeliverable[] = ["answer", "audit", "plan", "implementation"]
-
   return (
     <Sheet
       open={props.open}
-      title={props.base ? `Goal · v${props.base.version}` : "Goal"}
+      title="Goal definition"
       onClose={props.onClose}
       size="md"
       footer={
@@ -80,21 +78,6 @@ export function GoalSheet(props: {
 
         <GoalList label="Definition of done" list={list("dod")} placeholder="What must be true when done" />
         <GoalList label="Out of scope" list={list("outOfScope")} placeholder="What this mission does not cover" />
-
-        <label class="goal-label" for="goal-deliverable">
-          Deliverable
-        </label>
-        <select
-          id="goal-deliverable"
-          class="goal-input"
-          value={draft().deliverable ?? ""}
-          onChange={(event) =>
-            patch({ deliverable: (event.currentTarget.value || undefined) as GoalDraft["deliverable"] })
-          }
-        >
-          <option value="">Not specified</option>
-          <For each={deliveries}>{(value) => <option value={value}>{value}</option>}</For>
-        </select>
       </div>
     </Sheet>
   )
