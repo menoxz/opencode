@@ -32,6 +32,19 @@ se monte par un état.
 
 Un écran qui a besoin d'une donnée qu'il ne possède pas la **reçoit** ; il ne va pas la chercher.
 
+## Espacement — la marge est explicite, jamais implicite
+
+Un élément qui doit se lire à côté d'un autre **porte sa marge** ; il ne compte pas sur le `gap` du
+parent pour être lisible. Une distance qui n'existe que par le `gap` est invisible à la lecture du CSS
+et se perd au premier changement de structure.
+
+- **deux informations différentes** côte à côte (heure + action, libellé + valeur) ⇒ `margin` en jeton
+  d'espace sur l'élément de droite, et sur l'élément de gauche si la paire se répète ;
+- **un groupe homogène** (une rangée de chips, une liste de boutons) ⇒ `gap` sur le conteneur ;
+- **livrer** ⇒ mesurer la distance réelle entre les deux boîtes. Un `gap` peut être annulé par un
+  `margin: 0` hérité, ou ne pas s'appliquer si les éléments ne sont pas frères (demande du 2026-11-07 :
+  l'heure et la copie étaient collées à 4 px alors que le CSS « semblait » prévoir un espacement).
+
 ## Entrées — ce que le shell lui donne
 
 | Entrée | Forme | Origine |

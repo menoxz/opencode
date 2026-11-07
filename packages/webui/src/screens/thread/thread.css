@@ -543,6 +543,10 @@
 
 .turn-time {
   font-variant-numeric: tabular-nums;
+  /* Un élément qui se lit à côté d'un autre porte **sa** marge (règle du 2026-11-07) : l'heure et
+     l'action sont deux informations différentes, pas un groupe homogène — s'en remettre au `gap` du
+     parent rendait leur espacement invisible au code et collait les deux (mesuré : 4 px). */
+  margin-right: var(--space-2);
 }
 
 .turn-action {
@@ -552,6 +556,9 @@
   width: var(--space-5);
   height: var(--space-5);
   padding: 0;
+  /* La marge de l'autre côté de la paire : 4 px du `gap` + 4 px ici + 4 px sur l'heure = 12 px entre
+     les deux boîtes. Assez pour que l'œil sépare l'horodatage de l'action sans les éloigner du bloc. */
+  margin-left: var(--space-2);
   color: var(--text-3);
   background: none;
   border: 0;
