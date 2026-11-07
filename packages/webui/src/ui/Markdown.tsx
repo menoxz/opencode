@@ -65,6 +65,33 @@ function one(block: Block): JSX.Element {
           {render(block.blocks)}
         </blockquote>
       )
+    case "table":
+      return (
+        <table class="md-table">
+          <thead>
+            <tr>
+              <For each={block.head}>
+                {(cell, index) => (
+                  <th style={{ "text-align": block.align[index()] ?? "left" }}>{spans(cell)}</th>
+                )}
+              </For>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={block.rows}>
+              {(row) => (
+                <tr>
+                  <For each={row}>
+                    {(cell, index) => (
+                      <td style={{ "text-align": block.align[index()] ?? "left" }}>{spans(cell)}</td>
+                    )}
+                  </For>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      )
     case "rule":
       return <hr class="md-rule" />
   }

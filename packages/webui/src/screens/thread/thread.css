@@ -483,6 +483,33 @@
   border-left: 1px solid var(--md-quote);
 }
 
+/* Un tableau se lit en colonnes, pas en prose : les filets horizontaux suffisent à suivre une ligne.
+   Pas de fond alterné — un fil en contient beaucoup, et une rayure par ligne ferait un damier. */
+.md-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  color: var(--text-1);
+  font-size: var(--fs-note);
+  line-height: var(--lh-prose);
+}
+
+.md-table th,
+.md-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line-1);
+  text-align: left;
+  vertical-align: top;
+}
+
+/* L'en-tête se distingue par sa graisse et son filet, jamais par une couleur d'accent. */
+.md-table th {
+  border-bottom-color: var(--line-2);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
 .md-rule {
   width: 100%;
   margin: 0;

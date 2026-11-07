@@ -15,6 +15,9 @@
  *    texte, ce qui est toujours lisible.
  */
 
+import { FENCE, readCodeBlock } from "./markdown-code"
+import { parseTable, type TableBlock } from "./markdown-table"
+
 export type Span =
   | { kind: "text"; text: string }
   | { kind: "code"; text: string }
@@ -31,8 +34,8 @@ export type Block =
   | { kind: "list"; ordered: boolean; items: Span[][] }
   | { kind: "quote"; blocks: Block[] }
   | { kind: "rule" }
+  | TableBlock
 
-const FENCE = /^```(\w*)\s*$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 const RULE = /^(?:---+|\*\*\*+)$/
 const BULLET = /^[-*]\s+(.*)$/
@@ -179,18 +182,8 @@ export function markdown(input: string): Block[] {
       continue
     }
 
-    const fence = FENCE.exec(line.trim())
-    if (fence) {
-      const body: string[] = []
-      let cursor = index + 1
-      while (cursor < lines.length && !FENCE.test(lines[cursor].trim())) {
-        body.push(lines[cursor])
-        cursor++
-      }
-      blocks.push({ kind: "code", lang: fence[1], text: body.join("\n") })
-      index = cursor + 1
-      continue
-    }
+    const code = readCodeBlock(lines, index)
+    if (code) { blocks.push(code.block); index = code.next; continue }
 
     const heading = HEADING.exec(line)
     if (heading) {
@@ -218,6 +211,10 @@ export function markdown(input: string): Block[] {
       index = list.next
       continue
     }
+
+    // Tableau : exige sa ligne de séparation, donc il passe avant le paragraphe.
+    const table = parseTable(lines, index, inline)
+    if (table) { blocks.push(table.block); index = table.next; continue }
 
     // Paragraphe : jusqu'à la ligne vide ou au bloc suivant.
     const paragraph: string[] = []
