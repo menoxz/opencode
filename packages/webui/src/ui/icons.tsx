@@ -181,9 +181,10 @@ const GLYPHS: Record<IconName, LucideIcon> = {
    */
   stop: Square,
   /**
-   * Les cinq familles d'outils du fil (`screens/thread/model.ts#toolIcon`). Une icône par **famille**,
-   * pas par outil : il y a plus de cinquante outils dans le harnais, et une icône par nom serait une
-   * planche de pictogrammes que personne n'apprend. Huit familles se reconnaissent d'un coup d'œil.
+   * Les familles d'outils du fil (`screens/thread/step-identity.ts#toolFamily`). Une icône par
+   * **famille**, pas par outil : il y a plus de cinquante outils dans le harnais, et une icône par nom
+   * serait une planche de pictogrammes que personne n'apprend. Une famille ajoutée ici doit être
+   * déclarée dans `toolFamily`, sinon l'outil retombe sur `puzzle`, l'icône de l'inconnu.
    */
   terminal: Terminal,
   globe: Globe,
