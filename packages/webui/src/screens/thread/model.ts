@@ -14,6 +14,8 @@ export type ThreadCopy = {
   sending: string
   emptyTitle: string
   emptyBody: string
+  /** Le texte affiché pendant le chargement initial d'une session (distinct d'une session vide). */
+  loadingSession: string
   back: string
   refresh: string
   steps: (count: number) => string
@@ -31,6 +33,7 @@ export function threadCopy(): ThreadCopy {
     sending: "Sending…",
     emptyTitle: "Nothing here yet",
     emptyBody: "Write a message below to start. The session keeps its history, so you can come back to it.",
+    loadingSession: "Loading the session…",
     back: "Back to sessions",
     refresh: "Reload messages",
     steps: (count) => (count === 1 ? "1 step" : `${count} steps`),

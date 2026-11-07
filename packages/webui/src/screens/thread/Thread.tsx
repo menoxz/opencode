@@ -10,6 +10,7 @@ import { messageParts } from "../../domain/attachments"
 import { listPermissions, listQuestions, rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
 import { chatState, hydrateChat, patchChat, subscribeChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
+import { threadCopy } from "./model"
 import { PermissionCard } from "./parts/PermissionCard"
 import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
@@ -43,6 +44,19 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const [providers] = createResource(() => listProviders())
 
   const [failure, setFailure] = createSignal<string>()
+  /**
+   * Le chargement initial est **distinct** d'une session vide (correctif du 2026-11-07).
+   *
+   * Au changement de session, le fil est remonté (voir `Show keyed` dans `app.tsx`) et son état part
+   * vide : `.thread-empty` s'affichait donc pendant la seconde que met `listStreamMessages`, puis le
+   * contenu arrivait. Mesuré : `turns=0` + état vide à t=17 ms, 48 tours à t=1045 ms. L'utilisateur
+   * lisait « cette session est vide » sur une session qui ne l'était pas.
+   *
+   * `ready` vaut vrai d'emblée quand le cache de session contient déjà des messages — revenir sur une
+   * session déjà vue ne doit pas afficher de chargement.
+   */
+  const [ready, setReady] = createSignal(state().order.length > 0)
+  const copy = threadCopy()
   let body: HTMLDivElement | undefined
 
   /**
@@ -80,6 +94,8 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
     void listStreamMessages(props.sessionId)
       .then((history) => hydrateChat(props.sessionId, history))
       .catch((cause: unknown) => setFailure(`Could not load this session — ${message(cause)}`))
+      // Quoi qu'il arrive, le chargement est fini : sinon un échec laisserait « Loading… » à vie.
+      .finally(() => setReady(true))
 
     /**
      * Les contrôles **déjà en attente** au chargement. Le flux ne rejoue pas le passé : sans ces deux
@@ -160,7 +176,13 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
           <p class="thread-error">{failure()}</p>
         </Show>
 
-        <Show when={turns().length === 0 && !failure()}>
+        {/* Chargement initial : une ligne discrète, jamais l'état vide — « rien ici » et « pas encore
+            chargé » ne veulent pas dire la même chose. */}
+        <Show when={!ready() && turns().length === 0 && !failure()}>
+          <p class="thread-note">{copy.loadingSession}</p>
+        </Show>
+
+        <Show when={ready() && turns().length === 0 && !failure()}>
           <ThreadEmpty />
         </Show>
 
