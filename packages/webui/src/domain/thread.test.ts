@@ -76,7 +76,13 @@ describe("lastIsAssistant", () => {
 describe("formatDuration", () => {
   test("millisecondes courtes, secondes, minutes", () => {
     expect(formatDuration(undefined)).toBe("")
-    expect(formatDuration(400)).toBe("0.4s")
+    // Sous la seconde, l'unité est la milliseconde : `0.0s` ne distinguait pas 4 ms de 40 ms.
+    expect(formatDuration(0)).toBe("0ms")
+    expect(formatDuration(40)).toBe("40ms")
+    expect(formatDuration(400)).toBe("400ms")
+    expect(formatDuration(999)).toBe("999ms")
+    // La bascule se fait exactement à la seconde, pas avant.
+    expect(formatDuration(1000)).toBe("1s")
     expect(formatDuration(12_000)).toBe("12s")
     expect(formatDuration(64_000)).toBe("1m 04s")
   })

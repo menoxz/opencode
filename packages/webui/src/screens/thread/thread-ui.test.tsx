@@ -128,7 +128,8 @@ describe("Turn — les états d'exécution", () => {
     // Une étape finie dit sa durée (600 ms) ; une étape en cours ou en attente dit le temps écoulé
     // depuis `now` (2 200 − 1 000 = 1 200 ms, donc « 1s »).
     const times = [...root.querySelectorAll(".step-time")].map((node) => node.textContent)
-    expect(times).toEqual(["1s", "1s", "0.6s", "0.6s"])
+    // Sous la seconde, l'unité est la milliseconde : `0.6s` ne distinguait pas 600 ms de 640 ms.
+    expect(times).toEqual(["1s", "1s", "600ms", "600ms"])
     dispose()
   })
 

@@ -126,8 +126,12 @@ export function threadEmptyCopy(): { title: string; body: string } {
  */
 export function formatDuration(ms: number | undefined): string {
   if (ms === undefined) return ""
+  // Sous la seconde, l'unité est la **milliseconde** (demande du 2026-11-07) : auparavant tout ce qui
+  // était sous 50 ms s'affichait `0.0s`, et un appel d'outil rapide se lisait comme instantané alors
+  // qu'il avait duré 4 ms ou 40 ms — deux choses différentes. Mesuré sur une session réelle : la
+  // quasi-totalité des `done` affichaient `0.0s`.
+  if (ms < 1000) return `${Math.round(ms)}ms`
   const seconds = ms / 1000
-  if (seconds < 1) return `${(Math.round(seconds * 10) / 10).toFixed(1)}s`
   if (seconds < 60) return `${Math.round(seconds)}s`
   const minutes = Math.floor(seconds / 60)
   const rest = Math.round(seconds % 60)
