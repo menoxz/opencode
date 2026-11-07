@@ -18,6 +18,7 @@ import { ThreadEmpty } from "./parts/ThreadEmpty"
 import { ThreadHead } from "./parts/ThreadHead"
 import { Turn } from "./parts/Turn"
 import { ThreadGrip } from "./parts/ThreadGrip"
+import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
 
 /**
@@ -45,10 +46,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const [providers] = createResource(() => listProviders())
 
   const [failure, setFailure] = createSignal<string>()
-  /**
-   * 「 pas encore chargé » ≠ 「 session vide 」 (2026-11-07). Sans ce signal, `.thread-empty` s'affichait
-   * pendant la requête. Faux d'emblée seulement si le cache porte déjà des messages.
-   */
+  // Faux au montage sauf si le cache porte des messages : « pas encore chargé » ≠ « session vide ».
   const [ready, setReady] = createSignal(state().order.length > 0)
   const copy = threadCopy()
   let body: HTMLDivElement | undefined
@@ -224,6 +222,8 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         onNudge={(side, direction) => threadWidth.nudge(side, direction, body)}
       />
       </div>
+
+      <TodoStrip sessionId={props.sessionId} />
 
       <Composer
         variant="chat"

@@ -485,6 +485,91 @@
 
 /* Un tableau se lit en colonnes, pas en prose : les filets horizontaux suffisent à suivre une ligne.
    Pas de fond alterné — un fil en contient beaucoup, et une rayure par ligne ferait un damier. */
+/* ---- liste de tâches, au-dessus du compositeur ----
+   Replié : une ligne (tâche en cours + avancement). Déplié : la liste avec ses cases. Le bloc est
+   discret au repos — il informe sans réclamer l'attention que le champ de saisie doit garder. */
+.todo-strip {
+  margin: 0 var(--space-6) var(--space-2);
+  border-radius: var(--radius-control);
+}
+
+.todo-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-h);
+  padding: 0 var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  list-style: none;
+  cursor: pointer;
+}
+
+.todo-head::-webkit-details-marker {
+  display: none;
+}
+
+.todo-head:hover {
+  background: var(--wash-2);
+}
+
+/* La tâche en cours est la seule chose lisible au repos : elle prend la place, les autres non. */
+.todo-current {
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.todo-count {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-list {
+  max-height: 30vh;
+  margin: var(--space-1) 0 0;
+  padding: 0 var(--space-2) var(--space-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-prose);
+}
+
+/* La case montre un état, elle ne l'écrit pas : `disabled` côté TSX, et le ton s'accorde ici. */
+.todo-check {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  accent-color: var(--text-3);
+}
+
+/* Une tâche faite s'efface sans disparaître : elle reste comptée, elle ne réclame plus la lecture. */
+.todo-item[data-status="completed"] .todo-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+/* `cancelled` n'est pas « fait » : pas de rature, mais le ton le plus sourd. */
+.todo-item[data-status="cancelled"] .todo-text {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.todo-text {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
 .md-table {
   width: 100%;
   margin: 0;
