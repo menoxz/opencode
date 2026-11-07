@@ -2,6 +2,7 @@ import { For, Show, createMemo, createSignal } from "solid-js"
 import { Icon } from "../icons"
 import { SearchField } from "./SearchField"
 import { usePopover } from "../popover"
+import { defaultAgentName } from "./defaults"
 import type { AgentSummary } from "../../transport/agents"
 
 /**
@@ -35,7 +36,9 @@ export function AgentPicker(props: {
     )
   })
 
-  const label = () => props.agent ?? "Default agent"
+  // L'agent **résolu** quand rien n'est choisi : le serveur en applique un, la pastille doit le nommer
+  // (demande du 2026-11-07). « Default agent » ne reste que si la liste n'est pas encore chargée.
+  const label = () => props.agent ?? defaultAgentName(props.agents) ?? "Default agent"
 
   const choose = (name: string | undefined) => {
     props.onAgent(name)

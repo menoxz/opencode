@@ -7,6 +7,7 @@ import { applyMention, filterMentions, mentionState } from "../../domain/mention
 import { commandGroups, commandMatches, type CommandView } from "../../transport/commands"
 import { welcomeCopy } from "./copy"
 import { AgentPicker } from "./AgentPicker"
+import { defaultAgentModel } from "./defaults"
 import { StartBar } from "./StartBar"
 import { StartField, type StartFieldApi } from "./StartField"
 import { StartSuggest } from "./StartSuggest"
@@ -60,7 +61,8 @@ export function Composer(props: {
       const chosen = props.agents.find((entry) => entry.name === name)
       if (chosen?.model) return chosen.model
     }
-    return props.defaultModel
+    // Repli : le modèle de l'agent par défaut — la pastille nomme donc toujours un modèle réel.
+    return props.defaultModel ?? defaultAgentModel(props.agents)
   })
   const [attached, setAttached] = createSignal<Attachment[]>([])
   /**

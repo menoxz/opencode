@@ -1,4 +1,5 @@
 import { getJSON } from "./client"
+import { parseModel } from "./config"
 
 /**
  * Les agents disponibles — `GET /agent`.
@@ -34,6 +35,11 @@ function narrow(raw: unknown): AgentSummary | undefined {
     name,
     description: typeof value.description === "string" ? value.description : "",
     mode: typeof value.mode === "string" ? value.mode : "primary",
+    // `model` est déclaré dans `AgentSummary` et envoyé par `/agent`, mais n'était **pas recopié** ici :
+    // le client ne l'a jamais eu, et la pastille de modèle du compositeur retombait sur « Server
+    // default » même quand l'agent en imposait un (mesuré le 2026-11-07 : `build` déclare
+    // `commandcode/deepseek/deepseek-v4.1-flash`).
+    model: parseModel(value.model),
   }
 }
 
