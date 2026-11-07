@@ -31,7 +31,7 @@ export function ReasoningLine(props: { turn: ThreadTurn }) {
   return (
     <details class="turn-reasoning" classList={{ "is-running": running() }}>
       <summary class="turn-reasoning-head">
-        <Icon name="brain" size={16} />
+        <Icon name="plus" size={16} />
         <span class="turn-reasoning-label">{copy.reasoningLabel}</span>
         <span class="turn-reasoning-state">
           {running() ? copy.reasoningThinking : copy.reasoningThought}

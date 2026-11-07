@@ -156,6 +156,9 @@
 
 .turn-reasoning {
   border-radius: var(--radius-control);
+  /* Une respiration au-dessus du bloc : il ouvre une séquence d'actions, il ne la prolonge pas
+     (demande du 2026-11-07). */
+  margin-top: var(--space-4);
 }
 
 .turn-reasoning-head {
