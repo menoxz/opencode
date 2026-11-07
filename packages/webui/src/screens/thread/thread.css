@@ -18,6 +18,11 @@
   /* Blanc pur, pour le seul texte que l'utilisateur relit mot a mot (son prompt). `--text-1` vaut
      #f9fafb : un blanc casse, qui convient au fil mais se lit comme un gris a cote du fond du bloc. */
   --text-white: #ffffff;
+  /* L'accent du bloc de raisonnement (demande du 2026-11-07 : « affiche le bloc en couleur orange »).
+     #fab283 est l'orange du thème TUI, lisible sur fond sombre. C'est une **exception assumée** à
+     l'ADR-013 §1, qui réserve l'accent chromatique à l'erreur : l'utilisateur a demandé ce bloc en
+     orange, et le jeton isole la décision pour qu'elle se défasse en une ligne. */
+  --reasoning-accent: #fab283;
   /* La hauteur de la zone de saisie : deux lignes, redimensionnable à la main. */
   --composer-h: 64px;
 }

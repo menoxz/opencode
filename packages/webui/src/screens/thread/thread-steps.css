@@ -159,6 +159,10 @@
   /* Une respiration au-dessus du bloc : il ouvre une séquence d'actions, il ne la prolonge pas
      (demande du 2026-11-07). */
   margin-top: var(--space-4);
+  /* Le bloc porte l'orange ; l'icône et le libellé héritent. Les métadonnées gardent leur retrait
+     (`--text-2` / `--text-3`) : un état et une durée en orange plein se liraient aussi fort que le
+     nom de l'activité, ce qui inverse la hiérarchie. */
+  color: var(--reasoning-accent);
 }
 
 .turn-reasoning-head {
@@ -167,7 +171,6 @@
   gap: var(--space-3);
   min-height: var(--row-h);
   padding: 0 var(--space-2);
-  color: var(--text-1);
   font-size: var(--fs-note);
   list-style: none;
   cursor: pointer;
@@ -181,9 +184,16 @@
   background: var(--wash-2);
 }
 
+/* L'icône prend l'orange de son bloc. `.ui-icon` est volontairement plus sourd que son libellé
+   (`ui/measures.css` : « il guide, il ne parle pas »), mais ici le pictogramme fait partie de
+   l'identité orange demandée — le laisser gris donnerait un bloc à moitié coloré. Exception locale,
+   pas un changement du système d'icônes. */
+.turn-reasoning-head .ui-icon {
+  color: inherit;
+}
+
 .turn-reasoning-label {
   flex: 0 0 auto;
-  color: var(--text-1);
 }
 
 .turn-reasoning-state {
@@ -192,8 +202,9 @@
   font-size: var(--fs-meta);
 }
 
-/* Un raisonnement en cours se lit au mot et à l'icône, jamais à une couleur d'accent : le rouge reste
-   réservé à l'erreur (ADR-013 §1). */
+/* Le bloc porte désormais un accent orange assumé (demande du 2026-11-07). L'état reste en retrait :
+   s'il prenait la même teinte que le libellé, « thinking » se lirait aussi fort que « Reasoning » et
+   la hiérarchie s'inverserait. */
 .turn-reasoning.is-running .turn-reasoning-state {
   color: var(--text-1);
 }
@@ -213,7 +224,9 @@
 
 .turn-reasoning-body {
   margin: 0;
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  /* Retrait bas réduit (demande du 2026-11-07) : `--space-3` (8 px) laissait un vide sous la dernière
+     ligne, alors que le corps se déplie sous une ligne déjà espacée par `margin-top`. */
+  padding: var(--space-2) var(--space-3) var(--space-1);
   color: var(--text-3);
   font-size: var(--fs-note);
   line-height: var(--lh-prose);
