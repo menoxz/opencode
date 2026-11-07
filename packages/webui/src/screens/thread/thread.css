@@ -42,6 +42,9 @@
 /* ---- en-tête ---- */
 
 .thread-head {
+  /* Aligne au **debut** du fil, pas au centre : l'en-tete porte le retour et le titre, deux reperes de
+     navigation qui se lisent au bord. Le centrage du fil ne vaut que pour le bloc reglable. */
+  justify-self: stretch;
   display: flex;
   align-items: center;
   gap: var(--space-2);
