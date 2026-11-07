@@ -387,6 +387,8 @@
 
 .md-pre {
   margin: 0;
+  border-left: 1px solid var(--glyph-code);
+  /* Liseret de la teinte code : le bloc se distingue du texte sans devenir une alerte. */
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
   color: var(--text-2);
@@ -403,6 +405,8 @@
 }
 
 .md-code {
+  color: var(--glyph-code);
+  /* Teinte code : du code se repere avant d etre lu, comme dans les listes de fichiers. */
   padding: 0 var(--space-1);
   background: var(--wash-3);
   border-radius: var(--radius-chip);
@@ -414,6 +418,10 @@
   padding-left: var(--space-6);
 }
 
+.md-list li::marker {
+  color: var(--text-3);
+}
+
 .md-list li + li {
   margin-top: var(--space-1);
 }
@@ -422,7 +430,7 @@
   margin: 0;
   padding-left: var(--space-4);
   color: var(--text-2);
-  border-left: 1px solid var(--line-2);
+  border-left: 1px solid var(--glyph-doc);
 }
 
 .md-rule {
@@ -433,7 +441,7 @@
 }
 
 .md-link {
-  color: var(--text-1);
+  color: var(--glyph-folder);
   text-decoration: underline;
 }
 
