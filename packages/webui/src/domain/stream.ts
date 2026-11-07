@@ -60,7 +60,18 @@ export type TextPart = {
  * Le brouillon du modèle. **Utile, mais jamais au repos** : il explique parfois une impasse, et il
  * double la longueur du fil quand il est ouvert. Il n'entre donc dans l'état que pour être replié.
  */
-export type ReasoningPart = { kind: "reasoning"; id: string; text: string }
+export type ReasoningPart = {
+  kind: "reasoning"
+  id: string
+  text: string
+  /**
+   * Bornes réelles du bloc, telles que le serveur les envoie (`part.time`, mesuré le 2026-11-07 :
+   * `{"start":1793979308512,"end":1793979312351}`). Sans elles, le raisonnement ne pouvait afficher
+   * ni état ni durée — il n'était qu'un nombre de caractères.
+   */
+  startedAt?: number
+  endedAt?: number
+}
 
 export type ThreadPart = TextPart | StepPart | ReasoningPart
 
@@ -215,7 +226,16 @@ export function toPart(raw: unknown, sessionID: string, messageID: string): Thre
 
   if (part.type === "reasoning") {
     const value = text(part.text) ?? ""
-    return value.trim().length === 0 ? undefined : { kind: "reasoning", id, text: value }
+    const time = record(part.time) ?? {}
+    return value.trim().length === 0
+      ? undefined
+      : {
+          kind: "reasoning",
+          id,
+          text: value,
+          startedAt: typeof time.start === "number" ? time.start : undefined,
+          endedAt: typeof time.end === "number" ? time.end : undefined,
+        }
   }
 
   if (part.type !== "tool") return undefined

@@ -35,6 +35,7 @@ import Clock from "lucide-solid/icons/clock"
 import Copy from "lucide-solid/icons/copy"
 import Ellipsis from "lucide-solid/icons/ellipsis"
 import Bot from "lucide-solid/icons/bot"
+import BrainCircuit from "lucide-solid/icons/brain-circuit"
 import Paperclip from "lucide-solid/icons/paperclip"
 import Mic from "lucide-solid/icons/mic"
 import Globe from "lucide-solid/icons/globe"
@@ -60,6 +61,7 @@ import Undo2 from "lucide-solid/icons/undo-2"
 import { Dynamic } from "solid-js/web"
 
 export type IconName =
+  | "brain"
   | "new-session"
   | "puzzle"
   | "clock"
@@ -189,6 +191,12 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   terminal: Terminal,
   globe: Globe,
   bot: Bot,
+  /**
+   * Le raisonnement de l'agent. `brain-circuit` plutôt que `brain` : ce dernier n'est pas exposé en
+   * ESM par `lucide-solid` (mesuré le 2026-11-07), et un import qui ne se résout pas casse la page.
+   * La forme « cerveau câblé » dit mieux « le modèle réfléchit » qu'un cerveau nu.
+   */
+  brain: BrainCircuit,
   list: ListTodo,
   shield: Shield,
   // Une image jointe ou listée se reconnaît à son pictogramme, pas à son extension : dans une liste qui

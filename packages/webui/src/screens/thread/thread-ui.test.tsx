@@ -238,6 +238,68 @@ describe("Turn — les états d'exécution", () => {
     dispose()
   })
 
+  test("le raisonnement montre son état, sa durée, sa taille et une icône propre", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          ...message([
+            // Bornes réelles : le serveur envoie `part.time = {start, end}` (mesuré le 2026-11-07).
+            { kind: "reasoning", id: "r1", text: "il faut d'abord lire le fichier", startedAt: 1000, endedAt: 4200 },
+            { kind: "text", id: "t1", text: "Voilà." },
+          ]),
+          role: "assistant",
+        },
+      ],
+      9000,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    // Une icône propre : la famille `brain`, pas une famille d'outil.
+    const head = root.querySelector(".turn-reasoning-head")
+    expect(head?.querySelector("svg")).not.toBeNull()
+    expect(root.querySelector(".turn-reasoning.is-running")).toBeNull()
+    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("thought")
+    expect(root.querySelector(".turn-reasoning-time")?.textContent).toBe("3s")
+    expect(root.querySelector(".turn-reasoning-size")?.textContent).toBe("31 characters")
+    dispose()
+  })
+
+  test("un raisonnement encore ouvert dit qu'il réfléchit", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          ...message([{ kind: "reasoning", id: "r1", text: "j'y réfléchis", startedAt: 1000 }]),
+          role: "assistant",
+        },
+      ],
+      4000,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    expect(root.querySelector(".turn-reasoning")?.className).toContain("is-running")
+    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("thinking")
+    // Le temps écoulé se mesure même sans borne de fin : c'est `now` qui ferme le calcul.
+    expect(root.querySelector(".turn-reasoning-time")?.textContent).toBe("3s")
+    dispose()
+  })
+
+  test("le raisonnement cumule les durées de ses blocs", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          ...message([
+            { kind: "reasoning", id: "r1", text: "premier", startedAt: 1000, endedAt: 2000 },
+            { kind: "reasoning", id: "r2", text: "second", startedAt: 5000, endedAt: 6500 },
+            { kind: "text", id: "t1", text: "fini" },
+          ]),
+          role: "assistant",
+        },
+      ],
+      9000,
+    )
+    expect(turn?.reasoningMs).toBe(2500)
+    expect(turn?.reasoningStreaming).toBe(false)
+  })
+
   test("le raisonnement est replié et n'occupe qu'une ligne au repos", () => {
     const [turn] = threadTurns(
       [
@@ -251,7 +313,11 @@ describe("Turn — les états d'exécution", () => {
     const { root, dispose } = mount(() => <Turn turn={turn} />)
     const details = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
     expect(details.open).toBe(false)
-    expect(details.querySelector(".turn-reasoning-head")?.textContent).toBe("Reasoning · 31 characters")
+    // La ligne porte désormais trois informations distinctes ; comparer le `summary` en bloc
+    // reviendrait à figer leur ordre de concaténation, qui n'est pas un contrat.
+    expect(details.querySelector(".turn-reasoning-label")?.textContent).toBe("Reasoning")
+    expect(details.querySelector(".turn-reasoning-state")?.textContent).toBe("thought")
+    expect(details.querySelector(".turn-reasoning-size")?.textContent).toBe("31 characters")
     expect(details.querySelector(".turn-reasoning-body")?.textContent).toBe("il faut d'abord lire le fichier")
     dispose()
   })

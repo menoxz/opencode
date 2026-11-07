@@ -55,6 +55,14 @@ export type StreamCopy = {
   input: string
   output: string
   reasoning: (chars: number) => string
+  /** Le libellé de la ligne de raisonnement — il nomme l'activité, pas le contenu. */
+  reasoningLabel: string
+  /** L'état d'un raisonnement encore en cours d'écriture. */
+  reasoningThinking: string
+  /** L'état d'un raisonnement terminé. */
+  reasoningThought: string
+  /** La taille du brouillon, en caractères. */
+  reasoningSize: (chars: number) => string
   connected: string
   reconnecting: string
   retrying: string
@@ -84,6 +92,10 @@ export function streamCopy(): StreamCopy {
     input: "Input",
     output: "Output",
     reasoning: (chars) => `Reasoning · ${chars} characters`,
+    reasoningLabel: "Reasoning",
+    reasoningThinking: "thinking",
+    reasoningThought: "thought",
+    reasoningSize: (chars) => `${chars} characters`,
     connected: "Live",
     reconnecting: "Reconnecting…",
     retrying: "Retrying…",

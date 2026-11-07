@@ -31,6 +31,13 @@ export type ThreadTurn = {
   at: number
   /** Une étape tourne encore dans ce tour : le rendu peut dire « en cours ». */
   streaming: boolean
+  /**
+   * Durée cumulée des blocs de raisonnement, en ms. Absente quand le serveur n'a donné aucune borne :
+   * « on ne sait pas » et « zéro » ne s'affichent pas pareil.
+   */
+  reasoningMs?: number
+  /** Un bloc de raisonnement est encore en cours d'écriture. */
+  reasoningStreaming?: boolean
 }
 
 function elapsed(step: StepPart, now: number): number | undefined {
@@ -63,12 +70,26 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
     const steps = message.parts.flatMap((part) =>
       part.kind === "step" ? [{ ...part, elapsedMs: elapsed(part, now) }] : [],
     )
-    const reasoning = message.parts
-      .flatMap((part) => (part.kind === "reasoning" ? [part.text.trim()] : []))
-      .filter((value) => value.length > 0)
+    // Le raisonnement est **mesuré**, pas seulement compté : le serveur borne chaque bloc
+    // (`part.time.start` / `end`, mesuré le 2026-11-07), et un bloc sans `end` est en cours. C'est ce
+    // qui permet à la ligne de dire « thinking » puis « thought · 4,3 s » plutôt qu'un nombre de
+    // caractères, qui ne dit ni combien de temps l'agent a cherché, ni s'il cherche encore.
+    const reasoningParts = message.parts.flatMap((part) => (part.kind === "reasoning" ? [part] : []))
+    const reasoning = reasoningParts
+      .flatMap((part) => (part.text.trim().length > 0 ? [part.text.trim()] : []))
       .join("\n\n")
+    const reasoningMs = reasoningParts.reduce((total, part) => {
+      if (part.startedAt === undefined) return total
+      return total + Math.max(0, (part.endedAt ?? now) - part.startedAt)
+    }, 0)
+    const reasoningStreaming = reasoningParts.some(
+      (part) => part.startedAt !== undefined && part.endedAt === undefined,
+    )
 
-    if (!text && steps.length === 0) continue
+    // Un tour qui ne contient **que** du raisonnement doit apparaître : c'est le moment où l'agent
+    // réfléchit avant d'agir, et le supprimer rendait invisible le début de chaque appel d'outil
+    // (constaté le 2026-11-07 en écrivant la ligne de raisonnement — le tour valait `undefined`).
+    if (!text && !reasoning && steps.length === 0) continue
 
     out.push({
       id: message.id,
@@ -76,6 +97,8 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
       text,
       steps,
       reasoning,
+      reasoningMs: reasoningMs > 0 ? reasoningMs : undefined,
+      reasoningStreaming,
       at: message.created ?? 0,
       streaming: steps.some((step) => step.state === "running" || step.state === "pending"),
     })
