@@ -231,7 +231,11 @@
    à l'erreur (ADR-013). */
 .turn.is-user .turn-text {
   padding: var(--space-3) var(--space-4);
-  background: var(--wash-3);
+  /* Deux crans plus clair que le fil : le bloc se detache sans devenir un panneau, et le texte garde son contraste (demande du 2026-11-07). */
+  background: var(--wash-5);
+  /* Une bordure et une ombre basses : le bloc se detache du fil par sa matiere, pas par un accent. */
+  border: 1px solid var(--line-2);
+  box-shadow: 0 var(--space-1) var(--space-4) var(--shadow-1);
   border-radius: var(--radius-control);
 }
 
