@@ -224,9 +224,10 @@
 
 .turn-reasoning-body {
   margin: 0;
-  /* Retrait bas réduit (demande du 2026-11-07) : `--space-3` (8 px) laissait un vide sous la dernière
-     ligne, alors que le corps se déplie sous une ligne déjà espacée par `margin-top`. */
-  padding: var(--space-2) var(--space-3) var(--space-1);
+  /* Retrait bas supprimé (demande du 2026-11-07) : le bloc lui-meme n a aucun padding — mesure :
+     `.turn-reasoning { padding: 0 }` — le seul retrait bas restant etait celui du corps deplie, et
+     2 px sous une derniere ligne deja espacee par l interligne ne servaient a rien. */
+  padding: var(--space-2) var(--space-3) 0;
   color: var(--text-3);
   font-size: var(--fs-note);
   line-height: var(--lh-prose);
