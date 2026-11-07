@@ -20,6 +20,13 @@
    colonne de prose. Ici le fil prend **toute la place restante**, le padding est porté par `.app-content`
    (shell.css) et non par l'écran : un même retrait pour tous les écrans, une seule règle qui le décide
    (demande du 2026-11-06). */
+/* Le fil n'a pas besoin de l'air d'une page de lecture : son en-tete porte deja le retour et le titre,
+   donc 48 px au-dessus de lui sont du vide. Le retrait haut du conteneur tombe a 16 px **quand il
+   contient le fil**, sans toucher aux autres ecrans (demande du 2026-11-07). */
+.app-content:has(> .thread) {
+  padding-top: var(--space-5);
+}
+
 .app-content > .thread {
   max-width: none;
   padding: 0;
