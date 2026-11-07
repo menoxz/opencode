@@ -253,15 +253,7 @@
   gap: var(--space-3);
 }
 
-.turn-role {
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-  font-weight: 500;
-}
 
-.turn.is-user .turn-role {
-  color: var(--text-2);
-}
 
 .turn-steps {
   color: var(--text-3);

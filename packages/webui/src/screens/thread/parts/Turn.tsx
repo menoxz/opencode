@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
-import { streamCopy, threadCopy } from "../model"
+import { streamCopy } from "../model"
 import { StepLine } from "./StepLine"
 import { TurnText } from "./TurnText"
 import { TurnUser } from "./TurnUser"
@@ -22,17 +22,15 @@ export function Turn(props: { turn: ThreadTurn }) {
   // ni raisonnement. Il delegue au lieu de multiplier les `Show` negatifs ici.
   if (props.turn.role === "user") return <TurnUser text={props.turn.text} at={props.turn.at} />
 
-  const copy = threadCopy()
   const live = streamCopy()
 
   return (
     <article class="turn">
-      <header class="turn-head">
-        <span class="turn-role">{copy.assistant}</span>
-        <Show when={props.turn.streaming}>
+      <Show when={props.turn.streaming}>
+        <header class="turn-head">
           <span class="turn-live" aria-hidden="true" />
-        </Show>
-      </header>
+        </header>
+      </Show>
 
       <Show when={props.turn.steps.length > 0}>
         <div class="turn-steps">

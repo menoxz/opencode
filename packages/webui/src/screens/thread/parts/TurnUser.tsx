@@ -52,9 +52,6 @@ export function TurnUser(props: { text: string; at: number }) {
 
   return (
     <article class="turn is-user" data-role="user">
-      <header class="turn-head">
-        <span class="turn-role">{copy.you}</span>
-      </header>
 
       <TurnText text={props.text} role="user" />
 

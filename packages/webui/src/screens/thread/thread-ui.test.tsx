@@ -57,7 +57,6 @@ describe("TurnUser", () => {
     const article = root.querySelector(".turn")
     expect(article?.classList.contains("is-user")).toBe(true)
     expect(article?.getAttribute("data-role")).toBe("user")
-    expect(root.querySelector(".turn-role")?.textContent).toBe("You")
     dispose()
   })
 

@@ -18,8 +18,6 @@ describe("threadCopy", () => {
       copy.emptyBody,
       copy.back,
       copy.refresh,
-      copy.you,
-      copy.assistant,
       copy.steps(1),
       copy.steps(4),
     ]
