@@ -429,7 +429,20 @@ export default function App() {
           />
         }
       >
-        <Thread sessionId={activeSessionId() as string} title={activeTitle()} onBack={() => go({ name: "home" })} />
+        {/*
+          `keyed` est **indispensable** (correctif du 2026-11-07) : un `<Show>` non-keyed ne re-rend pas
+          ses enfants quand la valeur passe de vraie à vraie — il les monte une fois. Le fil restait donc
+          figé sur la première session ouverte : cliquer une autre session dans le rail changeait la
+          route et le rail, mais `Thread` gardait `createSignal(chatState(props.sessionId))`,
+          `subscribeChat` et `listStreamMessages` sur l'ancienne. Avec `keyed`, l'enfant est démonté puis
+          remonté à chaque identifiant, ce qui rejoue ses trois initialisations. Le paramètre reçoit la
+          valeur déballée, donc plus besoin du transtypage.
+        */}
+        <Show when={activeSessionId()} keyed>
+          {(sessionId) => (
+            <Thread sessionId={sessionId} title={activeTitle()} onBack={() => go({ name: "home" })} />
+          )}
+        </Show>
       </Show>
     </Shell>
   )
