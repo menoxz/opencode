@@ -112,15 +112,30 @@ export function toolVerb(tool: string): string {
 }
 
 /**
- * L'objet de la ligne : ce sur quoi l'outil a agi. Le serveur fournit `title`, mais il vaut souvent le
- * nom de l'outil (« bash ») — dans ce cas l'entrée résumée est un meilleur objet, et à défaut le nom
- * reste affiché plutôt qu'une ligne vide.
+ * L'objet de la ligne : ce sur quoi l'outil a agi.
+ *
+ * Deux nettoyages (demande du 2026-11-07) :
+ *  - **le préfixe technique est retiré** : le serveur titre souvent ses sorties par le nom de l'outil
+ *    (`inspect_batch: 8 action(s), 0 error(s)…`). Or le verbe dit déjà en clair ce qui s'est passé :
+ *    le préfixe n'ajoutait qu'un identifiant à lire, dans une ligne qui doit se comprendre d'un regard ;
+ *  - **certains titres ne font que répéter la métrique** : pour un lot, `8 action(s), 0 error(s), 0
+ *    empty, 0 skipped` est exactement ce qu'affiche déjà `stepMetric` (`8 actions`). La ligne n'a donc
+ *    pas d'objet et se lit « Explorer · 8 actions ».
  */
+const NO_OBJECT = new Set(["inspect_batch"])
+
 export function stepObject(step: Pick<StepPart, "tool" | "title" | "input">): string {
-  const title = step.title.trim()
+  if (NO_OBJECT.has(step.tool.toLowerCase())) return ""
+  const title = stripToolPrefix(step.tool, step.title.trim())
   if (title.length > 0 && title.toLowerCase() !== step.tool.toLowerCase()) return title
   const input = step.input?.trim() ?? ""
   return input.length > 0 ? input : step.tool
+}
+
+/** Retire le `nom_outil:` qui ouvre souvent le titre fourni par le serveur. */
+function stripToolPrefix(tool: string, title: string): string {
+  const prefix = `${tool.toLowerCase()}:`
+  return title.toLowerCase().startsWith(prefix) ? title.slice(prefix.length).trim() : title
 }
 
 /**

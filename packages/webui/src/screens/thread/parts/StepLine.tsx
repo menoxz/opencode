@@ -42,7 +42,9 @@ export function StepLine(props: { step: StepView }) {
       <summary class="step-head">
         <Icon name={toolFamily(props.step.tool)} size={16} />
         <span class="step-verb">{toolVerb(props.step.tool)}</span>
-        <span class="step-title">{stepObject(props.step)}</span>
+        <Show when={stepObject(props.step)}>
+          <span class="step-title">{stepObject(props.step)}</span>
+        </Show>
         <Show when={metric()}>
           <span class="step-metric">{metric()}</span>
         </Show>

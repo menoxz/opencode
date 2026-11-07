@@ -71,6 +71,18 @@ describe("stepObject", () => {
   test("a defaut, le nom de l outil reste affiche plutot que vide", () => {
     expect(stepObject({ tool: "glob", title: "glob" })).toBe("glob")
   })
+
+  test("le prefixe technique du titre est retire", () => {
+    // Le serveur titre `bash: npm test` ; le verbe dit deja « runs », le prefixe n ajoute rien.
+    expect(stepObject({ tool: "bash", title: "bash: npm test" })).toBe("npm test")
+    expect(stepObject({ tool: "read", title: "read: src/index.ts" })).toBe("src/index.ts")
+  })
+
+  test("un lot n a pas d objet : sa metrique dit tout", () => {
+    // Demande du 2026-11-07 : retirer `inspect_batch:` de l affichage. Le titre du serveur ne fait que
+    // repeter `stepMetric` (`8 actions`), donc la ligne se lit « Explorer · 8 actions ».
+    expect(stepObject({ tool: "inspect_batch", title: "inspect_batch: 8 action(s), 0 error(s), 0 empty, 0 skipped" })).toBe("")
+  })
 })
 
 describe("stepFailure", () => {
