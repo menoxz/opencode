@@ -38,9 +38,15 @@ Un élément qui doit se lire à côté d'un autre **porte sa marge** ; il ne co
 parent pour être lisible. Une distance qui n'existe que par le `gap` est invisible à la lecture du CSS
 et se perd au premier changement de structure.
 
+**Le padding aussi se déclare toujours**, sur tout élément qui met son contenu en boîte (`<details>`,
+`<summary>`, `<ul>`, `<input>`, conteneur flex ou grid). Un padding absent n'est pas « zéro » : c'est
+celui du navigateur, qui change d'un moteur à l'autre et qu'aucune relecture ne voit. Écrire
+`padding: 0` est donc une décision, pas un détail.
+
 - **deux informations différentes** côte à côte (heure + action, libellé + valeur) ⇒ `margin` en jeton
   d'espace sur l'élément de droite, et sur l'élément de gauche si la paire se répète ;
 - **un groupe homogène** (une rangée de chips, une liste de boutons) ⇒ `gap` sur le conteneur ;
+- **une boîte** ⇒ `padding` déclaré, même à `0` ;
 - **livrer** ⇒ mesurer la distance réelle entre les deux boîtes. Un `gap` peut être annulé par un
   `margin: 0` hérité, ou ne pas s'appliquer si les éléments ne sont pas frères (demande du 2026-11-07 :
   l'heure et la copie étaient collées à 4 px alors que le CSS « semblait » prévoir un espacement).

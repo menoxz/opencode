@@ -488,9 +488,21 @@
 /* ---- liste de tâches, au-dessus du compositeur ----
    Replié : une ligne (tâche en cours + avancement). Déplié : la liste avec ses cases. Le bloc est
    discret au repos — il informe sans réclamer l'attention que le champ de saisie doit garder. */
+/* Le bloc reprend **les contraintes du compositeur**, pas des valeurs recopiées : `--start-w` et
+   `--radius-hero` bornent déjà le champ de saisie, donc les deux surfaces ne peuvent pas diverger si
+   l'une change (demande du 2026-11-07 : « des bordures et la même taille que le composant de saisie »).
+   Mesuré avant : 355 px de large et pas de bordure, contre 720 px et `1px solid` pour `.start-box`. */
 .todo-strip {
-  margin: 0 var(--space-6) var(--space-2);
-  border-radius: var(--radius-control);
+  width: min(var(--start-w), 100%);
+  margin: 0 auto var(--space-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-hero);
+  /* Le retrait vit **ici**, avec la valeur du compositeur (`--space-3`), pour que le contenu ne touche
+     pas la bordure et que les deux surfaces respirent pareil. Les enfants le déclarent à `0` : un
+     padding sur le cadre **et** sur l'enfant se cumulerait, et le bloc paraîtrait plus étroit que le
+     champ de saisie. */
+  padding: var(--space-3);
+  overflow: hidden;
 }
 
 .todo-head {
@@ -498,7 +510,8 @@
   align-items: center;
   gap: var(--space-3);
   min-height: var(--row-h);
-  padding: 0 var(--space-2);
+  /* Déclaré à `0` : le retrait appartient au cadre (`.todo-strip`), un second padding ici le doublerait. */
+  padding: 0;
   color: var(--text-3);
   font-size: var(--fs-meta);
   list-style: none;
@@ -530,8 +543,9 @@
 
 .todo-list {
   max-height: 30vh;
+  /* Idem : le cadre porte le retrait, la liste n'en ajoute pas. */
   margin: var(--space-1) 0 0;
-  padding: 0 var(--space-2) var(--space-2);
+  padding: 0;
   overflow-y: auto;
   list-style: none;
 }
@@ -550,6 +564,9 @@
 .todo-check {
   flex: 0 0 auto;
   margin-top: 2px;
+  /* Un `input` porte un padding interne par défaut selon le navigateur : on le déclare pour que la case
+     mesure la même chose partout (règle du 2026-11-07). */
+  padding: 0;
   accent-color: var(--text-3);
 }
 

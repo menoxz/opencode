@@ -89,6 +89,11 @@ pastille, pas dans son dessin.
 
 ## Interdits
 
+- **Un `padding` non déclaré sur un élément qui en a un par défaut** (`details`, `summary`, `ul`, `ol`,
+  `li`, `input`, `textarea`, `button`, `table`, `th`, `td`, `pre`, `blockquote`, `fieldset`, `figure`).
+  L'absence n'est pas « zéro » : c'est la valeur du moteur, qui change d'un navigateur à l'autre et
+  qu'aucune relecture ne voit. Écrire `padding: 0` est une décision ; ne rien écrire est un pari
+  (règle du 2026-11-07, à ne pas violer).
 - Toucher `packages/opencode/src` depuis ici. Une route manquante se traite côté serveur, jamais par
   un contournement d'UI.
 - Un composant d'écran exporté depuis `components.tsx` : les écrans vivent dans `screens/`.
