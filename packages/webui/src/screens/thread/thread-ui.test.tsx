@@ -362,7 +362,10 @@ describe("contrôles de l'agent", () => {
       />
     ))
 
-    expect(root.querySelector(".control-question-text")?.textContent).toBe("bash")
+    // Le nom technique ne tient plus lieu de question : la carte demande « Run a command », et `bash`
+  // reste dans `data-permission` pour le diagnostic (demande du 2026-11-07).
+  expect(root.querySelector(".control-question-text")?.textContent).toBe("Run a command")
+  expect(root.querySelector(".control-permission")?.getAttribute("data-permission")).toBe("bash")
     expect([...root.querySelectorAll(".control-pattern")].map((node) => node.textContent)).toEqual(["rm -rf build"])
 
     const replies = [...root.querySelectorAll(".control-reply")] as HTMLButtonElement[]

@@ -19,11 +19,18 @@
   border-radius: var(--radius-panel);
 }
 
+/* L'en-tête porte désormais l'icône du domaine (demande du 2026-11-07). `space-between` répartissait
+   trois enfants au lieu de garder l'icône collée à son libellé : l'identité de la demande est **un**
+   groupe, la portée est une information différente et c'est elle qui part à droite. */
 .control-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-3);
+}
+
+.control-scope {
+  margin-left: auto;
 }
 
 .control-kind {

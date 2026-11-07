@@ -74,7 +74,6 @@ export type StreamCopy = {
   permissionOnce: string
   permissionAlways: string
   permissionReject: string
-  permissionPatterns: (count: number) => string
   questionTitle: string
   questionSend: string
   questionSkip: string
@@ -107,7 +106,6 @@ export function streamCopy(): StreamCopy {
     permissionOnce: "Allow once",
     permissionAlways: "Always allow",
     permissionReject: "Deny",
-    permissionPatterns: (count) => (count === 1 ? "1 path" : `${count} paths`),
     questionTitle: "The agent is asking",
     questionSend: "Answer",
     questionSkip: "Dismiss",

@@ -1,6 +1,8 @@
 import { For, Show, createSignal } from "solid-js"
 import type { PermissionRequest } from "../../../domain/stream"
+import { Icon } from "../../../ui/icons"
 import { streamCopy } from "../model"
+import { permissionIcon, permissionLabel, permissionScope } from "../permission-identity"
 
 /**
  * `PermissionCard` — une demande d'autorisation, dans le fil.
@@ -9,9 +11,13 @@ import { streamCopy } from "../model"
  * et elles sont affichées **dans cet ordre** : le geste le plus fréquent d'abord, le plus large
  * ensuite, le refus en dernier et sans couleur d'accent — refuser n'est pas une faute (ADR-013).
  *
- * Ce que la carte montre : **ce qui** est demandé (`permission`) et **sur quoi** (`patterns`). Une
- * demande sans sa portée ne se décide pas ; « autoriser » sans savoir quoi autoriser est un clic à
+ * **Le domaine donne son identité à la carte** (`permission-identity.ts`) : une icône de famille et une
+ * question en clair. Auparavant la carte affichait `request.permission`, c'est-à-dire `bash` ou `edit` —
+ * le nom technique tenait lieu de question, et l'utilisateur devait le traduire pour décider. Une
+ * demande sans sa portée ne se décide pas : « autoriser » sans savoir quoi autoriser est un clic à
  * l'aveugle, et c'est exactement ce qui rend les permissions dangereuses.
+ *
+ * Le nom technique n'est pas perdu : il reste dans `data-permission`, pour le diagnostic.
  */
 export function PermissionCard(props: {
   request: PermissionRequest
@@ -27,13 +33,20 @@ export function PermissionCard(props: {
   }
 
   return (
-    <section class="control control-permission" aria-label={copy.permissionTitle}>
+    <section
+      class="control control-permission"
+      aria-label={copy.permissionTitle}
+      data-permission={props.request.permission}
+    >
       <header class="control-head">
+        <Icon name={permissionIcon(props.request.permission)} size={16} />
         <span class="control-kind">{copy.permissionTitle}</span>
-        <span class="control-scope">{copy.permissionPatterns(props.request.patterns.length)}</span>
+        <span class="control-scope">
+          {permissionScope(props.request.permission, props.request.patterns.length)}
+        </span>
       </header>
 
-      <p class="control-question-text">{props.request.permission}</p>
+      <p class="control-question-text">{permissionLabel(props.request.permission)}</p>
 
       <Show when={props.request.patterns.length > 0}>
         <ul class="control-patterns">
