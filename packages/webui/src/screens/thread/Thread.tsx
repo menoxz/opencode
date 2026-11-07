@@ -1,5 +1,5 @@
-import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
-import { threadTurns } from "../../domain/thread"
+import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
+import { threadTurns, turnsEqual } from "../../domain/thread"
 import type { ChatState } from "../../domain/stream"
 import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
 import { listFileNodes } from "../../transport/files"
@@ -66,9 +66,15 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
     () => body?.parentElement?.parentElement?.clientWidth ?? window.innerWidth,
   )
 
-  const turns = () => threadTurns(Object.values(state().messages).length ? ordered(state()) : [])
   const ordered = (current: ChatState) =>
     current.order.flatMap((id) => (current.messages[id] ? [current.messages[id]] : []))
+
+  // `equals` garde la projection quand le contenu est identique ; sans lui, `<For>` recréait tout.
+  const turns = createMemo(
+    () => threadTurns(Object.values(state().messages).length ? ordered(state()) : []),
+    undefined,
+    { equals: turnsEqual },
+  )
 
   const nearBottom = () => {
     if (!body) return true
@@ -98,7 +104,9 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
 
         onCleanup(
           trackSession(id, {
-            onState: setState,
+    // `subscribeChat` notifie immédiatement à l'abonnement : pour une session froide c'est un état vide
+    // qui écraserait le contenu affiché (`turns: 8 → 0`, mesuré). On l'ignore jusqu'à l'hydratation.
+    onState: (n) => (n.order.length === 0 && state().order.length > 0 ? undefined : setState(n)),
             follow: nearBottom,
             scrollToEnd,
             onReady: () => setReady(true),

@@ -112,6 +112,54 @@ export function lastIsAssistant(turns: readonly ThreadTurn[]): boolean {
   return turns.length > 0 && turns[turns.length - 1].role === "assistant"
 }
 
+/**
+ * Deux projections de fil montrent-elles la même chose ?
+ *
+ * Sert de `equals` à un `createMemo` (voir `screens/thread/Thread.tsx`) : `<For>` de Solid recrée un
+ * composant dès que la **référence** d'un élément change, et `threadTurns` en produit de nouvelles à
+ * chaque appel. Sans ce comparateur, chaque événement du flux — même sans changement visible —
+ * détruisait et reconstruisait toute la liste : mesuré le 2026-11-07, 4 tours remplacés 4 fois de
+ * suite après un simple changement de session, ce qui se voyait comme un clignotement.
+ *
+ * La comparaison est **exacte** sur tout ce qui s'affiche, jamais approximative : un `equals` trop
+ * indulgent figerait un contenu périmé à l'écran, ce qui est pire qu'un rendu de trop.
+ */
+export function turnsEqual(a: readonly ThreadTurn[], b: readonly ThreadTurn[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (!sameTurn(a[i], b[i])) return false
+  return true
+}
+
+function sameTurn(a: ThreadTurn, b: ThreadTurn): boolean {
+  return (
+    a.id === b.id &&
+    a.role === b.role &&
+    a.text === b.text &&
+    a.reasoning === b.reasoning &&
+    a.reasoningMs === b.reasoningMs &&
+    a.reasoningStreaming === b.reasoningStreaming &&
+    a.at === b.at &&
+    a.streaming === b.streaming &&
+    a.steps.length === b.steps.length &&
+    a.steps.every((step, index) => sameStep(step, b.steps[index]))
+  )
+}
+
+function sameStep(a: StepView, b: StepView): boolean {
+  return (
+    a.callID === b.callID &&
+    a.state === b.state &&
+    a.title === b.title &&
+    a.input === b.input &&
+    a.output === b.output &&
+    a.elapsedMs === b.elapsedMs &&
+    // `stepMeta` reconstruit un objet à chaque projection : la comparaison porte donc sur les
+    // valeurs, pas sur les références.
+    JSON.stringify(a.meta ?? null) === JSON.stringify(b.meta ?? null)
+  )
+}
+
 /** La copie d'un fil vide : ce qu'on montre avant le premier message. */
 export function threadEmptyCopy(): { title: string; body: string } {
   return {
