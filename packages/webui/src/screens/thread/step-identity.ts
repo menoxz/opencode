@@ -73,7 +73,11 @@ const VERBS: Readonly<Record<string, string>> = {
   glob: "finds",
   grep: "searches",
   "search-index": "searches",
-  inspect_batch: "inspects",
+  /* « Explorer » plutôt que « inspects » (demande du 2026-11-07) : c'est le nom que l'utilisateur
+     reconnaît pour ce lot de lectures groupées, et « inspects » ne disait pas qu'il parcourt plusieurs
+     fichiers à la fois. Le mot est en français, contrairement au reste de la table — c'est un choix
+     assumé de l'utilisateur, pas une incohérence laissée par accident. */
+  inspect_batch: "Explorer",
   lsp: "inspects",
   write: "writes",
   edit: "edits",

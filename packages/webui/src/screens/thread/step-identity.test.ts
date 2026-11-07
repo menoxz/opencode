@@ -48,6 +48,12 @@ describe("toolVerb", () => {
     expect(toolVerb("task")).toBe("delegates")
   })
 
+  test("inspect_batch s annonce comme Explorer", () => {
+    // Demande utilisateur du 2026-11-07 : le lot de lectures groupees se lit « Explorer », pas
+    // « runs » (le defaut) ni « inspects ».
+    expect(toolVerb("inspect_batch")).toBe("Explorer")
+  })
+
   test("l inconnu a un verbe par defaut", () => {
     expect(toolVerb("inconnu")).toBe("runs")
   })
