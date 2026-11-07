@@ -53,7 +53,7 @@ describe("TurnText", () => {
 
 describe("TurnUser", () => {
   test("porte le role par le DOM, pas seulement par la classe", () => {
-    const { root, dispose } = mount(() => <TurnUser text="bonjour" />)
+    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={0} />)
     const article = root.querySelector(".turn")
     expect(article?.classList.contains("is-user")).toBe(true)
     expect(article?.getAttribute("data-role")).toBe("user")
@@ -62,7 +62,7 @@ describe("TurnUser", () => {
   })
 
   test("n affiche ni etapes ni raisonnement : un prompt est complet a l envoi", () => {
-    const { root, dispose } = mount(() => <TurnUser text="bonjour" />)
+    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={0} />)
     expect(root.querySelector(".turn-steps")).toBeNull()
     expect(root.querySelector(".turn-reasoning")).toBeNull()
     dispose()
@@ -71,7 +71,7 @@ describe("TurnUser", () => {
   test("copie le texte EXACT du tour, pas le rendu markdown", async () => {
     const written: string[] = []
     Object.assign(navigator, { clipboard: { writeText: (value: string) => { written.push(value); return Promise.resolve() } } })
-    const { root, dispose } = mount(() => <TurnUser text={"**gras** et `code`"} />)
+    const { root, dispose } = mount(() => <TurnUser text={"**gras** et `code`"} at={0} />)
     const button = root.querySelector(".turn-action") as HTMLButtonElement
     expect(button).not.toBeNull()
     button.click()
@@ -240,6 +240,25 @@ describe("contrôles de l'agent", () => {
 
     replies[2].click()
     expect(onReply).toHaveBeenCalledWith("p1", "reject")
+    dispose()
+  })
+})
+
+describe("TurnUser — pied de message", () => {
+  test("l heure d envoi et la copie sont dans le pied, pas a cote du role", () => {
+    const at = new Date("2026-11-07T09:30:00Z").getTime()
+    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={at} />)
+    const foot = root.querySelector(".turn-foot")
+    expect(foot).not.toBeNull()
+    expect(foot?.querySelector(".turn-time")?.textContent?.trim()).toMatch(/\d{1,2}[:h]\d{2}/)
+    expect(foot?.querySelector("button.turn-action")).not.toBeNull()
+    expect(root.querySelector(".turn-head button")).toBeNull()
+    dispose()
+  })
+
+  test("sans horodatage serveur, aucune heure inventee", () => {
+    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={0} />)
+    expect(root.querySelector(".turn-time")).toBeNull()
     dispose()
   })
 })

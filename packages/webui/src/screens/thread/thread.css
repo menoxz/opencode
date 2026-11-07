@@ -503,11 +503,18 @@
    reclamer l attention. Il devient lisible au survol du tour et au focus clavier, jamais autrement -
    le silence au repos reste tenu (ADR-013 §1). */
 
-.turn-actions {
+/* Le pied du message : l'heure d'envoi puis la copie. En pied et non a cote du libelle de role, pour
+   qu'on lise « propriete du message » et non « propriete du role » (demande du 2026-11-07). */
+.turn-foot {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.turn-time {
+  font-variant-numeric: tabular-nums;
 }
 
 .turn-action {

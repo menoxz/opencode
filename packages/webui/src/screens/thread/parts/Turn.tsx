@@ -20,7 +20,7 @@ import { TurnUser } from "./TurnUser"
 export function Turn(props: { turn: ThreadTurn }) {
   // Un tour utilisateur a sa propre identite : trace d'une demande deja envoyee, en lecture, sans etapes
   // ni raisonnement. Il delegue au lieu de multiplier les `Show` negatifs ici.
-  if (props.turn.role === "user") return <TurnUser text={props.turn.text} />
+  if (props.turn.role === "user") return <TurnUser text={props.turn.text} at={props.turn.at} />
 
   const copy = threadCopy()
   const live = streamCopy()
