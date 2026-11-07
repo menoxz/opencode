@@ -1,9 +1,12 @@
+import { Mark } from "../ui/mark"
+
 /**
  * `Brand` — la marque opencodev2 dans le rail.
  *
- * **La marque** : les deux tracés de `packages/identity/mark.svg`, aux coordonnées d'origine.
+ * **La marque** : le « O » carré, importé de `ui/mark` — il est partagé avec l'écran de chargement du
+ * fil, et un écran n'a pas le droit d'importer la coque : le dessin vit donc dans la couche commune.
  *
- * **Le mot** : `public/brand/opencodev2.svg`, généré depuis
+ * **Le mot** : `public/brand/opencode.svg`, généré depuis
  * `packages/ui/src/v2/components/wordmark-v2.tsx` — le seul wordmark du dépôt qui porte le « v2 ».
  *
  * Ce SVG est une **version simplifiée**, et c'est le point : le composant d'origine n'a qu'un seul
@@ -15,29 +18,6 @@
  * logotype annonçaient tous les deux « opencode » — un lecteur d'écran disait « opencode, opencode ».
  * Le dessin est donc **décoratif** (`aria-hidden`), et le mot porte le nom : c'est lui qu'on lit.
  */
-export function Mark(props: { size?: number }) {
-  const size = () => props.size ?? 20
-
-  return (
-    <svg
-      class="brand-mark"
-      width={size()}
-      height={size()}
-      viewBox="0 0 512 512"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path d="M320 224V352H192V224H320Z" fill="#5A5858" />
-      <path
-        fill-rule="evenodd"
-        clip-rule="evenodd"
-        d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z"
-        fill="currentColor"
-      />
-    </svg>
-  )
-}
-
 export function Brand(props: { size?: number }) {
   return (
     <>

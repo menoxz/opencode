@@ -258,37 +258,38 @@
   padding: var(--space-6);
 }
 
-/* La marque reste lisible à faible opacité : elle situe le produit sans crier qu'il se passe quelque
-   chose. `--space-7` (32 px) : à `--space-5` (16 px, mesuré le 2026-11-07) le dessin se réduisait à
-   89 × 16 dans une zone de 653 px de haut, et ne se lisait plus comme un repère mais comme un détail.
-   La largeur suit le rapport du dessin. */
-.thread-loading-mark {
-  width: auto;
-  height: var(--space-7);
-  opacity: 0.45;
-  animation: thread-loading-breathe 1.8s ease-in-out infinite;
-}
-
-/* Le rail garde une largeur fixe : il ne doit pas dépendre de la longueur du texte de la note. */
-.thread-loading-rail {
+/* Le badge : la marque seule, dans une boîte de taille fixe pour que l'anneau ait un rayon stable
+   quelle que soit la place autour. Aucun padding : la boîte est un cadre de dessin, pas une surface. */
+.thread-loading-badge {
   position: relative;
-  display: block;
-  overflow: hidden;
-  width: calc(var(--space-6) * 5);
-  height: var(--space-1);
-  background: var(--wash-3);
-  border-radius: var(--radius-chip);
+  display: grid;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  padding: 0;
+  color: var(--text-1);
 }
 
-.thread-loading-sweep {
+/* L'anneau tourne, la marque reste droite : un logo qui pivote se lit comme un logo cassé, un anneau
+   autour d'un logo immobile se lit comme une attente (demande du 2026-11-07). */
+.thread-loading-ring {
   position: absolute;
   top: 0;
   left: 0;
-  width: 40%;
+  width: 100%;
   height: 100%;
-  background: var(--text-2);
-  border-radius: var(--radius-chip);
-  animation: thread-loading-sweep 1.4s ease-in-out infinite;
+  animation: thread-loading-spin 1.1s linear infinite;
+}
+
+/* Un trait plein qui tourne ne se voit pas tourner : l'arc est long d'un quart de la circonférence
+   (r = 28 dans un viewBox de 64, soit ≈ 176 d'arc au total), avec une extrémité arrondie qui donne le
+   sens de la rotation. */
+.thread-loading-arc {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 46 130;
 }
 
 .thread-loading-note {
@@ -296,37 +297,20 @@
   font-size: var(--fs-meta);
 }
 
-@keyframes thread-loading-breathe {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-
-  50% {
-    opacity: 1;
+@keyframes thread-loading-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-@keyframes thread-loading-sweep {
-  0% {
-    transform: translateX(-100%);
-  }
-
-  100% {
-    transform: translateX(250%);
-  }
-}
-
-/* Une animation d'attente qui ne peut pas s'arrêter est un piège pour qui y est sensible : le rail
-   devient plein et immobile, la marque garde son opacité de repos. */
+/* Une animation d'attente qui ne peut pas s'arrêter est un piège pour qui y est sensible : l'anneau se
+   fige en arc partiel, l'attente reste lisible mais rien ne bouge. */
 @media (prefers-reduced-motion: reduce) {
-  .thread-loading-mark,
-  .thread-loading-sweep {
+  .thread-loading-ring {
     animation: none;
   }
 
-  .thread-loading-sweep {
-    width: 100%;
+  .thread-loading-arc {
     opacity: 0.5;
   }
 }

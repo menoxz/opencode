@@ -1,3 +1,4 @@
+import { Mark } from "../../../ui/mark"
 import { threadCopy } from "../model"
 
 /**
@@ -8,31 +9,31 @@ import { threadCopy } from "../model"
  * laissait le regard sur un fil vide sans repère. Un chargement doit se lire **comme un état**, pas
  * comme une phrase (demande du 2026-11-07).
  *
- * **Ce qu'il montre.** La marque opencode — l'identité du produit, pas une décoration — puis un rail
- * qui balaie, puis la note. Rien d'autre : pas de pourcentage, pas de temps estimé, aucune donnée que
- * le serveur n'a pas donnée.
+ * **Ce qu'il montre.** La marque — le « O » carré du rail, pas une image inventée pour l'occasion — et
+ * autour d'elle un anneau qui tourne. L'anneau est le seul mouvement : il dit « ça travaille » sans
+ * barre de progression, sans pourcentage, sans temps estimé, donc sans rien promettre que le serveur
+ * n'ait dit. Puis la note, en dernier, comme une légende.
+ *
+ * **Pourquoi l'anneau tourne et non la marque.** Un logo qui pivote se lit comme un logo cassé ; un
+ * anneau qui tourne autour d'un logo immobile se lit comme une attente. La marque reste droite.
  *
  * **Ce qu'il tait.** Aucune animation ne survit à son état (ADR-013 §1) : le bloc n'existe que tant que
- * `ready()` est faux, il disparaît avec lui. Sous `prefers-reduced-motion`, tout est figé — le rail
- * reste plein, la marque garde son opacité de repos.
+ * `ready()` est faux, il disparaît avec lui. Sous `prefers-reduced-motion`, l'anneau se fige en arc
+ * partiel — l'attente reste visible, mais rien ne bouge.
  *
  * `role="status"` + `aria-live="polite"` : l'attente est annoncée une fois, sans interrompre la
- * lecture en cours.
+ * lecture en cours. Le dessin est décoratif ; c'est la note qui porte le nom.
  */
 export function ThreadLoading() {
   const copy = threadCopy()
 
   return (
     <div class="thread-loading" role="status" aria-live="polite">
-      <img
-        class="thread-loading-mark"
-        src="/brand/opencode.svg"
-        alt="opencode"
-        width="101"
-        height="18"
-      />
-      <span class="thread-loading-rail" aria-hidden="true">
-        <span class="thread-loading-sweep" />
+      <span class="thread-loading-badge">
+        <Mark size={28} />
+        <svg class="thread-loading-ring" viewBox="0 0 64 64" aria-hidden="true">
+          <circle class="thread-loading-arc" cx="32" cy="32" r="28" />
+        </svg>
       </span>
       <span class="thread-loading-note">{copy.loadingSession}</span>
     </div>
