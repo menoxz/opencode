@@ -171,23 +171,35 @@
   );
 }
 
-/* Le halo : large, flou, discret. Il ne prend aucune place (pas de boîte) et ne décale rien. */
+/* Le halo : large, flou, discret. Il ne prend aucune place (pas de boîte) et ne décale rien.
+   Opacité 0 au repos (demande du 2026-11-07) : la lueur ne se montre qu'au survol ou au focus. */
 .thread-resize::before {
   width: 4px;
   filter: blur(3px);
-  opacity: 0.4;
+  opacity: 0;
 }
 
-/* Le trait : un pixel, la même découpe. C'est lui qui rend le bord lisible. */
+/* Le trait : un pixel, la même découpe. C'est lui qui rend le bord lisible — une fois montré. */
 .thread-resize::after {
   width: 1px;
-  opacity: 0.5;
+  opacity: 0;
 }
 
-/* Seul le **focus clavier** fait varier la lueur : sans lui, un utilisateur au clavier n'aurait aucun
-   repère. Ni le survol ni le glissement ne changent plus rien (demande du 2026-11-06) : la bande est
-   invisible, donc la faire réagir au passage de la souris ou pendant qu'on la tire attirait l'œil sur
-   un bord qu'on est en train de régler — le mouvement suffit. Pas de transition : le fil n'anime rien. */
+/* Les deux couches sont **invisibles au repos** (demande du 2026-11-07) : le bord réglable ne se voit
+   plus tant qu'on ne le cherche pas. Elles apparaissent au **survol** de la bande, et restent visibles
+   au **focus clavier** — sans quoi un utilisateur au clavier n'aurait aucun repère.
+
+   Pas de transition : le fil n'anime rien (ADR-013). La bascule est nette, et comme elle ne joue que
+   sur `opacity`, elle ne provoque aucun reflow — c'est la différence avec le surlignage au survol
+   abandonné le 2026-11-06, qui changeait la géométrie et faisait clignoter le fil. */
+.thread-resize:hover::before {
+  opacity: 0.7;
+}
+
+.thread-resize:hover::after {
+  opacity: 0.85;
+}
+
 .thread-resize:focus-visible::before,
 .thread-resize:focus-visible::after {
   background: linear-gradient(
