@@ -3,6 +3,7 @@ import type { ThreadTurn } from "../../../domain/thread"
 import { streamCopy, threadCopy } from "../model"
 import { StepLine } from "./StepLine"
 import { TurnText } from "./TurnText"
+import { TurnUser } from "./TurnUser"
 
 /**
  * `Turn` — un message du fil : qui parle, ce qui a été exécuté, et le texte.
@@ -17,13 +18,17 @@ import { TurnText } from "./TurnText"
  *    l'accent est réservé à l'erreur (ADR-013).
  */
 export function Turn(props: { turn: ThreadTurn }) {
+  // Un tour utilisateur a sa propre identite : trace d'une demande deja envoyee, en lecture, sans etapes
+  // ni raisonnement. Il delegue au lieu de multiplier les `Show` negatifs ici.
+  if (props.turn.role === "user") return <TurnUser text={props.turn.text} />
+
   const copy = threadCopy()
   const live = streamCopy()
 
   return (
-    <article class="turn" classList={{ "is-user": props.turn.role === "user" }}>
+    <article class="turn">
       <header class="turn-head">
-        <span class="turn-role">{props.turn.role === "user" ? copy.you : copy.assistant}</span>
+        <span class="turn-role">{copy.assistant}</span>
         <Show when={props.turn.streaming}>
           <span class="turn-live" aria-hidden="true" />
         </Show>
@@ -36,7 +41,7 @@ export function Turn(props: { turn: ThreadTurn }) {
       </Show>
 
       <Show when={props.turn.text}>
-        <TurnText text={props.turn.text} role={props.turn.role} />
+        <TurnText text={props.turn.text} role="assistant" />
       </Show>
 
       <Show when={props.turn.reasoning}>

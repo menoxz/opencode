@@ -21,6 +21,10 @@ export type ThreadCopy = {
   steps: (count: number) => string
   you: string
   assistant: string
+  /** L'action qui copie le prompt **exactement tel qu'il a été envoyé**. */
+  copyPrompt: string
+  /** Le retour, annoncé par `aria-live` : une copie silencieuse laisse douter qu'elle a eu lieu. */
+  copied: string
 }
 
 export function threadCopy(): ThreadCopy {
@@ -36,6 +40,8 @@ export function threadCopy(): ThreadCopy {
     steps: (count) => (count === 1 ? "1 step" : `${count} steps`),
     you: "You",
     assistant: "Assistant",
+    copyPrompt: "Copy prompt",
+    copied: "Copied",
   }
 }
 

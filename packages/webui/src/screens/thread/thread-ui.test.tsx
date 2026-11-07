@@ -4,6 +4,7 @@ import { Turn } from "./parts/Turn"
 import { QuestionCard } from "./parts/QuestionCard"
 import { PermissionCard } from "./parts/PermissionCard"
 import { TurnText } from "./parts/TurnText"
+import { TurnUser } from "./parts/TurnUser"
 import type { StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
 
@@ -46,6 +47,37 @@ describe("TurnText", () => {
     const { root, dispose } = mount(() => <TurnText text={'<img src=x onerror="alert(1)">'} role="assistant" />)
     expect(root.querySelectorAll("img").length).toBe(0)
     expect(root.textContent).toContain("<img")
+    dispose()
+  })
+})
+
+describe("TurnUser", () => {
+  test("porte le role par le DOM, pas seulement par la classe", () => {
+    const { root, dispose } = mount(() => <TurnUser text="bonjour" />)
+    const article = root.querySelector(".turn")
+    expect(article?.classList.contains("is-user")).toBe(true)
+    expect(article?.getAttribute("data-role")).toBe("user")
+    expect(root.querySelector(".turn-role")?.textContent).toBe("You")
+    dispose()
+  })
+
+  test("n affiche ni etapes ni raisonnement : un prompt est complet a l envoi", () => {
+    const { root, dispose } = mount(() => <TurnUser text="bonjour" />)
+    expect(root.querySelector(".turn-steps")).toBeNull()
+    expect(root.querySelector(".turn-reasoning")).toBeNull()
+    dispose()
+  })
+
+  test("copie le texte EXACT du tour, pas le rendu markdown", async () => {
+    const written: string[] = []
+    Object.assign(navigator, { clipboard: { writeText: (value: string) => { written.push(value); return Promise.resolve() } } })
+    const { root, dispose } = mount(() => <TurnUser text={"**gras** et `code`"} />)
+    const button = root.querySelector(".turn-action") as HTMLButtonElement
+    expect(button).not.toBeNull()
+    button.click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(written).toEqual(["**gras** et `code`"])
     dispose()
   })
 })

@@ -496,3 +496,47 @@
 .md em {
   color: var(--md-emph);
 }
+
+/* ---- actions du tour utilisateur ----
+
+   Le bouton de copie est **present mais efface** au repos : une commande qui ne sert pas encore n a pas a
+   reclamer l attention. Il devient lisible au survol du tour et au focus clavier, jamais autrement -
+   le silence au repos reste tenu (ADR-013 §1). */
+
+.turn-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.turn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  padding: 0;
+  color: var(--text-3);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.turn:hover .turn-action,
+.turn:focus-within .turn-action {
+  opacity: 1;
+}
+
+.turn-action:hover,
+.turn-action:focus-visible {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.turn-action-note {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
