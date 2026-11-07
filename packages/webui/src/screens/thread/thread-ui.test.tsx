@@ -163,7 +163,12 @@ describe("Turn — les états d'exécution", () => {
     expect(blocks.map((node) => node.className)).toEqual(["step-block is-input", "step-block is-output"])
     expect(root.querySelector(".step-block.is-input .step-block-body")?.textContent).toBe("npm test")
     expect(root.querySelector(".step-block.is-output .step-block-body")?.textContent).toBe("42 passed")
-    expect([...root.querySelectorAll(".step-block-label")].map((node) => node.textContent)).toEqual(["Input", "Output"])
+    // Le nom technique de l'outil vit dans l'étiquette du bloc d'entrée : il sert au diagnostic sans
+    // disputer la place du sens dans la ligne (`IDENTITE-SORTIES-OUTILS.md` §4.2).
+    expect([...root.querySelectorAll(".step-block-label")].map((node) => node.textContent)).toEqual([
+      "Input · bash",
+      "Output",
+    ])
     dispose()
   })
 
@@ -171,6 +176,37 @@ describe("Turn — les états d'exécution", () => {
     const failed = threadTurns([{ ...message([step("a", "failed")]), parts: [{ ...step("a", "failed"), input: "npm test", output: "1 failed" }] }], 2000)[0]
     const { root, dispose } = mount(() => <Turn turn={failed} />)
     expect(root.querySelector(".step-block.is-output")?.className).toContain("is-failed")
+    dispose()
+  })
+
+  test("l'échec porte son message exact en ligne, sans déplier", () => {
+    const failed = threadTurns(
+      [
+        {
+          ...message([step("a", "failed")]),
+          parts: [{ ...step("a", "failed"), input: "bun test", output: "TypeError: x is not a function\n    at y.ts:12" }],
+        },
+      ],
+      2000,
+    )[0]
+    const { root, dispose } = mount(() => <Turn turn={failed} />)
+    // La première ligne du message, à l'écran, sans ouvrir le détail (règle 4 des fiches).
+    const line = root.querySelector(".step-failure")
+    expect(line?.textContent).toBe("TypeError: x is not a function")
+    expect((root.querySelector("details.step") as HTMLDetailsElement).open).toBe(false)
+    dispose()
+  })
+
+  test("une sortie vide se dit au lieu de disparaître", () => {
+    const [empty] = threadTurns(
+      [{ ...message([step("a", "executed")]), parts: [{ ...step("a", "executed"), input: "motif", output: "" }] }],
+      2000,
+    )
+    const { root, dispose } = mount(() => <Turn turn={empty} />)
+    // Une ligne silencieuse se lit comme un bug : l'absence de résultat est une information (règle 5).
+    const body = root.querySelector(".step-block.is-output .step-block-body")
+    expect(body?.textContent).toBe("runs nothing")
+    expect(body?.className).toContain("is-empty")
     dispose()
   })
 

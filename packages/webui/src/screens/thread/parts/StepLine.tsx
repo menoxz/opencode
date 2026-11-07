@@ -2,10 +2,16 @@ import { Show } from "solid-js"
 import type { StepView } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
-import { streamCopy, toolIcon } from "../model"
+import { streamCopy } from "../model"
+import { stepFailure, stepObject, stepOutput, toolFamily, toolVerb } from "../step-identity"
 
 /**
  * `StepLine` — une étape d'exécution du harnais : ce qui a été demandé, ce qui a été rendu, et l'état.
+ *
+ * La ligne applique `docs/web-ui/IDENTITE-SORTIES-OUTILS.md` : **verbe + objet** en primaire
+ * (« runs · bun test »), **message d'échec exact en ligne** (règle 4), **sortie vide dite** (règle 5),
+ * et le nom technique de l'outil descendu dans l'étiquette du bloc d'entrée — il reste disponible pour
+ * le diagnostic, il ne prend plus la place du sens.
  *
  * **Entrée et sortie sont deux blocs distincts**, et c'est la correction du 2026-11-03 : un seul champ
  * `detail` rendait un `bash` et un `edit` interchangeables, et l'argument — ce qu'on a demandé — était
@@ -24,14 +30,19 @@ import { streamCopy, toolIcon } from "../model"
  */
 export function StepLine(props: { step: StepView }) {
   const copy = streamCopy()
+  const output = () => stepOutput(props.step)
+  const failure = () => stepFailure(props.step)
 
   return (
     <details class="step" classList={{ [`is-${props.step.state}`]: true }}>
       <summary class="step-head">
         <span class="step-mark" aria-hidden="true" />
-        <Icon name={toolIcon(props.step.tool)} size={16} />
-        <span class="step-tool">{props.step.tool}</span>
-        <span class="step-title">{props.step.title}</span>
+        <Icon name={toolFamily(props.step.tool)} size={16} />
+        <span class="step-verb">{toolVerb(props.step.tool)}</span>
+        <span class="step-title">{stepObject(props.step)}</span>
+        <Show when={failure()}>
+          <span class="step-failure">{failure()}</span>
+        </Show>
         <span class="step-state">{copy.stepState[props.step.state]}</span>
         <Show when={props.step.elapsedMs !== undefined}>
           <span class="step-time">{formatDuration(props.step.elapsedMs)}</span>
@@ -41,14 +52,18 @@ export function StepLine(props: { step: StepView }) {
       <div class="step-blocks">
         <Show when={props.step.input}>
           <div class="step-block is-input">
-            <span class="step-block-label">{copy.input}</span>
+            <span class="step-block-label">
+              {copy.input} · {props.step.tool}
+            </span>
             <pre class="step-block-body">{props.step.input}</pre>
           </div>
         </Show>
-        <Show when={props.step.output}>
+        <Show when={output()}>
           <div class="step-block is-output" classList={{ "is-failed": props.step.state === "failed" }}>
             <span class="step-block-label">{copy.output}</span>
-            <pre class="step-block-body">{props.step.output}</pre>
+            <pre class="step-block-body" classList={{ "is-empty": output()?.empty }}>
+              {output()?.text}
+            </pre>
           </div>
         </Show>
       </div>

@@ -6,8 +6,6 @@
  * et ce qui se passe quand le serveur refuse. Rien de plus : un fil n'a pas de plaquette.
  */
 
-import type { IconName } from "../../ui/icons"
-
 export type ThreadCopy = {
   send: string
   /** Le libellé du bouton qui ouvre le sélecteur de fichiers. */
@@ -110,28 +108,5 @@ export function hasInternalWord(text: string): boolean {
   return words.some((word) => (INTERNAL_WORDS as readonly string[]).includes(word))
 }
 
-/**
- * L'icône d'une **famille** d'outils, pas d'un outil : il y a plus de cinquante outils dans le
- * harnais, et une icône par nom serait une planche de pictogrammes que personne n'apprend. Huit
- * familles suffisent à reconnaître « ce qui a été exécuté » d'un coup d'œil, et l'inconnu a la sienne
- * plutôt que rien — une ligne sans icône se lit comme un défaut de rendu.
- *
- * La table est ordonnée : le premier préfixe qui correspond gagne, donc `read` avant `rea` si les
- * deux existaient un jour.
- */
-export function toolIcon(tool: string): IconName {
-  const name = tool.toLowerCase()
-  const families: ReadonlyArray<readonly [readonly string[], IconName]> = [
-    [["bash", "shell", "pty", "exec"], "terminal"],
-    [["read", "grep", "glob", "list", "find", "search"], "search"],
-    [["edit", "write", "patch", "multiedit", "apply"], "pencil"],
-    [["fetch", "web", "browser", "http"], "globe"],
-    [["task", "subagent", "agent", "delegate"], "bot"],
-    [["todo", "plan", "goal"], "list"],
-    [["question", "permission", "ask", "confirm"], "shield"],
-  ]
-  for (const [prefixes, icon] of families) {
-    if (prefixes.some((prefix) => name.includes(prefix))) return icon
-  }
-  return "puzzle"
-}
+/* L'identité des sorties d'outils (famille, verbe, objet, échec, sortie vide) vit désormais dans
+   `step-identity.ts` : elle sert au rendu et se teste sans DOM, ce qui n'était pas le cas ici. */

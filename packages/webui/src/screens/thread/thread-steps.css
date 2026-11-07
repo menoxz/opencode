@@ -78,10 +78,12 @@
     linear-gradient(-45deg, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%);
 }
 
-.step-tool {
+/* Le verbe dit ce qui a été **fait** ; il ouvre la ligne et reste discret. Le nom technique de l'outil
+   n'est plus ici : il est passé dans l'étiquette du bloc d'entrée, où il sert au diagnostic sans
+   disputer la place du sens (`docs/web-ui/IDENTITE-SORTIES-OUTILS.md` §4.2). */
+.step-verb {
   flex: 0 0 auto;
   color: var(--text-3);
-  font-family: var(--mono);
   font-size: var(--fs-meta);
 }
 
@@ -89,6 +91,18 @@
   flex: 1 1 auto;
   overflow: hidden;
   color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* L'échec en ligne, et non replié : c'est la donnée qu'on recopie dans une recherche (règle 4 des
+   fiches). Borné par construction — une ligne, et le texte intégral reste dans le bloc de sortie. */
+.step-failure {
+  flex: 0 1 auto;
+  max-width: 32ch;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: var(--fs-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

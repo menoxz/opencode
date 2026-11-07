@@ -1,0 +1,152 @@
+import type { StepPart } from "../../domain/stream"
+import type { IconName } from "../../ui/icons"
+
+/**
+ * L'identité d'une sortie d'outil — les décisions de `docs/web-ui/IDENTITE-SORTIES-OUTILS.md`
+ * rendues exécutables, et **pures** : aucune dépendance à Solid, donc testables sans DOM.
+ *
+ * Trois choix, et leur raison :
+ *  - **l'icône est une famille**, jamais un outil : cinquante outils, sept familles lisibles, et
+ *    l'inconnu garde une icône (`puzzle`) parce qu'une ligne sans icône se lit comme un défaut ;
+ *  - **le nom exact gagne sur le préfixe** : `tasks` (catalogue) tombait dans la famille `task`
+ *    (délégation) à cause de `includes`, et deux outils que tout oppose partageaient la même icône ;
+ *  - **le titre est un verbe et son objet** : « runs · bun test » se lit, « bash · Run tests » demande
+ *    de traduire un nom d'outil. L'état et la durée restent la propriété de la ligne.
+ *
+ * Les fiches ont déjà tranché les trois niveaux de donnée : primaire en ligne, secondaire au
+ * dépliage, tertiaire jamais. Ce module ne produit que le primaire — le reste est dans `StepLine`.
+ */
+
+/** Familles par nom exact. Priment sur les préfixes : voir `tasks` ci-dessus. */
+const EXACT_FAMILY: Readonly<Record<string, IconName>> = {
+  task: "bot",
+  tasks: "list",
+  "tasks-store": "list",
+  "terminal-output": "terminal",
+  "subagent-summary": "bot",
+  "workspace-handoff": "bot",
+  "mcp-websearch": "globe",
+  "skill_search": "search",
+  skill: "list",
+  "turn_plan": "list",
+  planning: "list",
+  "goal-contract": "list",
+  "session-info": "sliders",
+  mcp: "grid",
+  compact: "archive",
+  environment: "image",
+  jev: "bot",
+  question: "shield",
+}
+
+/**
+ * Familles par préfixe, dans l'ordre. Une famille ajoutée ici doit exister dans `ui/icons.tsx` :
+ * `mcp`, `compact`, `environment` et `session-info` tombaient tous dans `puzzle` avant le 2026-11-07,
+ * c'est-à-dire que la moitié du harnais avait l'icône « inconnu ».
+ */
+const FAMILIES: ReadonlyArray<readonly [readonly string[], IconName]> = [
+  [["bash", "shell", "pty", "exec"], "terminal"],
+  [["read", "grep", "glob", "inspect", "lsp", "find", "search"], "search"],
+  [["edit", "write", "patch", "multiedit", "apply"], "pencil"],
+  [["fetch", "web", "browser", "http"], "globe"],
+  [["subagent", "agent", "delegate"], "bot"],
+  [["todo", "plan", "goal"], "list"],
+  [["question", "permission", "ask", "confirm"], "shield"],
+]
+
+export function toolFamily(tool: string): IconName {
+  const name = tool.toLowerCase()
+  const exact = EXACT_FAMILY[name]
+  if (exact) return exact
+  for (const [prefixes, icon] of FAMILIES) {
+    if (prefixes.some((prefix) => name.includes(prefix))) return icon
+  }
+  return "puzzle"
+}
+
+/**
+ * Le verbe de la ligne. Trois mots au maximum, au présent : c'est ce qui a été **fait**, pas le nom
+ * de la fonction qui l'a fait. L'inconnu garde « runs » plutôt que rien.
+ */
+const VERBS: Readonly<Record<string, string>> = {
+  read: "reads",
+  glob: "finds",
+  grep: "searches",
+  "search-index": "searches",
+  inspect_batch: "inspects",
+  lsp: "inspects",
+  write: "writes",
+  edit: "edits",
+  apply_patch: "patches",
+  bash: "runs",
+  shell: "runs",
+  "terminal-output": "reads",
+  tasks: "lists",
+  todo: "lists",
+  question: "asks",
+  jev: "asks",
+  task: "delegates",
+  subagent: "lists",
+  "subagent-summary": "summarizes",
+  "workspace-handoff": "hands off",
+  skill: "loads",
+  skill_search: "searches",
+  webfetch: "fetches",
+  websearch: "searches",
+  "mcp-websearch": "searches",
+  mcp: "calls",
+  compact: "compacts",
+  environment: "observes",
+  "session-info": "inspects",
+  planning: "plans",
+  turn_plan: "plans",
+  "goal-contract": "contracts",
+}
+
+export function toolVerb(tool: string): string {
+  return VERBS[tool.toLowerCase()] ?? "runs"
+}
+
+/**
+ * L'objet de la ligne : ce sur quoi l'outil a agi. Le serveur fournit `title`, mais il vaut souvent le
+ * nom de l'outil (« bash ») — dans ce cas l'entrée résumée est un meilleur objet, et à défaut le nom
+ * reste affiché plutôt qu'une ligne vide.
+ */
+export function stepObject(step: Pick<StepPart, "tool" | "title" | "input">): string {
+  const title = step.title.trim()
+  if (title.length > 0 && title.toLowerCase() !== step.tool.toLowerCase()) return title
+  const input = step.input?.trim() ?? ""
+  return input.length > 0 ? input : step.tool
+}
+
+/**
+ * Le message d'échec, **en ligne et non replié**. C'est la règle 4 des fiches : l'échec garde son
+ * message exact, parce que c'est la donnée que l'utilisateur recopie dans une recherche. Il est borné
+ * ici (une ligne, 120 caractères) ; le texte intégral reste dans le bloc de sortie.
+ */
+export function stepFailure(step: Pick<StepPart, "state" | "output">): string | undefined {
+  if (step.state !== "failed") return undefined
+  const first = (step.output ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0)
+  if (!first) return "failed without a message"
+  return first.length > 120 ? `${first.slice(0, 117)}…` : first
+}
+
+/**
+ * Ce que le bloc de sortie contient, ou `undefined` s'il ne doit pas exister : une exécution encore en
+ * cours n'a pas de sortie, et afficher un bloc vide pendant qu'elle tourne est un mensonge.
+ *
+ * Une sortie vide **se dit** (règle 5) : une ligne silencieuse se lit comme un bug, alors qu'un `grep`
+ * qui ne trouve rien est une information.
+ */
+export function stepOutput(
+  step: Pick<StepPart, "state" | "output" | "tool">,
+): { text: string; empty: boolean } | undefined {
+  if (step.state === "pending" || step.state === "running") return undefined
+  const text = (step.output ?? "").trim()
+  if (text.length > 0) return { text, empty: false }
+  if (step.state === "failed") return undefined
+  return { text: `${toolVerb(step.tool)} nothing`, empty: true }
+}

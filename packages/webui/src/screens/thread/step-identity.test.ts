@@ -1,0 +1,109 @@
+import { describe, expect, test } from "vitest"
+import {
+  stepFailure,
+  stepObject,
+  stepOutput,
+  toolFamily,
+  toolVerb,
+} from "./step-identity"
+
+/**
+ * L'identité d'une sortie d'outil se vérifie sans DOM : c'est le point du module. Ces tests
+ * verrouillent les trois décisions des fiches (`docs/web-ui/IDENTITE-SORTIES-OUTILS.md`) qui se
+ * perdaient dans le rendu.
+ */
+describe("toolFamily", () => {
+  test("le nom exact gagne sur le préfixe", () => {
+    // `tasks` tombait dans la famille `task` (délégation) à cause de `includes`.
+    expect(toolFamily("tasks")).toBe("list")
+    expect(toolFamily("task")).toBe("bot")
+    expect(toolFamily("terminal-output")).toBe("terminal")
+  })
+
+  test("les familles ajoutees ne tombent plus dans puzzle", () => {
+    expect(toolFamily("mcp")).toBe("grid")
+    expect(toolFamily("compact")).toBe("archive")
+    expect(toolFamily("environment")).toBe("image")
+    expect(toolFamily("session-info")).toBe("sliders")
+  })
+
+  test("l inconnu garde une icone plutot que rien", () => {
+    expect(toolFamily("un-outil-inexistant")).toBe("puzzle")
+  })
+
+  test("les familles par prefixe restent couvertes", () => {
+    expect(toolFamily("bash")).toBe("terminal")
+    expect(toolFamily("grep")).toBe("search")
+    expect(toolFamily("edit")).toBe("pencil")
+    expect(toolFamily("webfetch")).toBe("globe")
+    expect(toolFamily("problem")).toBe("puzzle")
+  })
+})
+
+describe("toolVerb", () => {
+  test("un verbe au present, jamais le nom de l outil", () => {
+    expect(toolVerb("bash")).toBe("runs")
+    expect(toolVerb("read")).toBe("reads")
+    expect(toolVerb("task")).toBe("delegates")
+  })
+
+  test("l inconnu a un verbe par defaut", () => {
+    expect(toolVerb("inconnu")).toBe("runs")
+  })
+})
+
+describe("stepObject", () => {
+  test("le titre du serveur est prefere quand il informe", () => {
+    expect(stepObject({ tool: "bash", title: "bun test", input: "x" })).toBe("bun test")
+  })
+
+  test("un titre egal au nom de l outil cede la place a l entree", () => {
+    expect(stepObject({ tool: "read", title: "read", input: "src/index.ts" })).toBe("src/index.ts")
+  })
+
+  test("a defaut, le nom de l outil reste affiche plutot que vide", () => {
+    expect(stepObject({ tool: "glob", title: "glob" })).toBe("glob")
+  })
+})
+
+describe("stepFailure", () => {
+  test("seul un echec porte un message", () => {
+    expect(stepFailure({ state: "executed", output: "ok" })).toBeUndefined()
+    expect(stepFailure({ state: "running", output: "ok" })).toBeUndefined()
+  })
+
+  test("la premiere ligne non vide, bornee a une ligne", () => {
+    const long = "x".repeat(200)
+    const got = stepFailure({ state: "failed", output: `\n\n  ${long}\nsuite` })
+    expect(got?.endsWith("…")).toBe(true)
+    expect(got?.length).toBeLessThanOrEqual(120)
+    expect(got?.startsWith("xxx")).toBe(true)
+  })
+
+  test("un echec sans message le dit, il ne rend pas une ligne vide", () => {
+    expect(stepFailure({ state: "failed", output: "" })).toBe("failed without a message")
+    expect(stepFailure({ state: "failed" })).toBe("failed without a message")
+  })
+})
+
+describe("stepOutput", () => {
+  test("une execution en cours n a pas de sortie", () => {
+    expect(stepOutput({ state: "running", output: "partiel", tool: "bash" })).toBeUndefined()
+    expect(stepOutput({ state: "pending", tool: "bash" })).toBeUndefined()
+  })
+
+  test("une sortie vide se dit, elle ne disparait pas", () => {
+    const got = stepOutput({ state: "executed", output: "", tool: "grep" })
+    expect(got?.empty).toBe(true)
+    expect(got?.text).toBe("searches nothing")
+  })
+
+  test("une sortie pleine est rendue telle quelle", () => {
+    const got = stepOutput({ state: "executed", output: "  ok  ", tool: "bash" })
+    expect(got).toEqual({ text: "ok", empty: false })
+  })
+
+  test("un echec garde son message, pas un texte de remplacement", () => {
+    expect(stepOutput({ state: "failed", output: "", tool: "bash" })).toBeUndefined()
+  })
+})
