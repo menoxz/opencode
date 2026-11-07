@@ -11,6 +11,8 @@
  * des formes inconnues casse le rendu à la première version du serveur qui change.
  */
 
+import { stepMeta, type StepMeta } from "./step-meta"
+
 export type StepState = "pending" | "running" | "executed" | "failed"
 
 /** Un appel d'outil : la seule chose du fil qui ait des états — c'est une exécution, pas un texte. */
@@ -32,6 +34,13 @@ export type StepPart = {
    * rendait un `edit` et un `bash` interchangeables à l'écran.
    */
   output?: string
+  /**
+   * Les compteurs réels du domaine (`domain/step-meta.ts`) : `exit` d'un `bash`, `count` d'un `glob`,
+   * `loaded` d'un `read`, `exists` d'un `write`, `actions`/`failed` d'un `inspect_batch`. Sans eux,
+   * chaque sortie ne pouvait se rendre que comme du texte — c'est-à-dire de la même façon pour tous
+   * les domaines (`docs/web-ui/IDENTITE-SORTIES-OUTILS.md`).
+   */
+  meta?: StepMeta
   startedAt?: number
   endedAt?: number
 }
@@ -224,6 +233,7 @@ export function toPart(raw: unknown, sessionID: string, messageID: string): Thre
     input: summarizeInput(tool, state.input),
     // La sortie n'existe qu'une fois l'exécution finie ; l'erreur prend sa place quand elle a échoué.
     output: text(state.output) ?? text(state.error),
+    meta: stepMeta(state.metadata),
     startedAt: typeof time.start === "number" ? time.start : undefined,
     endedAt: typeof time.end === "number" ? time.end : undefined,
     // `sessionID`/`messageID` ne sont pas stockés sur la partie : la réduction les reçoit de l'événement,

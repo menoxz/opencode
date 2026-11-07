@@ -68,6 +68,16 @@
   white-space: nowrap;
 }
 
+/* La métrique du domaine : le seul chiffre qui se lise au repos, entre l'objet et l'état. En
+   `--text-2` plutôt qu'en `--text-3` : c'est une information (`100 files`, `created`), pas une
+   décoration, et les chiffres sont tabulaires pour que deux lignes voisines s'alignent. */
+.step-metric {
+  flex: 0 0 auto;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+
 .step-state,
 .step-time {
   flex: 0 0 auto;

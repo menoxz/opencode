@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 import {
   stepFailure,
+  stepMetric,
   stepObject,
   stepOutput,
   toolFamily,
@@ -105,5 +106,49 @@ describe("stepOutput", () => {
 
   test("un echec garde son message, pas un texte de remplacement", () => {
     expect(stepOutput({ state: "failed", output: "", tool: "bash" })).toBeUndefined()
+  })
+})
+
+/**
+ * La métrique primaire : un chiffre par domaine, et **rien** quand le domaine n'a pas de compteur
+ * vérifiable. Les unités viennent de `domain/step-meta.ts`, mesurées sur une session réelle.
+ */
+describe("stepMetric", () => {
+  test("glob compte des fichiers", () => {
+    expect(stepMetric({ tool: "glob", state: "executed", meta: { count: 100 } })).toBe("100 files")
+    expect(stepMetric({ tool: "glob", state: "executed", meta: { count: 1 } })).toBe("1 file")
+  })
+
+  test("write dit s il a cree ou ecrase", () => {
+    expect(stepMetric({ tool: "write", state: "executed", meta: { exists: false } })).toBe("created")
+    expect(stepMetric({ tool: "write", state: "executed", meta: { exists: true } })).toBe("overwritten")
+  })
+
+  test("un lot dit ses actions, ses echecs et ses vides", () => {
+    expect(stepMetric({ tool: "inspect_batch", state: "executed", meta: { actions: 8, failed: 0, empty: 0 } })).toBe(
+      "8 actions",
+    )
+    expect(stepMetric({ tool: "inspect_batch", state: "executed", meta: { actions: 4, failed: 2, empty: 1 } })).toBe(
+      "4 actions · 2 failed · 1 empty",
+    )
+  })
+
+  test("un bash ne dit rien quand le code de sortie est 0", () => {
+    // `done` le dit deja : un `exit 0` sur chaque ligne serait du bruit.
+    expect(stepMetric({ tool: "bash", state: "executed", meta: { exit: 0 } })).toBeUndefined()
+    expect(stepMetric({ tool: "bash", state: "executed", meta: { exit: 2 } })).toBe("exit 2")
+  })
+
+  test("read n a pas de compteur, donc pas de metrique", () => {
+    // Mesure : `loaded` est un tableau et `preview` le debut du contenu, pas des nombres.
+    expect(stepMetric({ tool: "read", state: "executed", meta: { count: 1 } })).toBeUndefined()
+  })
+
+  test("une sortie tronquee se signale", () => {
+    expect(stepMetric({ tool: "bash", state: "executed", meta: { truncated: true } })).toBe("truncated")
+  })
+
+  test("sans meta, aucune metrique inventee", () => {
+    expect(stepMetric({ tool: "glob", state: "executed" })).toBeUndefined()
   })
 })

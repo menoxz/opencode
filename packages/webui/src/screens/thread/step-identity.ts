@@ -150,3 +150,51 @@ export function stepOutput(
   if (step.state === "failed") return undefined
   return { text: `${toolVerb(step.tool)} nothing`, empty: true }
 }
+
+/**
+ * La **métrique primaire** du domaine : le seul chiffre qui se lise au repos, à droite de l'objet.
+ *
+ * Chaque ligne vient d'un champ réellement envoyé par le serveur (`domain/step-meta.ts`), et le
+ * domaine qui n'a pas de compteur vérifiable n'en reçoit pas — `read` par exemple, dont `loaded` est
+ * un tableau et `preview` le début du contenu. Afficher « 0 » là où l'on ne sait rien serait un
+ * mensonge plus coûteux que l'absence.
+ *
+ * Rien pour un `bash` dont le code de sortie est 0 : le mot d'état (`done`) le dit déjà, et un
+ * `exit 0` sur chaque ligne d'un fil de quarante étapes est du bruit.
+ */
+export function stepMetric(step: Pick<StepPart, "tool" | "state" | "meta">): string | undefined {
+  const meta = step.meta
+  if (!meta) return undefined
+  const tool = step.tool.toLowerCase()
+  const parts: string[] = []
+
+  if (meta.exit !== undefined && meta.exit !== 0) parts.push(`exit ${meta.exit}`)
+
+  if (meta.count !== undefined && /glob|find/.test(tool)) {
+    parts.push(meta.count === 1 ? "1 file" : `${meta.count} files`)
+  }
+  if (meta.count !== undefined && /grep/.test(tool)) {
+    parts.push(meta.count === 1 ? "1 match" : `${meta.count} matches`)
+  }
+
+  if (meta.exists === false && /write|edit|patch/.test(tool)) parts.push("created")
+  if (meta.exists === true && /write|edit|patch/.test(tool)) parts.push("overwritten")
+
+  if (meta.actions !== undefined && /inspect|batch/.test(tool)) {
+    parts.push(meta.actions === 1 ? "1 action" : `${meta.actions} actions`)
+  }
+  if (meta.failed !== undefined && meta.failed > 0) {
+    parts.push(meta.failed === 1 ? "1 failed" : `${meta.failed} failed`)
+  }
+  if (meta.empty !== undefined && meta.empty > 0) {
+    parts.push(meta.empty === 1 ? "1 empty" : `${meta.empty} empty`)
+  }
+
+  if (meta.answers !== undefined && /question/.test(tool)) {
+    parts.push(meta.answers === 1 ? "1 answer" : `${meta.answers} answers`)
+  }
+
+  if (meta.truncated === true) parts.push("truncated")
+
+  return parts.length > 0 ? parts.join(" · ") : undefined
+}

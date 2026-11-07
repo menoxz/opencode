@@ -3,35 +3,39 @@ import type { StepView } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
 import { streamCopy } from "../model"
-import { stepFailure, stepObject, stepOutput, toolFamily, toolVerb } from "../step-identity"
+import {
+  stepFailure,
+  stepMetric,
+  stepObject,
+  stepOutput,
+  toolFamily,
+  toolVerb,
+} from "../step-identity"
 
 /**
  * `StepLine` — une étape d'exécution du harnais : ce qui a été demandé, ce qui a été rendu, et l'état.
  *
- * La ligne applique `docs/web-ui/IDENTITE-SORTIES-OUTILS.md` : **verbe + objet** en primaire
- * (« runs · bun test »), **message d'échec exact en ligne** (règle 4), **sortie vide dite** (règle 5),
- * et le nom technique de l'outil descendu dans l'étiquette du bloc d'entrée — il reste disponible pour
- * le diagnostic, il ne prend plus la place du sens.
+ * La ligne applique `docs/web-ui/IDENTITE-SORTIES-OUTILS.md`. Trois niveaux, et c'est ce qui distingue
+ * un domaine d'un autre :
+ *  - **primaire, au repos** : `[icône de famille] [verbe] [objet] [métrique du domaine] [état] [durée]`.
+ *    La métrique vient des compteurs réels du serveur (`stepMetric`) — `100 files` pour un `glob`,
+ *    `created` pour un `write`, `4 actions · 2 failed` pour un lot. Un domaine sans compteur vérifiable
+ *    n'en reçoit pas : `read` n'affiche rien, parce que le serveur ne dit pas combien il a chargé ;
+ *  - **secondaire, au dépliage** : l'entrée (avec le nom technique de l'outil, pour le diagnostic) puis
+ *    la sortie, chacune dans son bloc ;
+ *  - **échec, toujours visible** : la première ligne du message, en ligne, sans déplier — c'est la
+ *    donnée qu'on recopie dans une recherche (règle 4 des fiches). Une sortie vide se dit
+ *    (« runs nothing ») plutôt que de laisser une ligne muette (règle 5).
  *
- * **Entrée et sortie sont deux blocs distincts**, et c'est la correction du 2026-11-03 : un seul champ
- * `detail` rendait un `bash` et un `edit` interchangeables, et l'argument — ce qu'on a demandé — était
- * invisible. Un utilisateur qui vérifie un agent lit d'abord l'entrée (« a-t-il lu le bon fichier ? »),
- * puis la sortie (« qu'a-t-il obtenu ? »).
- *
- * Trois exigences, et rien de décoratif :
- *  - **l'état est porté par un signe**, pas par une couleur : quatre états, un signe chacun (`queued`,
- *    `running`, `done`, `failed`), parce que l'accent chromatique est réservé à l'erreur (ADR-013) ;
- *  - **la durée est dite** — un outil de 40 s et un outil de 40 ms ne se lisent pas pareil ;
- *  - **le détail est replié** : la sortie d'un `bash` fait quarante lignes, elle est là derrière un
- *    clic, jamais au repos. La ligne tient une hauteur de rangée.
- *
- * La rotation de l'anneau est **liée à un état qui finit** : elle tourne tant que `running` dure
- * (ADR-013 §1).
+ * L'état est porté par le **mot** (`queued`, `running`, `done`, `failed`), jamais par une couleur :
+ * l'accent chromatique est réservé à l'erreur (ADR-013 §1). Le détail reste replié au repos — la sortie
+ * d'un `bash` fait quarante lignes, elle est derrière un clic, et la ligne tient une hauteur de rangée.
  */
 export function StepLine(props: { step: StepView }) {
   const copy = streamCopy()
   const output = () => stepOutput(props.step)
   const failure = () => stepFailure(props.step)
+  const metric = () => stepMetric(props.step)
 
   return (
     <details class="step" classList={{ [`is-${props.step.state}`]: true }}>
@@ -39,6 +43,9 @@ export function StepLine(props: { step: StepView }) {
         <Icon name={toolFamily(props.step.tool)} size={16} />
         <span class="step-verb">{toolVerb(props.step.tool)}</span>
         <span class="step-title">{stepObject(props.step)}</span>
+        <Show when={metric()}>
+          <span class="step-metric">{metric()}</span>
+        </Show>
         <Show when={failure()}>
           <span class="step-failure">{failure()}</span>
         </Show>

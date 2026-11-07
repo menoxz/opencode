@@ -210,6 +210,34 @@ describe("Turn — les états d'exécution", () => {
     dispose()
   })
 
+  test("la métrique du domaine se lit au repos, entre l'objet et l'état", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          ...message([step("a", "executed")]),
+          parts: [{ ...step("a", "executed"), tool: "glob", title: "src/**/*.ts", meta: { count: 100 } }],
+        },
+      ],
+      2000,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    const metric = root.querySelector(".step-metric")
+    expect(metric?.textContent).toBe("100 files")
+    // Le dépliage n'est pas nécessaire : c'est le point du niveau primaire.
+    expect((root.querySelector("details.step") as HTMLDetailsElement).open).toBe(false)
+    dispose()
+  })
+
+  test("un domaine sans compteur n'affiche pas de métrique vide", () => {
+    const [turn] = threadTurns(
+      [{ ...message([step("a", "executed")]), parts: [{ ...step("a", "executed"), tool: "read", meta: { count: 1 } }] }],
+      2000,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    expect(root.querySelector(".step-metric")).toBeNull()
+    dispose()
+  })
+
   test("le raisonnement est replié et n'occupe qu'une ligne au repos", () => {
     const [turn] = threadTurns(
       [
