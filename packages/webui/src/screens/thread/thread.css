@@ -15,6 +15,9 @@
      cette largeur, quel que soit le reglage de colonne du fil, pour que les prompts gardent
      une forme reconnaissable meme dans un fil tres large (demande du 2026-11-07). */
   --turn-user-w: 620px;
+  /* Blanc pur, pour le seul texte que l'utilisateur relit mot a mot (son prompt). `--text-1` vaut
+     #f9fafb : un blanc casse, qui convient au fil mais se lit comme un gris a cote du fond du bloc. */
+  --text-white: #ffffff;
   /* La hauteur de la zone de saisie : deux lignes, redimensionnable à la main. */
   --composer-h: 64px;
 }
@@ -237,12 +240,13 @@
   padding: var(--space-3) var(--space-4);
   /* Deux crans plus clair que le fil : le bloc se detache sans devenir un panneau, et le texte garde son contraste (demande du 2026-11-07). */
   background: var(--wash-5);
-  /* Une bordure et une ombre basses : le bloc se detache du fil par sa matiere, pas par un accent. */
+  /* Plus de bordure (demande du 2026-11-07) : le fond detache deja le bloc du fil, et le trait
+     n'ajoutait aucune information — il dessinait un cadre la ou la matiere suffit. L'ombre reste :
+     elle separe sans border. */
   /* Cale a **droite** et borne : le prompt se lit comme un envoi, pas comme un paragraphe du fil. */
   width: fit-content;
   max-width: var(--turn-user-w);
   margin-left: auto;
-  border: 1px solid var(--line-2);
   box-shadow: 0 var(--space-1) var(--space-4) var(--shadow-1);
   border-radius: var(--radius-control);
 }
@@ -271,7 +275,7 @@
 }
 
 .turn.is-user .turn-text {
-  color: var(--text-1);
+  color: var(--text-white);
 }
 
 /* ---- état vide ---- */
