@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
 import { threadTurns } from "../../domain/thread"
 import type { ChatState } from "../../domain/stream"
 import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
@@ -7,8 +7,9 @@ import { listAgents, type AgentSummary } from "../../transport/agents"
 import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
 import { messageParts } from "../../domain/attachments"
-import { listPermissions, listQuestions, rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
-import { chatState, hydrateChat, patchChat, subscribeChat } from "../../shell/live"
+import { rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
+import { trackSession } from "./session"
+import { chatState, hydrateChat, patchChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
 import { threadCopy } from "./model"
 import { PermissionCard } from "./parts/PermissionCard"
@@ -45,15 +46,8 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
 
   const [failure, setFailure] = createSignal<string>()
   /**
-   * Le chargement initial est **distinct** d'une session vide (correctif du 2026-11-07).
-   *
-   * Au changement de session, le fil est remonté (voir `Show keyed` dans `app.tsx`) et son état part
-   * vide : `.thread-empty` s'affichait donc pendant la seconde que met `listStreamMessages`, puis le
-   * contenu arrivait. Mesuré : `turns=0` + état vide à t=17 ms, 48 tours à t=1045 ms. L'utilisateur
-   * lisait « cette session est vide » sur une session qui ne l'était pas.
-   *
-   * `ready` vaut vrai d'emblée quand le cache de session contient déjà des messages — revenir sur une
-   * session déjà vue ne doit pas afficher de chargement.
+   * 「 pas encore chargé » ≠ 「 session vide 」 (2026-11-07). Sans ce signal, `.thread-empty` s'affichait
+   * pendant la requête. Faux d'emblée seulement si le cache porte déjà des messages.
    */
   const [ready, setReady] = createSignal(state().order.length > 0)
   const copy = threadCopy()
@@ -83,35 +77,40 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
 
   const scrollToEnd = () => queueMicrotask(() => body?.scrollTo({ top: body.scrollHeight }))
 
+  /**
+   * Réactif à l'identifiant, **sans démontage** (2026-11-07, 2ᵉ passe). Un `<Show keyed>` corrigeait la
+   * session figée mais détruisait le contenu : `turns: 48 → 0 → 4`, d'où le clignotement.
+   */
+  createEffect(
+    on(
+      () => props.sessionId,
+      (id) => {
+        // Cache chaud : affichage immédiat. Cache froid : on **garde le contenu précédent** et on
+        // signale le chargement — écraser par un cache vide faisait retomber le fil à zéro tour.
+        const cached = chatState(id)
+        if (cached.order.length > 0) {
+          setState(cached)
+          setReady(true)
+        } else {
+          setReady(false)
+        }
+        setFailure()
+
+        onCleanup(
+          trackSession(id, {
+            onState: setState,
+            follow: nearBottom,
+            scrollToEnd,
+            onReady: () => setReady(true),
+            onFailure: (reason) => setFailure(reason),
+          }),
+        )
+      },
+    ),
+  )
+
+  // Les agents ne dépendent pas de la session : une seule lecture pour la vie de l'écran.
   onMount(() => {
-    const stop = subscribeChat(props.sessionId, (next) => {
-      const follow = nearBottom()
-      setState(next)
-      if (follow) scrollToEnd()
-    })
-    onCleanup(stop)
-
-    void listStreamMessages(props.sessionId)
-      .then((history) => hydrateChat(props.sessionId, history))
-      .catch((cause: unknown) => setFailure(`Could not load this session — ${message(cause)}`))
-      // Quoi qu'il arrive, le chargement est fini : sinon un échec laisserait « Loading… » à vie.
-      .finally(() => setReady(true))
-
-    /**
-     * Les contrôles **déjà en attente** au chargement. Le flux ne rejoue pas le passé : sans ces deux
-     * lectures, une page ouverte sur un agent bloqué n'afficherait rien — le même défaut que celui
-     * corrigé pour le fil, et la même raison de le corriger ici.
-     */
-    void Promise.all([listPermissions(), listQuestions()])
-      .then(([permissions, questions]) => {
-        patchChat(props.sessionId, (current) => ({
-          ...current,
-          permissions: merge(current.permissions, permissions),
-          questions: merge(current.questions, questions),
-        }))
-      })
-      .catch(() => undefined)
-
     void listAgents()
       .then(setAgents)
       .catch(() => setAgents([]))
@@ -176,9 +175,9 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
           <p class="thread-error">{failure()}</p>
         </Show>
 
-        {/* Chargement initial : une ligne discrète, jamais l'état vide — « rien ici » et « pas encore
-            chargé » ne veulent pas dire la même chose. */}
-        <Show when={!ready() && turns().length === 0 && !failure()}>
+        {/* Le chargement se signale même quand du contenu précédent reste affiché : sinon une session
+            froide montrerait les messages de la précédente sans le dire. */}
+        <Show when={!ready() && !failure()}>
           <p class="thread-note">{copy.loadingSession}</p>
         </Show>
 
@@ -235,13 +234,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   )
 }
 
+/** Le texte d'une erreur, quelle que soit sa forme côté transport. */
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
-}
-
-/** Fusionne les contrôles lus par REST dans ceux déjà arrivés par le flux, sans doublon. */
-function merge<T extends { id: string }>(current: T[], incoming: T[]): T[] {
-  const known = new Set(current.map((entry) => entry.id))
-  const added = incoming.filter((entry) => !known.has(entry.id))
-  return added.length === 0 ? current : [...current, ...added]
 }
