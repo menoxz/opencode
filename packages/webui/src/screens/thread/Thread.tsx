@@ -11,11 +11,11 @@ import { rejectQuestion, replyPermission, replyQuestion } from "../../transport/
 import { trackSession } from "./session"
 import { chatState, hydrateChat, patchChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
-import { threadCopy } from "./model"
 import { PermissionCard } from "./parts/PermissionCard"
 import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
 import { ThreadHead } from "./parts/ThreadHead"
+import { ThreadLoading } from "./parts/ThreadLoading"
 import { Turn } from "./parts/Turn"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
@@ -48,7 +48,6 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const [failure, setFailure] = createSignal<string>()
   // Faux au montage sauf si le cache porte des messages : « pas encore chargé » ≠ « session vide ».
   const [ready, setReady] = createSignal(state().order.length > 0)
-  const copy = threadCopy()
   let body: HTMLDivElement | undefined
 
   /**
@@ -184,7 +183,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         {/* Le chargement se signale même quand du contenu précédent reste affiché : sinon une session
             froide montrerait les messages de la précédente sans le dire. */}
         <Show when={!ready() && !failure()}>
-          <p class="thread-note">{copy.loadingSession}</p>
+          <ThreadLoading />
         </Show>
 
         <Show when={ready() && turns().length === 0 && !failure()}>

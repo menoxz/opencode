@@ -243,6 +243,94 @@
   font-size: var(--fs-meta);
 }
 
+/* ---- chargement d'une session ----
+   L'attente occupe la zone de contenu et se centre dedans : `flex: 1 1 auto` la fait grandir dans
+   `.thread-body` (qui est déjà une colonne flexible), et `place-content: center` pose le groupe au
+   milieu de la place restante. Les trois pièces — marque, rail, note — sont dans l'ordre de lecture et
+   séparées par `gap`, pas par des marges éparpillées. Tout padding est déclaré (règle du 2026-11-07). */
+.thread-loading {
+  display: grid;
+  flex: 1 1 auto;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-6);
+}
+
+/* La marque reste lisible à faible opacité : elle situe le produit sans crier qu'il se passe quelque
+   chose. `--space-7` (32 px) : à `--space-5` (16 px, mesuré le 2026-11-07) le dessin se réduisait à
+   89 × 16 dans une zone de 653 px de haut, et ne se lisait plus comme un repère mais comme un détail.
+   La largeur suit le rapport du dessin. */
+.thread-loading-mark {
+  width: auto;
+  height: var(--space-7);
+  opacity: 0.45;
+  animation: thread-loading-breathe 1.8s ease-in-out infinite;
+}
+
+/* Le rail garde une largeur fixe : il ne doit pas dépendre de la longueur du texte de la note. */
+.thread-loading-rail {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: calc(var(--space-6) * 5);
+  height: var(--space-1);
+  background: var(--wash-3);
+  border-radius: var(--radius-chip);
+}
+
+.thread-loading-sweep {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  background: var(--text-2);
+  border-radius: var(--radius-chip);
+  animation: thread-loading-sweep 1.4s ease-in-out infinite;
+}
+
+.thread-loading-note {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+@keyframes thread-loading-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes thread-loading-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+/* Une animation d'attente qui ne peut pas s'arrêter est un piège pour qui y est sensible : le rail
+   devient plein et immobile, la marque garde son opacité de repos. */
+@media (prefers-reduced-motion: reduce) {
+  .thread-loading-mark,
+  .thread-loading-sweep {
+    animation: none;
+  }
+
+  .thread-loading-sweep {
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
 .thread-error {
   margin: 0 0 var(--space-2);
   color: var(--danger);
