@@ -497,11 +497,10 @@
   margin: 0 auto var(--space-2);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-hero);
-  /* Le retrait vit **ici**, avec la valeur du compositeur (`--space-3`), pour que le contenu ne touche
-     pas la bordure et que les deux surfaces respirent pareil. Les enfants le déclarent à `0` : un
-     padding sur le cadre **et** sur l'enfant se cumulerait, et le bloc paraîtrait plus étroit que le
-     champ de saisie. */
-  padding: var(--space-3);
+  /* Le retrait n'est plus porté par le cadre mais par les **deux surfaces** qu'il contient (en-tête et
+     liste), chacune à `--space-3` : c'est la seule façon que la valeur soit identique des deux côtés,
+     un padding sur le cadre s'ajoutant au leur (demande du 2026-11-07). */
+  padding: 0;
   overflow: hidden;
 }
 
@@ -510,8 +509,11 @@
   align-items: center;
   gap: var(--space-3);
   min-height: var(--row-h);
-  /* Déclaré à `0` : le retrait appartient au cadre (`.todo-strip`), un second padding ici le doublerait. */
-  padding: 0;
+  /* Même retrait que la liste (`--space-3`), et son propre contour arrondi : l'en-tête est une surface
+     au même titre que la liste, pas un simple libellé (demande du 2026-11-07). */
+  padding: var(--space-3);
+  background: var(--wash-3);
+  border-radius: var(--radius-control);
   color: var(--text-3);
   font-size: var(--fs-meta);
   list-style: none;
@@ -543,9 +545,13 @@
 
 .todo-list {
   max-height: 30vh;
-  /* Idem : le cadre porte le retrait, la liste n'en ajoute pas. */
+  /* Même valeur de retrait que le cadre (`--space-3`) : une seule valeur dans tout le bloc. Le fond
+     n'est pas décoratif — il sépare la liste de son en-tête sans ajouter de filet, et son rayon
+     (`--radius-control`) suit celui des autres surfaces internes (demande du 2026-11-07). */
   margin: var(--space-1) 0 0;
-  padding: 0;
+  padding: var(--space-3);
+  background: var(--wash-3);
+  border-radius: var(--radius-control);
   overflow-y: auto;
   list-style: none;
 }
@@ -554,10 +560,18 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  padding: var(--space-1) 0;
+  /* Le retrait vertical appartient à la liste, qui porte déjà `--space-3` : un padding ici le
+     doublerait et casserait l'égalité demandée. */
+  padding: 0;
   color: var(--text-2);
   font-size: var(--fs-meta);
   line-height: var(--lh-prose);
+}
+
+/* Une ligne se distingue de la suivante par un écart porté par la marge, pas par le padding : le
+   padding reste unique dans le bloc. */
+.todo-item + .todo-item {
+  margin-top: var(--space-2);
 }
 
 /* La case montre un état, elle ne l'écrit pas : `disabled` côté TSX, et le ton s'accorde ici. */
@@ -584,6 +598,9 @@
 
 .todo-text {
   flex: 1 1 auto;
+  /* Déclaré à `0` : le retrait appartient à la liste, qui porte `--space-3` (règle du 2026-11-07 :
+     tout padding est explicite, même nul). */
+  padding: 0;
   overflow-wrap: anywhere;
 }
 
