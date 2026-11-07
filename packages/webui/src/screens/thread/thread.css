@@ -508,6 +508,9 @@
 .turn-foot {
   display: flex;
   align-items: center;
+  /* L adhesion est a **droite** du bloc : l heure et la copie ferment le message, dans l axe de sa
+     marge droite, pas dans celui du libelle de role (demande du 2026-11-07). */
+  justify-content: flex-end;
   gap: var(--space-2);
   color: var(--text-3);
   font-size: var(--fs-meta);

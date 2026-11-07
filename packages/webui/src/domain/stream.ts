@@ -36,7 +36,16 @@ export type StepPart = {
   endedAt?: number
 }
 
-export type TextPart = { kind: "text"; id: string; text: string }
+export type TextPart = {
+  kind: "text"
+  id: string
+  text: string
+  /** Le serveur a fabriqué ce texte (injections de contexte, rapport de gardes) : il n a pas ete ecrit
+      par l utilisateur. Mesure du 2026-11-07 : ces parts portent `synthetic: true` et `ignored: true`. */
+  synthetic?: boolean
+  /** Le serveur demande de ne pas l afficher comme contenu : meme sort que `synthetic`. */
+  ignored?: boolean
+}
 
 /**
  * Le brouillon du modèle. **Utile, mais jamais au repos** : il explique parfois une impasse, et il
@@ -186,7 +195,13 @@ export function toPart(raw: unknown, sessionID: string, messageID: string): Thre
   if (id.length === 0) return undefined
 
   if (part.type === "text") {
-    return { kind: "text", id, text: text(part.text) ?? "" }
+    return {
+      kind: "text",
+      id,
+      text: text(part.text) ?? "",
+      synthetic: part.synthetic === true,
+      ignored: part.ignored === true,
+    }
   }
 
   if (part.type === "reasoning") {

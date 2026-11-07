@@ -52,7 +52,13 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
   const out: ThreadTurn[] = []
 
   for (const message of messages) {
-    const texts = message.parts.flatMap((part) => (part.kind === "text" ? [part.text.trim()] : []))
+    // Le serveur joint au message de l utilisateur des parts qu il a fabriquees : injections de contexte,
+    // rapport de gardes. Elles portent `synthetic` / `ignored` (mesure du 2026-11-07 sur
+    // GET /session/{id}/message : 4 parts, dont 3 marquees). Le prompt affiche est celui de l utilisateur,
+    // pas le paquet envoye au modele.
+    const texts = message.parts.flatMap((part) =>
+      part.kind === "text" && !part.synthetic && !part.ignored ? [part.text.trim()] : [],
+    )
     const text = texts.filter((value) => value.length > 0).join("\n\n")
     const steps = message.parts.flatMap((part) =>
       part.kind === "step" ? [{ ...part, elapsedMs: elapsed(part, now) }] : [],
