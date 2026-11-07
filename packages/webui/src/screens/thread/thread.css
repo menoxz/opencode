@@ -11,6 +11,10 @@
   /* La largeur de lecture d'un message : au-delà, suivre une ligne de prose devient un effort.
      C'est le **défaut** ; le bloc est centré et se règle ensuite par ses deux bords. */
   --thread-copy: 68ch;
+  /* La largeur maximale d un prompt utilisateur. Precise et fixe : un message occupe au plus
+     cette largeur, quel que soit le reglage de colonne du fil, pour que les prompts gardent
+     une forme reconnaissable meme dans un fil tres large (demande du 2026-11-07). */
+  --turn-user-w: 620px;
   /* La hauteur de la zone de saisie : deux lignes, redimensionnable à la main. */
   --composer-h: 64px;
 }
@@ -234,6 +238,10 @@
   /* Deux crans plus clair que le fil : le bloc se detache sans devenir un panneau, et le texte garde son contraste (demande du 2026-11-07). */
   background: var(--wash-5);
   /* Une bordure et une ombre basses : le bloc se detache du fil par sa matiere, pas par un accent. */
+  /* Cale a **droite** et borne : le prompt se lit comme un envoi, pas comme un paragraphe du fil. */
+  width: fit-content;
+  max-width: var(--turn-user-w);
+  margin-left: auto;
   border: 1px solid var(--line-2);
   box-shadow: 0 var(--space-1) var(--space-4) var(--shadow-1);
   border-radius: var(--radius-control);
