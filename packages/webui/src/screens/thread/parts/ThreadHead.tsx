@@ -3,6 +3,7 @@ import type { ChatStatus } from "../../../domain/stream"
 import { Icon } from "../../../ui/icons"
 import { Tooltip } from "../../../ui/Tooltip"
 import { streamCopy, threadCopy } from "../model"
+import { GoalControl } from "./GoalControl"
 
 /**
  * `ThreadHead` — où l'on est, l'état du direct, et les deux gestes de l'écran.
@@ -16,6 +17,7 @@ import { streamCopy, threadCopy } from "../model"
  * Le titre vient du rail : le fil ne refait pas une requête pour un libellé.
  */
 export function ThreadHead(props: {
+  sessionId: string
   title?: string
   status: ChatStatus
   connected: boolean
@@ -49,6 +51,10 @@ export function ThreadHead(props: {
           <span class="thread-live-text">{live.retrying}</span>
         </Tooltip>
       </Show>
+
+      {/* Le goal pilote le travail de l'agent : il doit être atteignable sans quitter le fil, donc sur
+          la seule ligne toujours visible de l'écran (demande du 2026-11-07). */}
+      <GoalControl sessionId={props.sessionId} />
 
       <Tooltip label={copy.refresh} side="bottom">
         <button class="thread-icon" aria-label={copy.refresh} onClick={() => props.onRefresh()}>

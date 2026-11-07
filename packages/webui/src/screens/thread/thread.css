@@ -604,6 +604,114 @@
   overflow-wrap: anywhere;
 }
 
+/* ---- goal : formulaire du contrat d'objectif ----
+   Le corps de la feuille porte le formulaire ; les styles restent minimaux parce que `Sheet` fournit
+   déjà l'en-tête, le pied, le fond et le rayon. Tout padding est déclaré (règle du 2026-11-07). */
+.goal-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0;
+}
+
+.goal-label {
+  padding: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.goal-input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: var(--fs-note);
+  line-height: var(--lh-prose);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  resize: vertical;
+}
+
+.goal-input:focus-visible {
+  /* `--text-3` et non un jeton `--line-3` qui n'existe pas : le contrat de styles refuse un jeton
+     référencé sans définition, même avec un repli (`styles.contract.test.ts`). */
+  border-color: var(--text-3);
+  outline: none;
+}
+
+/* Une entrée de liste : le champ et son bouton de retrait sont deux informations, donc une marge les
+   sépare plutôt qu'un `gap` hérité (règle d'espacement de `screens/AGENTS.md`). */
+.goal-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0;
+}
+
+.goal-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+}
+
+.goal-remove,
+.goal-add {
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.goal-remove:hover,
+.goal-add:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.goal-add {
+  align-self: flex-start;
+  padding-left: 0;
+}
+
+.goal-hint {
+  margin: 0;
+  padding: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.goal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: 0;
+}
+
+.goal-button {
+  padding: var(--space-2) var(--space-4);
+  color: var(--text-2);
+  font-size: var(--fs-note);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.goal-button.is-primary {
+  color: var(--text-1);
+  background: var(--wash-5);
+}
+
+.goal-button:disabled {
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
 .md-table {
   width: 100%;
   margin: 0;
