@@ -39,45 +39,6 @@
   background: var(--wash-2);
 }
 
-/* Le signe de l'état : un point creux (en attente), un anneau incomplet qui tourne (en cours), un
-   point plein (fait), une croix (échec). Quatre formes, quatre états, aucune couleur d'accent. */
-.step-mark {
-  flex: 0 0 auto;
-  width: var(--space-3);
-  height: var(--space-3);
-  border: 1.5px solid var(--text-3);
-  border-radius: var(--radius-pill);
-}
-
-.step.is-running .step-mark {
-  border-color: var(--text-2);
-  border-top-color: transparent;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .step.is-running .step-mark {
-    animation: step-spin 900ms linear infinite;
-  }
-}
-
-@keyframes step-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.step.is-executed .step-mark {
-  background: var(--text-3);
-  border-color: var(--text-3);
-}
-
-.step.is-failed .step-mark {
-  border-color: var(--danger);
-  background:
-    linear-gradient(45deg, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%),
-    linear-gradient(-45deg, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%);
-}
-
 /* Le verbe dit ce qui a été **fait** ; il ouvre la ligne et reste discret. Le nom technique de l'outil
    n'est plus ici : il est passé dans l'étiquette du bloc d'entrée, où il sert au diagnostic sans
    disputer la place du sens (`docs/web-ui/IDENTITE-SORTIES-OUTILS.md` §4.2). */

@@ -36,7 +36,6 @@ export function StepLine(props: { step: StepView }) {
   return (
     <details class="step" classList={{ [`is-${props.step.state}`]: true }}>
       <summary class="step-head">
-        <span class="step-mark" aria-hidden="true" />
         <Icon name={toolFamily(props.step.tool)} size={16} />
         <span class="step-verb">{toolVerb(props.step.tool)}</span>
         <span class="step-title">{stepObject(props.step)}</span>
