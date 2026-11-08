@@ -16,6 +16,42 @@
 /* La séquence d'un tour : raisonnements, étapes d'outils et textes dans l'ordre du serveur. Pas de
    `gap` : chaque ligne porte déjà sa hauteur de rangée, et un espacement de conteneur s'ajouterait au
    leur (c'est ce qui donnait un rythme irrégulier avant le 2026-11-07). */
+/* ---- la trajectoire d'un message ----
+   Repliée au repos, ouverte pendant l'exécution. Le texte de la réponse reste **dehors** : on lit un
+   fil pour sa réponse, et cacher le texte derrière un clic transforme la lecture en exploration
+   (décision du 2026-11-08, 468 messages / 8 200 lignes avant). */
+.turn-trace {
+  border-radius: var(--radius-control);
+  margin-top: var(--space-3);
+}
+
+.turn-trace-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-h);
+  padding: 0 var(--space-2);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  list-style: none;
+  cursor: pointer;
+}
+
+/* Le marqueur natif est retiré : l'icône `plus` porte l'affordance, comme sur la ligne de
+   raisonnement, pour que les deux plis d'un message se lisent pareil. */
+.turn-trace-head::-webkit-details-marker {
+  display: none;
+}
+
+.turn-trace-head:hover {
+  color: var(--text-1);
+  background: var(--wash-2);
+}
+
+.turn-trace-count {
+  font-variant-numeric: tabular-nums;
+}
+
 .turn-flow {
   display: flex;
   flex-direction: column;

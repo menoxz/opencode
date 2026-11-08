@@ -1,32 +1,56 @@
-import { For, Match, Show, Switch } from "solid-js"
+import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js"
 import type { ThreadTurn, TurnEntry } from "../../../domain/thread"
+import { Icon } from "../../../ui/icons"
 import { ReasoningLine } from "./ReasoningLine"
 import { StepLine } from "./StepLine"
 import { TurnText } from "./TurnText"
 import { TurnUser } from "./TurnUser"
 
 /**
- * `Turn` — un message du fil, rendu comme **la séquence de ce qui s'est passé**.
+ * `Turn` — un message du fil : sa **réponse**, et sous elle sa **trajectoire** repliée.
  *
- * **La distinction qui manquait (2026-11-08).** Un message d'assistant n'est pas un appel au modèle :
- * c'est une suite d'appels, chacun produisant son raisonnement, ses outils, parfois du texte. Le rendu
- * précédent groupait tous les steps, puis le texte, puis un raisonnement agrégé — trois blocs qui ne
- * disaient plus dans quel ordre les choses avaient eu lieu, et faisaient disparaître la plupart des
- * raisonnements.
+ * **La décision du 2026-11-08, et pourquoi elle n'est pas « replier le message ».** Avec un
+ * raisonnement par appel, une session réelle monte 468 messages pour 3 117 raisonnements, 4 029 étapes
+ * et 1 096 textes — environ 8 200 lignes. Replier le message entier aurait marché pour la densité et
+ * échoué sur l'essentiel : on lit un fil pour sa **réponse**, et cacher le texte derrière un clic
+ * transforme la lecture en exploration.
  *
- * Ici, une seule boucle sur `turn.entries` : l'ordre affiché est celui du serveur. Trois sortes de
- * lignes, et c'est tout :
- *  - un **raisonnement** (un par appel), replié ;
- *  - une **étape d'outil**, une ligne avec son état et sa métrique ;
- *  - du **texte** de l'assistant, à sa place dans la séquence.
+ * D'où la séparation : le texte reste **dehors**, et seule la trajectoire — raisonnements et étapes
+ * d'outils — se replie derrière une ligne de mesure (« 6 calls · 12 steps »). Un tour au repos tient
+ * donc en une ligne de trace plus sa réponse.
  *
- * Chaque ligne tient une hauteur de rangée au repos : c'est ce qui rend une trajectoire de soixante
- * appels lisible plutôt qu'inquiétante.
+ * **Ce qui reste ouvert.** Un tour en cours (`streaming`) ouvre sa trajectoire : replier ce qui est en
+ * train de se passer donnerait l'impression que rien ne se passe, ce qui est le seul état où le fil
+ * doit parler.
+ *
+ * **L'ordre.** Les entrées sont rendues dans l'ordre du serveur. Les textes sont posés après la trace :
+ * sur les séquences mesurées (`RSRSSRSRSSRT`), la réponse vient en dernier, et la sortir du pli ne
+ * change donc pas l'ordre réel. Un message qui entrelacerait texte et outils verrait ses textes
+ * regroupés à la fin — c'est le compromis assumé de cette vue.
  */
 export function Turn(props: { turn: ThreadTurn }) {
   // Un tour utilisateur a sa propre identite : trace d'une demande deja envoyee, en lecture, sans
   // sequence. Il delegue au lieu de multiplier les `Show` negatifs ici.
   if (props.turn.role === "user") return <TurnUser text={props.turn.text} at={props.turn.at} />
+
+  const trace = () => props.turn.entries.filter((entry) => entry.kind !== "text")
+  const texts = () => props.turn.entries.flatMap((entry) => (entry.kind === "text" ? [entry.text] : []))
+  const calls = () => trace().filter((entry) => entry.kind === "reasoning").length
+  const steps = () => trace().filter((entry) => entry.kind === "step").length
+
+  /**
+   * Le pli est **paresseux** : un `<details>` fermé garde son contenu dans le DOM. Sans ce signal,
+   * replier visuellement 8 200 lignes n'en retirait aucune, et le gain d'allègement aurait été nul
+   * (c'est le défaut déjà rencontré sur la ligne de raisonnement). Ici la séquence n'est créée qu'une
+   * fois ouverte.
+   *
+   * Un tour qui s'exécute s'ouvre de lui-même : replier ce qui se passe donnerait l'impression que
+   * rien ne se passe. Il ne se referme pas tout seul ensuite — l'utilisateur garde ce qu'il a ouvert.
+   */
+  const [open, setOpen] = createSignal(props.turn.streaming)
+  createEffect(() => {
+    if (props.turn.streaming) setOpen(true)
+  })
 
   return (
     <article class="turn">
@@ -36,18 +60,38 @@ export function Turn(props: { turn: ThreadTurn }) {
         </header>
       </Show>
 
-      <div class="turn-flow">
-        <For each={props.turn.entries}>{(entry) => <Entry entry={entry} />}</For>
-      </div>
+      <Show when={trace().length > 0}>
+        <details
+          class="turn-trace"
+          open={open()}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
+          <summary class="turn-trace-head">
+            <Icon name="plus" size={16} />
+            <span class="turn-trace-count">
+              <Show when={calls() > 0}>{calls()} calls</Show>
+              <Show when={calls() > 0 && steps() > 0}> · </Show>
+              <Show when={steps() > 0}>{steps()} steps</Show>
+            </span>
+          </summary>
+          <Show when={open()}>
+            <div class="turn-flow">
+              <For each={trace()}>{(entry) => <TraceEntry entry={entry} />}</For>
+            </div>
+          </Show>
+        </details>
+      </Show>
+
+      <For each={texts()}>{(text) => <TurnText text={text} role="assistant" />}</For>
     </article>
   )
 }
 
 /**
- * Une entrée de la séquence. Le `Switch` sur trois `Match` **rétrécit** le type : c'est la seule
- * façon d'accéder à `entry.step` sans test de type répété à chaque usage.
+ * Une entrée de la trajectoire. Le `Switch` sur `Match` **rétrécit** le type : c'est la seule façon
+ * d'accéder à `entry.step` sans test de type répété à chaque usage.
  */
-function Entry(props: { entry: TurnEntry }) {
+function TraceEntry(props: { entry: TurnEntry }) {
   return (
     <Switch>
       <Match when={props.entry.kind === "step" ? props.entry : undefined}>
@@ -55,9 +99,6 @@ function Entry(props: { entry: TurnEntry }) {
       </Match>
       <Match when={props.entry.kind === "reasoning" ? props.entry : undefined}>
         {(entry) => <ReasoningLine block={entry().block} />}
-      </Match>
-      <Match when={props.entry.kind === "text" ? props.entry : undefined}>
-        {(entry) => <TurnText text={entry().text} role="assistant" />}
       </Match>
     </Switch>
   )

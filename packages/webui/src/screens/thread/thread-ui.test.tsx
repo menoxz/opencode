@@ -85,6 +85,22 @@ function mount(node: () => unknown) {
   const root = document.createElement("div")
   document.body.appendChild(root)
   const dispose = render(node as () => never, root)
+
+  /**
+   * Depuis le 2026-11-08, la trajectoire d'un message est repliée **et paresseuse** : ses lignes
+   * n'existent pas dans le DOM avant le dépliage (c'est ce qui permet d'afficher 468 messages sans
+   * payer 8 200 lignes). Les tests qui inspectent une étape ou un raisonnement doivent donc ouvrir ce
+   * pli : c'est le milieu du rendu, pas une commodité de test.
+   *
+   * Les plis **internes** (une étape, un raisonnement) restent fermés — plusieurs tests vérifient
+   * justement qu'ils le sont au repos.
+   */
+  const trace = root.querySelector("details.turn-trace") as HTMLDetailsElement | null
+  if (trace) {
+    trace.open = true
+    trace.dispatchEvent(new Event("toggle"))
+  }
+
   return {
     root,
     dispose: () => {
