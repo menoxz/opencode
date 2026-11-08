@@ -2,7 +2,9 @@ import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
 import type { AgentSummary } from "../../transport/agents"
 import type { ProviderListing } from "../../transport/providers"
 import type { ModelChoice } from "../../transport/config"
-import { addAttachments, citedAttachments, mimeOf, rejectAttachment, type Attachment } from "../../domain/attachments"
+import { citedAttachments, type Attachment } from "../../domain/attachments"
+import { readAttachments, mergeAttachments } from "./files"
+import { NO_RECALL, newer, older, type RecallState } from "./history"
 import { applyMention, filterMentions, mentionState } from "../../domain/mention"
 import { commandGroups, commandMatches, type CommandView } from "../../transport/commands"
 import { welcomeCopy } from "./copy"
@@ -40,12 +42,16 @@ export function Composer(props: {
   /** Ouvre le parcours d'ajout d'un dossier aux espaces de travail. */
   onAddFolder?: () => void
   busy?: boolean
+  /** Les prompts déjà envoyés dans cette session, du plus ancien au plus récent : `↑` les remonte. */
+  history?: readonly string[]
   /** `mode` : `queue` met en file pendant une exécution, `steer` entre dans le tour en cours. */
   onSend: (payload: StartPayload, mode?: "queue" | "steer") => void | Promise<void>
   onStop?: () => void
 }) {
   const copy = welcomeCopy()
   const [text, setText] = createSignal("")
+  /** Rappel de l'historique : `-1` tant qu'on écrit du neuf (voir `history.ts`). */
+  const [recall, setRecall] = createSignal<RecallState>(NO_RECALL)
   const [agent, setAgent] = createSignal<string>()
   const [picked, setPicked] = createSignal<ModelChoice>()
   // Choix explicite, sinon le modèle de l'agent choisi, sinon celui du serveur : les trois viennent du
@@ -110,22 +116,12 @@ export function Composer(props: {
     return query === undefined || suggestClosed() ? [] : commandMatches(props.commands, query)
   })
 
-  const read = async (list: FileList | File[]) => {
-    setRejected()
-    const accepted: Attachment[] = []
-    for (const file of Array.from(list)) {
-      const reason = rejectAttachment({ name: file.name, size: file.size })
-      if (reason) {
-        setRejected(reason)
-        continue
-      }
-      accepted.push({ name: file.name, mime: mimeOf(file.name, file.type), size: file.size, url: await dataUrl(file) })
-    }
-    if (accepted.length === 0) return
-    setAttached((current) => addAttachments(current, accepted))
-    // Le champ insère les pastilles lui-même : c'est lui qui connaît la position du curseur et le DOM.
-    field?.insert(accepted)
-  }
+  const read = (list: FileList | File[]) =>
+    readAttachments(list, {
+      reject: setRejected,
+      accept: (accepted) => setAttached((current) => mergeAttachments(current, accepted)),
+      insert: (accepted) => field?.insert(accepted),
+    })
 
   // Entrée **met en file** pendant une exécution (`PromptQueue`), `Alt+S` **steer** dans le tour en
   // cours. Le texte n'est vidé qu'après un envoi qui n'a pas jeté.
@@ -176,7 +172,20 @@ export function Composer(props: {
         if (event.altKey && event.key.toLowerCase() === "s") {
           event.preventDefault()
           void submit("steer")
+          return
         }
+        // `↑`/`↓` remontent l'historique des prompts (2026-11-08). Le panneau `@`/`/` ouvert garde les
+        // flèches, et `↑` n'agit qu'au début du texte — au milieu d'une phrase, la flèche déplace le
+        // curseur au lieu de remplacer la saisie par un ancien prompt.
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return
+        if (mentionMatches().length > 0 || commandMatchesList().length > 0) return
+        const list = props.history ?? []
+        if (list.length === 0) return
+        if (event.key === "ArrowUp" && (text().length > 0 || recall().index !== -1) && cursor() > 0) return
+        const step = event.key === "ArrowUp" ? older(recall(), list, text()) : newer(recall(), list, text())
+        event.preventDefault()
+        setRecall(step.state)
+        place(step.text)
       }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
@@ -237,11 +246,3 @@ export function Composer(props: {
 }
 
 /** Un fichier en `data:` URL — seul accès DOM du module. */
-function dataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error(`Could not read ${file.name}`))
-    reader.readAsDataURL(file)
-  })
-}

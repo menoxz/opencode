@@ -8,7 +8,7 @@ import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
 import { messageParts } from "../../domain/attachments"
 import { rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
-import { createThreadClock, nearBottomAt, scrollBodyToEnd } from "./runtime"
+import { bindThreadKeys, createThreadClock, nearBottomAt, promptTexts, scrollBodyToEnd } from "./runtime"
 import { trackSession } from "./session"
 import { chatState, hydrateChat, patchChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
@@ -70,8 +70,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   // Horloge des durées et suivi du bas : `runtime.ts` (le temps et le défilement, hors du composant).
   const clock = createThreadClock(state)
 
-  // Projection sans horloge (2026-11-08) : `clock()` ici changeait `elapsedMs` chaque seconde, donc
-  // `turnsEqual` → `false` et `<For>` remontait les 735 tours (clignotement). L'heure passe par `now`.
+  // Projection sans horloge (2026-11-08) : sinon `<For>` remontait les 735 tours à chaque seconde.
   const turns = createMemo(
     () => threadTurns(Object.values(state().messages).length ? ordered(state()) : []),
     undefined,
@@ -120,10 +119,10 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
     void listAgents()
       .then(setAgents)
       .catch(() => setAgents([]))
+    onCleanup(bindThreadKeys(() => body))
   })
 
-  /** `mode` : `queue` (le serveur parque l'invite) ou `steer` (elle entre dans le tour en cours).
-   *  Le drapeau voyage sur la partie texte (`metadata.steer`), c'est ce que lit le run. */
+  /** `mode` : `queue` (le serveur parque l'invite) ou `steer` (dans le tour en cours, `metadata.steer`). */
   const send = async (payload: StartPayload, mode?: "queue" | "steer"): Promise<void> => {
     setFailure()
     try {
@@ -238,6 +237,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         onScope={() => {}}
         onSend={send}
         onStop={stop}
+        history={promptTexts(turns())}
       />
     </div>
   )

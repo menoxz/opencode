@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 import type { ChatState, StreamMessage } from "../../domain/stream"
-import { anyRunning, nearBottomAt, orderedMessages } from "./runtime"
+import type { ThreadTurn } from "../../domain/thread"
+import { anyRunning, isTypingTarget, jumpThread, nearBottomAt, orderedMessages, promptTexts } from "./runtime"
 
 /**
  * Les deux règles du **côté vivant** du fil : le temps qui passe et le suivi du bas.
@@ -66,5 +67,73 @@ describe("nearBottomAt", () => {
 
   test("sans corps, on suit", () => {
     expect(nearBottomAt(undefined)).toBe(true)
+  })
+})
+
+/**
+ * La navigation clavier du fil (demande du 2026-11-08) : `↑` rappelle les prompts, `Home`/`End`
+ * amènent au début ou à la fin de la session.
+ *
+ * Ce qui est verrouillé ici : la touche ne vole pas la frappe. C'est le seul défaut irréparable d'un
+ * raccourci global — une fois qu'il prend `Home` dans le champ de saisie, on ne peut plus écrire.
+ */
+const turn = (role: "user" | "assistant", text: string): ThreadTurn =>
+  ({ id: `${role}-${text}`, role, text, at: 0, streaming: false, entries: [] }) as unknown as ThreadTurn
+
+describe("promptTexts", () => {
+  test("ne garde que les prompts de l utilisateur, dans l ordre", () => {
+    const texts = promptTexts([turn("user", "un"), turn("assistant", "réponse"), turn("user", "deux")])
+    expect(texts).toEqual(["un", "deux"])
+  })
+
+  test("rogne les espaces et ecarte les tours sans texte", () => {
+    expect(promptTexts([turn("user", "  bonjour  "), turn("user", "   ")])).toEqual(["bonjour"])
+  })
+})
+
+describe("isTypingTarget", () => {
+  const fake = (tagName: string, editable = false) =>
+    ({ tagName, isContentEditable: editable }) as unknown as HTMLElement
+
+  test("un champ de saisie garde ses touches", () => {
+    expect(isTypingTarget(fake("INPUT"))).toBe(true)
+    expect(isTypingTarget(fake("TEXTAREA"))).toBe(true)
+    expect(isTypingTarget(fake("SELECT"))).toBe(true)
+  })
+
+  test("un conteneur editable compte comme un champ", () => {
+    expect(isTypingTarget(fake("DIV", true))).toBe(true)
+  })
+
+  test("le fil lui-meme n est pas un champ", () => {
+    expect(isTypingTarget(fake("DIV"))).toBe(false)
+    expect(isTypingTarget(null)).toBe(false)
+  })
+})
+
+describe("jumpThread", () => {
+  const scroller = () => {
+    const calls: Array<{ top: number }> = []
+    const body = {
+      scrollHeight: 12000,
+      scrollTo: (options: { top: number }) => calls.push(options),
+    } as unknown as HTMLElement
+    return { body, calls }
+  }
+
+  test("Home va au debut", () => {
+    const { body, calls } = scroller()
+    jumpThread(body, "start")
+    expect(calls).toEqual([{ top: 0 }])
+  })
+
+  test("End va au bas reel du contenu", () => {
+    const { body, calls } = scroller()
+    jumpThread(body, "end")
+    expect(calls).toEqual([{ top: 12000 }])
+  })
+
+  test("sans corps, rien ne casse", () => {
+    expect(() => jumpThread(undefined, "end")).not.toThrow()
   })
 })

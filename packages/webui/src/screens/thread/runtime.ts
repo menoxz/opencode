@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ChatState, StreamMessage } from "../../domain/stream"
+import type { ThreadTurn } from "../../domain/thread"
 
 /**
  * Le **côté vivant** du fil : ce qui n'est ni une projection ni un rendu — le temps qui passe et le
@@ -71,4 +72,69 @@ export function nearBottomAt(body: HTMLElement | null | undefined, margin = 160)
  */
 export function scrollBodyToEnd(body: HTMLElement | null | undefined): void {
   queueMicrotask(() => body?.scrollTo({ top: body.scrollHeight }))
+}
+
+/**
+ * Les prompts **utilisateur** du fil, dans l'ordre, pour le rappel `↑` du compositeur.
+ *
+ * Dérivé de la projection (`ThreadTurn`) plutôt que du flux : le fil affiche déjà le texte que
+ * l'utilisateur a écrit, et le rappel doit rendre **ce qu'il a vu**, pas les parties synthétiques que le
+ * serveur ajoute au message. Un tour sans texte (invite qui ne portait qu'une pièce jointe) est écarté :
+ * il remplirait le champ d'une ligne blanche.
+ */
+export function promptTexts(turns: readonly ThreadTurn[]): string[] {
+  const out: string[] = []
+  for (const turn of turns) {
+    if (turn.role !== "user") continue
+    const text = turn.text.trim()
+    if (text.length > 0) out.push(text)
+  }
+  return out
+}
+
+/**
+ * `true` si le focus est dans un champ de saisie.
+ *
+ * C'est la garde qui rend une touche globale utilisable : `Home`/`End` doivent déplacer le curseur
+ * dans le champ de prompt, pas faire défiler le fil. Sans elle, écrire dans le compositeur deviendrait
+ * impossible dès que la touche est écoutée au niveau de la fenêtre.
+ */
+export function isTypingTarget(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null
+  if (!element) return false
+  const tag = element.tagName?.toLowerCase()
+  if (tag === "input" || tag === "textarea" || tag === "select") return true
+  return element.isContentEditable === true
+}
+
+/** Début ou fin du fil, d'un seul geste (demande du 2026-11-08). */
+export function jumpThread(body: HTMLElement | null | undefined, where: "start" | "end"): void {
+  if (!body) return
+  body.scrollTo({ top: where === "start" ? 0 : body.scrollHeight })
+}
+
+/**
+ * `Home` / `End` amènent au début ou à la fin de la session (demande du 2026-11-08).
+ *
+ * Une session de 735 tours ne se parcourt pas à la molette : `End` rejoint la réponse en cours, `Home`
+ * remonte à l'origine du fil. Les modificateurs sont laissés au navigateur (`Ctrl+Home` dans un champ,
+ * `Cmd+Home` sur macOS) et la frappe dans un champ est ignorée — voir `isTypingTarget`.
+ *
+ * Rend la fonction de détachement : un écouteur sur `window` qui n'est pas retiré survit au démontage
+ * de l'écran, et deux écrans montés feraient défiler deux fois.
+ */
+export function bindThreadKeys(body: () => HTMLElement | null | undefined): () => void {
+  const onKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+    if (isTypingTarget(event.target)) return
+    if (event.key === "Home") {
+      event.preventDefault()
+      jumpThread(body(), "start")
+    } else if (event.key === "End") {
+      event.preventDefault()
+      jumpThread(body(), "end")
+    }
+  }
+  window.addEventListener("keydown", onKey)
+  return () => window.removeEventListener("keydown", onKey)
 }
