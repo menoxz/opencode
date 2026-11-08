@@ -135,9 +135,11 @@ describe("turnLabel", () => {
     expect(turnLabel([step("write", "packages\\webui\\src\\shell\\shell.css")])).toBe("writes — shell.css")
   })
 
-  test("sans écriture, le nom reste la nature du travail", () => {
+  test("sans écriture, le nom porte la nature du travail ET l'objet du dernier outil", () => {
     // À égalité de fréquence, l'ordre d'apparition tranche : c'est l'ordre réel du travail.
-    expect(turnLabel([step("read", "a.ts"), step("grep", "SessionPrompt")])).toBe("reads, searches")
+    // Et l'objet du dernier outil est ajouté (demande du 2026-11-08) : « runs » seul ne distinguait pas
+    // deux exécutions du même type — l'en-tête doit dire « runs Typecheck and test fold on arc stop ».
+    expect(turnLabel([step("read", "a.ts"), step("grep", "SessionPrompt")])).toBe("reads, searches SessionPrompt")
   })
 
   test("un nom ne juge pas : aucun adjectif, aucun mot interne", () => {

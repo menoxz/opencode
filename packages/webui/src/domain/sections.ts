@@ -35,6 +35,14 @@ export function sections(entries: readonly TurnEntry[]): Section[] {
       out.push({ kind: "text", text: entry.text })
       continue
     }
+    /**
+     * Un raisonnement qui arrive **après un outil** ouvre la section suivante (demande du 2026-11-08).
+     *
+     * Constat à l'écran : chaque bloc d'outils finissait par une ligne « Reasoning » — le brouillon qui
+     * prépare l'appel d'après se retrouvait donc collé à l'exécution d'avant. Le raisonnement appartient
+     * à ce qu'il annonce, pas à ce qu'il suit. Une section commence donc par réfléchir, puis agit.
+     */
+    if (entry.kind === "reasoning" && trace.some((previous) => previous.kind === "step")) flush()
     trace.push(entry)
   }
   flush()

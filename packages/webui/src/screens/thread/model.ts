@@ -205,7 +205,21 @@ export function turnLabel(entries: readonly TurnEntry[]): string | undefined {
     .slice(0, 3)
 
   const name = verbs.join(", ")
-  if (!target) return name
+  /**
+   * Sans écriture, le nom porte l'**objet du dernier outil** (demande du 2026-11-08).
+   *
+   * Constat à l'écran : l'en-tête d'un bloc affichait « runs » seul, alors que la ligne qu'il contenait
+   * disait « runs Typecheck and test fold on arc stop ». Un nom qui ne dit que le verbe ne distingue pas
+   * deux exécutions du même type. L'objet vient de `stepObject` — la même source que la ligne, donc les
+   * deux ne peuvent pas diverger.
+   */
+  if (!target) {
+    const last = steps[steps.length - 1]
+    const object = last ? stepObject(last).trim() : ""
+    if (object.length === 0) return name
+    const short = object.length > 40 ? `${object.slice(0, 39)}…` : object
+    return `${name} ${short}`
+  }
   const short = shortTarget(target)
   return `${name} — ${short}`
 }
