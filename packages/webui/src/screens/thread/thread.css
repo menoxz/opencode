@@ -1240,7 +1240,9 @@
 
 .agents-body {
   padding: var(--space-2) 0 0 0;
-  max-height: 46vh;
+  /* Hauteur bornée (mesure du 2026-11-08) : ouvert à 46 vh, le tiroir réduisait le fil à 253 px sur
+     917. 34 vh laisse au fil la place de rester lisible pendant qu'on regarde un sous-agent. */
+  max-height: 34vh;
   overflow-y: auto;
 }
 

@@ -11,11 +11,19 @@ import { AgentChat } from "./AgentChat"
  * avec l'agent principal », et l'écran des sous-agents doit « s'intégrer parfaitement au chat qui
  * restera toujours affiché ».
  *
- * **Où il s'accroche, et pourquoi.** L'accès est une barre compacte placée sous l'en-tête de session —
- * la zone où l'on regarde déjà pour savoir ce qui se passe. Elle est **absente au repos** : aucune barre
- * quand aucun sous-agent n'existe, donc le fil reste intact dans l'immense majorité des sessions (règle
- * du silence au repos, ADR-013 §1). Le panneau s'ouvre **à droite**, dans une colonne : le fil garde sa
- * largeur utile et le composeur reste atteignable. Un écran plein aurait violé la contrainte explicite.
+ * **Où il s'accroche, et pourquoi.** L'accès est une barre compacte placée **entre le fil et le
+ * composeur**, dans la zone d'état où l'on regarde déjà pour savoir ce qui se passe. Elle est **absente
+ * au repos** : aucune barre quand aucun sous-agent n'existe, donc le fil reste intact dans l'immense
+ * majorité des sessions (règle du silence au repos, ADR-013 §1). Le panneau s'ouvre **en tiroir**, sous
+ * le fil, dont la hauteur est bornée pour que le chat reste lisible et le composeur atteignable : la
+ * contrainte explicite (« le chat restera toujours affiché ») est tenue par le flux, pas par une
+ * superposition.
+ *
+ * **Pourquoi pas une colonne latérale**, alors que c'était l'intention de départ : le conteneur du fil
+ * est une `grid` sans position propre, et il héberge déjà les poignées de largeur. Y poser un panneau
+ * absolu aurait demandé de rendre ce conteneur positionné, au risque de décaler les poignées — une
+ * régression sur une fonction existante, pour un gain de présentation. Mesuré le 2026-11-08 : tiroir à
+ * 34 vh, le fil conserve sa zone de lecture ; à 46 vh il tombait à 253 px sur 917.
  *
  * **Liste indentée plutôt qu'arbre dessiné.** Peu de nœuds, profondeur faible (mesuré : un parent,
  * quelques enfants, parfois un petit-enfant). Un graphe à traits diagonaux coûte de la largeur et se lit
