@@ -16,7 +16,7 @@ import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
 import { ThreadHead } from "./parts/ThreadHead"
 import { ThreadLoading } from "./parts/ThreadLoading"
-import { Turn } from "./parts/Turn"
+import { TurnList } from "./parts/TurnList"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
@@ -183,7 +183,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
           <ThreadEmpty />
         </Show>
 
-        <For each={turns()}>{(turn) => <Turn turn={turn} now={clock} />}</For>
+        <TurnList turns={turns()} now={clock} />
 
         <For each={state().questions}>
           {(request) => (

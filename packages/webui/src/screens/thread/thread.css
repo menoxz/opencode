@@ -630,30 +630,14 @@
 }
 
 /* ---------- Le texte qui arrive (2026-11-08) ----------
-   Deux effets, tous deux **limités au tour en cours** (`.turn.is-live`) :
+   Un seul effet : un curseur qui bat à la fin du texte, **limité au tour en cours** (`.turn.is-live`).
+   Il dit « ça continue d'écrire » sans occuper de place.
 
-   1. le dernier bloc du texte apparaît en fondu — un paragraphe qui se termine, une ligne qui arrive ;
-   2. un curseur bat à la fin, ce qui dit « ça continue d'écrire » sans occuper de place.
-
-   La règle du dépôt interdit les animations d'entrée dans le fil, parce qu'elles rejouaient à chaque
-   image : un bloc était recréé à chaque événement (mesuré : 755 tours détruits et recréés en 16 s).
-   Cette raison est levée par `reuseTurns` — un bloc inchangé n'est plus recréé, donc le fondu ne se
-   joue que sur ce qui vient réellement d'apparaître. Restreindre au tour en cours garde la garantie :
-   un tour terminé ne s'anime jamais. */
-.turn.is-live .turn-text .md > *:last-child {
-  animation: md-arrive 180ms ease-out both;
-}
-
-@keyframes md-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-1));
-  }
-}
-
-/* Le curseur : une barre d'un demi-mot, à la teinte du texte secondaire, qui bat en deux temps.
-   `steps(2)` plutôt qu'un fondu : un curseur clignote, il ne respire pas. */
-.turn.is-live .turn-text .md > *:last-child::after {
+   Le fondu d'apparition a été retiré le même jour, après mesure : `ui/Markdown` reconstruit ses nœuds
+   à chaque token, donc une animation portée par le dernier bloc se **rejouait à chaque delta** — le
+   texte scintillait au lieu d'apparaître. Un effet d'arrivée n'est tenable que si le nœud porteur
+   survit ; ce n'est pas le cas du rendu Markdown, qui re-parse la chaîne entière. */
+.turn.is-live .turn-text .md > :last-child::after {
   content: "";
   display: inline-block;
   width: var(--space-1);
@@ -671,8 +655,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .turn.is-live .turn-text .md > *:last-child,
-  .turn.is-live .turn-text .md > *:last-child::after {
+  .turn.is-live .turn-text .md > :last-child::after {
     animation: none;
   }
 }

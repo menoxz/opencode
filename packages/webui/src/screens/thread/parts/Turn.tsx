@@ -1,9 +1,8 @@
-import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js"
-import type { ThreadTurn, TurnEntry } from "../../../domain/thread"
+import { For, Show, createEffect, createSignal } from "solid-js"
+import type { ThreadTurn } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
 import { runningPreview, turnLabel } from "../model"
-import { ReasoningLine } from "./ReasoningLine"
-import { StepLine } from "./StepLine"
+import { TraceList } from "./TraceList"
 import { TurnText } from "./TurnText"
 import { TurnUser } from "./TurnUser"
 
@@ -29,13 +28,17 @@ import { TurnUser } from "./TurnUser"
  * change donc pas l'ordre réel. Un message qui entrelacerait texte et outils verrait ses textes
  * regroupés à la fin — c'est le compromis assumé de cette vue.
  */
-export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
+export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () => number }) {
+  /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` fournit un accesseur pour que le
+   *  nœud survive aux mises à jour, un test ou un usager isolé peut fournir une valeur. Une seule
+   *  normalisation, une seule lecture ensuite. */
+  const view = (): ThreadTurn => (typeof props.turn === "function" ? props.turn() : props.turn)
   // Un tour utilisateur a sa propre identite : trace d'une demande deja envoyee, en lecture, sans
   // sequence. Il delegue au lieu de multiplier les `Show` negatifs ici.
-  if (props.turn.role === "user") return <TurnUser text={props.turn.text} at={props.turn.at} />
+  if (view().role === "user") return <TurnUser text={view().text} at={view().at} />
 
-  const trace = () => props.turn.entries.filter((entry) => entry.kind !== "text")
-  const texts = () => props.turn.entries.flatMap((entry) => (entry.kind === "text" ? [entry.text] : []))
+  const trace = () => view().entries.filter((entry) => entry.kind !== "text")
+  const texts = () => view().entries.flatMap((entry) => (entry.kind === "text" ? [entry.text] : []))
   const calls = () => trace().filter((entry) => entry.kind === "reasoning").length
   const steps = () => trace().filter((entry) => entry.kind === "step").length
 
@@ -48,11 +51,11 @@ export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
    * calcul pur : elle se met à jour à chaque étape, et **disparaît** dès qu'aucun outil ne tourne,
    * parce qu'un en-tête qui parle encore quand rien n'arrive est du bruit (ADR-013 §1).
    */
-  const running = () => runningPreview(props.turn.entries)
+  const running = () => runningPreview(view().entries)
 
   /** Ce que le tour a **fait**, pour un tour terminé — voir `turnLabel` et sa mesure (44 libellés
    *  distincts pour 487 tours avant ce changement). */
-  const label = () => turnLabel(props.turn.entries)
+  const label = () => turnLabel(view().entries)
 
   /**
    * Le pli est **paresseux** : un `<details>` fermé garde son contenu dans le DOM. Sans ce signal,
@@ -70,10 +73,10 @@ export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
    * saute vers le haut de toute la hauteur du pli (966 px mesurés). On rend donc au lecteur la
    * hauteur perdue en corrigeant `scrollTop` du corps au même instant.
    */
-  const [open, setOpen] = createSignal(props.turn.streaming)
+  const [open, setOpen] = createSignal(view().streaming)
   let frame: HTMLDetailsElement | undefined
   createEffect<boolean>((was) => {
-    const now = props.turn.streaming
+    const now = view().streaming
     if (now) {
       setOpen(true)
       return now
@@ -85,11 +88,11 @@ export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
       if (body && height > 0) body.scrollTop = Math.max(0, body.scrollTop - height)
     }
     return now
-  }, props.turn.streaming)
+  }, view().streaming)
 
   return (
-    <article class="turn" classList={{ "is-live": props.turn.streaming }}>
-      <Show when={props.turn.streaming}>
+    <article class="turn" classList={{ "is-live": view().streaming }}>
+      <Show when={view().streaming}>
         <header class="turn-head">
           <span class="turn-live" aria-hidden="true" />
         </header>
@@ -110,7 +113,7 @@ export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
             {/* Le nom d'un tour **terminé** : ce qu'il a fait, dérivé de ses étapes (`turnLabel`).
                 Pendant l'exécution, c'est l'outil en cours qui parle — un résumé de ce qui n'est pas
                 fini serait un mensonge sur l'état, et changerait à chaque appel. */}
-            <Show when={props.turn.streaming ? undefined : label()}>
+            <Show when={view().streaming ? undefined : label()}>
               {(name) => <span class="turn-trace-name">{name()}</span>}
             </Show>
             <Show when={running()}>
@@ -124,7 +127,7 @@ export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
           </summary>
           <Show when={open()}>
             <div class="turn-flow">
-              <For each={trace()}>{(entry) => <TraceEntry entry={entry} now={props.now} />}</For>
+              <TraceList entries={trace()} now={props.now} />
             </div>
           </Show>
         </details>
@@ -135,19 +138,3 @@ export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
   )
 }
 
-/**
- * Une entrée de la trajectoire. Le `Switch` sur `Match` **rétrécit** le type : c'est la seule façon
- * d'accéder à `entry.step` sans test de type répété à chaque usage.
- */
-function TraceEntry(props: { entry: TurnEntry; now?: () => number }) {
-  return (
-    <Switch>
-      <Match when={props.entry.kind === "step" ? props.entry : undefined}>
-        {(entry) => <StepLine step={entry().step} now={props.now} />}
-      </Match>
-      <Match when={props.entry.kind === "reasoning" ? props.entry : undefined}>
-        {(entry) => <ReasoningLine block={entry().block} />}
-      </Match>
-    </Switch>
-  )
-}
