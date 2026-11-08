@@ -6,6 +6,9 @@
  * et ce qui se passe quand le serveur refuse. Rien de plus : un fil n'a pas de plaquette.
  */
 
+import type { StepView, TurnEntry } from "../../domain/thread"
+import { stepObject, toolVerb } from "./step-identity"
+
 export type ThreadCopy = {
   send: string
   /** Le libellé du bouton qui ouvre le sélecteur de fichiers. */
@@ -119,3 +122,34 @@ export function hasInternalWord(text: string): boolean {
 
 /* L'identité des sorties d'outils (famille, verbe, objet, échec, sortie vide) vit désormais dans
    `step-identity.ts` : elle sert au rendu et se teste sans DOM, ce qui n'était pas le cas ici. */
+
+/**
+ * L'étape **en cours** d'une séquence, s'il y en a une (demande du 2026-11-08).
+ *
+ * On cherche la dernière : une file d'outils peut avoir plusieurs entrées `pending` d'avance, et
+ * c'est la plus récente qui décrit ce qui se passe. Une étape `executed` ou `failed` n'est pas « en
+ * cours » — l'en-tête doit se taire dès que le tour a fini, sinon le fil parle encore quand rien
+ * n'arrive.
+ */
+export function runningStep(entries: readonly TurnEntry[]): StepView | undefined {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]
+    if (entry.kind !== "step") continue
+    if (entry.step.state === "running" || entry.step.state === "pending") return entry.step
+    return undefined
+  }
+  return undefined
+}
+
+/**
+ * La ligne de l'outil en cours, prête à afficher dans l'en-tête de trajectoire —
+ * « runs npm test », « finds src/**​/*.ts ».
+ *
+ * Elle n'est **pas** un résumé du tour : c'est la même identité que la ligne d'étape
+ * (`toolVerb` + `stepObject`), pour qu'un même appel se lise pareil dans l'en-tête et dans la trace.
+ */
+export function runningPreview(entries: readonly TurnEntry[]): string | undefined {
+  const step = runningStep(entries)
+  if (!step) return undefined
+  return `${toolVerb(step.tool)} ${stepObject(step)}`.trim()
+}

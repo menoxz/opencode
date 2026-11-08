@@ -96,7 +96,21 @@
 }
 
 .turn-trace-count {
+  flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
+}
+
+/* L'outil en cours, à droite du compteur et sur la même ligne (demande du 2026-11-08). Il est **tronqué**
+   plutôt que poussé à la ligne : un en-tête qui gagne une ligne pendant l'exécution ferait sauter le fil
+   sous le curseur. `--text-2` le met un ton au-dessus du compteur, sans lui donner le poids d'un
+   libellé. Il n'existe que tant qu'une étape tourne : le composant le démonte ensuite. */
+.turn-trace-running {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .step {

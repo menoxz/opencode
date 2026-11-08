@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js"
 import type { ThreadTurn, TurnEntry } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
+import { runningPreview } from "../model"
 import { ReasoningLine } from "./ReasoningLine"
 import { StepLine } from "./StepLine"
 import { TurnText } from "./TurnText"
@@ -37,6 +38,17 @@ export function Turn(props: { turn: ThreadTurn }) {
   const texts = () => props.turn.entries.flatMap((entry) => (entry.kind === "text" ? [entry.text] : []))
   const calls = () => trace().filter((entry) => entry.kind === "reasoning").length
   const steps = () => trace().filter((entry) => entry.kind === "step").length
+
+  /**
+   * Ce qui tourne **maintenant**, sur une ligne, sans déplier (demande du 2026-11-08).
+   *
+   * La valeur : un tour de huit appels dure des minutes ; l'en-tête disait « 8 calls · 14 steps » —
+   * un total, jamais l'état. Refermé, le pli ne disait plus rien de ce qui se passait, alors que la
+   * trace est justement ouverte pendant l'exécution. La ligne vient de `runningPreview`, donc d'un
+   * calcul pur : elle se met à jour à chaque étape, et **disparaît** dès qu'aucun outil ne tourne,
+   * parce qu'un en-tête qui parle encore quand rien n'arrive est du bruit (ADR-013 §1).
+   */
+  const running = () => runningPreview(props.turn.entries)
 
   /**
    * Le pli est **paresseux** : un `<details>` fermé garde son contenu dans le DOM. Sans ce signal,
@@ -76,6 +88,9 @@ export function Turn(props: { turn: ThreadTurn }) {
               <Show when={calls() > 0 && steps() > 0}> · </Show>
               <Show when={steps() > 0}>{steps()} {steps() === 1 ? "step" : "steps"}</Show>
             </span>
+            <Show when={running()}>
+              <span class="turn-trace-running">{running()}</span>
+            </Show>
           </summary>
           <Show when={open()}>
             <div class="turn-flow">

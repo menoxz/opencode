@@ -350,6 +350,23 @@ describe("Turn — les états d'exécution", () => {
     expect(details.querySelector(".turn-reasoning-body")?.textContent).toBe("il faut d'abord lire le fichier")
     dispose()
   })
+
+  test("un outil en cours s'affiche dans l'en-tête de trajectoire, sur la même ligne", () => {
+    // Demande du 2026-11-08 : pendant l'exécution, le compteur ne suffit pas — il dit un total, pas
+    // ce qui se passe. La ligne vient de `runningPreview` et **disparaît** une fois l'outil terminé.
+    const [running] = threadTurns([{ ...message([step("a", "running")]), role: "assistant" }], 2000)
+    const live = mount(() => <Turn turn={running} />)
+    const preview = live.root.querySelector(".turn-trace-running")
+    expect(preview?.textContent).toBe("runs npm test")
+    // Le compteur reste, sur la même ligne : la preview ne le remplace pas.
+    expect(live.root.querySelector(".turn-trace-count")?.textContent).toContain("1 step")
+    live.dispose()
+
+    const [done] = threadTurns([{ ...message([step("a", "executed")]), role: "assistant" }], 2000)
+    const settled = mount(() => <Turn turn={done} />)
+    expect(settled.root.querySelector(".turn-trace-running")).toBeNull()
+    settled.dispose()
+  })
 })
 
 describe("contrôles de l'agent", () => {
