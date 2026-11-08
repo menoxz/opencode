@@ -80,6 +80,10 @@
   padding: 0 var(--space-2);
   color: var(--text-3);
   font-size: var(--fs-meta);
+  /* Le rayon est ici, pas seulement sur `.turn-trace` (mesure du 2026-11-08) : le fond de survol
+     débordait en carré à l'intérieur d'un parent arrondi, ce qui se voyait comme un coin cassé au
+     premier passage de la souris. Même valeur que le parent : les deux bords coïncident. */
+  border-radius: var(--radius-control);
   list-style: none;
   cursor: pointer;
 }

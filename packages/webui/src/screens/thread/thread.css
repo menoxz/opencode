@@ -518,8 +518,9 @@
 
 .md-pre {
   margin: 0;
-  border-left: 1px solid var(--md-code);
-  /* Liseret de la teinte code : le bloc se distingue du texte sans devenir une alerte. */
+  /* Le filet vertical teinté est retiré (demande du 2026-11-08) : un trait solide de couleur sur le
+     bord d'un bloc se lit comme une citation ou une alerte, pas comme du code. La surface
+     (`--wash-3`) et le rayon suffisent à détacher le bloc du texte. */
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
   color: var(--text-2);
