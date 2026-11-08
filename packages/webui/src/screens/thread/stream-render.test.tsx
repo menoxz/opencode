@@ -82,7 +82,6 @@ describe("rendu en direct", () => {
     expect(root.querySelector(".turn-trace-head")).toBeNull()
     // Les deux étapes sont montées, dans un conteneur plat.
     expect(root.querySelectorAll(".step").length).toBe(2)
-    expect(root.querySelector(".turn-flow")).not.toBeNull()
     dispose()
   })
 
@@ -112,17 +111,30 @@ describe("rendu en direct", () => {
     dispose()
   })
 
-  test("un texte suivi de travail passe au-dessus des lignes", () => {
+  /**
+   * Demande du 2026-11-08 : « réaffiche aussi les messages bruts dans l'ordre avec les exécutions
+   * d'outils ». L'ordre affiché est l'ordre reçu — raisonnement, texte, outil, texte — sans tri ni
+   * regroupement.
+   */
+  test("texte et outils sont rendus dans l ordre des entrees", () => {
     const entries = [
       { kind: "reasoning" as const, block: { id: "r1", text: "réfléchit", streaming: false } },
       { kind: "text" as const, text: "je vais lire" },
       makeStep("s1"),
+      { kind: "text" as const, text: "voilà le résultat" },
     ]
     const { root, dispose } = mount(() => <Turn turn={() => turn(true, entries)} />)
-    const kids = [...root.querySelector(".turn")!.children]
-      .filter((el) => el.classList.contains("turn-text") || el.classList.contains("turn-flow"))
-      .map((el) => (el.classList.contains("turn-text") ? "text" : "trace"))
-    expect(kids).toEqual(["text", "trace"])
+    const order = [...root.querySelector(".turn")!.children]
+      .filter(
+        (el) =>
+          el.classList.contains("turn-text") ||
+          el.classList.contains("turn-reasoning") ||
+          el.classList.contains("step"),
+      )
+      .map((el) =>
+        el.classList.contains("turn-text") ? "text" : el.classList.contains("step") ? "step" : "reasoning",
+      )
+    expect(order).toEqual(["reasoning", "text", "step", "text"])
     dispose()
   })
 })
