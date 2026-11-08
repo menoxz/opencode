@@ -69,9 +69,9 @@ export function Turn(props: { turn: ThreadTurn }) {
           <summary class="turn-trace-head">
             <Icon name="plus" size={16} />
             <span class="turn-trace-count">
-              <Show when={calls() > 0}>{calls()} calls</Show>
+              <Show when={calls() > 0}>{calls()} {calls() === 1 ? "call" : "calls"}</Show>
               <Show when={calls() > 0 && steps() > 0}> · </Show>
-              <Show when={steps() > 0}>{steps()} steps</Show>
+              <Show when={steps() > 0}>{steps()} {steps() === 1 ? "step" : "steps"}</Show>
             </span>
           </summary>
           <Show when={open()}>
