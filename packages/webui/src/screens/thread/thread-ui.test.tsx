@@ -497,4 +497,52 @@ describe("Turn — repli en fin de tour", () => {
     expect(isOpen(root)).toBe(false)
     dispose()
   })
+
+  /**
+   * Relevé du 2026-11-08 : « quand je le ferme il se réouvre encore ».
+   *
+   * Cause : l'effet dépendait d'une lecture sur l'objet du tour, recréé à chaque événement du flux ;
+   * il rejouait donc à chaque token et rappelait `setOpen(true)`. Ici on simule exactement ça — une
+   * **nouvelle projection** (objet neuf, mêmes valeurs) pendant que le tour streame — et le pli doit
+   * rester fermé parce que l'utilisateur l'a fermé.
+   */
+  test("fermer a la main tient face a une nouvelle projection", () => {
+    const [current, setCurrent] = createSignal(turn(true))
+    const { root, dispose } = raw(() => <Turn turn={current()} />)
+    const details = root.querySelector("details.turn-trace") as HTMLDetailsElement
+    expect(details.open).toBe(true)
+
+    // Fermeture volontaire, comme le ferait un clic sur le résumé.
+    details.open = false
+    details.dispatchEvent(new Event("toggle"))
+
+    // Nouvelle projection en cours d'exécution : objet neuf, mêmes valeurs.
+    setCurrent(turn(true))
+    expect(details.open).toBe(false)
+    dispose()
+  })
+
+  /**
+   * Relevé du 2026-11-08 : « le bloc n'apparaît pas quand il n'y a que le raisonnement ».
+   *
+   * La projection portait bien une entrée `reasoning`, mais l'en-tête restait **muet** : le nom était
+   * masqué pendant le stream et aucun outil ne tournait. Un nom et un arc doivent donc s'y trouver.
+   */
+  test("un tour qui ne fait que reflechir a un en-tete nomme et anime", () => {
+    const reasoning = {
+      id: "t1",
+      role: "assistant" as const,
+      text: "",
+      at: 0,
+      streaming: true,
+      entries: [
+        { kind: "reasoning" as const, block: { id: "r1", text: "je réfléchis", streaming: true } },
+      ],
+    }
+    const { root, dispose } = raw(() => <Turn turn={reasoning} />)
+    expect(root.querySelector("details.turn-trace")).not.toBeNull()
+    expect(root.querySelector(".turn-trace-name")?.textContent).toBe("thinks")
+    expect(root.querySelector(".turn-trace-live")).not.toBeNull()
+    dispose()
+  })
 })

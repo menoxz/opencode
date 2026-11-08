@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal } from "solid-js"
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
 import { runningPreview, turnLabel } from "../model"
@@ -74,11 +74,24 @@ export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () =>
    * hauteur perdue en corrigeant `scrollTop` du corps au même instant.
    */
   const [open, setOpen] = createSignal(view().streaming)
+  /**
+   * `streaming` en **mémo de booléen** (correctif du 2026-11-08).
+   *
+   * L'effet dépendait de `view().streaming`, c'est-à-dire d'une lecture sur l'objet du tour — or cet
+   * objet est recréé à chaque événement du flux. L'effet rejouait donc à chaque token et rappelait
+   * `setOpen(true)` : fermer le bloc à la main était annulé au token suivant. En dépendant d'un booléen,
+   * l'effet ne se déclenche plus que sur la **transition** en-cours → fini.
+   *
+   * `closedByUser` protège le geste : un bloc fermé volontairement ne se rouvre plus tout seul pendant
+   * l'exécution. Le rouvrir à la main le rend de nouveau pilotable par l'état.
+   */
+  const streaming = createMemo(() => view().streaming)
   let frame: HTMLDetailsElement | undefined
+  let closedByUser = false
   createEffect<boolean>((was) => {
-    const now = view().streaming
+    const now = streaming()
     if (now) {
-      setOpen(true)
+      if (!closedByUser) setOpen(true)
       return now
     }
     if (was) {
@@ -88,7 +101,7 @@ export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () =>
       if (body && height > 0) body.scrollTop = Math.max(0, body.scrollTop - height)
     }
     return now
-  }, view().streaming)
+  }, streaming())
 
   return (
     <article class="turn" classList={{ "is-live": view().streaming }}>
@@ -103,17 +116,30 @@ export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () =>
           class="turn-trace"
           ref={frame}
           open={open()}
-          onToggle={(event) => setOpen(event.currentTarget.open)}
+          onToggle={(event) => {
+            const opened = event.currentTarget.open
+            setOpen(opened)
+            // Fermer à la main doit **tenir** : c'est le geste qui corrige la règle d'ouverture
+            // automatique, pas un accident à écraser au token suivant.
+            closedByUser = !opened
+          }}
         >
           <summary class="turn-trace-head">
             {/* `list` et non `plus` (demande du 2026-11-08) : un « + » annonce « il y a autre chose »,
                 sans dire quoi. La trajectoire est une **suite** d'appels et d'outils — le pictogramme
                 de liste le dit, et le nom à côté le confirme. */}
             <Icon name="list" size={16} />
+            {/* Tant que le tour tourne, l'en-tête doit **dire qu'il travaille** : un arc qui tourne,
+                à l'image de la ligne d'outil en cours. Sans lui, un tour qui n'a encore produit que du
+                raisonnement affichait une ligne presque vide (nom masqué pendant le stream, pas d'outil
+                en cours), ce qui se lit comme « le bloc n'existe pas » (relevé du 2026-11-08). */}
+            <Show when={streaming()}>
+              <span class="ui-spinner turn-trace-live" aria-hidden="true" />
+            </Show>
             {/* Le nom d'un tour **terminé** : ce qu'il a fait, dérivé de ses étapes (`turnLabel`).
-                Pendant l'exécution, c'est l'outil en cours qui parle — un résumé de ce qui n'est pas
-                fini serait un mensonge sur l'état, et changerait à chaque appel. */}
-            <Show when={view().streaming ? undefined : label()}>
+                Pendant l'exécution, c'est l'outil en cours qui parle ; sans outil en cours, c'est le nom
+                qui parle — un en-tête ne reste jamais muet. */}
+            <Show when={running() ? undefined : label()}>
               {(name) => <span class="turn-trace-name">{name()}</span>}
             </Show>
             <Show when={running()}>

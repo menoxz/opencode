@@ -148,6 +148,18 @@
   border-radius: var(--radius-pill);
 }
 
+/* L'arc de l'en-tête de trajectoire (2026-11-08) : même gabarit que la ligne d'outil en cours —
+   8 px, anneau presque fermé, tourné par `ui-spinner`. Il dit « ça travaille » même quand aucun outil
+   n'est encore en cours, cas d'un tour qui ne produit que du raisonnement. */
+.turn-trace-live {
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1px solid var(--line-2);
+  border-top-color: var(--text-2);
+  border-radius: var(--radius-pill);
+}
+
 .step {
   border-radius: var(--radius-control);
 }
