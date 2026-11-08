@@ -32,27 +32,23 @@ const mount = (node: () => unknown) => {
 }
 
 describe("rendu en direct", () => {
-  test("le raisonnement s ouvre, s anime et affiche thinking pendant l appel", () => {
+  /**
+   * Demande du 2026-11-08 : le bloc **ne s'ouvre pas** pendant le stream. Ouvrir d'office poussait la
+   * réponse vers le bas à chaque appel. Ce qui reste, et qui suffit à lire l'état : l'arc qui tourne et
+   * le mot `thinking` — sans rien déplier, et sans monter le texte au repos.
+   */
+  test("le raisonnement reste ferme pendant l appel, avec l arc et thinking", () => {
     const block = { id: "r1", text: "je réfléchis\n\nencore", streaming: true }
     const { root, dispose } = mount(() => <ReasoningLine block={block} />)
     const details = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
-    expect(details.open).toBe(true)
+    expect(details.open).toBe(false)
     expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("thinking")
     expect(root.querySelector(".turn-trace-live")).not.toBeNull()
-    // Le texte est déjà là, sans clic : c'est ce qui rend le flux visible.
-    expect(root.querySelector(".turn-reasoning-body")?.textContent).toContain("je réfléchis")
+    expect(root.querySelector(".turn-reasoning-body")).toBeNull()
     dispose()
   })
 
-  test("le raisonnement se referme quand l appel se termine", () => {
-    const [block, setBlock] = createSignal({ id: "r1", text: "réfléchi", streaming: true })
-    const { root, dispose } = mount(() => <ReasoningLine block={block()} />)
-    const details = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
-    expect(details.open).toBe(true)
-    setBlock({ id: "r1", text: "réfléchi", streaming: false })
-    expect(details.open).toBe(false)
-    dispose()
-  })
+
 
   const turn = (streaming: boolean): ThreadTurn =>
     ({
@@ -62,6 +58,10 @@ describe("rendu en direct", () => {
       at: 0,
       streaming,
       entries: [
+        {
+          kind: "reasoning",
+          block: { id: "r0", text: "je réfléchis", streaming: false },
+        },
         {
           kind: "step",
           step: {

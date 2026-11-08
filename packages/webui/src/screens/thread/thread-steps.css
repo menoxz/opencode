@@ -160,6 +160,14 @@
   border-radius: var(--radius-pill);
 }
 
+/* Une trajectoire d'**une seule ligne** n'a pas d'en-tête (demande du 2026-11-08) : la ligne s'affiche
+   directement. Elle garde un fond très discret pour rester lisible comme une trace, mais sans boîte
+   autour d'une ligne unique — mesuré : 784 trajectoires sur ~1 000 sont dans ce cas, et un cadre par
+   ligne unique alourdissait tout le fil sans rien dire. */
+.turn-flow.is-single {
+  padding: var(--space-1) var(--space-3);
+}
+
 .step {
   border-radius: var(--radius-control);
 }

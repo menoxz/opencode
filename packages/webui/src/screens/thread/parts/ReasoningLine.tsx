@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal } from "solid-js"
+import { Show, createMemo, createSignal } from "solid-js"
 import { splitStable } from "../../../domain/stream-text"
 import type { ReasoningBlock } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
@@ -13,10 +13,11 @@ import { streamCopy } from "../model"
  * message reste l'unité de conversation, le raisonnement est sa granularité réelle, et l'ordre du
  * serveur est conservé (réfléchir → agir → relire → réfléchir).
  *
- * **Ouvert et animé pendant l'appel** (demande du 2026-11-08). Le bloc s'ouvre de lui-même tant que le
- * modèle réfléchit — sinon son texte, qui arrive en direct, restait caché derrière un clic — et se
- * referme quand l'appel se termine. Un arc tourne dans l'en-tête à côté du mot `thinking`, et **fermer
- * à la main tient** : l'utilisateur ne se bat pas contre un `setOpen(true)` rejoué à chaque delta.
+ * **Fermé par défaut, animé pendant l'appel** (demande du 2026-11-08). Le bloc ne s'ouvre pas de
+ * lui-même quand le texte arrive : ouvrir d'office poussait la réponse vers le bas à chaque appel, et un
+ * raisonnement de plusieurs milliers de caractères prenait l'écran sans qu'on l'ait demandé. Ce qui
+ * reste : l'arc qui tourne dans l'en-tête et le mot `thinking` — l'état se lit sans déplier. Ouvre qui
+ * veut, d'un clic, et cet état lui appartient.
  *
  * Le texte est écrit **au fil de l'eau** : le préfixe terminé passe en Markdown, la queue en cours est
  * rendue en texte brut. Un mot de plus s'affiche donc au delta suivant, sans attendre la fin du
@@ -30,17 +31,7 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
   /** Mémo de **booléen** : l'effet ne doit se déclencher que sur la transition, pas à chaque delta. */
   const running = createMemo(() => props.block.streaming)
 
-  const [open, setOpen] = createSignal(props.block.streaming)
-  let closedByUser = false
-  createEffect<boolean>((was) => {
-    const now = running()
-    if (now) {
-      if (!closedByUser) setOpen(true)
-      return now
-    }
-    if (was) setOpen(false)
-    return now
-  }, running())
+  const [open, setOpen] = createSignal(false)
 
   const cut = createMemo(() =>
     running() ? splitStable(props.block.text) : { stable: props.block.text, tail: "" },
@@ -53,11 +44,7 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
       class="turn-reasoning"
       classList={{ "is-running": running() }}
       open={open()}
-      onToggle={(event) => {
-        const opened = event.currentTarget.open
-        setOpen(opened)
-        closedByUser = !opened
-      }}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary class="turn-reasoning-head">
         {/* `brain` et non `plus` : le raisonnement est le **travail du modèle**, pas un contenu

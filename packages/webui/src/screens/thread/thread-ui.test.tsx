@@ -352,21 +352,16 @@ describe("Turn — les états d'exécution", () => {
     dispose()
   })
 
-  test("un outil en cours s'affiche dans l'en-tête de trajectoire, sur la même ligne", () => {
-    // Demande du 2026-11-08 : pendant l'exécution, le compteur ne suffit pas — il dit un total, pas
-    // ce qui se passe. La ligne vient de `runningPreview` et **disparaît** une fois l'outil terminé.
+  test("un outil en cours s'affiche directement, sans en-tete pour une ligne", () => {
+    // Demande du 2026-11-08 : une trajectoire d'**une seule ligne** n'a pas d'en-tête. La ligne
+    // s'affiche telle quelle, avec son verbe et son objet — pas de pli « 1 step » à déplier pour voir
+    // cette unique ligne.
     const [running] = threadTurns([{ ...message([step("a", "running")]), role: "assistant" }], 2000)
     const live = mount(() => <Turn turn={running} />)
-    const preview = live.root.querySelector(".turn-trace-running")
-    expect(preview?.textContent).toBe("runs npm test")
-    // Le compteur reste, sur la même ligne : la preview ne le remplace pas.
-    expect(live.root.querySelector(".turn-trace-count")?.textContent).toContain("1 step")
+    expect(live.root.querySelector("details.turn-trace")).toBeNull()
+    expect(live.root.querySelector(".step-verb")?.textContent).toContain("runs")
+    expect(live.root.querySelector(".step-title")?.textContent).toContain("npm test")
     live.dispose()
-
-    const [done] = threadTurns([{ ...message([step("a", "executed")]), role: "assistant" }], 2000)
-    const settled = mount(() => <Turn turn={done} />)
-    expect(settled.root.querySelector(".turn-trace-running")).toBeNull()
-    settled.dispose()
   })
 })
 
@@ -457,7 +452,10 @@ describe("Turn — repli en fin de tour", () => {
     text: "réponse",
     at: 0,
     streaming,
-    entries: [{ kind: "step" as const, step: { ...step("s1", "executed") } }],
+    entries: [
+      { kind: "reasoning" as const, block: { id: "r0", text: "je réfléchis", streaming: false } },
+      { kind: "step" as const, step: { ...step("s1", "executed") } },
+    ],
   })
 
   /** Le `mount` du fichier **ouvre** le pli pour inspecter son contenu : ici c'est justement l'état
@@ -528,7 +526,7 @@ describe("Turn — repli en fin de tour", () => {
    * La projection portait bien une entrée `reasoning`, mais l'en-tête restait **muet** : le nom était
    * masqué pendant le stream et aucun outil ne tournait. Un nom et un arc doivent donc s'y trouver.
    */
-  test("un tour qui ne fait que reflechir a un en-tete nomme et anime", () => {
+  test("un tour qui ne fait que reflechir affiche sa ligne directement, fermee et animee", () => {
     const reasoning = {
       id: "t1",
       role: "assistant" as const,
@@ -540,8 +538,13 @@ describe("Turn — repli en fin de tour", () => {
       ],
     }
     const { root, dispose } = raw(() => <Turn turn={reasoning} />)
-    expect(root.querySelector("details.turn-trace")).not.toBeNull()
-    expect(root.querySelector(".turn-trace-name")?.textContent).toBe("thinks")
+    // Une seule ligne : pas d'en-tête de trajectoire à déplier (demande du 2026-11-08).
+    expect(root.querySelector("details.turn-trace")).toBeNull()
+    const line = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
+    expect(line).not.toBeNull()
+    // Fermée par défaut (demande du 2026-11-08), mais l'état et l'arc disent que ça tourne.
+    expect(line.open).toBe(false)
+    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("thinking")
     expect(root.querySelector(".turn-trace-live")).not.toBeNull()
     dispose()
   })

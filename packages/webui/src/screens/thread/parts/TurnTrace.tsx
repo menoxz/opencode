@@ -32,6 +32,16 @@ export function TurnTrace(props: {
   const streaming = createMemo(() => props.streaming === true)
   const sessionBusy = createMemo(() => props.sessionRunning ?? streaming())
 
+  /**
+   * **Une seule ligne : pas d'en-tête** (demande du 2026-11-08).
+   *
+   * Mesuré sur une session réelle : **784 trajectoires sur ~1 000** ne contiennent qu'une ligne. Un pli
+   * « thinks » ou « 1 step » qu'il faut déplier pour voir la seule ligne qu'il contient ne rend aucun
+   * service : il ajoute un clic et une ligne d'en-tête pour cacher une ligne de contenu. La ligne
+   * s'affiche donc directement, avec son arc et son état (portés par `StepLine` / `ReasoningLine`).
+   */
+  const single = createMemo(() => props.entries.length <= 1)
+
   const calls = () => props.entries.filter((entry) => entry.kind === "reasoning").length
   const steps = () => props.entries.filter((entry) => entry.kind === "step").length
   /** Ce qui tourne **maintenant**, sur une ligne, sans déplier. */
@@ -65,6 +75,14 @@ export function TurnTrace(props: {
     if (was && !busy) close()
     return busy
   }, sessionBusy())
+
+  if (single()) {
+    return (
+      <div class="turn-flow is-single">
+        <TraceList entries={props.entries} now={props.now} />
+      </div>
+    )
+  }
 
   return (
     <details
