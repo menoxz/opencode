@@ -165,8 +165,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--row-h);
+  /* Ligne resserrée (demande du 2026-11-08) : `--row-h` (40 px) laissait 8 px d'air par ligne au-dessus
+     du texte, ce qui étirait une suite de vingt appels sur une page entière. 32 px garde la lisibilité
+     (texte de 13 px, interligne 1,5) et rapproche les lignes les unes des autres. */
+  min-height: var(--space-7);
+  /* Bords arrondis : l'en-tête porte le fond de survol, et un fond carré dans un fil déjà fait de
+     surfaces arrondies se lisait comme un oubli. */
   padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
   color: var(--text-2);
   font-size: var(--fs-note);
   list-style: none;
