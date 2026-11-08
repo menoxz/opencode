@@ -1185,3 +1185,141 @@
   flex: none;
   pointer-events: none;
 }
+
+/* --- Sous-agents -----------------------------------------------------------------------------
+   Barre d amorcage + panneau (demande du 2026-11-08). La barre n existe que s il y a des
+   sous-agents : au repos, rien. Le panneau vit dans une colonne a droite ; le fil garde sa largeur. */
+.agents {
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--line-1);
+}
+
+.agents-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agents-bar:hover {
+  background: var(--wash-2);
+}
+
+.agents-glyph {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--text-3);
+}
+
+.agents.is-open .agents-glyph {
+  background: var(--ok);
+}
+
+.agents-count {
+  flex: 1 1 auto;
+}
+
+.agents-live {
+  color: var(--ok);
+  font-size: var(--fs-meta);
+}
+
+.agents-chevron {
+  color: var(--text-3);
+}
+
+.agents-body {
+  padding: var(--space-2) 0 0 0;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.agents-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agents-row {
+  padding-left: calc(var(--space-1) + var(--depth) * var(--space-3));
+}
+
+.agents-open {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font-size: var(--fs-note);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agents-open:hover {
+  background: var(--wash-2);
+}
+
+.agents-dot {
+  flex: 0 0 auto;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--text-3);
+}
+
+.agents-row.is-busy .agents-dot {
+  background: var(--ok);
+}
+
+.agents-agent {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.agents-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agents-detail {
+  padding: 0 var(--space-2);
+}
+
+.agents-back {
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.agent-chat-body {
+  padding: var(--space-2) 0 0 0;
+}
+
+.agent-chat-note,
+.agent-chat-state {
+  margin: 0;
+  padding: var(--space-1) 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}

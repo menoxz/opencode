@@ -165,6 +165,45 @@ export async function abortSession(sessionId: string, signal?: AbortSignal): Pro
   await postJSON<unknown>(`/session/${encodeURIComponent(sessionId)}/abort`, {}, signal)
 }
 
+/**
+ * Les **sous-sessions** d'un agent — mesuré le 2026-11-08 sur une instance réelle :
+ * `GET /session?roots=false` a rendu 100 sessions dont **43 avec un `parentID`**, chacune portant
+ * `agent` (`qa`, `web-explorer`, …) et `title` (« Verify restored data UI (@qa subagent) »).
+ *
+ * `roots=true` (défaut du serveur) ne rend que les sessions racines : c'est pourquoi il faut le
+ * paramètre explicite. Le filtrage par parent se fait côté appelant, sur une liste déjà chargée : une
+ * requête pour l'arbre entier, pas une par nœud.
+ */
+export type ChildSession = {
+  id: string
+  parentID: string
+  agent?: string
+  title?: string
+  created?: number
+}
+
+export async function listChildSessions(signal?: AbortSignal): Promise<ChildSession[]> {
+  const raw = await getJSON<unknown>("/session?roots=false", signal)
+  const rows = asArray(raw, "/session?roots=false")
+  const out: ChildSession[] = []
+  for (const row of rows) {
+    if (typeof row !== "object" || row === null) continue
+    const value = row as Record<string, unknown>
+    const id = typeof value.id === "string" ? value.id : undefined
+    const parentID = typeof value.parentID === "string" ? value.parentID : undefined
+    if (!id || !parentID) continue
+    const time = typeof value.time === "object" && value.time !== null ? (value.time as Record<string, unknown>) : {}
+    out.push({
+      id,
+      parentID,
+      agent: typeof value.agent === "string" ? value.agent : undefined,
+      title: typeof value.title === "string" ? value.title : undefined,
+      created: typeof time.created === "number" ? time.created : undefined,
+    })
+  }
+  return out
+}
+
 /** Une session seule — utile quand la route nomme un identifiant absent de la liste. */
 export async function getSession(sessionId: string, signal?: AbortSignal): Promise<ApiSessionInfo> {
   const path = `/session/${encodeURIComponent(sessionId)}`

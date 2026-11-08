@@ -10,6 +10,11 @@
    3 blocs `:root` extraits de `styles.css` à `7601a8cca`. */
 :root {
 
+  /* Profondeur d'indentation d'un noeud d'arbre (2026-11-08, vue des sous-agents). Le composant pose
+     --depth en style inline ; cette valeur par defaut tient le contrat de style (« tout jeton
+     reference est defini ») et couvre une ligne seule, de profondeur zero. */
+  --depth: 0;
+
   /* L'echelle typographique — en rem, donc elle suit le reglage de taille de police du
      navigateur (un utilisateur qui agrandit la police agrandit aussi l'interface ; en px
      fixes, ce reglage etait ignore partout).

@@ -16,6 +16,7 @@ import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
 import { ThreadHead } from "./parts/ThreadHead"
 import { ThreadLoading } from "./parts/ThreadLoading"
+import { AgentsPanel } from "./parts/AgentsPanel"
 import { TurnWindow } from "./parts/TurnWindow"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
@@ -214,6 +215,8 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         onNudge={(side, direction) => threadWidth.nudge(side, direction, body)}
       />
       </div>
+
+      <AgentsPanel rootId={props.sessionId} />
 
       <TodoStrip sessionId={props.sessionId} />
 
