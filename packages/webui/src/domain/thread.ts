@@ -103,13 +103,19 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
         continue
       }
       if (part.kind === "reasoning") {
-        const value = part.text.trim()
-        if (value.length === 0) continue
+        /**
+         * Le texte n'est **pas trimé** et une partie vide est **conservée** (correctif du 2026-11-08).
+         *
+         * Le trim à chaque projection cassait le stream : `"Bonjour le mo"` devenait `"Bonjour le mo"`
+         * à chaque delta et le bloc ne pouvait pas grandir mot à mot. Et écarter une partie vide la
+         * rendait invisible jusqu'à son `part.updated` final — le bloc de raisonnement apparaissait donc
+         * complet, jamais streamé.
+         */
         entries.push({
           kind: "reasoning",
           block: {
             id: part.id,
-            text: value,
+            text: part.text,
             ms:
               part.startedAt === undefined
                 ? undefined

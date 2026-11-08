@@ -239,15 +239,21 @@ export function toPart(raw: unknown, sessionID: string, messageID: string): Thre
   if (part.type === "reasoning") {
     const value = text(part.text) ?? ""
     const time = record(part.time) ?? {}
-    return value.trim().length === 0
-      ? undefined
-      : {
-          kind: "reasoning",
-          id,
-          text: value,
-          startedAt: typeof time.start === "number" ? time.start : undefined,
-          endedAt: typeof time.end === "number" ? time.end : undefined,
-        }
+    /**
+     * Une partie de raisonnement **vide est gardée** (correctif du 2026-11-08).
+     *
+     * Le serveur la crée vide à `reasoning-start`, puis la remplit par `updatePartDelta`
+     * (`processor.ts:472`). La rejeter ici laissait les deltas sans cible : chaque delta était jeté, et
+     * la partie n'apparaissait qu'à son `part.updated` final — d'où le bloc « reasoning thought 5s »
+     * qui surgissait complet, sans avoir streamé les 5 secondes.
+     */
+    return {
+      kind: "reasoning",
+      id,
+      text: value,
+      startedAt: typeof time.start === "number" ? time.start : undefined,
+      endedAt: typeof time.end === "number" ? time.end : undefined,
+    }
   }
 
   if (part.type !== "tool") return undefined
