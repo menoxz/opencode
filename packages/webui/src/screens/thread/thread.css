@@ -630,14 +630,15 @@
 }
 
 /* ---------- Le texte qui arrive (2026-11-08) ----------
-   Un seul effet : un curseur qui bat à la fin du texte, **limité au tour en cours** (`.turn.is-live`).
-   Il dit « ça continue d'écrire » sans occuper de place.
+   La **queue** du texte en cours est rendue en brut (`white-space: pre-wrap`) plutôt qu'en Markdown :
+   c'est ce qui la fait avancer au rythme des deltas, sans attendre qu'un paragraphe soit complet pour
+   être re-parsé. Le préfixe terminé, lui, est du Markdown figé. Un curseur bat au bout de la queue. */
+.turn-text-tail {
+  margin: 0;
+  white-space: pre-wrap;
+}
 
-   Le fondu d'apparition a été retiré le même jour, après mesure : `ui/Markdown` reconstruit ses nœuds
-   à chaque token, donc une animation portée par le dernier bloc se **rejouait à chaque delta** — le
-   texte scintillait au lieu d'apparaître. Un effet d'arrivée n'est tenable que si le nœud porteur
-   survit ; ce n'est pas le cas du rendu Markdown, qui re-parse la chaîne entière. */
-.turn.is-live .turn-text .md > :last-child::after {
+.turn.is-live .turn-text-tail::after {
   content: "";
   display: inline-block;
   width: var(--space-1);
@@ -655,7 +656,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .turn.is-live .turn-text .md > :last-child::after {
+  .turn.is-live .turn-text-tail::after {
     animation: none;
   }
 }

@@ -6,28 +6,32 @@ import { Markdown } from "../../../ui/Markdown"
  * `TurnText` — le corps textuel d'un message : ce que l'utilisateur a écrit, ce que le modèle a répondu.
  *
  * Il ne rend **ni** le rôle, **ni** les étapes, **ni** le raisonnement : ceux-là appartiennent à `Turn`,
- * `StepLine` et au bloc replié. Un composant qui rendrait tout ne pourrait plus être testé seul, et le
- * défaut de densité d'un tour viendrait d'un seul endroit indébrouillable.
+ * `StepLine` et au bloc replié. Un composant qui rendrait tout ne pourrait plus être testé seul.
  *
  * Le texte passe par `ui/Markdown` : nœuds Solid, **jamais `innerHTML`**. Un `<img onerror=…>` tapé dans
- * le champ s'affiche comme du texte — c'est la seule façon acceptable de rendre du Markdown saisi par
- * l'utilisateur. Conséquence directe : un bloc de code, une liste ou du gras ne sortent plus en
- * caractères bruts comme avant le 2026-11-07.
+ * le champ s'affiche comme du texte. Conséquence directe : un bloc de code, une liste ou du gras ne
+ * sortent plus en caractères bruts.
  *
- * **Deux rendus, pas un** (2026-11-08). Pendant un stream, la chaîne change à chaque token et
- * `ui/Markdown` re-parse tout le texte à chaque fois — un coût en carré de la longueur. On coupe donc au
- * dernier paragraphe terminé (`splitStable`) : le préfixe ne change plus, donc son mémo ne se
- * réinvalide pas, et seule la queue — courte par construction — est re-parsée. Un texte figé (message
- * utilisateur, réponse finie) n'a qu'une seule partie utile : la découpe est sans effet sur lui.
+ * **Trois rendus, selon l'état** (demande du 2026-11-08 : « chaque ligne doit être streamée ») :
  *
- * `data-role` porte la variante au lieu de la seule classe : la feuille peut cibler `.turn-text[data-role]`
- * sans dépendre de l'ordre des classes posées par le parent, et un test peut lire le rôle sans CSS.
+ *  - **message fini** : un seul `Markdown` sur le texte entier. Le rendu peut être coûteux, il n'a lieu
+ *    qu'une fois ;
+ *  - **message en cours** : le préfixe terminé (`splitStable`) passe en `Markdown` — il ne change plus,
+ *    donc il n'est pas re-parsé — et la **queue** est rendue en texte brut `pre-wrap`. C'est ce qui rend
+ *    l'écriture ligne par ligne : un mot de plus s'affiche au delta suivant, sans attendre qu'un
+ *    paragraphe soit complet ni qu'un re-parse ait lieu. Markdown reprend la main dès que la ligne est
+ *    terminée, en passant dans le préfixe ;
+ *  - **message utilisateur** : même chemin que le message fini — son texte ne bouge jamais.
+ *
+ * `data-role` porte la variante au lieu de la seule classe : la feuille peut cibler
+ * `.turn-text[data-role]` sans dépendre de l'ordre des classes, et un test peut lire le rôle sans CSS.
  */
-export function TurnText(props: { text: string; role: "user" | "assistant" }) {
-  const cut = createMemo(() => splitStable(props.text))
-  // Deux mémos **de chaîne** : leur égalité par défaut (`===`) est ce qui arrête la propagation vers
-  // `Markdown` tant que la frontière de paragraphe n'a pas bougé. Un seul mémo d'objet relancerait le
-  // rendu à chaque token, et la découpe ne servirait à rien.
+export function TurnText(props: { text: string; role: "user" | "assistant"; streaming?: boolean }) {
+  const cut = createMemo(() =>
+    props.streaming ? splitStable(props.text) : { stable: props.text, tail: "" },
+  )
+  // Deux mémos **de chaîne** : leur égalité par défaut (`===`) arrête la propagation tant que la
+  // frontière de paragraphe n'a pas bougé. Un seul mémo d'objet relancerait le rendu à chaque token.
   const stable = createMemo(() => cut().stable)
   const tail = createMemo(() => cut().tail)
 
@@ -37,7 +41,7 @@ export function TurnText(props: { text: string; role: "user" | "assistant" }) {
         <Markdown text={stable()} />
       </Show>
       <Show when={tail().length > 0}>
-        <Markdown text={tail()} />
+        <p class="turn-text-tail">{tail()}</p>
       </Show>
     </div>
   )

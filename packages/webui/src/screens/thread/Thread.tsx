@@ -183,7 +183,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
           <ThreadEmpty />
         </Show>
 
-        <TurnList turns={turns()} now={clock} />
+        <TurnList turns={turns()} now={clock} sessionRunning={state().status !== "idle"} />
 
         <For each={state().questions}>
           {(request) => (

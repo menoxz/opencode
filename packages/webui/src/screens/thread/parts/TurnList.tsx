@@ -18,7 +18,7 @@ import { Turn } from "./Turn"
  * L'accesseur est indispensable : passer `props.turns[i]` par valeur figerait le contenu au premier
  * rendu. `byId()` est un mémo, donc la lecture est réactive sans recréer la ligne.
  */
-export function TurnList(props: { turns: readonly ThreadTurn[]; now?: () => number }) {
+export function TurnList(props: { turns: readonly ThreadTurn[]; now?: () => number; sessionRunning?: boolean }) {
   const ids = createMemo(() => props.turns.map((turn) => turn.id))
   const byId = createMemo(() => new Map(props.turns.map((turn) => [turn.id, turn] as const)))
 
@@ -28,7 +28,7 @@ export function TurnList(props: { turns: readonly ThreadTurn[]; now?: () => numb
         // Le tour d'un identifiant affiché existe par construction : la liste des identifiants vient de
         // la même projection. Un identifiant orphelin (changement de session) disparaît avec la ligne.
         const turn = () => byId().get(id) as ThreadTurn
-        return <Turn turn={turn} now={props.now} />
+        return <Turn turn={turn} now={props.now} sessionRunning={props.sessionRunning} />
       }}
     </For>
   )

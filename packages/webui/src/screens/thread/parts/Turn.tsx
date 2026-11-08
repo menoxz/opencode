@@ -28,7 +28,7 @@ import { TurnUser } from "./TurnUser"
  * change donc pas l'ordre réel. Un message qui entrelacerait texte et outils verrait ses textes
  * regroupés à la fin — c'est le compromis assumé de cette vue.
  */
-export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () => number }) {
+export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () => number; sessionRunning?: boolean }) {
   /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` fournit un accesseur pour que le
    *  nœud survive aux mises à jour, un test ou un usager isolé peut fournir une valeur. Une seule
    *  normalisation, une seule lecture ensuite. */
@@ -86,22 +86,36 @@ export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () =>
    * l'exécution. Le rouvrir à la main le rend de nouveau pilotable par l'état.
    */
   const streaming = createMemo(() => view().streaming)
+  /** La session tourne-t-elle encore ? Le pli ne se referme qu'à son **arrêt** (demande du 2026-11-08). */
+  const sessionBusy = createMemo(() => props.sessionRunning ?? streaming())
   let frame: HTMLDetailsElement | undefined
   let closedByUser = false
+  let autoOpened = false
+  const close = () => {
+    const body = frame?.closest(".thread-body") as HTMLElement | null
+    const height = frame?.querySelector(".turn-flow")?.getBoundingClientRect().height ?? 0
+    if (autoOpened && !closedByUser) setOpen(false)
+    if (body && height > 0) body.scrollTop = Math.max(0, body.scrollTop - height)
+  }
+  /**
+   * Ouverture : dès que le tour exécute, et **sans refermer à sa fin de tour**. La règle précédente
+   * (fermer quand `streaming` retombait) refermait le bloc entre deux appels d'un même run, ce qui
+   * faisait disparaître la trace sous les yeux pendant que la session travaillait encore.
+   */
   createEffect<boolean>((was) => {
     const now = streaming()
-    if (now) {
-      if (!closedByUser) setOpen(true)
-      return now
+    if (now && !closedByUser) {
+      autoOpened = true
+      setOpen(true)
     }
-    if (was) {
-      const body = frame?.closest(".thread-body") as HTMLElement | null
-      const height = frame?.querySelector(".turn-flow")?.getBoundingClientRect().height ?? 0
-      setOpen(false)
-      if (body && height > 0) body.scrollTop = Math.max(0, body.scrollTop - height)
-    }
-    return now
-  }, streaming())
+    return was || now
+  }, false)
+  /** Fermeture : uniquement quand la **session** s'arrête (transition vrai → faux). */
+  createEffect<boolean>((was) => {
+    const busy = sessionBusy()
+    if (was && !busy) close()
+    return busy
+  }, sessionBusy())
 
   return (
     <article class="turn" classList={{ "is-live": view().streaming }}>
@@ -159,7 +173,9 @@ export function Turn(props: { turn: ThreadTurn | (() => ThreadTurn); now?: () =>
         </details>
       </Show>
 
-      <For each={texts()}>{(text) => <TurnText text={text} role="assistant" />}</For>
+      <For each={texts()}>
+        {(text) => <TurnText text={text} role="assistant" streaming={streaming()} />}
+      </For>
     </article>
   )
 }
