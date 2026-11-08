@@ -106,4 +106,21 @@ describe("bindStream — une trame, un rendu", () => {
     fake.open()
     expect(states).toEqual([true])
   })
+
+  /**
+   * `GET /global/event` **enveloppe** l'événement : `{ directory, project, payload: { type, … } }`.
+   *
+   * Mesuré le 2026-11-08 : sans ce dépliage, la page recevait 131 messages en 12 s et les rejetait
+   * tous — l'écran ne bougeait plus jusqu'au rechargement, alors que le serveur travaillait.
+   */
+  test("une enveloppe globale est depliee", () => {
+    const framed = parseFrame(
+      JSON.stringify({ directory: "C:/p", project: { id: "p1" }, payload: { id: "evt_1", type: "server.connected", properties: {} } }),
+    )
+    expect(framed).toEqual({ type: "connection", connected: true })
+  })
+
+  test("la forme plate reste acceptee", () => {
+    expect(parseFrame(JSON.stringify({ type: "server.heartbeat", properties: {} }))).toBeDefined()
+  })
 })

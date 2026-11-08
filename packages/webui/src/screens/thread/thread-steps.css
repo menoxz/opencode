@@ -136,6 +136,18 @@
   color: var(--danger);
 }
 
+/* L'arc de l'outil en cours (2026-11-08) : 8 px, au début de la ligne, tourné par `ui-spinner`.
+   Un anneau presque fermé — un point plein qui tourne ne se verrait pas — et un seul accent de texte
+   (`--text-2`), pas de couleur : le vert/rouge est réservé au diff. */
+.step-live {
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 1px solid var(--line-2);
+  border-top-color: var(--text-2);
+  border-radius: var(--radius-pill);
+}
+
 .step {
   border-radius: var(--radius-control);
 }

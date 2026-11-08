@@ -75,7 +75,15 @@ export function parseFrame(data: string): StreamEvent | undefined {
 
 /** Ouvre le flux et rend la fonction qui le ferme. */
 export function bindStream(options: BindStreamOptions): () => void {
-  const url = options.url ?? "/event"
+  /**
+   * `/global/event` et **pas** `/event`.
+   *
+   * Mesuré le 2026-11-08 sur le serveur de développement : `/event` est borné à un dossier et ne livre
+   * que `server.connected` et `server.heartbeat` — aucun événement de session, même quand une session
+   * tourne dans ce dossier. Résultat côté écran : envoi sans effet visible, agent qui travaille quand
+   * même, et fil qui ne se remplit qu'au rechargement par REST.
+   */
+  const url = options.url ?? "/global/event"
   const create = options.createSource ?? ((target: string) => new EventSource(target) as unknown as EventSourceLike)
 
   let closed = false

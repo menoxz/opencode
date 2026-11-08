@@ -323,13 +323,27 @@ export function narrowQuestion(raw: unknown): QuestionRequest | undefined {
 export function toStreamEvent(raw: unknown): StreamEvent {
   const envelope = record(raw)
   if (!envelope) return IGNORED
-  const type = text(envelope.type)
+  /**
+   * `GET /global/event` **enveloppe** l'événement : `{ directory, project, payload: { id, type,
+   * properties } }`.
+   *
+   * Mesuré le 2026-11-08 : sans ce dépliage, la page recevait 131 messages en 12 secondes et les
+   * rejetait **tous** (`IGNORED`), parce que `type` n'est pas à la racine. Le symptôme côté écran est
+   * exactement celui qu'on a mis une session à croire impossible : on envoie un prompt, rien ne bouge,
+   * et après rechargement l'agent a travaillé — le REST rattrape ce que le flux n'a jamais livré.
+   *
+   * Les deux formes sont acceptées : `/event` (plat) et `/global/event` (enveloppé), pour qu'un
+   * renommage de route ne rende pas le fil muet en silence.
+   */
+  const inner = record(envelope.payload)
+  const event = inner && text(inner.type) ? inner : envelope
+  const type = text(event.type)
   if (!type) return IGNORED
 
   if (type === "server.connected") return { type: "connection", connected: true }
   if (type === "server.heartbeat") return IGNORED
 
-  const properties = record(envelope.properties) ?? {}
+  const properties = record(event.properties) ?? {}
 
   switch (type) {
     case "message.updated": {

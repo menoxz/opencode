@@ -55,6 +55,13 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
   return (
     <details class="step" classList={{ [`is-${props.step.state}`]: true }}>
       <summary class="step-head">
+        {/* L'outil tourne : un arc qui tourne **au début de la ligne** (demande du 2026-11-08). Le mot
+            d'état `running` était seul, en fin de ligne, et se lisait comme du texte. L'animation
+            réutilise `ui-spinner` (900 ms, coupée sous `prefers-reduced-motion`) : rien de nouveau à
+            maintenir, et elle disparaît avec l'état puisqu'elle n'est montée que pendant celui-ci. */}
+        <Show when={props.step.state === "running" || props.step.state === "pending"}>
+          <span class="ui-spinner step-live" aria-hidden="true" />
+        </Show>
         <Icon name={toolFamily(props.step.tool)} size={16} />
         <span class="step-verb">{toolVerb(props.step.tool)}</span>
         <Show when={stepObject(props.step)}>
