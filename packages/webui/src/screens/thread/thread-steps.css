@@ -14,12 +14,10 @@
    une suite continue. Le seul espacement conservé est celui du bloc de raisonnement, qui ouvre un
    paragraphe et non une ligne. */
 /* La séquence d'un tour : raisonnements, étapes d'outils et textes dans l'ordre du serveur.
-   Le contenu déplié est une **surface** (demande du 2026-11-08) : fond `--wash-2`, filet `--line-2`,
-   rayon `--radius-control`, et un retrait de 8 px qui le rattache à son en-tête sans le confondre avec
-   lui. Sans cela, quatorze lignes grises reprenaient le bord de l'en-tête et se lisaient comme une
-   suite de frères ; la boîte dit « ceci est le contenu de cette ligne », d'un seul regard.
-   Le padding est déclaré explicitement (règle du 2026-11-07) : l'indentation vient de la marge, pas
-   d'un padding asymétrique, sinon le fond arrondi pencherait d'un côté. */
+   Le contenu déplié est une **surface** par son fond et son retrait, pas par une bordure (demande du
+   2026-11-08, second passage) : le filet solide `--line-2` faisait une boîte autour d'une trace qu'on
+   parcourt, et se lisait comme un panneau à part entière. Le padding est déclaré explicitement
+   (règle du 2026-11-07) : l'indentation vient de la marge, pas d'un padding asymétrique. */
 .turn-flow {
   display: flex;
   flex-direction: column;
@@ -27,37 +25,18 @@
   margin: 0 0 var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3);
   background: var(--wash-2);
-  border: 1px solid var(--line-2);
+  border: 0;
   border-radius: var(--radius-control);
 }
 
-/* Dans une trajectoire, une ligne d'outil est **compacte** (demande du 2026-11-08) : 40 px de hauteur
-   et 14 px de texte donnaient à quatorze appels la place d'une page entière. `--space-6` (24 px) et
-   12 px de texte les ramènent au rang de ce qu'ils sont — une trace qu'on parcourt, pas la réponse
-   qu'on lit. L'interlignage est **remis** à `--space-6` sur demande : 16 px serraient trop les appels
-   entre eux, et `--lh-tight` écrasait le conduit du texte.
-   Hors trajectoire, `.step-head` garde sa hauteur de rangée. */
-.turn-flow .step-head {
-  min-height: var(--space-6);
-}
+/* La trajectoire reprend **la taille et l'espacement de la ligne d'outil normale** (demande du
+   2026-11-08, second passage). La compaction précédente — 24 px de haut, 12 px de texte, raisonnement
+   collé — serrait une suite de lignes jusqu'à la rendre illisible : « interligne très petite ». Les
+   surcharges tombent donc, et les lignes reprennent `--row-h` (40 px) et `--fs-note` (13 px), soit
+   exactement ce qu'elles valent hors trajectoire. Un pli n'a pas à redéfinir son contenu.
 
-.turn-flow .step-title,
-.turn-flow .step-metric,
-.turn-flow .step-state,
-.turn-flow .step-time,
-.turn-flow .step-verb {
-  font-size: var(--fs-meta);
-}
-
-/* Un bloc de raisonnement prend **exactement** l'espacement d'un appel d'outil (demande du
-   2026-11-08). Deux écarts le séparaient encore des lignes d'outils :
-   - sa marge haute de 12 px, reste du temps où il vivait seul dans le tour — dans une séquence, elle
-     s'ajoutait à la hauteur des lignes et faisait un trou au milieu de la trace ;
-   - sa ligne de 40 px (`--row-h`), alors qu'un appel d'outil en fait 24.
-   Les deux tombent : dans une trajectoire, raisonnement et outil sont des lignes du même rang. */
-.turn-flow .turn-reasoning {
-  margin-top: 0;
-}
+   Le raisonnement retrouve aussi sa marge : dans une séquence, il ouvre un paragraphe, pas une ligne
+   de même rang qu'un appel d'outil. */
 
 .turn-flow .turn-reasoning-head {
   min-height: var(--space-6);
@@ -366,6 +345,25 @@
      12 px, cela passe de 20,8 à 19,5 px de conduit — la différence se voit quand un bloc fait
      quarante lignes, ce qui est le cas courant. */
   line-height: var(--lh-normal);
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Le brouillon rend du **Markdown** (demande du 2026-11-08). Les blocs produits reprennent la teinte
+   et la taille de la trace, pas celles d'un document : un titre violet de 16 px au milieu d'un
+   raisonnement gris reprendrait le poids de la réponse, alors que le brouillon est secondaire par
+   nature. L'espacement entre blocs est resserré pour la même raison.
+   `white-space: pre-wrap` a disparu avec l'ancien rendu : les paragraphes sont désormais des
+   paragraphes, et un `pre-wrap` de conteneur doublerait leurs sauts. */
+.turn-reasoning-body .md {
+  gap: var(--space-2);
+}
+
+.turn-reasoning-body .md-h {
+  color: var(--text-2);
+  font-size: var(--fs-note);
+}
+
+.turn-reasoning-body .md-code,
+.turn-reasoning-body .md-code-block {
+  font-size: var(--fs-meta);
 }

@@ -60,13 +60,32 @@ export function Turn(props: { turn: ThreadTurn }) {
    * (c'est le défaut déjà rencontré sur la ligne de raisonnement). Ici la séquence n'est créée qu'une
    * fois ouverte.
    *
-   * Un tour qui s'exécute s'ouvre de lui-même : replier ce qui se passe donnerait l'impression que
-   * rien ne se passe. Il ne se referme pas tout seul ensuite — l'utilisateur garde ce qu'il a ouvert.
+   * Il s'ouvre pendant l'exécution et se **referme en fin de tour** (demande du 2026-11-08). Avant,
+   * un tour qui avait streamé restait ouvert pour toujours : mesuré, 2 trajectoires encore ouvertes sur
+   * 496, dont une de 966 px hors écran. Le repli ne se produit que **sur la transition**
+   * en-cours → fini : un tour déjà terminé au chargement reste comme il est, sinon l'historique se
+   * replierait sous les yeux à chaque re-rendu.
+   *
+   * La fermeture retire de la hauteur **au-dessus** de la réponse : sans compensation, le texte lu
+   * saute vers le haut de toute la hauteur du pli (966 px mesurés). On rend donc au lecteur la
+   * hauteur perdue en corrigeant `scrollTop` du corps au même instant.
    */
   const [open, setOpen] = createSignal(props.turn.streaming)
-  createEffect(() => {
-    if (props.turn.streaming) setOpen(true)
-  })
+  let frame: HTMLDetailsElement | undefined
+  createEffect<boolean>((was) => {
+    const now = props.turn.streaming
+    if (now) {
+      setOpen(true)
+      return now
+    }
+    if (was) {
+      const body = frame?.closest(".thread-body") as HTMLElement | null
+      const height = frame?.querySelector(".turn-flow")?.getBoundingClientRect().height ?? 0
+      setOpen(false)
+      if (body && height > 0) body.scrollTop = Math.max(0, body.scrollTop - height)
+    }
+    return now
+  }, props.turn.streaming)
 
   return (
     <article class="turn">
@@ -79,6 +98,7 @@ export function Turn(props: { turn: ThreadTurn }) {
       <Show when={trace().length > 0}>
         <details
           class="turn-trace"
+          ref={frame}
           open={open()}
           onToggle={(event) => setOpen(event.currentTarget.open)}
         >

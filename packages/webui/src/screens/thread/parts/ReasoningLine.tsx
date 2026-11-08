@@ -2,6 +2,7 @@ import { Show, createSignal } from "solid-js"
 import type { ReasoningBlock } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
+import { Markdown } from "../../../ui/Markdown"
 import { streamCopy } from "../model"
 
 /**
@@ -30,13 +31,17 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
   const [open, setOpen] = createSignal(false)
 
   /**
-   * Les paragraphes du brouillon sont des respirations de **rédaction**, pas une structure de
-   * document : le serveur y laisse des doubles sauts qui, rendus en `pre-wrap`, ouvrent chacun une
-   * ligne vide de 19,5 px — **onze** dans un seul bloc mesuré le 2026-11-08. On les resserre à
-   * l'affichage : le contenu reste intact, seule la respiration tombe.
+   * Le brouillon passe par le **même rendu Markdown que la réponse** (demande du 2026-11-08).
+   *
+   * Ce que ça remplace : un `pre-wrap` qui rendait le texte brut. Un raisonnement écrit par le modèle
+   * contient des listes, du gras, du code — les afficher en caractères bruts donnait `**` et des
+   * tirets alignés à gauche, c'est-à-dire un brouillon illisible au moment où on cherche justement à
+   * vérifier ce que le modèle a compris. Le resserrement des doubles sauts (`\n{2,}`) tombe avec lui :
+   * les paragraphes sont désormais des paragraphes, et leur espacement appartient au CSS.
+   *
+   * Le coût est nul au repos : le contenu n'est monté qu'au dépliage, donc le parseur ne voit jamais
+   * plus d'un raisonnement à la fois.
    */
-  const body = () => props.block.text.replace(/\n{2,}/g, "\n").trim()
-
   return (
     <details
       class="turn-reasoning"
@@ -58,7 +63,9 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
         <span class="turn-reasoning-size">{copy.reasoningSize(props.block.text.length)}</span>
       </summary>
       <Show when={open()}>
-        <p class="turn-reasoning-body">{body()}</p>
+        <div class="turn-reasoning-body">
+          <Markdown text={props.block.text} />
+        </div>
       </Show>
     </details>
   )

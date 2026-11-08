@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
+import { createSignal } from "solid-js"
 import { render } from "solid-js/web"
 import { Turn } from "./parts/Turn"
 import { QuestionCard } from "./parts/QuestionCard"
@@ -437,6 +438,63 @@ describe("TurnUser — pied de message", () => {
   test("sans horodatage serveur, aucune heure inventee", () => {
     const { root, dispose } = mount(() => <TurnUser text="bonjour" at={0} />)
     expect(root.querySelector(".turn-time")).toBeNull()
+    dispose()
+  })
+})
+
+/**
+ * Le repli de **fin de tour** (demande du 2026-11-08, second passage).
+ *
+ * La règle qui compte est la première : replier un tour déjà terminé au montage replierait
+ * l'historique sous les yeux à chaque re-rendu. Seule la **transition** en-cours → fini replie — sinon
+ * les trajectoires restaient ouvertes indéfiniment (mesuré : 2 ouvertes sur 496, dont une de 966 px
+ * hors écran).
+ */
+describe("Turn — repli en fin de tour", () => {
+  const turn = (streaming: boolean) => ({
+    id: "t1",
+    role: "assistant" as const,
+    text: "réponse",
+    at: 0,
+    streaming,
+    entries: [{ kind: "step" as const, step: { ...step("s1", "executed") } }],
+  })
+
+  /** Le `mount` du fichier **ouvre** le pli pour inspecter son contenu : ici c'est justement l'état
+   *  du pli qui est mesuré, donc on monte sans le toucher. */
+  const raw = (node: () => unknown) => {
+    const root = document.createElement("div")
+    document.body.appendChild(root)
+    const dispose = render(node as () => never, root)
+    return {
+      root,
+      dispose: () => {
+        dispose()
+        root.remove()
+      },
+    }
+  }
+
+  const isOpen = (root: HTMLElement) => (root.querySelector("details.turn-trace") as HTMLDetailsElement).open
+
+  test("un tour deja fini au montage reste ferme", () => {
+    const { root, dispose } = raw(() => <Turn turn={turn(false)} />)
+    expect(isOpen(root)).toBe(false)
+    dispose()
+  })
+
+  test("un tour en cours est ouvert", () => {
+    const { root, dispose } = raw(() => <Turn turn={turn(true)} />)
+    expect(isOpen(root)).toBe(true)
+    dispose()
+  })
+
+  test("le passage en-cours vers fini referme le pli", () => {
+    const [streaming, setStreaming] = createSignal(true)
+    const { root, dispose } = raw(() => <Turn turn={turn(streaming())} />)
+    expect(isOpen(root)).toBe(true)
+    setStreaming(false)
+    expect(isOpen(root)).toBe(false)
     dispose()
   })
 })
