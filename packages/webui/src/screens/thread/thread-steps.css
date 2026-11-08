@@ -303,9 +303,12 @@
 
 .turn-reasoning {
   border-radius: var(--radius-control);
-  /* Une respiration au-dessus du bloc : il ouvre une séquence d'actions, il ne la prolonge pas
-     (demande du 2026-11-07). */
-  margin-top: var(--space-4);
+  /* Plus d'espace propre au-dessus (demande du 2026-11-08 : « réduit l'espace au-dessus du bloc
+     reasoning à la même valeur que les autres blocs d'outil »). Un raisonnement et un appel d'outils
+     sont deux lignes du même registre : `.step` n'a aucune marge haute, le raisonnement en avait 16 px
+     (`--space-4`) et flottait donc au-dessus de la séquence qu'il ouvre. La valeur est alignée sur
+     celle des lignes d'outils — zéro —, l'écart entre deux lignes venant de leur propre hauteur. */
+  margin-top: 0;
   /* Espace sous le bloc reduit (demande du 2026-11-07, corrigee : c etait le margin bottom, pas le
      padding). Mesure : le bloc est le **dernier enfant** de son article, `margin-bottom: 0px`,
      `padding-bottom: 0px`, `spaceInsideTurnBelowBlock: 0` — l espace sous lui n est donc pas une
