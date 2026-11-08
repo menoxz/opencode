@@ -175,7 +175,16 @@ export function runningPreview(entries: readonly TurnEntry[]): string | undefine
  */
 export function turnLabel(entries: readonly TurnEntry[]): string | undefined {
   const steps = entries.flatMap((entry) => (entry.kind === "step" ? [entry.step] : []))
-  if (steps.length === 0) return undefined
+  if (steps.length === 0) {
+    /**
+     * Un tour **sans outil** n'est pas un tour vide : il a réfléchi, et c'est tout ce qu'il a fait.
+     * Mesuré le 2026-11-08 : ces tours n'affichaient **aucun nom** — l'en-tête de trajectoire se
+     * réduisait à son icône, ce qui se lit comme un défaut d'affichage plutôt que comme un tour qui
+     * n'a rien exécuté. Le nom dit le fait, sans broder : « thinks ».
+     */
+    const calls = entries.filter((entry) => entry.kind === "reasoning").length
+    return calls > 0 ? "thinks" : undefined
+  }
 
   const counts = new Map<string, number>()
   const order: string[] = []

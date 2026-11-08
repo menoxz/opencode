@@ -93,13 +93,21 @@ describe("turnLabel", () => {
     step: { kind: "step", id: `${tool}-${title}`, callID: `${tool}-${title}`, tool, state, title },
   })
 
-  test("aucune étape : aucun nom", () => {
+  test("une séquence vide n'a pas de nom", () => {
+    expect(turnLabel([])).toBeUndefined()
+  })
+
+  /**
+   * Relevé du 2026-11-08 : un tour qui n'a fait que réfléchir n'affichait **aucun nom**, donc un
+   * en-tête réduit à son icône. C'est un tour qui a exécuté quelque chose — un appel — et l'absence
+   * de libellé se lisait comme un défaut de rendu.
+   */
+  test("un tour qui n'a fait que réfléchir s'appelle « thinks »", () => {
     const reasoning: TurnEntry = {
       kind: "reasoning",
       block: { id: "r1", text: "je réfléchis", streaming: false },
     }
-    expect(turnLabel([reasoning])).toBeUndefined()
-    expect(turnLabel([])).toBeUndefined()
+    expect(turnLabel([reasoning])).toBe("thinks")
   })
 
   test("les verbes dominants sortent dans l'ordre de fréquence", () => {
