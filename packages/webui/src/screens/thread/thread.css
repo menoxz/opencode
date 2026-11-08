@@ -1174,3 +1174,14 @@
 .turn-fold-body {
   padding: var(--space-2) 0 0 0;
 }
+
+/* --- Fenetre de rendu -------------------------------------------------------------------------
+   Les tours hors zone visible ne sont pas montes : deux espaceurs gardent la longueur de la barre de
+   defilement et la position (mesure du 2026-11-08 : 828 tours, 180 513 noeuds, renderer a 2,3 Go).
+   Hauteur posee en style inline par TurnWindow ; ici on declare seulement ce que le moteur
+   prendrait autrement. */
+.turn-gap {
+  padding: 0;
+  flex: none;
+  pointer-events: none;
+}

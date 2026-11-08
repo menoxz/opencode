@@ -62,7 +62,7 @@ export function Turn(props: {
   }
 
   return (
-    <article class="turn" classList={{ "is-live": streaming() }}>
+    <article class="turn" data-turn-id={view().id} classList={{ "is-live": streaming() }}>
       <Show when={streaming()}>
         <header class="turn-head">
           <span class="turn-live" aria-hidden="true" />
