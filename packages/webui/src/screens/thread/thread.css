@@ -672,6 +672,27 @@
   white-space: pre-wrap;
 }
 
+/* Écriture **mot par mot** (demande du 2026-11-08) : chaque mot entre en fondu d'opacité 0 → 1.
+   Le fondu est porté par le mot lui-même, pas par la queue : la queue est re-rendue à chaque delta, mais
+   les mots déjà affichés gardent leur nœud (liste indexée par position), donc leur animation ne se
+   rejoue pas. Seul le mot qui vient d'apparaître s'allume.
+   La durée est courte : au rythme des deltas, un fondu long se chevaucherait avec le suivant et le texte
+   scintillerait au lieu de s'écrire. */
+@media (prefers-reduced-motion: no-preference) {
+  .turn-text-tail .word {
+    animation: word-in 220ms ease-out both;
+  }
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .md-code {
   color: var(--md-code);
   /* Teinte code : du code se repere avant d etre lu, comme dans les listes de fichiers. */

@@ -1,4 +1,4 @@
-import { Show, createMemo } from "solid-js"
+import { For, Show, createMemo } from "solid-js"
 import { splitStable } from "../../../domain/stream-text"
 import { Markdown } from "../../../ui/Markdown"
 
@@ -34,6 +34,18 @@ export function TurnText(props: { text: string; role: "user" | "assistant"; stre
   // frontière de paragraphe n'a pas bougé. Un seul mémo d'objet relancerait le rendu à chaque token.
   const stable = createMemo(() => cut().stable)
   const tail = createMemo(() => cut().tail)
+  /**
+   * Les mots de la queue, **indexés** (demande du 2026-11-08 : « les textes bruts doivent être streamés
+   * mot par mot avec un effet d'opacité 0 à 1 »).
+   *
+   * Le découpage garde les séparateurs (`split` sur un groupe capturant), donc les espaces et les sauts
+   * de ligne restent intacts et `pre-wrap` continue de faire son travail. La liste est indexée par
+   * **position** et non par valeur : deux mots identiques (« le le ») ne peuvent pas se confondre, et
+   * surtout un mot déjà affiché garde son nœud — donc son fondu ne se rejoue pas à chaque delta. Un
+   * nouveau mot crée un nouveau nœud, et lui seul apparaît en fondu.
+   */
+  const tokens = createMemo(() => tail().split(/(\s+)/).filter((token) => token.length > 0))
+  const tokenKeys = createMemo(() => tokens().map((_, index) => index))
 
   return (
     <div class="turn-text" data-role={props.role}>
@@ -41,7 +53,18 @@ export function TurnText(props: { text: string; role: "user" | "assistant"; stre
         <Markdown text={stable()} />
       </Show>
       <Show when={tail().length > 0}>
-        <p class="turn-text-tail">{tail()}</p>
+        <p class="turn-text-tail">
+          <For each={tokenKeys()}>
+            {(index) => (
+              <Show
+                when={tokens()[index].trim().length > 0}
+                fallback={<>{tokens()[index]}</>}
+              >
+                <span class="word">{tokens()[index]}</span>
+              </Show>
+            )}
+          </For>
+        </p>
       </Show>
     </div>
   )
