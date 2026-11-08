@@ -38,9 +38,8 @@
    Le raisonnement retrouve aussi sa marge : dans une séquence, il ouvre un paragraphe, pas une ligne
    de même rang qu'un appel d'outil. */
 
-.turn-flow .turn-reasoning-head {
-  min-height: var(--space-6);
-}
+/* (Règle `.turn-flow .turn-reasoning-head` supprimée le 2026-11-08 : elle imposait 24 px de haut dans
+   un conteneur qui n'existe plus, et contredisait la hauteur commune de 32 px.) */
 
 /* ---- la trajectoire d'un message ----
    Repliée au repos, ouverte pendant l'exécution. Le texte de la réponse reste **dehors** : on lit un
@@ -324,8 +323,12 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: var(--row-h);
+  /* Même gabarit que l'en-tête d'une ligne d'outil (demande du 2026-11-08) : 32 px de haut, bords
+     arrondis. Un raisonnement et un appel d'outils sont deux lignes du même registre — même hauteur,
+     mêmes bords, même repère d'activité. */
+  min-height: var(--space-7);
   padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
   font-size: var(--fs-note);
   list-style: none;
   cursor: pointer;

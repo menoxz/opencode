@@ -1,6 +1,7 @@
 import { Show } from "solid-js"
 import type { StepView } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
+import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Icon } from "../../../ui/icons"
 import { streamCopy } from "../model"
 import { stepDiff } from "../step-diff"
@@ -60,7 +61,7 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
             réutilise `ui-spinner` (900 ms, coupée sous `prefers-reduced-motion`) : rien de nouveau à
             maintenir, et elle disparaît avec l'état puisqu'elle n'est montée que pendant celui-ci. */}
         <Show when={props.step.state === "running" || props.step.state === "pending"}>
-          <span class="ui-spinner step-live" aria-hidden="true" />
+          <GlyphSpinner class="step-live" />
         </Show>
         <Icon name={toolFamily(props.step.tool)} size={16} />
         <span class="step-verb">{toolVerb(props.step.tool)}</span>

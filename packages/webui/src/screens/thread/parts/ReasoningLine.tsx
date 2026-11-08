@@ -2,6 +2,7 @@ import { Show, createMemo, createSignal } from "solid-js"
 import { splitStable } from "../../../domain/stream-text"
 import type { ReasoningBlock } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
+import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Icon } from "../../../ui/icons"
 import { Markdown } from "../../../ui/Markdown"
 import { streamCopy } from "../model"
@@ -51,7 +52,7 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
             supplémentaire. Le pictogramme du cerveau le distingue d'un appel d'outil. */}
         <Icon name="brain" size={16} />
         <Show when={running()}>
-          <span class="turn-trace-live" aria-hidden="true" />
+          <GlyphSpinner class="turn-trace-live" />
         </Show>
         <span class="turn-reasoning-label">{copy.reasoningLabel}</span>
         <span class="turn-reasoning-state">
