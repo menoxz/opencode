@@ -1,5 +1,6 @@
 import type { StepPart } from "../../domain/stream"
 import type { IconName } from "../../ui/icons"
+import { isServerTool, serverObject, serverVerb } from "./step-mcp"
 
 /**
  * L'identité d'une sortie d'outil — les décisions de `docs/web-ui/IDENTITE-SORTIES-OUTILS.md`
@@ -108,7 +109,9 @@ const VERBS: Readonly<Record<string, string>> = {
 }
 
 export function toolVerb(tool: string): string {
-  return VERBS[tool.toLowerCase()] ?? "runs"
+  // L'inconnu garde « runs » plutôt que rien — sauf un outil **de serveur** (`web-browser_…`), dont
+  // le nom porte lui-même le verbe : mesuré, 900+ appels MCP s'affichaient « runs » et rien d'autre.
+  return VERBS[tool.toLowerCase()] ?? serverVerb(tool) ?? "runs"
 }
 
 /**
@@ -127,9 +130,25 @@ const NO_OBJECT = new Set(["inspect_batch"])
 export function stepObject(step: Pick<StepPart, "tool" | "title" | "input">): string {
   if (NO_OBJECT.has(step.tool.toLowerCase())) return ""
   const title = stripToolPrefix(step.tool, step.title.trim())
-  if (title.length > 0 && title.toLowerCase() !== step.tool.toLowerCase()) return title
+  const named = title.length > 0 && title.toLowerCase() !== step.tool.toLowerCase()
+  // Le garde de longueur ne vise que les outils **de serveur** : c'est là que le titre est une charge
+  // utile recopiée (`evaluate_script` envoyait le corps du script). Un chemin de fichier long reste un
+  // titre légitime pour `edit` / `write` (mesuré : 61 caractères sur `DeliverablePicker.tsx`).
+  if (named && (!isServerTool(step.tool) || usableTitle(title))) return title
+  // Un outil de serveur n'a souvent **aucun titre** : la dérivation du nom donne « script », stable.
+  const derived = serverObject(step.tool)
+  if (derived) return derived
   const input = step.input?.trim() ?? ""
   return input.length > 0 ? input : step.tool
+}
+
+/**
+ * Un titre de serveur n'est repris que s'il **tient sur une ligne courte** : c'est la seule règle qui
+ * sépare un titre écrit pour être lu (`snapshot`) d'une charge utile recopiée
+ * (`() => { const rail = … }`). Seuil mesuré sur les titres réels des serveurs MCP.
+ */
+function usableTitle(title: string): boolean {
+  return title.length <= 48 && !title.includes("\n")
 }
 
 /** Retire le `nom_outil:` qui ouvre souvent le titre fourni par le serveur. */
