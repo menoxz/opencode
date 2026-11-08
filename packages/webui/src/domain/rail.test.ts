@@ -145,22 +145,19 @@ describe("projectRail", () => {
     expect(out[0].sessions.map((entry) => entry.id)).toEqual(["neuf", "vieux"])
   })
 
-  test("un dossier sans session n'apparaît pas s'il n'a pas bougé depuis trente jours", () => {
-    const now = Date.UTC(2026, 10, 3)
-    const out = projectRail([], [project("p1", "C:/jeanluc/opencode-fork")], new Set(), [], now)
+  test("un dossier sans session n'apparaît pas, même récent", () => {
+    const out = projectRail(
+      [],
+      [{ id: "p1", worktree: "C:/jeanluc/opencode-fork", time: { updated: Date.now() - 86_400_000 } }],
+      new Set(),
+      [],
+    )
     expect(out).toHaveLength(0)
   })
 
-  test("un dossier sans session apparaît s'il a bougé récemment", () => {
-    const now = Date.UTC(2026, 10, 3)
-    const out = projectRail(
-      [],
-      [{ id: "p1", worktree: "C:/jeanluc/opencode-fork", time: { updated: now - 86_400_000 } }],
-      new Set(),
-      [],
-      now,
-    )
-    expect(out.map((entry) => entry.name)).toEqual(["opencode-fork"])
+  test("un dossier ajouté à la main apparaît même sans session", () => {
+    const out = projectRail([], [], new Set(), ["C:/jeanluc/neuf"])
+    expect(out.map((entry) => entry.name)).toEqual(["neuf"])
     expect(out[0].sessions).toEqual([])
   })
 

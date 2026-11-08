@@ -163,11 +163,6 @@ export function Rail(props: {
       onCopy={(value, label) => props.onCopy?.(value, label)}
       onScope={(path) => props.onScope?.(path)}
       onArchive={(id) => props.onArchive?.(id)}
-      range={range()}
-      onRange={(value) => {
-        setRange(value)
-        patchRailState({ range: value })
-      }}
     />
   )
 
@@ -201,6 +196,11 @@ export function Rail(props: {
           }}
           onNewProject={props.onNewProject}
           onHide={props.onHide}
+          range={range()}
+          onRange={(value) => {
+            setRange(value)
+            patchRailState({ range: value })
+          }}
         />
 
         <div class="rail-body">

@@ -1,7 +1,7 @@
 import { For, Show, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
-import { collapsedMeta, formatAgo, isCollapsed, moreLabel, SESSION_RANGES, sliceSessions, type ProjectGroup, type SessionRange } from "../model"
+import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type ProjectGroup } from "../model"
 import type { SessionEntry } from "../model"
 import { RenameField } from "./RenameField"
 import { RowMenu } from "./RowMenu"
@@ -46,9 +46,6 @@ export function ProjectBlock(props: {
   onScope: (path: string) => void
   /** Retirer ce dossier du rail. Le serveur n'est pas touché : le dossier reste dans `#/archived`. */
   onArchive: (id: string) => void
-  /** La fenêtre temporelle en vigueur — l'entrée active du menu le dit, et elle s'applique à tous les dossiers. */
-  range: SessionRange
-  onRange: (value: SessionRange) => void
 }) {
   const [renamingId, setRenamingId] = createSignal<string>()
   const [confirmingId, setConfirmingId] = createSignal<string>()
@@ -94,23 +91,6 @@ export function ProjectBlock(props: {
        * restaure ou se purge. Une boîte de dialogue pour un geste réversible est du bruit.
        */
       list.push({ icon: "archive", label: `Archive ${props.group.name}`, onSelect: () => props.onArchive(props.group.id) })
-
-      /**
-       * La fenêtre temporelle (demande du 2026-11-08). Elle vit sur le menu d'un dossier parce que
-       * c'est là qu'on remarque qu'une session manque — mais elle s'applique à **tous** les dossiers :
-       * un filtre par dossier multiplierait les états et rendrait les listes incomparables.
-       *
-       * L'entrée active est marquée d'une coche : sans elle, quatre commandes identiques au passé ne
-       * disent pas laquelle est en vigueur, et l'utilisateur ne peut pas revenir à « All time ».
-       */
-      for (const option of SESSION_RANGES) {
-        const active = option.value === props.range
-        list.push({
-          icon: "clock",
-          label: active ? `${option.label} ✓` : option.label,
-          onSelect: () => props.onRange(option.value),
-        })
-      }
 
       return list
     }

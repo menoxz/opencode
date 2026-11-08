@@ -76,13 +76,6 @@ export function sessionTime(session: ApiSession): number {
 }
 
 /**
- * Un dossier sans session n'apparaît que s'il a bougé dans cette fenêtre : au-delà, la ligne ne
- * désigne plus un espace de travail, seulement un vestige. Trente jours, parce que c'est l'ordre de
- * grandeur d'un projet qu'on reprend — pas une session qu'on rouvre.
- */
-export const RECENT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000
-
-/**
  * La clé d'un espace de travail : **un dossier**, normalisé.
  *
  * C'est le correctif du 2026-11-03, et il est mesuré : sur la machine réelle, les 189 sessions
@@ -99,9 +92,10 @@ export function workspaceKey(path: string): string {
  * Regroupe les sessions **par dossier**, y ajoute les dossiers que le serveur connaît comme espaces de
  * travail, trie et borne.
  *
- * Ordre : par activité la plus récente (session, sinon projet). Un dossier **sans session** apparaît
- * s'il a bougé dans `RECENT_WINDOW_MS` — c'est ce qui fait vivre une sidebar où l'on vient d'ouvrir
- * un dossier et où l'on n'a pas encore de session dedans.
+ * Ordre : par activité la plus récente (session, sinon projet). Un dossier **sans session** n'est
+ * montré que s'il a été ajouté à la main : `/project` tient des dossiers qui n'ont jamais eu de
+ * session, et les afficher faisait lire quatorze lignes vides comme des sessions perdues (mesuré le
+ * 2026-11-08).
  *
  * `busyIds` est une **entrée supplémentaire** et non un calcul : le statut vient d'une autre route
  * (`/session/status`), qui peut échouer sans que la liste échoue. Un ensemble vide est donc un cas
@@ -112,7 +106,6 @@ export function projectRail(
   projects: ApiProject[],
   busyIds: ReadonlySet<string> = new Set(),
   extraPaths: readonly string[] = [],
-  now: number = Date.now(),
 ): RailProject[] {
   type Draft = { key: string; path: string; name: string; bucket: ApiSession[]; time: number; pinned?: boolean }
 
@@ -161,7 +154,17 @@ export function projectRail(
   }
 
   return [...drafts.values()]
-    .filter((draft) => draft.pinned === true || draft.bucket.length > 0 || draft.time >= now - RECENT_WINDOW_MS)
+    /**
+     * Seuls les dossiers **avec au moins une session**, ou ajoutés à la main (`pinned`).
+     *
+     * **Mesuré le 2026-11-08, et c'est le défaut signalé :** `/project` tient 27 espaces de travail
+     * enregistrés, dont **14 n'ont aucune session en base** (`intellectLLM`, `notaire-cms`,
+     * `auxiflow-frontend`, `claw-code`…). La règle précédente les gardait dès que leur date projet
+     * tombait dans les trente jours : la sidebar montrait donc quatorze lignes vides, qu'on lisait
+     * comme des sessions perdues alors qu'elles n'ont jamais existé. Un dossier vide n'apprend rien ;
+     * s'il doit rester, c'est qu'on l'a ajouté exprès.
+     */
+    .filter((draft) => draft.pinned === true || draft.bucket.length > 0)
     .sort((a, b) => b.time - a.time)
     .slice(0, MAX_PROJECTS)
     .map((draft) => ({

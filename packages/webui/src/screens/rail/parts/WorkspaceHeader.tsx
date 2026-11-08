@@ -1,6 +1,8 @@
 import { Show, createEffect } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import { Tooltip } from "../../../ui/Tooltip"
+import type { SessionRange } from "../model"
+import { RangeMenu } from "./RangeMenu"
 
 /**
  * `WorkspaceHeader` — l'en-tête de la zone de navigation : titre, portée, et deux commandes.
@@ -26,6 +28,9 @@ export function WorkspaceHeader(props: {
   onToggleSearch: () => void
   onNewProject?: () => void
   onHide: () => void
+  /** La fenêtre temporelle : elle siège ici parce qu'elle vaut pour **toutes** les sessions du rail. */
+  range: SessionRange
+  onRange: (value: SessionRange) => void
 }) {
   let input: HTMLInputElement | undefined
   let loupe: HTMLButtonElement | undefined
@@ -63,6 +68,7 @@ export function WorkspaceHeader(props: {
                     <Icon name="folder-plus" />
                   </button>
                 </Tooltip>
+                <RangeMenu range={props.range} onRange={props.onRange} />
                 <Tooltip label="Hide sidebar (⌘B)" side="bottom">
                   <button class="rail-icon-button" aria-label="Hide sidebar" onClick={() => props.onHide()}>
                     <Icon name="collapse" />

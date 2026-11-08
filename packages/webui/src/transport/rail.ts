@@ -76,21 +76,25 @@ function asArray(raw: unknown, path: string): unknown[] {
 }
 
 /**
- * Charge le rail : projets, puis **les sessions de chaque projet**.
+ * Charge le rail : projets, et sessions de **chaque dossier**, sans en perdre.
  *
- * **Pourquoi par projet et non d'un appel global — mesuré le 2026-11-08.** `GET /session` sans
- * paramètre rend des sessions **scopées au projet de l'instance** : 100 entrées sur 4 dossiers, alors
- * que la base en contenait 618 racines. Le plafond n'était pas la cause (`?limit=1000` → 192,
- * `?roots=true&limit=5000` → 67 sur les mêmes 4 dossiers) : c'est le filtre. Les dossiers que la
- * sidebar affichait vides (`opencode-fork` 126 racines, `integration-atd` 66, `auxiflow` 15,
- * `boutikV2` 8) ne revenaient tout simplement jamais.
+ * **Ce que la route fait vraiment — mesuré le 2026-11-08, base de 1095 sessions :**
  *
- * La route accepte `directory` : un appel par projet connu rend ses sessions, et `roots=true` écarte
- * les sous-sessions (477 sur 1095 en base) que le rail n'a jamais affichées. Chaque appel est borné :
- * le rail montre au plus `MAX_SESSIONS_PER_PROJECT`, inutile d'en transporter quatre fois plus.
+ *  1. `GET /session` sans filtre est **borné au projet de l'instance** : 192 entrées, 4 dossiers, et
+ *     un `limit` plus grand n'y change rien (500, 1000, 5000 → 192). C'est la couverture des
+ *     sous-dossiers du projet courant (`C:\jeanluc\app_manager`, `C:\jeanluc\boutik`…), qu'un appel
+ *     par `directory` **perd** : ne garder que les worktrees listait ces dossiers vides.
+ *  2. `?directory=<chemin>` compare les chaînes **exactement** : `C:\jeanluc\boutikV2` rend 8
+ *     sessions, `C:/jeanluc/boutikV2` rend 0. Les `worktree` de `/project` sont écrits dans les deux
+ *     conventions, donc la moitié des projets ne répondait rien.
+ *  3. `roots=true` écarte les sous-sessions (477 sur 1095), que le rail n'a jamais affichées.
  *
- * Un projet dont la requête échoue ne fait pas échouer le rail : ses sessions manquent, le reste
- * s'affiche. Sans `/session` du tout, il n'y a rien à montrer — c'est la seule erreur qui remonte.
+ * D'où les deux familles d'appels : un global borné (les sous-dossiers du projet courant) et un par
+ * worktree **normalisé en antislash** (les autres projets). Les identifiants sont dédupliqués : le
+ * premier appel contient déjà les sessions des worktrees qu'il couvre.
+ *
+ * Un appel qui échoue ne fait pas échouer le rail : ses sessions manquent, le reste s'affiche. Sans
+ * aucune réponse, il n'y a rien à montrer — c'est la seule erreur qui remonte.
  */
 export async function fetchRail(signal?: AbortSignal): Promise<RailPayload> {
   const projectsRaw = await getJSON<unknown>("/project", signal).catch(() => [] as unknown[])
@@ -103,17 +107,19 @@ export async function fetchRail(signal?: AbortSignal): Promise<RailPayload> {
       projects
         .map((project) => project.worktree?.trim() ?? "")
         // Le worktree racine (`/`) est le projet « global » : il ne désigne aucun dossier de travail.
-        .filter((worktree) => worktree.length > 0 && worktree !== "/"),
+        .filter((worktree) => worktree.length > 0 && worktree !== "/")
+        // La comparaison du serveur est exacte : `C:/a/b` ne trouve pas `C:\a\b`.
+        .map((worktree) => (worktree.includes("/") ? worktree.replace(/\//g, "\\") : worktree))
+        // Un antislash doublé (`C:\\jeanluc`) ne correspond à rien non plus.
+        .map((worktree) => worktree.replace(/\\\\/g, "\\")),
     ),
   ]
 
   const queries = [
-    // Le projet de l'instance n'est pas toujours listé dans `/project` : ce premier appel garantit que
-    // la session courante reste visible même si la liste des projets est vide ou incomplète.
+    // Borné au projet de l'instance : c'est ce qui rend visibles `app_manager`, `boutik` et les
+    // autres sous-dossiers, qu'aucun worktree de `/project` ne désigne.
     "/session?roots=true",
-    ...directories.map(
-      (directory) => `/session?directory=${encodeURIComponent(directory)}&roots=true`,
-    ),
+    ...directories.map((directory) => `/session?directory=${encodeURIComponent(directory)}&roots=true`),
   ]
 
   const pages = await Promise.all(
