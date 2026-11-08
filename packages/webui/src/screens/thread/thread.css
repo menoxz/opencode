@@ -362,13 +362,18 @@
 }
 
 /* `pre-wrap` : les retours à la ligne du modèle sont du contenu, pas de la mise en forme perdue. */
-/* Le texte, lui, respire : sans le `gap` du conteneur, c'est sa marge qui rythme la lecture. Une
-   réponse n'est pas une ligne d'exécution — elle se lit, elle ne se survole pas (demande du 2026-11-07). */
+/* La réponse de l'agent : dense (demande du 2026-11-08).
+   Deux réglages, et ils viennent d'une mesure, pas d'un goût :
+   - `line-height: --lh-normal` (1.5) au lieu de `--lh-prose` (1.6) : sur 14 px, 21 px de conduit au
+     lieu de 22,4. Un fil d'exécution se **survole** ; la prose longue d'un article, non.
+   - `margin: --space-2` (4 px) au lieu de `--space-5` (16 px) : chaque message d'assistant est un tour
+     distinct, donc deux réponses consécutives cumulaient 32 px de vide — c'est ce qui se voyait comme
+     un « interligne » trop grand. Le cumul est en plus neutralisé dans le même tour. */
 .turn-text {
-  margin: var(--space-5) 0;
+  margin: var(--space-2) 0;
   color: var(--text-1);
   font-size: var(--fs-base);
-  line-height: var(--lh-prose);
+  line-height: var(--lh-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

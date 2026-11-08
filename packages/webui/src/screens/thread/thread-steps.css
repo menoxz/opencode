@@ -284,7 +284,10 @@
   padding: var(--space-2) var(--space-3) 0;
   color: var(--text-3);
   font-size: var(--fs-note);
-  line-height: var(--lh-prose);
+  /* Le brouillon se lit vite, pas comme un article : 1.5 au lieu de 1.6 (demande du 2026-11-08). Sur
+     12 px, cela passe de 20,8 à 19,5 px de conduit — la différence se voit quand un bloc fait
+     quarante lignes, ce qui est le cas courant. */
+  line-height: var(--lh-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

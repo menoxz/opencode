@@ -35,7 +35,10 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary class="turn-reasoning-head">
-        <Icon name="plus" size={16} />
+        {/* `brain` et non `plus` : le raisonnement est le **travail du modèle**, pas un contenu
+            supplémentaire. Le pictogramme du cerveau le distingue d'un appel d'outil, et `plus` ne
+            disait que « il y a autre chose » (demande du 2026-11-08). */}
+        <Icon name="brain" size={16} />
         <span class="turn-reasoning-label">{copy.reasoningLabel}</span>
         <span class="turn-reasoning-state">
           {running() ? copy.reasoningThinking : copy.reasoningThought}

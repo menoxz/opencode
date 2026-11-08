@@ -67,7 +67,10 @@ export function Turn(props: { turn: ThreadTurn }) {
           onToggle={(event) => setOpen(event.currentTarget.open)}
         >
           <summary class="turn-trace-head">
-            <Icon name="plus" size={16} />
+            {/* `list` et non `plus` (demande du 2026-11-08) : un « + » annonce « il y a autre chose »,
+                sans dire quoi. La trajectoire est une **suite** d'appels et d'outils — le pictogramme
+                de liste le dit, et le libellé à côté (« 8 calls · 14 steps ») le confirme. */}
+            <Icon name="list" size={16} />
             <span class="turn-trace-count">
               <Show when={calls() > 0}>{calls()} {calls() === 1 ? "call" : "calls"}</Show>
               <Show when={calls() > 0 && steps() > 0}> · </Show>
