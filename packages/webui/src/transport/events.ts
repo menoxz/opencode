@@ -30,11 +30,30 @@ export type EventSourceLike = {
 }
 
 export type BindStreamOptions = {
-  onEvent: (event: StreamEvent) => void
+  /** Les événements **d'une même trame**, dans l'ordre d'arrivée. */
+  onEvents: (events: readonly StreamEvent[]) => void
   /** `false` quand la connexion est tombée : l'écran le dit, l'abonnement se rétablit seul. */
   onConnection: (connected: boolean) => void
   url?: string
   createSource?: (url: string) => EventSourceLike
+  /** Planificateur de la vidange. Injectable : un test ne doit pas attendre une vraie frame. */
+  schedule?: (flush: () => void) => void
+}
+
+/**
+ * Une frame — ou un tour de boucle si `requestAnimationFrame` n'existe pas (jsdom, onglet caché).
+ *
+ * Le regroupement par trame est le correctif de fluidité du 2026-11-08. Mesuré avant : chaque message
+ * SSE déclenchait sa propre écriture d'état, donc sa propre projection du fil (`threadTurns` sur tous
+ * les messages) et son propre rendu. Un token par écriture, à ~50 tokens par seconde, c'est 50
+ * projections par seconde pour un contenu qui n'est lu qu'une fois par frame de 16 ms.
+ */
+function nextFrame(flush: () => void): void {
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => flush())
+    return
+  }
+  setTimeout(flush, 16)
 }
 
 /**
@@ -61,6 +80,24 @@ export function bindStream(options: BindStreamOptions): () => void {
 
   let closed = false
   let source: EventSourceLike
+  const schedule = options.schedule ?? nextFrame
+  /**
+   * Les événements lus depuis le dernier rendu, et l'état de la vidange.
+   *
+   * On **accumule** puis on rend la main une fois : `applyEvent` reste pur et par événement, c'est
+   * l'écriture d'état qui est groupée (voir `shell/live.ts`). Un `if (scheduled)` évite d'empiler
+   * plusieurs frames quand le flux débite plus vite qu'il ne s'affiche.
+   */
+  const pending: StreamEvent[] = []
+  let scheduled = false
+  const flush = () => {
+    scheduled = false
+    if (closed) return
+    if (pending.length === 0) return
+    const batch = pending.splice(0, pending.length)
+    options.onEvents(batch)
+  }
+
   try {
     source = create(url)
   } catch {
@@ -75,7 +112,11 @@ export function bindStream(options: BindStreamOptions): () => void {
   source.addEventListener("message", (event) => {
     if (closed) return
     const parsed = parseFrame(event.data)
-    if (parsed) options.onEvent(parsed)
+    if (!parsed) return
+    pending.push(parsed)
+    if (scheduled) return
+    scheduled = true
+    schedule(flush)
   })
 
   /**

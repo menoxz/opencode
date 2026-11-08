@@ -8,6 +8,7 @@ import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
 import { messageParts } from "../../domain/attachments"
 import { rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
+import { createThreadClock, nearBottomAt, scrollBodyToEnd } from "./runtime"
 import { trackSession } from "./session"
 import { chatState, hydrateChat, patchChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
@@ -66,19 +67,18 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const ordered = (current: ChatState) =>
     current.order.flatMap((id) => (current.messages[id] ? [current.messages[id]] : []))
 
+  // Horloge des durées et suivi du bas : `runtime.ts` (le temps et le défilement, hors du composant).
+  const clock = createThreadClock(state)
+
   // `equals` garde la projection quand le contenu est identique ; sans lui, `<For>` recréait tout.
   const turns = createMemo(
-    () => threadTurns(Object.values(state().messages).length ? ordered(state()) : []),
+    () => threadTurns(Object.values(state().messages).length ? ordered(state()) : [], clock()),
     undefined,
     { equals: turnsEqual },
   )
 
-  const nearBottom = () => {
-    if (!body) return true
-    return body.scrollHeight - body.scrollTop - body.clientHeight < 160
-  }
-
-  const scrollToEnd = () => queueMicrotask(() => body?.scrollTo({ top: body.scrollHeight }))
+  const nearBottom = () => nearBottomAt(body)
+  const scrollToEnd = () => scrollBodyToEnd(body)
 
   /**
    * Réactif à l'identifiant, **sans démontage** (2026-11-07, 2ᵉ passe). Un `<Show keyed>` corrigeait la

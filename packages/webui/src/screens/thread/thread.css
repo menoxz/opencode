@@ -621,6 +621,14 @@
   border-radius: 0;
 }
 
+/* Un texte en cours de frappe est rendu en **deux** parties (préfixe figé + queue courte, voir
+   `domain/stream-text.ts`) : deux `.md` se suivent donc dans le même bloc. Sans cette marge, le
+   dernier paragraphe du préfixe toucherait le premier de la queue — un trou dans le texte au moment
+   précis où la frontière glisse. La valeur est celle du `gap` interne de `.md`. */
+.turn-text > .md + .md {
+  margin-top: var(--space-3);
+}
+
 .md-code {
   color: var(--md-code);
   /* Teinte code : du code se repere avant d etre lu, comme dans les listes de fichiers. */

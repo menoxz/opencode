@@ -36,15 +36,24 @@ function each(changed: (state: ChatState) => ChatState | undefined) {
   }
 }
 
-function onEvent(event: StreamEvent) {
+/**
+ * Une **trame** d'événements, repliée en **une** écriture d'état (correctif de fluidité du 2026-11-08).
+ *
+ * Avant : un `applyEvent` par message SSE, donc une écriture et une notification par message — à
+ * ~50 tokens par seconde, 50 projections du fil (`threadTurns` sur tous les messages) et 50 rendus
+ * pour un contenu qu'on ne peut lire qu'une fois par frame. Maintenant le transport accumule ce qui
+ * arrive entre deux frames et rend la main une seule fois : les événements sont repliés avant d'être
+ * publiés, et un seul rendu en sort.
+ */
+function onEvents(events: readonly StreamEvent[]) {
   // `applyEvent` filtre déjà par session : un événement d'un autre fil ne réveille personne.
-  each((state) => applyEvent(state, event))
+  each((state) => events.reduce(applyEvent, state))
 }
 
 function ensure() {
   if (stop) return
   stop = bindStream({
-    onEvent,
+    onEvents,
     onConnection: (value) => {
       connected = value
       each((state) => (state.connected === value ? state : { ...state, connected: value }))
