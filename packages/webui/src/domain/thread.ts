@@ -38,6 +38,14 @@ export type ThreadTurn = {
   at: number
   /** Une étape tourne encore dans ce tour : le rendu peut dire « en cours ». */
   streaming: boolean
+  /**
+   * Ce tour est un **résumé de compaction** : le serveur a remplacé le contexte par ce texte, il n'a pas
+   * été écrit pour être lu dans le fil. Affiché en clair, c'est un pavé sans interlocuteur qui noie la
+   * conversation (relevé du 2026-11-08) ; le rendu le tient donc fermé jusqu'à ce qu'on l'ouvre.
+   *
+   * Facultatif : absent vaut « tour ordinaire ». Un tour n'a pas à porter ce champ pour exister.
+   */
+  compaction?: boolean
 }
 
 /** Une chose qui s'est passée dans un tour, dans l'ordre du serveur. */
@@ -145,6 +153,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
         (entry) =>
           entry.kind === "step" && (entry.step.state === "running" || entry.step.state === "pending"),
       ),
+      compaction: message.compaction === true,
     })
   }
 
@@ -210,6 +219,7 @@ function sameTurn(a: ThreadTurn, b: ThreadTurn): boolean {
     a.text === b.text &&
     a.at === b.at &&
     a.streaming === b.streaming &&
+    a.compaction === b.compaction &&
     a.entries.length === b.entries.length &&
     a.entries.every((entry, index) => sameEntry(entry, b.entries[index]))
   )

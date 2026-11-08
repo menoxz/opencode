@@ -34,6 +34,33 @@ export function Turn(props: {
 
   const streaming = createMemo(() => view().streaming)
 
+  /**
+   * Un tour de **compaction** ne s'affiche pas : le texte est le résumé que le serveur a substitué au
+   * contexte, pas une réponse au fil. En clair, il noie la conversation sous un pavé sans interlocuteur
+   * (relevé du 2026-11-08, demande : « ne l'afficher que quand l'utilisateur a décidé d'aller le lire »).
+   *
+   * Le pli est un `<details>` **fermé**, pas un état local : il est modifié par le navigateur, reste
+   * ouvert si on le laisse ouvert, survit à un rendu du stream et se pilote au clavier et au lecteur
+   * d'écran sans une ligne de JavaScript. Le résumé du pli dit ce qu'il cache et son volume, pour qu'on
+   * sache ce qu'on ouvre avant de l'ouvrir.
+   */
+  if (view().compaction) {
+    const characters = createMemo(() => view().text.length.toLocaleString("en"))
+    return (
+      <article class="turn is-compaction">
+        <details class="turn-fold">
+          <summary class="turn-fold-head">
+            <span class="turn-fold-label">Context summarized</span>
+            <span class="turn-fold-count">{characters()} characters</span>
+          </summary>
+          <div class="turn-fold-body">
+            <TraceList entries={view().entries} now={props.now} streaming={false} />
+          </div>
+        </details>
+      </article>
+    )
+  }
+
   return (
     <article class="turn" classList={{ "is-live": streaming() }}>
       <Show when={streaming()}>

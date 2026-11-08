@@ -91,6 +91,12 @@ export type StreamMessage = {
   id: string
   role: "user" | "assistant"
   created?: number
+  /**
+   * Message de **compaction** : le serveur le marque `summary: true` sur son `info` (`message-v2.ts`).
+   * Son texte est un résumé interne du contexte, pas une réponse au fil — affiché en clair, il noie la
+   * conversation sous un pavé sans locuteur (relevé du 2026-11-08).
+   */
+  compaction?: boolean
   parts: ThreadPart[]
 }
 
@@ -145,7 +151,7 @@ export function emptyChatState(sessionId: string): ChatState {
 
 export type StreamEvent =
   | { type: "connection"; connected: boolean }
-  | { type: "message"; sessionID: string; id: string; role: "user" | "assistant"; created?: number }
+  | { type: "message"; sessionID: string; id: string; role: "user" | "assistant"; created?: number; compaction?: boolean }
   | { type: "part"; sessionID: string; messageID: string; part: ThreadPart }
   | { type: "delta"; sessionID: string; messageID: string; partID: string; delta: string }
   | { type: "part-removed"; sessionID: string; messageID: string; partID: string }
@@ -364,6 +370,7 @@ export function toStreamEvent(raw: unknown): StreamEvent {
         id,
         role: info.role === "user" ? "user" : "assistant",
         created: typeof time?.created === "number" ? time.created : undefined,
+        compaction: info.summary === true,
       }
     }
 
@@ -497,7 +504,13 @@ export function applyEvent(state: ChatState, event: StreamEvent): ChatState {
 
     case "message": {
       if (event.sessionID !== state.sessionId) return state
-      return putMessage(state, { id: event.id, role: event.role, created: event.created, parts: [] })
+      return putMessage(state, {
+        id: event.id,
+        role: event.role,
+        created: event.created,
+        compaction: event.compaction,
+        parts: [],
+      })
     }
 
     case "part": {

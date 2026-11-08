@@ -1134,3 +1134,43 @@
   font-size: var(--fs-meta);
 }
 
+
+/* --- Compaction ------------------------------------------------------------------------------
+   Le resume de contexte du serveur ne s affiche pas en clair : il est ferme (demande du 2026-11-08).
+   Une ligne, grise, cliquable, qui dit ce qu elle cache et son volume ; le contenu n arrive qu a
+   l ouverture. Aucun cadre, aucun fond : c est un pli, pas une carte. */
+.turn.is-compaction {
+  margin-bottom: var(--space-3);
+}
+
+.turn-fold {
+  padding: 0;
+}
+
+.turn-fold-head {
+  padding: 0;
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.turn-fold-head::-webkit-details-marker {
+  display: none;
+}
+
+.turn-fold-label {
+  color: var(--text-2);
+}
+
+.turn-fold-count {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-fold-body {
+  padding: var(--space-2) 0 0 0;
+}
