@@ -478,6 +478,36 @@
   }
 }
 
+/* Fondu d'arrivée des **lignes** (demande du 2026-11-08) : une étape d'outil, un raisonnement, un bloc
+   de texte entrent en fondu à leur montage. Le tour entier avait déjà `turn-in` ; les lignes restaient
+   sèches, ce qui donnait un fil qui se remplit par bonds.
+
+   Deux précautions, chacune tirée d'une mesure :
+    - le texte **en cours** est exclu (`.turn:not(.is-live)`) : `ui/Markdown` recrée ses nœuds à chaque
+      token, donc un fondu dessus se rejouerait à chaque delta — le scintillement déjà constaté ;
+    - les lignes de trace gardent leur nœud (listes indexées par clé), donc leur fondu ne se joue
+      qu'une fois, à l'apparition.
+
+   Sous `prefers-reduced-motion: no-preference` uniquement : sans mouvement demandé, rien ne bouge. */
+@media (prefers-reduced-motion: no-preference) {
+  .step,
+  .turn-reasoning,
+  .turn:not(.is-live) .turn-text {
+    animation: line-in 160ms ease-out both;
+  }
+}
+
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 
 /* ---- contenu markdown d'un message ----
 
