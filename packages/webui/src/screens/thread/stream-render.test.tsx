@@ -93,27 +93,32 @@ describe("rendu en direct", () => {
       ],
     }) as unknown as ThreadTurn
 
-  test("la trajectoire reste ouverte a la fin du tour tant que la session tourne", () => {
+  /**
+   * Demande du 2026-11-08 : « une fois que l'animation en cours du bloc s'arrête, vérifier si le bloc
+   * est déplié et le plier ».
+   *
+   * L'arc d'une section s'arrête quand la section cesse de travailler — ici quand le tour n'est plus
+   * en cours. À cet instant, un bloc encore déplié se plie : plus rien n'y bouge, et il pousse la
+   * réponse hors de l'écran.
+   */
+  test("le bloc se plie quand l arc s arrete", () => {
     const [streaming, setStreaming] = createSignal(true)
-    const { root, dispose } = mount(() => (
-      <Turn turn={() => turn(streaming())} sessionRunning={true} />
-    ))
+    const { root, dispose } = mount(() => <Turn turn={() => turn(streaming())} sessionRunning={true} />)
     const details = root.querySelector("details.turn-trace") as HTMLDetailsElement
     expect(details.open).toBe(true)
     setStreaming(false)
-    // Le tour est fini, la session travaille encore : le bloc ne doit pas se refermer sous les yeux.
-    expect(details.open).toBe(true)
+    expect(details.open).toBe(false)
     dispose()
   })
 
-  test("la trajectoire se referme quand la session s arrete", () => {
-    const [running, setRunning] = createSignal(true)
-    const { root, dispose } = mount(() => (
-      <Turn turn={() => turn(true)} sessionRunning={running()} />
-    ))
+  test("un bloc ferme a la main ne se rouvre pas pendant l execution", () => {
+    const [streaming, setStreaming] = createSignal(true)
+    const { root, dispose } = mount(() => <Turn turn={() => turn(streaming())} sessionRunning={true} />)
     const details = root.querySelector("details.turn-trace") as HTMLDetailsElement
-    expect(details.open).toBe(true)
-    setRunning(false)
+    details.open = false
+    details.dispatchEvent(new Event("toggle"))
+    // Nouvelle projection en cours d'exécution : la fermeture volontaire tient.
+    setStreaming(true)
     expect(details.open).toBe(false)
     dispose()
   })

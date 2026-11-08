@@ -38,7 +38,6 @@ export function TurnTrace(props: {
   const streaming = createMemo(() => props.streaming === true)
   /** Ce que l'arc traduit : le travail en cours, pas seulement l'outil en cours. */
   const active = createMemo(() => props.live ?? streaming())
-  const sessionBusy = createMemo(() => props.sessionRunning ?? active())
 
   /**
    * **Une seule ligne : pas d'en-tête** (demande du 2026-11-08).
@@ -60,29 +59,36 @@ export function TurnTrace(props: {
   const [open, setOpen] = createSignal(props.streaming === true)
   let frame: HTMLDetailsElement | undefined
   let closedByUser = false
-  let autoOpened = false
 
   const close = () => {
     const body = frame?.closest(".thread-body") as HTMLElement | null
     const height = frame?.querySelector(".turn-flow")?.getBoundingClientRect().height ?? 0
-    if (autoOpened && !closedByUser) setOpen(false)
+    // « Vérifier si le bloc est déplié et le plier » (demande du 2026-11-08) : la seule condition est
+    // l'état ouvert. Pas de drapeau « ouvert par moi / par l'utilisateur » — à l'arrêt de l'arc, un
+    // bloc encore déplié n'a plus rien à montrer qui bouge, et il pousse la réponse hors de l'écran.
+    if (open()) setOpen(false)
     if (body && height > 0) body.scrollTop = Math.max(0, body.scrollTop - height)
   }
 
   createEffect<boolean>((was) => {
     const now = streaming()
-    if (now && !closedByUser) {
-      autoOpened = true
-      setOpen(true)
-    }
+    if (now && !closedByUser) setOpen(true)
     return was || now
   }, false)
 
+  /**
+   * L'arrêt de l'arc **plie le bloc** (demande du 2026-11-08).
+   *
+   * La fermeture suivait l'arrêt de la session : entre la fin de l'arc et l'arrêt complet, le bloc
+   * restait déplié sans raison, alors que plus rien ne s'y écrivait. Elle suit maintenant `active()` :
+   * dès que la section cesse de travailler, si le bloc est ouvert, il se plie — et la hauteur retirée
+   * est rendue au défilement, sinon la réponse saute vers le haut de tout le pli.
+   */
   createEffect<boolean>((was) => {
-    const busy = sessionBusy()
+    const busy = active()
     if (was && !busy) close()
     return busy
-  }, sessionBusy())
+  }, active())
 
   /**
    * Le choix **doit être réactif** (correctif du 2026-11-08).
