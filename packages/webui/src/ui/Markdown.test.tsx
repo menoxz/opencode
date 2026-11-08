@@ -70,3 +70,74 @@ describe("Markdown — bloc de code", () => {
     dispose()
   })
 })
+
+/**
+ * Le bloc est **en lecture** : une barre porte la langue et la copie, et rien d'autre. Ces tests
+ * tiennent les deux propriétés qui feraient défaut en silence — une étiquette inventée quand la
+ * clôture ne déclare rien, et une copie qui rendrait le rendu au lieu du texte.
+ */
+describe("Bloc de code en lecture", () => {
+  test("la langue est rendue dans la barre, en plus de l attribut data-lang", () => {
+    const { root, dispose } = mount("```ts\nconst a = 1\n```")
+    expect(root.querySelector(".md-code-block")).not.toBeNull()
+    expect(root.querySelector(".md-code-lang")?.textContent).toBe("ts")
+    dispose()
+  })
+
+  test("sans langue, aucune etiquette n est inventee", () => {
+    const { root, dispose } = mount("```\nls -la\n```")
+    expect(root.querySelector(".md-code-lang")).toBeNull()
+    expect(root.querySelector(".md-code-block")).not.toBeNull()
+    dispose()
+  })
+
+  test("le bouton de copie est nomme et c est un vrai bouton", () => {
+    const { root, dispose } = mount("```ts\nconst a = 1\n```")
+    const button = root.querySelector(".md-code-copy") as HTMLButtonElement
+    expect(button).not.toBeNull()
+    expect(button.tagName).toBe("BUTTON")
+    expect(button.getAttribute("aria-label")).toBe("Copy code")
+    // Hors formulaire par défaut : un `button` sans `type` soumettrait le formulaire parent.
+    expect(button.getAttribute("type")).toBe("button")
+    dispose()
+  })
+
+  test("la copie rend le texte EXACT du bloc, pas le rendu", async () => {
+    const written: string[] = []
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: (value: string) => {
+          written.push(value)
+          return Promise.resolve()
+        },
+      },
+    })
+    const { root, dispose } = mount("```ts\nconst a = 1\n\nconst b = 2\n```")
+    const button = root.querySelector(".md-code-copy") as HTMLButtonElement
+    button.click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(written).toEqual(["const a = 1\n\nconst b = 2"])
+    dispose()
+  })
+
+  test("le retour « Copied » apparait apres la copie", async () => {
+    const written: string[] = []
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: (value: string) => {
+          written.push(value)
+          return Promise.resolve()
+        },
+      },
+    })
+    const { root, dispose } = mount("```ts\nx\n```")
+    expect(root.querySelector(".md-code-note")).toBeNull()
+    ;(root.querySelector(".md-code-copy") as HTMLButtonElement).click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(written.length).toBe(1)
+    expect(root.querySelector(".md-code-note")?.getAttribute("role")).toBe("status")
+    dispose()
+  })
+})

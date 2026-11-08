@@ -1,5 +1,5 @@
 import { createSession } from "../../transport/rail"
-import { copyText } from "../../transport/clipboard"
+import { copyText } from "../../ui/clipboard"
 import { deleteSession, renameSession } from "../../transport/session"
 
 /**

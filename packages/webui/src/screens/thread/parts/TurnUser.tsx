@@ -1,4 +1,5 @@
 import { Show, createSignal } from "solid-js"
+import { copyText } from "../../../ui/clipboard"
 import { Icon } from "../../../ui/icons"
 import { threadCopy } from "../model"
 import { TurnText } from "./TurnText"
@@ -38,9 +39,7 @@ export function TurnUser(props: { text: string; at: number }) {
    * Markdown affiché ajoute des nœuds, il ne doit rien ajouter au presse-papier.
    */
   const copyPrompt = () => {
-    const write = navigator.clipboard?.writeText(props.text)
-    if (!write) return
-    void write
+    void copyText(props.text)
       .then(() => {
         setCopied(true)
         clearTimeout(timer)

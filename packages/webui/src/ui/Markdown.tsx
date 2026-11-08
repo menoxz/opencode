@@ -1,5 +1,6 @@
 import { For, Show, type JSX } from "solid-js"
 import { markdown, type Block, type Span } from "../domain/markdown"
+import { CodeBlock } from "./code-block"
 import { Icon } from "./icons"
 
 /**
@@ -32,11 +33,7 @@ function one(block: Block): JSX.Element {
         </p>
       )
     case "code":
-      return (
-        <pre class="md-pre" data-lang={block.lang || undefined}>
-          <code>{block.text}</code>
-        </pre>
-      )
+      return <CodeBlock lang={block.lang} text={block.text} />
     case "list":
       return block.ordered ? (
         <ol class="md-list">

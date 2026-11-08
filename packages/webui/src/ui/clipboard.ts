@@ -7,7 +7,11 @@
  * message. Le repli par `textarea` + `document.execCommand("copy")` garde la fonction.
  *
  * Ce fichier existe pour que cette logique ne soit pas recopiée dans chaque écran qui copie quelque
- * chose (un chemin de projet, un lien de session).
+ * chose (un chemin de projet, un lien de session, un bloc de code).
+ *
+ * Il vit dans `ui/` et non dans `transport/` : rien ici ne parle au serveur, tout est du DOM. Un
+ * `ui/` qui importerait `transport/` remonterait la flèche des dépendances pour une primitive de
+ * navigateur (déplacé le 2026-11-08).
  */
 
 export class ClipboardError extends Error {

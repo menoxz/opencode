@@ -536,6 +536,72 @@
   font-size: inherit;
 }
 
+/* Bloc de code en lecture (2026-11-08) : une barre de 24 px porte la langue et la copie.
+   L'en-tête existe **hors** de la zone qui défile : un bouton en position absolue au-dessus d'un
+   `pre` en `overflow-x: auto` partirait avec le code au premier défilement horizontal. */
+.md-code-block {
+  /* Padding déclaré : la boîte porte le fond et le rayon, le `pre` garde le sien tel quel. */
+  padding: 0;
+  overflow: hidden;
+  background: var(--wash-3);
+  border-radius: var(--radius-control);
+}
+
+.md-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-height: var(--space-6);
+  /* Padding gauche aligné sur celui du `pre` : la langue se lit dans la colonne du code. */
+  padding: 0 var(--space-1) 0 var(--space-4);
+  border-bottom: 1px solid var(--line-1);
+}
+
+/* La langue pousse le reste à droite ; sans elle, `justify-content` suffit. */
+.md-code-lang {
+  margin-right: auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+.md-code-copy {
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  color: var(--text-3);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.md-code-copy:hover {
+  color: var(--text-1);
+  background: var(--wash-5);
+}
+
+/* Le focus ne prend aucune couleur d'accent : un filet, et rien qui anime. */
+.md-code-copy:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--text-3);
+}
+
+.md-code-note {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+/* Le rayon et le fond sont portés par la boîte : le `pre` ne garde que son défilement. */
+.md-code-block .md-pre {
+  background: none;
+  border-radius: 0;
+}
+
 .md-code {
   color: var(--md-code);
   /* Teinte code : du code se repere avant d etre lu, comme dans les listes de fichiers. */
