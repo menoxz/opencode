@@ -7,16 +7,15 @@ import { Turn } from "./parts/Turn"
 import { TurnText } from "./parts/TurnText"
 
 /**
- * Le **rendu en direct** (demande du 2026-11-08) : ce que l'écran doit montrer pendant qu'une session
- * travaille, vérifié sans navigateur.
+ * Le **rendu en direct** (règle du 2026-11-08) : tout est affiché à plat.
  *
- * Trois règles, trois tests, et chacune correspond à un défaut constaté à l'écran :
- *  1. le raisonnement s'ouvre et s'anime pendant l'appel — sinon son texte, qui arrive en direct,
- *     restait caché derrière un clic et l'en-tête ne disait que `thinking` ;
- *  2. la trajectoire ne se referme **pas** à la fin d'un tour, seulement à l'arrêt de la session —
- *     sinon le bloc disparaissait entre deux appels du même run ;
- *  3. le texte du tour avance au rythme des deltas, la queue en brut — sinon il faut attendre la fin
- *     d'un paragraphe pour voir un mot de plus.
+ * Ce qui a changé, et pourquoi ces tests ont été réécrits : les trajectoires étaient repliées derrière
+ * un en-tête « N calls · M steps ». Mesuré, **784 sur ~1 000** ne contenaient qu'une ligne — un pli qui
+ * cache une ligne coûte un clic pour rien — et les autres obligeaient à cliquer pour comprendre un
+ * tour. Le pli est supprimé : raisonnements, outils et textes se lisent dans l'ordre, directement.
+ *
+ * Ce qui reste replié : le **raisonnement seul**, fermé par défaut, avec son arc et le mot `thinking`
+ * pour dire qu'il travaille sans occuper l'écran.
  */
 const mount = (node: () => unknown) => {
   const root = document.createElement("div")
@@ -46,12 +45,17 @@ const makeStep = (id: string) => ({
   },
 })
 
+const turn = (streaming: boolean, entries: ThreadTurn["entries"]): ThreadTurn =>
+  ({
+    id: "t1",
+    role: "assistant",
+    text: "réponse",
+    at: 0,
+    streaming,
+    entries,
+  }) as unknown as ThreadTurn
+
 describe("rendu en direct", () => {
-  /**
-   * Demande du 2026-11-08 : le bloc **ne s'ouvre pas** pendant le stream. Ouvrir d'office poussait la
-   * réponse vers le bas à chaque appel. Ce qui reste, et qui suffit à lire l'état : l'arc qui tourne et
-   * le mot `thinking` — sans rien déplier, et sans monter le texte au repos.
-   */
   test("le raisonnement reste ferme pendant l appel, avec l arc et thinking", () => {
     const block = { id: "r1", text: "je réfléchis\n\nencore", streaming: true }
     const { root, dispose } = mount(() => <ReasoningLine block={block} />)
@@ -63,67 +67,36 @@ describe("rendu en direct", () => {
     dispose()
   })
 
-
-
-  const turn = (streaming: boolean): ThreadTurn =>
-    ({
-      id: "t1",
-      role: "assistant",
-      text: "réponse",
-      at: 0,
-      streaming,
-      entries: [
-        {
-          kind: "reasoning",
-          block: { id: "r0", text: "je réfléchis", streaming: false },
-        },
-        {
-          kind: "step",
-          step: {
-            kind: "step",
-            id: "s1",
-            callID: "c1",
-            tool: "read",
-            state: streaming ? "running" : "executed",
-            title: "a.ts",
-            startedAt: 0,
-            endedAt: undefined,
-          },
-        },
-      ],
-    }) as unknown as ThreadTurn
-
   /**
-   * Demande du 2026-11-08 : « une fois que l'animation en cours du bloc s'arrête, vérifier si le bloc
-   * est déplié et le plier ».
-   *
-   * L'arc d'une section s'arrête quand la section cesse de travailler — ici quand le tour n'est plus
-   * en cours. À cet instant, un bloc encore déplié se plie : plus rien n'y bouge, et il pousse la
-   * réponse hors de l'écran.
+   * Le tour ne produit **aucun** bloc de trajectoire : ses lignes sont posées directement dans
+   * l'article. C'est la simplification demandée — « afficher directement tout ».
    */
-  test("le bloc se plie quand l arc s arrete", () => {
-    const [streaming, setStreaming] = createSignal(true)
-    const { root, dispose } = mount(() => <Turn turn={() => turn(streaming())} sessionRunning={true} />)
-    const details = root.querySelector("details.turn-trace") as HTMLDetailsElement
-    expect(details.open).toBe(true)
-    setStreaming(false)
-    expect(details.open).toBe(false)
+  test("le tour affiche ses lignes a plat, sans bloc de trajectoire", () => {
+    const entries = [
+      { kind: "reasoning" as const, block: { id: "r1", text: "je réfléchis", streaming: false } },
+      makeStep("s1"),
+      makeStep("s2"),
+    ]
+    const { root, dispose } = mount(() => <Turn turn={() => turn(true, entries)} />)
+    expect(root.querySelector("details.turn-trace")).toBeNull()
+    expect(root.querySelector(".turn-trace-head")).toBeNull()
+    // Les deux étapes sont montées, dans un conteneur plat.
+    expect(root.querySelectorAll(".step").length).toBe(2)
+    expect(root.querySelector(".turn-flow")).not.toBeNull()
     dispose()
   })
 
-  test("un bloc ferme a la main ne se rouvre pas pendant l execution", () => {
-    const [streaming, setStreaming] = createSignal(true)
-    const { root, dispose } = mount(() => <Turn turn={() => turn(streaming())} sessionRunning={true} />)
-    const details = root.querySelector("details.turn-trace") as HTMLDetailsElement
-    details.open = false
-    details.dispatchEvent(new Event("toggle"))
-    // Nouvelle projection en cours d'exécution : la fermeture volontaire tient.
-    setStreaming(true)
-    expect(details.open).toBe(false)
+  test("un tour qui grandit n ajoute aucun en-tete : les lignes s ajoutent", () => {
+    const [entries, setEntries] = createSignal<ThreadTurn["entries"]>([makeStep("s1")])
+    const { root, dispose } = mount(() => <Turn turn={() => turn(true, entries())} />)
+    expect(root.querySelectorAll(".step").length).toBe(1)
+    setEntries([makeStep("s1"), makeStep("s2"), makeStep("s3")])
+    expect(root.querySelectorAll(".step").length).toBe(3)
+    expect(root.querySelector("details.turn-trace")).toBeNull()
     dispose()
   })
 
-  test("le texte en cours est rendu en deux parties : markdown fige et queue brute", () => {
+  test("un texte en cours est rendu en deux parties : markdown fige et queue brute", () => {
     const text = "Premier paragraphe.\n\nDeuxième en cou"
     const { root, dispose } = mount(() => <TurnText text={text} role="assistant" streaming={true} />)
     expect(root.querySelectorAll(".md").length).toBe(1)
@@ -139,66 +112,17 @@ describe("rendu en direct", () => {
     dispose()
   })
 
-  /**
-   * Le défaut signalé le 2026-11-08 : des blocs de **plus d'une ligne** s'affichaient nus, sans en-tête.
-   *
-   * Cause : le choix « une ligne / plusieurs » était un `if` JS, évalué **une seule fois** à la création.
-   * Un tour qui commençait par un raisonnement seul restait dans la branche « une ligne » même quand cinq
-   * étapes s'y ajoutaient. Le test monte d'abord une entrée, puis trois : l'en-tête doit apparaître.
-   */
-  test("un tour qui grandit passe de la ligne nue au bloc avec en-tete", () => {
-    const [entries, setEntries] = createSignal<ThreadTurn["entries"]>([
-      { kind: "reasoning", block: { id: "r1", text: "réfléchit", streaming: false } },
-    ])
-    const build = (): ThreadTurn =>
-      ({
-        id: "t1",
-        role: "assistant",
-        text: "",
-        at: 0,
-        streaming: true,
-        entries: entries(),
-      }) as unknown as ThreadTurn
-
-    const { root, dispose } = mount(() => <Turn turn={build} />)
-    // Une seule ligne : pas d'en-tête, la ligne est nue.
-    expect(root.querySelector("details.turn-trace")).toBeNull()
-
-    setEntries([
-      { kind: "reasoning", block: { id: "r1", text: "réfléchit", streaming: false } },
+  test("un texte suivi de travail passe au-dessus des lignes", () => {
+    const entries = [
+      { kind: "reasoning" as const, block: { id: "r1", text: "réfléchit", streaming: false } },
+      { kind: "text" as const, text: "je vais lire" },
       makeStep("s1"),
-      makeStep("s2"),
-    ])
-    // Plusieurs lignes : le bloc doit apparaître, avec son en-tête.
-    expect(root.querySelector("details.turn-trace")).not.toBeNull()
-    expect(root.querySelector(".turn-trace-head")).not.toBeNull()
-    dispose()
-  })
-
-  /**
-   * Demande du 2026-11-08 : l'arc d'un bloc d'outils tourne **tant que l'agent n'a pas produit de texte
-   * brut**. Il ne doit donc pas s'arrêter au dernier outil terminé : un tour qui réfléchit encore après
-   * son dernier appel est toujours en train de travailler.
-   */
-  test("l arc tourne jusqu au texte de l agent, pas jusqu au dernier outil", () => {
-    const steps = [makeStep("s1"), makeStep("s2")]
-    const [entries, setEntries] = createSignal<ThreadTurn["entries"]>(steps)
-    const build = (): ThreadTurn =>
-      ({
-        id: "t1",
-        role: "assistant",
-        text: "",
-        at: 0,
-        streaming: true,
-        entries: entries(),
-      }) as unknown as ThreadTurn
-
-    const { root, dispose } = mount(() => <Turn turn={build} />)
-    expect(root.querySelector(".turn-trace-live")).not.toBeNull()
-
-    // Un texte de l'agent arrive : il clôt la trajectoire, donc l'arc de ce bloc s'arrête.
-    setEntries([...steps, { kind: "text", text: "voilà" }])
-    expect(root.querySelector(".turn-trace-live")).toBeNull()
+    ]
+    const { root, dispose } = mount(() => <Turn turn={() => turn(true, entries)} />)
+    const kids = [...root.querySelector(".turn")!.children]
+      .filter((el) => el.classList.contains("turn-text") || el.classList.contains("turn-flow"))
+      .map((el) => (el.classList.contains("turn-text") ? "text" : "trace"))
+    expect(kids).toEqual(["text", "trace"])
     dispose()
   })
 })

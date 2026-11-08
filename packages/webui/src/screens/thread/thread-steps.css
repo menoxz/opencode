@@ -164,10 +164,6 @@
    directement. Elle garde **exactement** le cadre du contenu d'un bloc — même padding, même retrait,
    même fond — pour qu'une ligne seule (un raisonnement, par exemple) tombe pile dans l'alignement des
    lignes d'un bloc voisin. Mesuré : 784 trajectoires sur ~1 000 sont dans ce cas. */
-.turn-flow.is-single {
-  margin: 0 0 var(--space-2) var(--space-3);
-  padding: var(--space-2) var(--space-3);
-}
 
 .step {
   border-radius: var(--radius-control);
