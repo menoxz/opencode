@@ -76,23 +76,69 @@ function asArray(raw: unknown, path: string): unknown[] {
 }
 
 /**
- * Charge le rail : sessions et projets, en parallèle.
+ * Charge le rail : projets, puis **les sessions de chaque projet**.
  *
- * Une seule des deux routes peut échouer sans perdre l'ensemble : sans `/project`, les sessions
- * restent groupables par `directory` ; sans `/session`, il n'y a rien à montrer et c'est l'erreur
- * qu'on affiche. C'est pour cette raison que `/session` échoue et fait échouer l'appel, alors que
- * `/project` échoue en silence — un rail vide sans explication serait pire que pas de rail.
+ * **Pourquoi par projet et non d'un appel global — mesuré le 2026-11-08.** `GET /session` sans
+ * paramètre rend des sessions **scopées au projet de l'instance** : 100 entrées sur 4 dossiers, alors
+ * que la base en contenait 618 racines. Le plafond n'était pas la cause (`?limit=1000` → 192,
+ * `?roots=true&limit=5000` → 67 sur les mêmes 4 dossiers) : c'est le filtre. Les dossiers que la
+ * sidebar affichait vides (`opencode-fork` 126 racines, `integration-atd` 66, `auxiflow` 15,
+ * `boutikV2` 8) ne revenaient tout simplement jamais.
+ *
+ * La route accepte `directory` : un appel par projet connu rend ses sessions, et `roots=true` écarte
+ * les sous-sessions (477 sur 1095 en base) que le rail n'a jamais affichées. Chaque appel est borné :
+ * le rail montre au plus `MAX_SESSIONS_PER_PROJECT`, inutile d'en transporter quatre fois plus.
+ *
+ * Un projet dont la requête échoue ne fait pas échouer le rail : ses sessions manquent, le reste
+ * s'affiche. Sans `/session` du tout, il n'y a rien à montrer — c'est la seule erreur qui remonte.
  */
 export async function fetchRail(signal?: AbortSignal): Promise<RailPayload> {
-  const [sessionsRaw, projectsRaw] = await Promise.all([
-    getJSON<unknown>("/session", signal).then((raw) => asArray(raw, "/session")),
-    getJSON<unknown>("/project", signal).catch(() => [] as unknown[]),
-  ])
-
-  const sessions = sessionsRaw.map(narrowSession).filter((entry): entry is ApiSession => entry !== undefined)
+  const projectsRaw = await getJSON<unknown>("/project", signal).catch(() => [] as unknown[])
   const projects = (Array.isArray(projectsRaw) ? projectsRaw : [])
     .map(narrowProject)
     .filter((entry): entry is ApiProject => entry !== undefined)
+
+  const directories = [
+    ...new Set(
+      projects
+        .map((project) => project.worktree?.trim() ?? "")
+        // Le worktree racine (`/`) est le projet « global » : il ne désigne aucun dossier de travail.
+        .filter((worktree) => worktree.length > 0 && worktree !== "/"),
+    ),
+  ]
+
+  const queries = [
+    // Le projet de l'instance n'est pas toujours listé dans `/project` : ce premier appel garantit que
+    // la session courante reste visible même si la liste des projets est vide ou incomplète.
+    "/session?roots=true",
+    ...directories.map(
+      (directory) => `/session?directory=${encodeURIComponent(directory)}&roots=true`,
+    ),
+  ]
+
+  const pages = await Promise.all(
+    queries.map((query) =>
+      getJSON<unknown>(query, signal).then(
+        (raw) => asArray(raw, query),
+        () => [] as unknown[],
+      ),
+    ),
+  )
+
+  const seen = new Set<string>()
+  const sessions: ApiSession[] = []
+  for (const page of pages) {
+    for (const entry of page) {
+      const session = narrowSession(entry)
+      if (!session || seen.has(session.id)) continue
+      seen.add(session.id)
+      sessions.push(session)
+    }
+  }
+
+  if (pages.every((page) => page.length === 0)) {
+    throw new TransportError("Expected an array on /session", "/session")
+  }
 
   return { sessions, projects }
 }

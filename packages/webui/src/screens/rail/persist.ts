@@ -16,8 +16,16 @@
  * serait une panne fabriquée par un cache.
  */
 
+import type { SessionRange } from "./model"
+
 export type RailState = {
   scope?: string
+  /**
+   * La fenêtre temporelle choisie pour les sessions — retenue, contrairement au filtre de recherche :
+   * c'est un choix de lecture stable (« je travaille sur ce mois »), pas une requête ponctuelle. Une
+   * fenêtre oubliée à chaque rechargement obligerait à la reposer sans cesse.
+   */
+  range: SessionRange
   /** Projets ouverts par un geste explicite. */
   open: string[]
   /** Projets repliés par un geste explicite : prioritaire sur la règle « l'actif est ouvert ». */
@@ -41,7 +49,7 @@ export type RailState = {
 export const RAIL_STORAGE_KEY = "opencodev2.rail.v1"
 
 export function defaultRailState(): RailState {
-  return { scope: undefined, open: [], closed: [], archived: [], hidden: false, added: [] }
+  return { scope: undefined, range: "all", open: [], closed: [], archived: [], hidden: false, added: [] }
 }
 
 /** Lit une chaîne de stockage. Ne jette jamais. */
@@ -74,11 +82,18 @@ export function parseRailState(raw: string | null | undefined): RailState {
     ? record.added.filter((entry): entry is string => typeof entry === "string" && entry.length > 0).slice(0, 50)
     : []
 
-  return { scope, open, closed, archived, hidden, added }
+  const range = isSessionRange(record.range) ? record.range : "all"
+
+  return { scope, range, open, closed, archived, hidden, added }
+}
+
+/** Une valeur de fenêtre inconnue (version antérieure, stockage bricolé) retombe sur « tout ». */
+function isSessionRange(value: unknown): value is SessionRange {
+  return value === "all" || value === "week" || value === "fortnight" || value === "month"
 }
 
 export function serializeRailState(state: RailState): string {
-  return JSON.stringify({ scope: state.scope, open: state.open, closed: state.closed, archived: state.archived, hidden: state.hidden, added: state.added })
+  return JSON.stringify({ scope: state.scope, range: state.range, open: state.open, closed: state.closed, archived: state.archived, hidden: state.hidden, added: state.added })
 }
 
 /** Lecture du stockage local, tolérante à son absence (jsdom, navigation privée). */

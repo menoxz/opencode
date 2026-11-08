@@ -1,6 +1,6 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
-import { filterProjects, isCollapsed, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup } from "./model"
+import { filterByRange, filterProjects, isCollapsed, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup, type SessionRange } from "./model"
 import { isNavKey, nextIndex } from "./keyboard"
 import { patchRailState, readRailState } from "./persist"
 import { NavStates } from "./parts/NavStates"
@@ -68,6 +68,7 @@ export function Rail(props: {
   const now = Date.now()
   const [query, setQuery] = createSignal("")
   const [searching, setSearching] = createSignal(false)
+  const [range, setRange] = createSignal<SessionRange>(readRailState().range)
   const [openIds, setOpenIds] = createSignal<string[]>(readRailState().open)
   const [closedIds, setClosedIds] = createSignal<string[]>(readRailState().closed)
   const [expandedIds, setExpandedIds] = createSignal<string[]>([])
@@ -90,9 +91,18 @@ export function Rail(props: {
     patchRailState({ open: nextOpen, closed: nextClosed })
   }
 
+  /**
+   * La fenêtre s'applique **avant** la recherche : chercher dans cent sessions hors fenêtre pour n'en
+   * garder aucune est un travail que le filtre temporel rend inutile, et l'ordre inverse ferait
+   * apparaître une session que la fenêtre exclut (deux filtres, deux vérités différentes à l'écran).
+   */
   const filtered = () =>
     filterProjects(
-      props.groups.filter((group) => !(props.archived ?? []).includes(group.id)),
+      filterByRange(
+        props.groups.filter((group) => !(props.archived ?? []).includes(group.id)),
+        range(),
+        now,
+      ),
       query(),
     )
   const filtering = () => query().trim().length > 0
@@ -153,6 +163,11 @@ export function Rail(props: {
       onCopy={(value, label) => props.onCopy?.(value, label)}
       onScope={(path) => props.onScope?.(path)}
       onArchive={(id) => props.onArchive?.(id)}
+      range={range()}
+      onRange={(value) => {
+        setRange(value)
+        patchRailState({ range: value })
+      }}
     />
   )
 

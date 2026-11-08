@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest"
 import {
   collapsedMeta,
+  filterByRange,
   filterProjects,
   fold,
   formatAgo,
   initial,
   isCollapsed,
   moreLabel,
+  rangeStart,
   sliceSessions,
   type ProjectGroup,
 } from "./model"
@@ -178,5 +180,55 @@ describe("initial", () => {
   test("un compte vide donne un repère, pas une pastille vide", () => {
     expect(initial("")).toBe("?")
     expect(initial("   ")).toBe("?")
+  })
+})
+
+/**
+ * La fenêtre temporelle (demande du 2026-11-08). Ce qui est vérifié ici n'est pas l'arithmétique mais
+ * les deux décisions qui se voient à l'écran : une session hors fenêtre disparaît, et un dossier qui
+ * n'a plus aucune session **disparaît aussi** — sinon une ligne vide ferait croire à une base vide.
+ */
+describe("filterByRange", () => {
+  const NOW = 1_700_000_000_000
+  const DAY = 24 * 60 * 60 * 1000
+
+  const group = (id: string, ages: number[]) => ({
+    id,
+    name: id,
+    sessions: ages.map((age, index) => ({
+      id: `${id}-${index}`,
+      title: `s${index}`,
+      updatedAt: NOW - age * DAY,
+    })),
+  })
+
+  test("all time rend les groupes tels quels, sans copie", () => {
+    const groups = [group("a", [1, 400])]
+    expect(filterByRange(groups, "all", NOW)).toBe(groups)
+  })
+
+  test("la semaine écarte ce qui a plus de sept jours", () => {
+    const result = filterByRange([group("a", [1, 5, 10])], "week", NOW)
+    expect(result).toHaveLength(1)
+    expect(result[0].sessions.map((session) => session.id)).toEqual(["a-0", "a-1"])
+  })
+
+  test("deux semaines garde le dixième jour, le mois l'écarte", () => {
+    expect(filterByRange([group("a", [10])], "fortnight", NOW)).toHaveLength(1)
+    expect(filterByRange([group("a", [40])], "month", NOW)).toHaveLength(0)
+  })
+
+  test("un dossier dont toutes les sessions sortent disparaît de la liste", () => {
+    const result = filterByRange([group("a", [3]), group("b", [90])], "week", NOW)
+    expect(result.map((entry) => entry.id)).toEqual(["a"])
+  })
+
+  test("la borne est inclusive : une session pile à la limite reste", () => {
+    expect(filterByRange([group("a", [7])], "week", NOW)).toHaveLength(1)
+  })
+
+  test("rangeStart donne 0 pour all time", () => {
+    expect(rangeStart("all", NOW)).toBe(0)
+    expect(rangeStart("week", NOW)).toBe(NOW - 7 * DAY)
   })
 })

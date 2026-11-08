@@ -34,6 +34,63 @@ export type ProjectGroup = {
 /** Nombre de sessions montrées avant le résumé. */
 export const VISIBLE_SESSIONS = 3
 
+/**
+ * La fenêtre temporelle du rail — choisie sur la ligne d'un dossier, appliquée à **toutes** les
+ * sessions affichées (demande du 2026-11-08).
+ *
+ * Pourquoi un choix explicite et non une règle automatique : la base contient des sessions de plusieurs
+ * mois, et couper à une date fixe cacherait du travail récent sur un dossier ancien. L'utilisateur sait
+ * ce qu'il cherche ; le rail ne fait que lui donner la fenêtre.
+ */
+export type SessionRange = "all" | "week" | "fortnight" | "month"
+
+/** Les options du menu, dans l'ordre du plus large au plus étroit. */
+export const SESSION_RANGES: readonly { value: SessionRange; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "week", label: "Past week" },
+  { value: "fortnight", label: "Past two weeks" },
+  { value: "month", label: "Past month" },
+]
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Le début de la fenêtre, en ms. `all` rend 0 : tout est plus récent que l'époque. */
+export function rangeStart(range: SessionRange, now: number): number {
+  switch (range) {
+    case "week":
+      return now - 7 * DAY_MS
+    case "fortnight":
+      return now - 14 * DAY_MS
+    case "month":
+      return now - 30 * DAY_MS
+    default:
+      return 0
+  }
+}
+
+/**
+ * Garde les sessions dont la dernière activité tombe dans la fenêtre, puis **retire les dossiers qui
+ * n'en ont plus aucune** : une ligne de dossier vide après filtrage laisserait croire que le dossier
+ * est vide alors qu'il est seulement hors fenêtre. C'est le filtre qui a vidé, pas la base.
+ *
+ * `all` rend les groupes tels quels — pas de copie inutile, et l'identité est préservée pour les
+ * comparaisons de rendu.
+ */
+export function filterByRange(
+  groups: ProjectGroup[],
+  range: SessionRange,
+  now: number,
+): ProjectGroup[] {
+  if (range === "all") return groups
+  const start = rangeStart(range, now)
+  return groups
+    .map((group) => ({
+      ...group,
+      sessions: group.sessions.filter((session) => session.updatedAt >= start),
+    }))
+    .filter((group) => group.sessions.length > 0)
+}
+
 /** Minuscules sans diacritiques : « Dépenses » → « depenses ». */
 export function fold(value: string): string {
   return value

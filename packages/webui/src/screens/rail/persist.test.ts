@@ -22,6 +22,7 @@ describe("parseRailState", () => {
   test("lit les trois champs", () => {
     expect(parseRailState('{"scope":"C:/jeanluc","open":["p1","p2"],"hidden":true}')).toEqual({
       scope: "C:/jeanluc",
+      range: "all",
       open: ["p1", "p2"],
       closed: [],
       archived: [],
@@ -58,7 +59,7 @@ describe("parseRailState", () => {
 
 describe("serializeRailState", () => {
   test("aller-retour stable", () => {
-    const state = { scope: "C:/x", open: ["p1"], closed: ["p2"], archived: ["c:/jeanluc/boutik"], added: ["C:/jeanluc/neuf"], hidden: false }
+    const state = { scope: "C:/x", range: "week" as const, open: ["p1"], closed: ["p2"], archived: ["c:/jeanluc/boutik"], added: ["C:/jeanluc/neuf"], hidden: false }
     expect(parseRailState(serializeRailState(state))).toEqual(state)
   })
 
