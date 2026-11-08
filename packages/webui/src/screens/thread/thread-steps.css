@@ -13,7 +13,10 @@
    rangée avec son propre retrait interne, donc un `gap` ajoutait un blanc entre des lignes qui forment
    une suite continue. Le seul espacement conservé est celui du bloc de raisonnement, qui ouvre un
    paragraphe et non une ligne. */
-.turn-steps {
+/* La séquence d'un tour : raisonnements, étapes d'outils et textes dans l'ordre du serveur. Pas de
+   `gap` : chaque ligne porte déjà sa hauteur de rangée, et un espacement de conteneur s'ajouterait au
+   leur (c'est ce qui donnait un rythme irrégulier avant le 2026-11-07). */
+.turn-flow {
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -233,49 +236,9 @@
   margin-left: auto;
 }
 
-/* Le nombre d'appels au modèle. Il prend la place de la marge automatique quand il existe : la taille
-   reste collée à droite, et le compteur se lit juste avant elle, près de ce qu'il annonce. */
-.turn-reasoning-calls {
-  flex: 0 0 auto;
-  color: var(--text-2);
-  font-size: var(--fs-meta);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* ---- les blocs de raisonnement, un par appel au modèle (2026-11-08) ----
-   Chaque bloc a son en-tête (rang, durée, taille) puis son texte. Le filet de gauche dit qu'ils
-   appartiennent au même tour ; le retrait les distingue du premier niveau. Padding déclaré partout. */
-.turn-reasoning-blocks {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3) var(--space-3);
-}
-
-.turn-reasoning-block {
-  padding: 0;
-  border-left: 1px solid var(--line-2);
-}
-
-.turn-reasoning-block-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0 var(--space-3);
-  color: var(--text-3);
-  font-size: var(--fs-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Le rang se lit comme un repère de séquence, pas comme une donnée : largeur fixe pour que les durées
-   s'alignent d'un bloc à l'autre. */
-.turn-reasoning-index {
-  flex: 0 0 auto;
-  min-width: var(--space-5);
-  color: var(--text-2);
-}
+/* ---- les blocs de raisonnement ----
+   Une ligne par appel au modèle : c'est le `<details>` ci-dessus qui la porte, avec son texte monté
+   seulement au dépliage. Il n'y a donc plus de conteneur multi-blocs à styler. */
 
 .turn-reasoning-body {
   margin: 0;

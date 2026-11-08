@@ -9,6 +9,14 @@ import type { StreamMessage } from "./stream"
 
 const text = (id: string, value: string) => ({ kind: "text" as const, id, text: value })
 
+const reasoning = (id: string, value: string, start?: number, end?: number) => ({
+  kind: "reasoning" as const,
+  id,
+  text: value,
+  startedAt: start,
+  endedAt: end,
+})
+
 const step = (id: string, state: "pending" | "running" | "executed" | "failed", start = 1000, end?: number) => ({
   kind: "step" as const,
   id,
@@ -31,15 +39,24 @@ describe("threadTurns", () => {
   test("un message utilisateur devient un tour, sans étape", () => {
     const turns = threadTurns([message("m1", "user", [text("p1", "Bonjour")], 5)], 0)
     expect(turns).toHaveLength(1)
-    expect(turns[0]).toMatchObject({ id: "m1", role: "user", text: "Bonjour", steps: [], at: 5, streaming: false })
+    expect(turns[0]).toMatchObject({
+      id: "m1",
+      role: "user",
+      text: "Bonjour",
+      // Un tour utilisateur porte aussi sa séquence : une entrée texte, et rien d'autre. Le rendu
+      // passe par `text` (TurnUser), mais la projection reste uniforme.
+      entries: [{ kind: "text", text: "Bonjour" }],
+      at: 5,
+      streaming: false,
+    })
   })
 
   test("un tour sans texte mais avec une étape est conservé : une action a eu lieu", () => {
     const turns = threadTurns([message("m1", "assistant", [step("s1", "executed", 1000, 1400)])], 0)
     expect(turns).toHaveLength(1)
     expect(turns[0].text).toBe("")
-    expect(turns[0].steps).toHaveLength(1)
-    expect(turns[0].steps[0].elapsedMs).toBe(400)
+    expect(turns[0].entries).toHaveLength(1)
+    expect(turns[0].entries[0]).toMatchObject({ kind: "step", step: { elapsedMs: 400 } })
   })
 
   test("un tour sans texte ni étape disparaît : il n'informe de rien", () => {
@@ -50,7 +67,23 @@ describe("threadTurns", () => {
     // `now` est passé : une projection qui lit l'horloge ne se teste pas.
     const turns = threadTurns([message("m1", "assistant", [step("s1", "running", 1000)])], 2500)
     expect(turns[0].streaming).toBe(true)
-    expect(turns[0].steps[0].elapsedMs).toBe(1500)
+    expect(turns[0].entries[0]).toMatchObject({ kind: "step", step: { elapsedMs: 1500 } })
+  })
+
+  test("la séquence garde l'ordre du serveur, un raisonnement par appel", () => {
+    // Le cœur de la distinction message / step (2026-11-08) : raisonnement, outil, raisonnement, texte.
+    const turns = threadTurns(
+      [
+        message("m1", "assistant", [
+          reasoning("r1", "je regarde"),
+          step("s1", "executed", 1000, 1100),
+          reasoning("r2", "je conclus"),
+          text("p1", "Voilà."),
+        ]),
+      ],
+      2000,
+    )
+    expect(turns[0].entries.map((entry) => entry.kind)).toEqual(["reasoning", "step", "reasoning", "text"])
   })
 
   test("les textes d'un même tour sont joints, sans perdre l'ordre", () => {

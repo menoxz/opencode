@@ -20,25 +20,31 @@ export type ThreadTurn = {
   id: string
   role: "user" | "assistant"
   text: string
-  steps: StepView[]
   /**
-   * Les raisonnements du tour, **un par appel au modèle**, dans l'ordre où le serveur les a produits.
+   * La séquence réelle du tour : chaque partie du message, **dans l'ordre où le modèle l'a produite**.
    *
-   * Avant, ils étaient **concaténés** en une seule chaîne : la projection faisait un `join` de toutes
-   * les parties `reasoning` du message. Mesure du 2026-11-08 sur une session réelle de 686 messages :
-   * 3 079 parties `reasoning` pour 465 messages d'assistant — 6,6 appels par message — et le fil ne
-   * rendait qu'un bloc de raisonnement par message, soit 460 sur 3 079. Les cinq sixièmes des
-   * raisonnements n'existaient pas à l'écran.
+   * C'est la distinction demandée le 2026-11-08 entre un **message** et un **step**. Un message
+   * d'assistant n'est pas un appel au modèle : c'est une suite d'appels, chacun produisant son
+   * raisonnement, ses outils, parfois du texte. Le rendu précédent groupait tous les steps, puis le
+   * texte, puis un raisonnement agrégé — trois blocs qui ne disaient plus dans quel ordre les choses
+   * s'étaient passées. Une seule liste ordonnée rétablit la trajectoire : réfléchir → agir → lire →
+   * réfléchir.
    *
-   * La liste est conservée entière ; c'est le rendu qui décide de plier (voir `ReasoningLine`), pas la
-   * projection qui décide de jeter.
+   * Le volume est réel (3 079 raisonnements et 3 952 étapes sur une session mesurée) : c'est le rendu
+   * qui tient la densité, en n'affichant qu'une ligne par entrée au repos.
    */
-  reasonings: ReasoningBlock[]
+  entries: TurnEntry[]
   /** Horodatage de création, en ms ; 0 si le serveur ne le donne pas. */
   at: number
   /** Une étape tourne encore dans ce tour : le rendu peut dire « en cours ». */
   streaming: boolean
 }
+
+/** Une chose qui s'est passée dans un tour, dans l'ordre du serveur. */
+export type TurnEntry =
+  | { kind: "reasoning"; block: ReasoningBlock }
+  | { kind: "step"; step: StepView }
+  | { kind: "text"; text: string }
 
 /** Un appel au modèle et son brouillon. */
 export type ReasoningBlock = {
@@ -80,47 +86,59 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
       part.kind === "text" && !part.synthetic && !part.ignored ? [part.text.trim()] : [],
     )
     const text = texts.filter((value) => value.length > 0).join("\n\n")
-    const steps = message.parts.flatMap((part) =>
-      part.kind === "step" ? [{ ...part, elapsedMs: elapsed(part, now) }] : [],
-    )
-    // Le raisonnement est **mesuré**, pas seulement compté : le serveur borne chaque bloc
-    // (`part.time.start` / `end`, mesuré le 2026-11-07), et un bloc sans `end` est en cours. C'est ce
-    // qui permet à la ligne de dire « thinking » puis « thought · 4,3 s » plutôt qu'un nombre de
-    // caractères, qui ne dit ni combien de temps l'agent a cherché, ni s'il cherche encore.
-    //
-    // Un bloc par partie, jamais un `join` : chaque appel au modèle produit le sien, et les fondre en
-    // une chaîne faisait disparaître les cinq sixièmes des raisonnements d'une session réelle (mesuré
-    // le 2026-11-08 : 3 079 parties, 460 blocs rendus).
-    const reasonings: ReasoningBlock[] = message.parts.flatMap((part) => {
-      if (part.kind !== "reasoning") return []
-      const value = part.text.trim()
-      if (value.length === 0) return []
-      return [
-        {
-          id: part.id,
-          text: value,
-          ms:
-            part.startedAt === undefined
-              ? undefined
-              : Math.max(0, (part.endedAt ?? now) - part.startedAt),
-          streaming: part.startedAt !== undefined && part.endedAt === undefined,
-        },
-      ]
-    })
 
-    // Un tour qui ne contient **que** du raisonnement doit apparaître : c'est le moment où l'agent
-    // réfléchit avant d'agir, et le supprimer rendait invisible le début de chaque appel d'outil
-    // (constaté le 2026-11-07 en écrivant la ligne de raisonnement — le tour valait `undefined`).
-    if (!text && reasonings.length === 0 && steps.length === 0) continue
+    /**
+     * La séquence, dans l'ordre du serveur. Un seul parcours : c'est ce qui garantit que l'ordre
+     * affiché est celui qui s'est produit, et non celui de trois listes recomposées à la fin.
+     *
+     * Le raisonnement est **mesuré**, pas seulement compté : le serveur borne chaque bloc
+     * (`part.time.start` / `end`) et un bloc sans `end` est en cours. Chaque partie produit son
+     * propre bloc — jamais un `join`, qui faisait disparaître les cinq sixièmes des raisonnements
+     * d'une session réelle (mesuré le 2026-11-08 : 3 079 parties, 460 blocs rendus).
+     */
+    const entries: TurnEntry[] = []
+    for (const part of message.parts) {
+      if (part.kind === "step") {
+        entries.push({ kind: "step", step: { ...part, elapsedMs: elapsed(part, now) } })
+        continue
+      }
+      if (part.kind === "reasoning") {
+        const value = part.text.trim()
+        if (value.length === 0) continue
+        entries.push({
+          kind: "reasoning",
+          block: {
+            id: part.id,
+            text: value,
+            ms:
+              part.startedAt === undefined
+                ? undefined
+                : Math.max(0, (part.endedAt ?? now) - part.startedAt),
+            streaming: part.startedAt !== undefined && part.endedAt === undefined,
+          },
+        })
+        continue
+      }
+      if (part.kind === "text" && !part.synthetic && !part.ignored) {
+        const value = part.text.trim()
+        if (value.length > 0) entries.push({ kind: "text", text: value })
+      }
+    }
+
+    // Un tour vide n'informe de rien ; un tour qui ne porte que du raisonnement, si — c'est le moment
+    // où l'agent réfléchit avant d'agir.
+    if (entries.length === 0) continue
 
     out.push({
       id: message.id,
       role: message.role,
       text,
-      steps,
-      reasonings,
+      entries,
       at: message.created ?? 0,
-      streaming: steps.some((step) => step.state === "running" || step.state === "pending"),
+      streaming: entries.some(
+        (entry) =>
+          entry.kind === "step" && (entry.step.state === "running" || entry.step.state === "pending"),
+      ),
     })
   }
 
@@ -158,14 +176,19 @@ function sameTurn(a: ThreadTurn, b: ThreadTurn): boolean {
     a.text === b.text &&
     a.at === b.at &&
     a.streaming === b.streaming &&
-    a.reasonings.length === b.reasonings.length &&
-    a.reasonings.every((block, index) => sameReasoning(block, b.reasonings[index])) &&
-    a.steps.length === b.steps.length &&
-    a.steps.every((step, index) => sameStep(step, b.steps[index]))
+    a.entries.length === b.entries.length &&
+    a.entries.every((entry, index) => sameEntry(entry, b.entries[index]))
   )
 }
 
-/** L'égalité porte sur le texte **et** sur l'état : un bloc qui finit de s'écrire doit re-rendre. */
+/** L'égalité porte sur le contenu **et** sur l'état : une entrée qui finit doit re-rendre. */
+function sameEntry(a: TurnEntry, b: TurnEntry): boolean {
+  if (a.kind === "reasoning" && b.kind === "reasoning") return sameReasoning(a.block, b.block)
+  if (a.kind === "step" && b.kind === "step") return sameStep(a.step, b.step)
+  if (a.kind === "text" && b.kind === "text") return a.text === b.text
+  return false
+}
+
 function sameReasoning(a: ReasoningBlock, b: ReasoningBlock): boolean {
   return a.id === b.id && a.text === b.text && a.ms === b.ms && a.streaming === b.streaming
 }

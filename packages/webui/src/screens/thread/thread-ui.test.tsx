@@ -297,11 +297,12 @@ describe("Turn — les états d'exécution", () => {
       ],
       9000,
     )
-    // Deux appels au modèle : deux blocs distincts, jamais une chaîne jointe (mesure du 2026-11-08 :
-    // 3 079 parties pour 460 blocs rendus, les cinq sixièmes disparaissaient dans le `join`).
-    expect(turn?.reasonings.map((block) => block.text)).toEqual(["premier", "second"])
-    expect(turn?.reasonings.map((block) => block.ms)).toEqual([1000, 1500])
-    expect(turn?.reasonings.every((block) => block.streaming === false)).toBe(true)
+    // Deux appels au modèle : deux entrées distinctes dans la séquence, jamais une chaîne jointe
+    // (mesure du 2026-11-08 : 3 079 parties pour 460 blocs rendus, les cinq sixièmes disparaissaient).
+    const blocks = (turn?.entries ?? []).flatMap((entry) => (entry.kind === "reasoning" ? [entry.block] : []))
+    expect(blocks.map((block) => block.text)).toEqual(["premier", "second"])
+    expect(blocks.map((block) => block.ms)).toEqual([1000, 1500])
+    expect(blocks.every((block) => block.streaming === false)).toBe(true)
   })
 
   test("le raisonnement est replié et n'occupe qu'une ligne au repos", async () => {
