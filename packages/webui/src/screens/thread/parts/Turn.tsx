@@ -1,7 +1,7 @@
 import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js"
 import type { ThreadTurn, TurnEntry } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
-import { runningPreview } from "../model"
+import { runningPreview, turnLabel } from "../model"
 import { ReasoningLine } from "./ReasoningLine"
 import { StepLine } from "./StepLine"
 import { TurnText } from "./TurnText"
@@ -50,6 +50,10 @@ export function Turn(props: { turn: ThreadTurn }) {
    */
   const running = () => runningPreview(props.turn.entries)
 
+  /** Ce que le tour a **fait**, pour un tour terminé — voir `turnLabel` et sa mesure (44 libellés
+   *  distincts pour 487 tours avant ce changement). */
+  const label = () => turnLabel(props.turn.entries)
+
   /**
    * Le pli est **paresseux** : un `<details>` fermé garde son contenu dans le DOM. Sans ce signal,
    * replier visuellement 8 200 lignes n'en retirait aucune, et le gain d'allègement aurait été nul
@@ -81,16 +85,22 @@ export function Turn(props: { turn: ThreadTurn }) {
           <summary class="turn-trace-head">
             {/* `list` et non `plus` (demande du 2026-11-08) : un « + » annonce « il y a autre chose »,
                 sans dire quoi. La trajectoire est une **suite** d'appels et d'outils — le pictogramme
-                de liste le dit, et le libellé à côté (« 8 calls · 14 steps ») le confirme. */}
+                de liste le dit, et le nom à côté le confirme. */}
             <Icon name="list" size={16} />
+            {/* Le nom d'un tour **terminé** : ce qu'il a fait, dérivé de ses étapes (`turnLabel`).
+                Pendant l'exécution, c'est l'outil en cours qui parle — un résumé de ce qui n'est pas
+                fini serait un mensonge sur l'état, et changerait à chaque appel. */}
+            <Show when={props.turn.streaming ? undefined : label()}>
+              {(name) => <span class="turn-trace-name">{name()}</span>}
+            </Show>
+            <Show when={running()}>
+              <span class="turn-trace-running">{running()}</span>
+            </Show>
             <span class="turn-trace-count">
               <Show when={calls() > 0}>{calls()} {calls() === 1 ? "call" : "calls"}</Show>
               <Show when={calls() > 0 && steps() > 0}> · </Show>
               <Show when={steps() > 0}>{steps()} {steps() === 1 ? "step" : "steps"}</Show>
             </span>
-            <Show when={running()}>
-              <span class="turn-trace-running">{running()}</span>
-            </Show>
           </summary>
           <Show when={open()}>
             <div class="turn-flow">

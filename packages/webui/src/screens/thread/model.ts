@@ -153,3 +153,63 @@ export function runningPreview(entries: readonly TurnEntry[]): string | undefine
   if (!step) return undefined
   return `${toolVerb(step.tool)} ${stepObject(step)}`.trim()
 }
+
+/**
+ * Le **nom** d'un tour terminé — ce qu'il a fait, en clair (demande du 2026-11-08).
+ *
+ * Le compteur seul ne distinguait rien : mesuré sur une session réelle, 487 en-têtes de trajectoire ne
+ * portaient que **44 libellés distincts**, et « 8 calls · 8 steps » couvrait à lui seul 101 tours.
+ * Un volume n'est pas un contenu ; trois tours sans rien de commun affichaient la même ligne.
+ *
+ * Le nom est **dérivé**, jamais inventé : il ne coûte aucun appel, il ne peut pas arriver en retard,
+ * et le même travail reçoit toujours le même mot. Deux composants :
+ *
+ * 1. **les verbes dominants** (trois au plus), du plus fréquent au moins fréquent, à égalité dans
+ *    l'ordre d'apparition — c'est la nature du travail ;
+ * 2. **la cible** : l'objet du dernier `edit`/`write`, c'est-à-dire ce que le tour a laissé derrière
+ *    lui. Le dernier, pas le premier : c'est le fichier final qui résume le résultat.
+ *
+ * Il ne **juge** jamais : « runs tests », pas « vérifie proprement ». Un adjectif ne se dérive pas,
+ * donc il mentirait à la première séquence inhabituelle. Un tour sans étape (réponse pure) n'a pas de
+ * nom, et l'en-tête n'existe alors pas du tout (voir `Turn`).
+ */
+export function turnLabel(entries: readonly TurnEntry[]): string | undefined {
+  const steps = entries.flatMap((entry) => (entry.kind === "step" ? [entry.step] : []))
+  if (steps.length === 0) return undefined
+
+  const counts = new Map<string, number>()
+  const order: string[] = []
+  let target: string | undefined
+  for (const step of steps) {
+    const verb = toolVerb(step.tool)
+    if (!counts.has(verb)) order.push(verb)
+    counts.set(verb, (counts.get(verb) ?? 0) + 1)
+    if (verb === "edits" || verb === "writes" || verb === "patches") {
+      const object = stepObject(step).trim()
+      if (object.length > 0) target = object
+    }
+  }
+
+  const verbs = order
+    .slice()
+    .sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || order.indexOf(a) - order.indexOf(b))
+    .slice(0, 3)
+
+  const name = verbs.join(", ")
+  if (!target) return name
+  const short = shortTarget(target)
+  return `${name} — ${short}`
+}
+
+/**
+ * La cible d'un nom est **le fichier**, pas son chemin. Mesuré sur une session réelle : sans ce
+ * nettoyage, les noms sortaient en `runs, edits — packages\webui\src\screens\thread\threa…` — un
+ * chemin tronqué au milieu, qui coûte plus de place qu'il n'apprend et ne se lit pas d'un regard
+ * (relevé du 2026-11-08). Un nom sert à reconnaître un tour, pas à situer un fichier sur le disque.
+ */
+function shortTarget(target: string): string {
+  const parts = target.split(/[\\/]/)
+  const base = parts[parts.length - 1]?.trim() ?? ""
+  const value = base.length > 0 ? base : target.trim()
+  return value.length > 40 ? `${value.slice(0, 39)}…` : value
+}

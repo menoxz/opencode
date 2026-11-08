@@ -99,9 +99,28 @@
   background: var(--wash-2);
 }
 
+/* Le compteur **recule** à droite : il dit le volume, pas le contenu. Il était à gauche, et c'était
+   la première chose lue sur un tour — or c'est la donnée la moins utile des deux (demande du
+   2026-11-08). Le nom prend la place de gauche. */
 .turn-trace-count {
   flex: 0 0 auto;
+  order: 1;
+  margin-left: auto;
+  color: var(--text-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Le nom du tour terminé, à gauche : ce qu'il a fait, en clair (« reads, edits — thread.css »).
+   Tronqué plutôt que poussé à la ligne : un en-tête qui gagne une ligne ferait sauter le fil sous le
+   curseur, et la fin du nom est la partie la moins discriminante. */
+.turn-trace-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* L'outil en cours, à droite du compteur et sur la même ligne (demande du 2026-11-08). Il est **tronqué**

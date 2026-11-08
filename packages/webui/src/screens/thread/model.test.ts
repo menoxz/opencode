@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import type { TurnEntry } from "../../domain/thread"
-import { hasInternalWord, runningPreview, runningStep, threadCopy } from "./model"
+import { hasInternalWord, runningPreview, runningStep, threadCopy, turnLabel } from "./model"
 
 /**
  * La copie du fil est une règle vérifiable : aucun mot du harnais ne doit atteindre l'écran. C'est le
@@ -77,5 +77,75 @@ describe("runningPreview", () => {
       block: { id: "r1", text: "je réfléchis", streaming: false },
     }
     expect(runningPreview([reasoning])).toBeUndefined()
+  })
+})
+
+/**
+ * Le **nom** d'un tour terminé (demande du 2026-11-08).
+ *
+ * La règle que ces tests tiennent : le nom est **dérivé** des étapes, donc il ne peut pas contredire
+ * ce que la trace contient. Ce qui est vérifié n'est donc pas un style, c'est la fidélité — pas de
+ * verbe qui n'a pas eu lieu, pas d'adjectif, et une cible qui est bien le dernier fichier écrit.
+ */
+describe("turnLabel", () => {
+  const step = (tool: string, title = "", state: "executed" | "failed" = "executed"): TurnEntry => ({
+    kind: "step",
+    step: { kind: "step", id: `${tool}-${title}`, callID: `${tool}-${title}`, tool, state, title },
+  })
+
+  test("aucune étape : aucun nom", () => {
+    const reasoning: TurnEntry = {
+      kind: "reasoning",
+      block: { id: "r1", text: "je réfléchis", streaming: false },
+    }
+    expect(turnLabel([reasoning])).toBeUndefined()
+    expect(turnLabel([])).toBeUndefined()
+  })
+
+  test("les verbes dominants sortent dans l'ordre de fréquence", () => {
+    const entries = [step("read", "a.ts"), step("read", "b.ts"), step("edit", "c.ts")]
+    expect(turnLabel(entries)).toBe("reads, edits — c.ts")
+  })
+
+  test("trois verbes au plus : au-delà, le nom deviendrait une liste", () => {
+    const entries = [step("read", "a"), step("grep", "b"), step("bash", "ls"), step("skill", "s"), step("webfetch", "u")]
+    const label = turnLabel(entries) ?? ""
+    expect(label.split(",").length).toBeLessThanOrEqual(3)
+  })
+
+  test("la cible est le DERNIER fichier écrit, pas le premier", () => {
+    const entries = [step("edit", "premier.ts"), step("edit", "dernier.ts")]
+    expect(turnLabel(entries)).toBe("edits — dernier.ts")
+  })
+
+  /**
+   * Mesuré avant correction : `runs, edits — packages\webui\src\screens\thread\threa…`. Un chemin
+   * tronqué au milieu ne se lit pas d'un regard et prend la place du nom.
+   */
+  test("la cible est le nom du fichier, jamais son chemin", () => {
+    expect(turnLabel([step("edit", "packages/webui/src/thread.css")])).toBe("edits — thread.css")
+    expect(turnLabel([step("write", "packages\\webui\\src\\shell\\shell.css")])).toBe("writes — shell.css")
+  })
+
+  test("sans écriture, le nom reste la nature du travail", () => {
+    // À égalité de fréquence, l'ordre d'apparition tranche : c'est l'ordre réel du travail.
+    expect(turnLabel([step("read", "a.ts"), step("grep", "SessionPrompt")])).toBe("reads, searches")
+  })
+
+  test("un nom ne juge pas : aucun adjectif, aucun mot interne", () => {
+    const entries = [step("bash", "npm test"), step("edit", "thread.css")]
+    const label = turnLabel(entries) ?? ""
+    expect(hasInternalWord(label)).toBe(false)
+    // Les verbes sont des faits (« runs », « edits »), jamais une appréciation.
+    for (const judged of ["clean", "properly", "failed", "success", "done"]) {
+      expect(label.toLowerCase()).not.toContain(judged)
+    }
+  })
+
+  test("une cible très longue est bornée", () => {
+    const long = "a".repeat(120)
+    const label = turnLabel([step("edit", long)]) ?? ""
+    expect(label.endsWith("…")).toBe(true)
+    expect(label.length).toBeLessThanOrEqual(60)
   })
 })
