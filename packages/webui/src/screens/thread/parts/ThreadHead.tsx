@@ -56,9 +56,13 @@ export function ThreadHead(props: {
             class="thread-agent-toggle"
             classList={{ "is-open": props.agents?.open }}
             aria-expanded={props.agents?.open}
+            aria-label={`Sub-agents (${props.agents?.count})`}
             onClick={() => props.agents?.onToggle()}
           >
             <span class="thread-agent-dot" aria-hidden="true" />
+            {/* Le **mot** est ce qui rend l'entrée trouvable : un point et un nombre ne disent pas où ils
+                mènent (relevé du 2026-11-08). Le compte reste : il mesure l'activité d'un coup d'œil. */}
+            <span class="thread-agent-label">Sub-agents</span>
             <span class="thread-agent-count">{props.agents?.count}</span>
           </button>
         </Tooltip>

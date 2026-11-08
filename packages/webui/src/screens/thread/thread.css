@@ -1187,24 +1187,29 @@
 }
 
 /* --- Sous-agents : bouton de navigation + panneau lateral ---------------------------------------
-   Correction du 2026-11-08 apres un premier placement rejete. Le bouton vit dans l en-tete (barre de
-   navigation, a cote du goal) ; le panneau est lateral et reserver sa largeur par un padding sur
-   .thread : le fil se retrecit au lieu d etre rogne, et le compositeur reste entier. */
+   Refonte du 2026-11-08 apres trois critiques justes : le bouton n etait qu un nombre (illisible),
+   la hierarchie etait invisible (9 px d ecart), et le panneau ne suivait pas les codes du rail.
+   Reference mesuree : .app-rail — lignes de 40 px (--row-h), police 14 px (--fs-base), rayon
+   8 px, surface --bg-rail (#101011). Le panneau reprend ces quatre valeurs, plus le rythme de
+   padding 12/8 px du rail. Un composant qui invente son echelle ne se lit pas comme le reste. */
 
 .thread.is-agents-open {
   padding-right: var(--agents-width);
 }
 
+/* Bouton de la barre de navigation : un **libelle**, pas seulement un compte. Un point suivi de « 27 »
+   ne dit pas ou il mene ; le mot « Sub-agents » le dit, et le compte reste la mesure. */
 .thread-agent-toggle {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+  gap: var(--space-2);
+  min-height: var(--space-7);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
   background: none;
   color: var(--text-3);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-note);
   cursor: pointer;
 }
 
@@ -1225,6 +1230,11 @@
   background: var(--ok);
 }
 
+.thread-agent-count {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
 .agents-panel {
   position: fixed;
   top: 0;
@@ -1234,7 +1244,7 @@
   display: flex;
   flex-direction: column;
   width: var(--agents-width);
-  background: var(--wash-1);
+  background: var(--bg-rail);
   border-left: 1px solid var(--line-1);
 }
 
@@ -1244,6 +1254,7 @@
   bottom: 0;
   left: 0;
   width: var(--space-1);
+  padding: 0;
   cursor: col-resize;
 }
 
@@ -1251,18 +1262,21 @@
   background: var(--wash-3);
 }
 
+/* Meme hauteur de bandeau qu une ligne du rail : le titre n est pas un sous-titre de liste. */
 .agents-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  min-height: var(--row-h);
+  padding: 0 var(--space-3);
   border-bottom: 1px solid var(--line-1);
 }
 
 .agents-title {
   flex: 1 1 auto;
   color: var(--text-1);
-  font-size: var(--fs-note);
+  font-size: var(--fs-base);
 }
 
 .agents-total {
@@ -1278,7 +1292,7 @@
 
 .agents-close,
 .agents-back {
-  padding: var(--space-1) var(--space-2);
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
   background: none;
@@ -1303,10 +1317,15 @@
   margin: 0;
   padding: var(--space-2) 0;
   color: var(--text-3);
-  font-size: var(--fs-meta);
+  font-size: var(--fs-note);
 }
 
-/* L arbre imbrique : chaque niveau ajoute un filet vertical et une indentation, rien de plus. */
+/* --- L arbre -----------------------------------------------------------------------------------
+   Profondeur lisible par trois moyens cumules, parce qu un seul ne suffit pas a 360 px de large :
+   indentation reelle (12 px de marge + 8 px de padding = 20 px par niveau), filet vertical continu
+   (--line-2, deux fois plus marque que --line-1), et connecteur horizontal au milieu de la ligne.
+   Le |_ est ce qui fait lire « enfant de », l indentation seule se lit comme un aléa. */
+
 .agents-list {
   margin: 0;
   padding: 0;
@@ -1314,32 +1333,47 @@
 }
 
 .agents-list .agents-list {
-  margin-left: var(--space-2);
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--line-1);
+  margin-left: var(--space-4);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--line-2);
 }
 
 .agent-node {
+  position: relative;
   padding: 0;
 }
 
+.agents-list .agents-list > .agent-node::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--row-h) / 2);
+  left: calc(var(--space-3) * -1);
+  width: var(--space-2);
+  border-top: 1px solid var(--line-2);
+}
+
+/* Meme hauteur, meme rayon, meme police qu une ligne du rail : un agent se lit comme une session. */
 .agent-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
   width: 100%;
-  padding: var(--space-1) var(--space-2);
+  min-height: var(--row-h);
+  /* 8 px, comme une ligne du rail (`.ui-row-main` mesure `0px 8px`) : c'est le retrait qui aligne le
+     texte de l'agent sur celui d'une session, dans l'autre colonne du même écran. */
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-control);
   background: none;
-  color: inherit;
-  font-size: var(--fs-note);
+  color: var(--text-2);
+  font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
 }
 
 .agent-row:hover {
   background: var(--wash-2);
+  color: var(--text-1);
 }
 
 .agent-dot {
@@ -1363,7 +1397,6 @@
 .agent-task {
   flex: 1 1 auto;
   overflow: hidden;
-  color: var(--text-1);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
