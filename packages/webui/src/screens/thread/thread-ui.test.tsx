@@ -283,7 +283,7 @@ describe("Turn — les états d'exécution", () => {
     dispose()
   })
 
-  test("le raisonnement cumule les durées de ses blocs", () => {
+  test("le raisonnement garde un bloc par appel, avec sa propre durée", () => {
     const [turn] = threadTurns(
       [
         {
@@ -297,11 +297,14 @@ describe("Turn — les états d'exécution", () => {
       ],
       9000,
     )
-    expect(turn?.reasoningMs).toBe(2500)
-    expect(turn?.reasoningStreaming).toBe(false)
+    // Deux appels au modèle : deux blocs distincts, jamais une chaîne jointe (mesure du 2026-11-08 :
+    // 3 079 parties pour 460 blocs rendus, les cinq sixièmes disparaissaient dans le `join`).
+    expect(turn?.reasonings.map((block) => block.text)).toEqual(["premier", "second"])
+    expect(turn?.reasonings.map((block) => block.ms)).toEqual([1000, 1500])
+    expect(turn?.reasonings.every((block) => block.streaming === false)).toBe(true)
   })
 
-  test("le raisonnement est replié et n'occupe qu'une ligne au repos", () => {
+  test("le raisonnement est replié et n'occupe qu'une ligne au repos", async () => {
     const [turn] = threadTurns(
       [
         {
@@ -319,6 +322,14 @@ describe("Turn — les états d'exécution", () => {
     expect(details.querySelector(".turn-reasoning-label")?.textContent).toBe("Reasoning")
     expect(details.querySelector(".turn-reasoning-state")?.textContent).toBe("thought")
     expect(details.querySelector(".turn-reasoning-size")?.textContent).toBe("31 characters")
+    // Le contenu n'est **pas monté** tant que c'est fermé : c'est ce qui permet de garder les 3 079
+    // raisonnements d'une session réelle sans payer leur DOM au repos.
+    expect(details.querySelector(".turn-reasoning-body")).toBeNull()
+
+    details.open = true
+    details.dispatchEvent(new Event("toggle"))
+    await Promise.resolve()
+
     expect(details.querySelector(".turn-reasoning-body")?.textContent).toBe("il faut d'abord lire le fichier")
     dispose()
   })

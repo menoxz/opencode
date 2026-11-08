@@ -1,47 +1,80 @@
-import { Show } from "solid-js"
+import { For, Show, createSignal } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
 import { streamCopy } from "../model"
 
 /**
- * `ReasoningLine` — le brouillon du modèle, présenté comme **un repère d'exécution**, au même titre
+ * `ReasoningLine` — les brouillons du modèle, présentés comme **un repère d'exécution**, au même titre
  * qu'une étape d'outil.
  *
- * Avant, c'était un `<details>` nu : un filet, « Reasoning · N characters », aucun style — mesuré le
- * 2026-11-07, aucune règle `.reasoning` n'existait dans le CSS. Le raisonnement marque pourtant le
- * début de chaque appel d'outil : le rendre invisible revenait à cacher le moment où l'agent décide.
+ * **Ce qui a changé le 2026-11-08, et pourquoi.** La projection concaténait tous les raisonnements d'un
+ * message en une chaîne : un message d'assistant contient pourtant **plusieurs** appels au modèle
+ * (mesuré sur une session réelle : 3 079 parties `reasoning` pour 465 messages, 6,6 en moyenne), et le
+ * fil n'en montrait qu'un bloc — 460 blocs rendus sur 3 079. Les cinq sixièmes des raisonnements
+ * n'existaient pas à l'écran, et l'ordre réel (réfléchir → agir → réfléchir) était perdu.
  *
- * Quatre choses, et elles répondent à la demande :
- *  - **une icône propre** (`brain`), distincte des familles d'outils — on ne confond pas « il réfléchit »
- *    avec « il exécute » ;
- *  - **un état** : `thinking` tant que le bloc n'a pas de borne de fin, `thought` ensuite. La distinction
- *    est réelle, pas décorative : elle vient de `part.time.end`, que le serveur envoie (mesuré) ;
- *  - **une durée**, cumulée sur les blocs du tour — la seule mesure qui dise combien de temps l'agent a
- *    cherché avant d'agir ;
- *  - **une taille**, en caractères, pour savoir ce qu'on trouvera en dépliant.
+ * La ligne porte maintenant **tous** les blocs, mais ne les monte qu'au dépliage : le `<details>` est
+ * fermé par défaut et les enfants sont créés par un `Show`, donc le repos ne coûte rien. C'est la
+ * distinction qui rend la densité tenable : la mesure au repos, le contenu à la demande.
  *
- * Le texte reste **replié** : il double la longueur du fil et ne sert qu'à vérifier une impasse. Ce qui
- * reste au repos, c'est la mesure ; ce qu'on déplie, c'est le contenu.
+ * Ce qui reste au repos : le nombre d'appels, la durée cumulée, la taille totale. Ce qu'on déplie :
+ * chaque bloc, numéroté, avec sa propre durée.
  */
 export function ReasoningLine(props: { turn: ThreadTurn }) {
   const copy = streamCopy()
-  const running = () => props.turn.reasoningStreaming === true
+  const [open, setOpen] = createSignal(false)
+
+  const blocks = () => props.turn.reasonings
+  const running = () => blocks().some((block) => block.streaming)
+
+  /** Durée cumulée des blocs **mesurés** ; absente si le serveur n'a borné aucun bloc. */
+  const totalMs = () => {
+    const known = blocks().flatMap((block) => (block.ms === undefined ? [] : [block.ms]))
+    return known.length === 0 ? undefined : known.reduce((total, value) => total + value, 0)
+  }
+
+  const totalChars = () => blocks().reduce((total, block) => total + block.text.length, 0)
 
   return (
-    <details class="turn-reasoning" classList={{ "is-running": running() }}>
+    <details
+      class="turn-reasoning"
+      classList={{ "is-running": running() }}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary class="turn-reasoning-head">
         <Icon name="plus" size={16} />
         <span class="turn-reasoning-label">{copy.reasoningLabel}</span>
         <span class="turn-reasoning-state">
           {running() ? copy.reasoningThinking : copy.reasoningThought}
         </span>
-        <Show when={props.turn.reasoningMs !== undefined}>
-          <span class="turn-reasoning-time">{formatDuration(props.turn.reasoningMs as number)}</span>
+        <Show when={blocks().length > 1}>
+          <span class="turn-reasoning-calls">{copy.reasoningCalls(blocks().length)}</span>
         </Show>
-        <span class="turn-reasoning-size">{copy.reasoningSize(props.turn.reasoning.length)}</span>
+        <Show when={totalMs() !== undefined}>
+          <span class="turn-reasoning-time">{formatDuration(totalMs() as number)}</span>
+        </Show>
+        <span class="turn-reasoning-size">{copy.reasoningSize(totalChars())}</span>
       </summary>
-      <p class="turn-reasoning-body">{props.turn.reasoning}</p>
+
+      <Show when={open()}>
+        <div class="turn-reasoning-blocks">
+          <For each={blocks()}>
+            {(block, index) => (
+              <div class="turn-reasoning-block">
+                <p class="turn-reasoning-block-head">
+                  <span class="turn-reasoning-index">{index() + 1}</span>
+                  <Show when={block.ms !== undefined}>
+                    <span class="turn-reasoning-time">{formatDuration(block.ms as number)}</span>
+                  </Show>
+                  <span class="turn-reasoning-size">{copy.reasoningSize(block.text.length)}</span>
+                </p>
+                <p class="turn-reasoning-body">{block.text}</p>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
     </details>
   )
 }

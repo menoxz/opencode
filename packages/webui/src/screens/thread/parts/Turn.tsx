@@ -40,7 +40,7 @@ export function Turn(props: { turn: ThreadTurn }) {
         <TurnText text={props.turn.text} role="assistant" />
       </Show>
 
-      <Show when={props.turn.reasoning}>
+      <Show when={props.turn.reasonings.length > 0}>
         <ReasoningLine turn={props.turn} />
       </Show>
     </article>

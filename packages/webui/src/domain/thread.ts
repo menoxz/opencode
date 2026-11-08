@@ -22,22 +22,35 @@ export type ThreadTurn = {
   text: string
   steps: StepView[]
   /**
-   * Le raisonnement du tour, **replié**, et **agrégé** : un tour peut produire des dizaines de blocs de
-   * brouillon, et 156 lignes « Reasoning · N characters » au repos transformaient un fil de 33 tours en
-   * bruit (mesuré le 2026-11-03). Un seul bloc par tour, joints par un filet.
+   * Les raisonnements du tour, **un par appel au modèle**, dans l'ordre où le serveur les a produits.
+   *
+   * Avant, ils étaient **concaténés** en une seule chaîne : la projection faisait un `join` de toutes
+   * les parties `reasoning` du message. Mesure du 2026-11-08 sur une session réelle de 686 messages :
+   * 3 079 parties `reasoning` pour 465 messages d'assistant — 6,6 appels par message — et le fil ne
+   * rendait qu'un bloc de raisonnement par message, soit 460 sur 3 079. Les cinq sixièmes des
+   * raisonnements n'existaient pas à l'écran.
+   *
+   * La liste est conservée entière ; c'est le rendu qui décide de plier (voir `ReasoningLine`), pas la
+   * projection qui décide de jeter.
    */
-  reasoning: string
+  reasonings: ReasoningBlock[]
   /** Horodatage de création, en ms ; 0 si le serveur ne le donne pas. */
   at: number
   /** Une étape tourne encore dans ce tour : le rendu peut dire « en cours ». */
   streaming: boolean
+}
+
+/** Un appel au modèle et son brouillon. */
+export type ReasoningBlock = {
+  id: string
+  text: string
   /**
-   * Durée cumulée des blocs de raisonnement, en ms. Absente quand le serveur n'a donné aucune borne :
-   * « on ne sait pas » et « zéro » ne s'affichent pas pareil.
+   * Durée du bloc, en ms. Absente quand le serveur n'a donné aucune borne : « on ne sait pas » et
+   * « zéro » ne s'affichent pas pareil.
    */
-  reasoningMs?: number
-  /** Un bloc de raisonnement est encore en cours d'écriture. */
-  reasoningStreaming?: boolean
+  ms?: number
+  /** Ce bloc est encore en cours d'écriture. */
+  streaming: boolean
 }
 
 function elapsed(step: StepPart, now: number): number | undefined {
@@ -74,31 +87,38 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
     // (`part.time.start` / `end`, mesuré le 2026-11-07), et un bloc sans `end` est en cours. C'est ce
     // qui permet à la ligne de dire « thinking » puis « thought · 4,3 s » plutôt qu'un nombre de
     // caractères, qui ne dit ni combien de temps l'agent a cherché, ni s'il cherche encore.
-    const reasoningParts = message.parts.flatMap((part) => (part.kind === "reasoning" ? [part] : []))
-    const reasoning = reasoningParts
-      .flatMap((part) => (part.text.trim().length > 0 ? [part.text.trim()] : []))
-      .join("\n\n")
-    const reasoningMs = reasoningParts.reduce((total, part) => {
-      if (part.startedAt === undefined) return total
-      return total + Math.max(0, (part.endedAt ?? now) - part.startedAt)
-    }, 0)
-    const reasoningStreaming = reasoningParts.some(
-      (part) => part.startedAt !== undefined && part.endedAt === undefined,
-    )
+    //
+    // Un bloc par partie, jamais un `join` : chaque appel au modèle produit le sien, et les fondre en
+    // une chaîne faisait disparaître les cinq sixièmes des raisonnements d'une session réelle (mesuré
+    // le 2026-11-08 : 3 079 parties, 460 blocs rendus).
+    const reasonings: ReasoningBlock[] = message.parts.flatMap((part) => {
+      if (part.kind !== "reasoning") return []
+      const value = part.text.trim()
+      if (value.length === 0) return []
+      return [
+        {
+          id: part.id,
+          text: value,
+          ms:
+            part.startedAt === undefined
+              ? undefined
+              : Math.max(0, (part.endedAt ?? now) - part.startedAt),
+          streaming: part.startedAt !== undefined && part.endedAt === undefined,
+        },
+      ]
+    })
 
     // Un tour qui ne contient **que** du raisonnement doit apparaître : c'est le moment où l'agent
     // réfléchit avant d'agir, et le supprimer rendait invisible le début de chaque appel d'outil
     // (constaté le 2026-11-07 en écrivant la ligne de raisonnement — le tour valait `undefined`).
-    if (!text && !reasoning && steps.length === 0) continue
+    if (!text && reasonings.length === 0 && steps.length === 0) continue
 
     out.push({
       id: message.id,
       role: message.role,
       text,
       steps,
-      reasoning,
-      reasoningMs: reasoningMs > 0 ? reasoningMs : undefined,
-      reasoningStreaming,
+      reasonings,
       at: message.created ?? 0,
       streaming: steps.some((step) => step.state === "running" || step.state === "pending"),
     })
@@ -136,14 +156,18 @@ function sameTurn(a: ThreadTurn, b: ThreadTurn): boolean {
     a.id === b.id &&
     a.role === b.role &&
     a.text === b.text &&
-    a.reasoning === b.reasoning &&
-    a.reasoningMs === b.reasoningMs &&
-    a.reasoningStreaming === b.reasoningStreaming &&
     a.at === b.at &&
     a.streaming === b.streaming &&
+    a.reasonings.length === b.reasonings.length &&
+    a.reasonings.every((block, index) => sameReasoning(block, b.reasonings[index])) &&
     a.steps.length === b.steps.length &&
     a.steps.every((step, index) => sameStep(step, b.steps[index]))
   )
+}
+
+/** L'égalité porte sur le texte **et** sur l'état : un bloc qui finit de s'écrire doit re-rendre. */
+function sameReasoning(a: ReasoningBlock, b: ReasoningBlock): boolean {
+  return a.id === b.id && a.text === b.text && a.ms === b.ms && a.streaming === b.streaming
 }
 
 function sameStep(a: StepView, b: StepView): boolean {
