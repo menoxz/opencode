@@ -29,7 +29,7 @@ import { TurnUser } from "./TurnUser"
  * change donc pas l'ordre réel. Un message qui entrelacerait texte et outils verrait ses textes
  * regroupés à la fin — c'est le compromis assumé de cette vue.
  */
-export function Turn(props: { turn: ThreadTurn }) {
+export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
   // Un tour utilisateur a sa propre identite : trace d'une demande deja envoyee, en lecture, sans
   // sequence. Il delegue au lieu de multiplier les `Show` negatifs ici.
   if (props.turn.role === "user") return <TurnUser text={props.turn.text} at={props.turn.at} />
@@ -124,7 +124,7 @@ export function Turn(props: { turn: ThreadTurn }) {
           </summary>
           <Show when={open()}>
             <div class="turn-flow">
-              <For each={trace()}>{(entry) => <TraceEntry entry={entry} />}</For>
+              <For each={trace()}>{(entry) => <TraceEntry entry={entry} now={props.now} />}</For>
             </div>
           </Show>
         </details>
@@ -139,11 +139,11 @@ export function Turn(props: { turn: ThreadTurn }) {
  * Une entrée de la trajectoire. Le `Switch` sur `Match` **rétrécit** le type : c'est la seule façon
  * d'accéder à `entry.step` sans test de type répété à chaque usage.
  */
-function TraceEntry(props: { entry: TurnEntry }) {
+function TraceEntry(props: { entry: TurnEntry; now?: () => number }) {
   return (
     <Switch>
       <Match when={props.entry.kind === "step" ? props.entry : undefined}>
-        {(entry) => <StepLine step={entry().step} />}
+        {(entry) => <StepLine step={entry().step} now={props.now} />}
       </Match>
       <Match when={props.entry.kind === "reasoning" ? props.entry : undefined}>
         {(entry) => <ReasoningLine block={entry().block} />}

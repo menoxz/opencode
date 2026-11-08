@@ -70,9 +70,10 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   // Horloge des durées et suivi du bas : `runtime.ts` (le temps et le défilement, hors du composant).
   const clock = createThreadClock(state)
 
-  // `equals` garde la projection quand le contenu est identique ; sans lui, `<For>` recréait tout.
+  // Projection sans horloge (2026-11-08) : `clock()` ici changeait `elapsedMs` chaque seconde, donc
+  // `turnsEqual` → `false` et `<For>` remontait les 735 tours (clignotement). L'heure passe par `now`.
   const turns = createMemo(
-    () => threadTurns(Object.values(state().messages).length ? ordered(state()) : [], clock()),
+    () => threadTurns(Object.values(state().messages).length ? ordered(state()) : []),
     undefined,
     { equals: turnsEqual },
   )
@@ -190,7 +191,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
           <ThreadEmpty />
         </Show>
 
-        <For each={turns()}>{(turn) => <Turn turn={turn} />}</For>
+        <For each={turns()}>{(turn) => <Turn turn={turn} now={clock} />}</For>
 
         <For each={state().questions}>
           {(request) => (

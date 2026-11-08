@@ -32,12 +32,25 @@ import {
  * l'accent chromatique est réservé à l'erreur (ADR-013 §1). Le détail reste replié au repos — la sortie
  * d'un `bash` fait quarante lignes, elle est derrière un clic, et la ligne tient une hauteur de rangée.
  */
-export function StepLine(props: { step: StepView }) {
+export function StepLine(props: { step: StepView; now?: () => number }) {
   const copy = streamCopy()
   const output = () => stepOutput(props.step)
   const failure = () => stepFailure(props.step)
   const metric = () => stepMetric(props.step)
   const diff = () => stepDiff(props.step)
+  /**
+   * La durée d'une étape **en cours** s'actualise à l'horloge (demande du 2026-11-08) : une étape qui
+   * dure sans émettre d'événement affichait un temps figé, et rien ne montrait qu'elle travaillait
+   * encore. L'heure vient du parent (`now`) au lieu d'être lue ici : c'est ce qui évite de re-projeter
+   * tout le fil une fois par seconde pour un seul compteur.
+   */
+  const elapsed = () => {
+    const step = props.step
+    if (step.state === "running" && step.startedAt !== undefined && props.now) {
+      return Math.max(0, props.now() - step.startedAt)
+    }
+    return step.elapsedMs
+  }
 
   return (
     <details class="step" classList={{ [`is-${props.step.state}`]: true }}>
@@ -68,8 +81,8 @@ export function StepLine(props: { step: StepView }) {
           <span class="step-failure">{failure()}</span>
         </Show>
         <span class="step-state">{copy.stepState[props.step.state]}</span>
-        <Show when={props.step.elapsedMs !== undefined}>
-          <span class="step-time">{formatDuration(props.step.elapsedMs)}</span>
+        <Show when={elapsed() !== undefined}>
+          <span class="step-time">{formatDuration(elapsed() ?? 0)}</span>
         </Show>
       </summary>
 
