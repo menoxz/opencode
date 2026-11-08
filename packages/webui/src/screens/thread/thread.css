@@ -331,6 +331,16 @@
   max-width: var(--thread-copy);
 }
 
+/* Un prompt est un **bloc à part** dans le fil : il commence après un tour terminé et il attend sa
+   réponse. Sans cet air, il se lisait comme la dernière ligne du tour précédent — mesuré à **0 px**
+   d'écart entre deux tours, alors que le bloc a un fond et donc des bords. L'écart au-dessus (24 px)
+   est plus grand que celui du dessous (16 px) : c'est lui qui sépare deux échanges, l'autre rattache
+   la réponse à sa demande (demande du 2026-11-08). */
+.turn.is-user {
+  margin-top: var(--space-6);
+  margin-bottom: var(--space-5);
+}
+
 /* L'utilisateur se distingue par le fond et la graisse, jamais par une couleur : l'accent est réservé
    à l'erreur (ADR-013). */
 .turn.is-user .turn-text {
@@ -508,12 +518,21 @@
   overflow-wrap: anywhere;
 }
 
+/* Le rythme d'un document se lit dans l'air **au-dessus** d'un titre, pas dans une taille de police :
+   l'espace qui précède annonce une section, celui qui suit appartient à son premier paragraphe. Un
+   titre collé à ce qui le précède ne se distingue pas d'une ligne de texte en gras (demande du
+   2026-11-08). Le `gap` de `.md` (8 px) s'ajoute à cette marge. */
 .md-h {
-  margin: 0;
+  margin: var(--space-5) 0 var(--space-2);
   color: var(--md-heading);
   font-size: var(--fs-title);
   font-weight: 600;
   line-height: var(--lh-tight);
+}
+
+/* Un titre qui ouvre un message n'a rien au-dessus de lui : la marge ne ferait que décaler le bloc. */
+.md-h:first-child {
+  margin-top: 0;
 }
 
 .md-pre {
@@ -624,11 +643,14 @@
   margin-top: var(--space-1);
 }
 
+/* Une citation est **du texte retrait**, pas une barre : le filet vertical coloré faisait un trait
+   décoratif au milieu d'un paragraphe, et un trait ne dit rien qu'un retrait ne dise déjà (demande du
+   2026-11-08). Le retrait et le gris suffisent — c'est la convention d'un document imprimé. */
 .md-quote {
   margin: 0;
-  padding-left: var(--space-4);
+  padding: 0 0 0 var(--space-4);
   color: var(--text-2);
-  border-left: 1px solid var(--md-quote);
+  border-left: 0;
 }
 
 /* Un tableau se lit en colonnes, pas en prose : les filets horizontaux suffisent à suivre une ligne.
@@ -903,22 +925,35 @@
   color: var(--text-1);
   font-size: var(--fs-note);
   line-height: var(--lh-prose);
+  /* Chiffres à largeur fixe : une colonne de nombres s'aligne et se compare d'un coup d'œil
+     (demande du 2026-11-08). Sur des libellés, la variante est sans effet. */
+  font-variant-numeric: tabular-nums;
 }
 
+/* Une ligne de tableau respire : 8 px de haut et 4 px de large laissaient les lignes collées les unes
+   aux autres, au point de ne plus savoir où finissait une rangée et où commençait la suivante. Le
+   `baseline` garde les cellules d'une même rangée sur la même assise, même quand l'une passe à la ligne. */
 .md-table th,
 .md-table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line-1);
   text-align: left;
-  vertical-align: top;
+  vertical-align: baseline;
 }
 
 /* L'en-tête se distingue par sa graisse et son filet, jamais par une couleur d'accent. */
 .md-table th {
+  padding-bottom: var(--space-2);
   border-bottom-color: var(--line-2);
-  color: var(--text-2);
+  color: var(--text-1);
   font-size: var(--fs-meta);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Filet de clôture : sans lui, la dernière rangée flottait sous le tableau comme du texte libre. */
+.md-table tbody tr:last-child td {
+  border-bottom-color: var(--line-2);
 }
 
 .md-rule {
