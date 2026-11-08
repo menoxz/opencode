@@ -1,60 +1,63 @@
 import type { TurnEntry } from "./thread"
 
 /**
- * La découpe d'un tour en **sections**, dans l'ordre réel du serveur.
+ * La découpe d'un tour en **sections**, dans l'ordre de lecture voulu.
  *
- * Défaut constaté le 2026-11-08 : le fil rendait une trajectoire unique pour tout le tour, puis les
- * textes à la fin. Un tour qui écrit, appelle un outil, écrit encore, rappelle un outil, se lisait donc
- * comme « un gros bloc d'outils » suivi de « tout le texte » — l'ordre des étapes était perdu à l'écran.
+ * Le problème mesuré (2026-11-08), et il venait de l'ordre réel du flux : un tour émet
+ * `reasoning → text → tool`. Le texte arrive donc **avant** l'exécution qu'il annonce. Découper « au
+ * premier texte rencontré » séparait alors le raisonnement de l'action qu'il prépare — le défaut
+ * constaté à l'écran.
  *
- * La règle est celle d'un compte rendu : **un texte de l'agent clôt la trajectoire courante**. Les
- * entrées consécutives (`reasoning`, `step`) forment une section de trajectoire ; un `text` en forme une
- * à lui seul et ferme la précédente. Un nouveau bloc d'outils après un texte ouvre donc une nouvelle
- * trajectoire, au lieu de rejoindre celle d'avant.
+ * La règle est donc celle d'un compte rendu :
+ *  - un texte suivi de travail est un **préambule** : il s'affiche *avant* le bloc ;
+ *  - un texte sans travail après lui est une **conclusion** : il s'affiche *après* le bloc ;
+ *  - raisonnements et étapes d'outils forment **un seul** bloc continu : ils ne se coupent jamais entre
+ *    eux, et le texte ne les traverse pas.
  *
- * Un tour sans texte (raisonnement puis outils, sans conclusion) reste **une seule** trajectoire : c'est
- * la vérité de ce qu'il a fait.
+ * Chaque section de texte porte `at`, l'index de son entrée d'origine : c'est la clé d'identification.
+ * Sans elle, un texte qui change de position au fil du flux serait considéré comme neuf et remonté.
  */
 export type Section =
   | { kind: "trace"; entries: TurnEntry[] }
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; at: number }
 
 export function sections(entries: readonly TurnEntry[]): Section[] {
   const out: Section[] = []
   let trace: TurnEntry[] = []
+  // Textes rencontrés, en attente de savoir s'ils annoncent quelque chose : ils ne sont placés qu'au
+  // moment où l'on sait s'ils sont suivis de travail (préambule) ou non (conclusion).
+  let pending: Section[] = []
 
-  const flush = () => {
+  const flushTrace = () => {
     if (trace.length === 0) return
     out.push({ kind: "trace", entries: trace })
     trace = []
   }
-
-  for (const entry of entries) {
-    if (entry.kind === "text") {
-      flush()
-      out.push({ kind: "text", text: entry.text })
-      continue
-    }
-    /**
-     * **Seul un texte de l'agent clôt une section** (règle corrigée le 2026-11-08).
-     *
-     * Une version intermédiaire coupait aussi *avant* un raisonnement qui suivait un outil, au motif que
-     * ce brouillon prépare l'appel d'après. C'était une erreur de lecture du flux : le raisonnement, les
-     * outils qu'il prépare et ceux qui le suivent forment **une seule exécution**, et couper au milieu
-     * détachait le raisonnement de son travail — c'est exactement ce qui se voyait à l'écran.
-     *
-     * Donc : raisonnements et étapes s'accumulent dans la même section, dans l'ordre du serveur, et le
-     * texte brut est la seule frontière.
-     */
-    trace.push(entry)
+  const flushPending = () => {
+    if (pending.length === 0) return
+    out.push(...pending)
+    pending = []
   }
-  flush()
+
+  entries.forEach((entry, index) => {
+    if (entry.kind === "text") {
+      pending.push({ kind: "text", text: entry.text, at: index })
+      return
+    }
+    // Du travail arrive : ce qui attendait était une annonce, donc il passe au-dessus du bloc.
+    flushPending()
+    trace.push(entry)
+  })
+
+  // Fin de tour : le travail d'abord, puis ce qui reste — la conclusion se lit après.
+  flushTrace()
+  flushPending()
   return out
 }
 
 /** Clé stable d'une section, pour une liste indexée (`<For>` compare par identité). */
 export function sectionKey(section: Section, index: number): string {
-  if (section.kind === "text") return `text:${index}`
+  if (section.kind === "text") return `text:${section.at}`
   const first = section.entries[0]
   if (!first) return `trace:${index}`
   const id = first.kind === "step" ? first.step.id : first.kind === "reasoning" ? first.block.id : String(index)

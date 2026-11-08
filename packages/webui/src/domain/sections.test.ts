@@ -3,11 +3,15 @@ import { sectionKey, sections } from "./sections"
 import type { TurnEntry } from "./thread"
 
 /**
- * La découpe d'un tour en **sections** (demande du 2026-11-08).
+ * La découpe d'un tour en **sections** (règle du 2026-11-08).
  *
- * À l'écran, un tour rendait une trajectoire unique puis tous ses textes : un tour qui écrit, agit,
- * écrit, agit affichait donc les outils de la fin avant le texte du milieu. La règle ici est celle d'un
- * compte rendu — un texte clôt la trajectoire, la suivante en ouvre une nouvelle.
+ * Ce que ces tests protègent, et qui vient d'une erreur réelle : dans le flux du harnais, l'ordre d'un
+ * tour est `reasoning → text → tool`. Le texte arrive donc **avant** l'exécution qu'il annonce. Découper
+ * « au premier texte rencontré » séparait le raisonnement de son action. La règle est maintenant :
+ *
+ *  - un texte **suivi de travail** est un préambule, rendu *avant* le bloc ;
+ *  - un texte **sans travail après lui** est une conclusion, rendue *après* ;
+ *  - raisonnements et étapes ne se coupent jamais entre eux.
  */
 const reasoning = (id: string): TurnEntry => ({
   kind: "reasoning",
@@ -30,32 +34,67 @@ const step = (id: string): TurnEntry => ({
 
 const text = (value: string): TurnEntry => ({ kind: "text", text: value })
 
+/** Les genres de sections, dans l'ordre rendu. */
+const kinds = (entries: readonly TurnEntry[]): string[] => sections(entries).map((section) => section.kind)
+
 describe("sections", () => {
-  test("un texte clôt la trajectoire et en ouvre une autre ensuite", () => {
-    const result = sections([reasoning("r1"), step("s1"), text("voilà"), step("s2")])
-    expect(result.map((section) => section.kind)).toEqual(["trace", "text", "trace"])
-    expect(result[0]).toMatchObject({ kind: "trace" })
-    expect(result[1]).toMatchObject({ kind: "text", text: "voilà" })
+  test("le texte qui annonce une action passe au-dessus du bloc, sans le couper", () => {
+    // L'ordre réel du flux : réflexion, texte d'annonce, puis l'outil annoncé.
+    const entries = [reasoning("r1"), text("je vais vérifier"), step("s1")]
+    expect(kinds(entries)).toEqual(["text", "trace"])
+
+    const [first, second] = sections(entries)
+    expect(first).toMatchObject({ kind: "text", text: "je vais vérifier", at: 1 })
+    // La trace garde la réflexion ET l'outil : le texte ne l'a pas coupée.
+    expect(second.kind === "trace" && second.entries).toHaveLength(2)
   })
 
-  test("les entrées consécutives restent une seule trajectoire", () => {
-    const result = sections([reasoning("r1"), step("s1"), step("s2")])
-    expect(result).toHaveLength(1)
-    expect(result[0].kind === "trace" && result[0].entries).toHaveLength(3)
+  test("le texte final reste apres le bloc : c'est la conclusion", () => {
+    const entries = [reasoning("r1"), step("s1"), text("c'est fait")]
+    expect(kinds(entries)).toEqual(["trace", "text"])
+    expect(sections(entries)[1]).toMatchObject({ kind: "text", text: "c'est fait", at: 2 })
   })
 
-  test("un tour qui ne fait que réfléchir donne une trajectoire", () => {
-    const result = sections([reasoning("r1")])
-    expect(result).toEqual([{ kind: "trace", entries: [reasoning("r1")] }])
+  test("plusieurs textes avant une action restent dans l'ordre", () => {
+    expect(kinds([text("un"), text("deux"), step("s1")])).toEqual(["text", "text", "trace"])
+  })
+
+  test("un texte entre deux outils annonce le second et laisse le bloc continu", () => {
+    const entries = [step("s1"), text("ensuite je teste"), step("s2")]
+    expect(kinds(entries)).toEqual(["text", "trace"])
+    const trace = sections(entries)[1]
+    expect(trace.kind === "trace" && trace.entries).toHaveLength(2)
+  })
+
+  test("les entrees de travail consecutives forment une seule trajectoire", () => {
+    const entries = [reasoning("r1"), step("s1"), reasoning("r2"), step("s2")]
+    expect(kinds(entries)).toEqual(["trace"])
+    const trace = sections(entries)[0]
+    expect(trace.kind === "trace" && trace.entries).toHaveLength(4)
+  })
+
+  test("un tour qui ne fait que reflechir donne une trajectoire", () => {
+    expect(kinds([reasoning("r1")])).toEqual(["trace"])
   })
 
   test("un tour vide ne donne aucune section", () => {
     expect(sections([])).toEqual([])
   })
 
-  test("la clé d'une section est stable entre deux projections", () => {
+  test("un texte seul est une section, a sa position d'origine", () => {
+    expect(sections([text("seul")])).toEqual([{ kind: "text", text: "seul", at: 0 }])
+  })
+
+  test("la cle d'une section est stable quand le texte grandit", () => {
     const before = sections([reasoning("r1"), text("a"), step("s1")])
     const after = sections([reasoning("r1"), text("a plus long"), step("s1")])
     expect(before.map(sectionKey)).toEqual(after.map(sectionKey))
+  })
+
+  test("la cle d'un texte suit sa position d'entree", () => {
+    const preamble = sections([text("annonce"), step("s1")])
+    const conclusion = sections([step("s1"), text("annonce")])
+    expect(sectionKey(preamble[0], 0)).toBe("text:0")
+    expect(sectionKey(conclusion[1], 1)).toBe("text:1")
   })
 })
