@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal } from "solid-js"
+import { Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js"
 import type { TurnEntry } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
 import { runningPreview, turnLabel } from "../model"
@@ -26,11 +26,19 @@ import { TraceList } from "./TraceList"
 export function TurnTrace(props: {
   entries: readonly TurnEntry[]
   streaming?: boolean
+  /**
+   * La section est-elle **encore celle sur laquelle la session travaille** ? Distinct de `streaming` :
+   * l'arc doit tourner tant que l'agent n'a pas produit de **texte brut**, donc bien après que le dernier
+   * outil s'est arrêté (demande du 2026-11-08). `Turn` le calcule par section.
+   */
+  live?: boolean
   sessionRunning?: boolean
   now?: () => number
 }) {
   const streaming = createMemo(() => props.streaming === true)
-  const sessionBusy = createMemo(() => props.sessionRunning ?? streaming())
+  /** Ce que l'arc traduit : le travail en cours, pas seulement l'outil en cours. */
+  const active = createMemo(() => props.live ?? streaming())
+  const sessionBusy = createMemo(() => props.sessionRunning ?? active())
 
   /**
    * **Une seule ligne : pas d'en-tête** (demande du 2026-11-08).
@@ -76,16 +84,24 @@ export function TurnTrace(props: {
     return busy
   }, sessionBusy())
 
-  if (single()) {
-    return (
-      <div class="turn-flow is-single">
-        <TraceList entries={props.entries} now={props.now} />
-      </div>
-    )
-  }
-
+  /**
+   * Le choix **doit être réactif** (correctif du 2026-11-08).
+   *
+   * Version fautive : un `if (single()) return …` en JS, évalué **une seule fois** à la création du
+   * composant. Un tour qui commençait par une seule entrée (un raisonnement) restait donc dans la branche
+   * « une ligne » même quand cinq étapes s'y ajoutaient — le bloc n'apparaissait jamais, et ses lignes
+   * s'affichaient nues au milieu du fil. Un `Switch` réévalue à chaque changement et bascule dans le bon
+   * rendu.
+   */
   return (
-    <details
+    <Switch>
+      <Match when={single()}>
+        <div class="turn-flow is-single">
+          <TraceList entries={props.entries} now={props.now} />
+        </div>
+      </Match>
+      <Match when={!single()}>
+        <details
       class="turn-trace"
       ref={frame}
       open={open()}
@@ -99,7 +115,7 @@ export function TurnTrace(props: {
         <Icon name="list" size={16} />
         {/* Tant que la section tourne, l'en-tête dit qu'elle travaille : un arc qui tourne. Sans lui, un
             tour qui n'a produit que du raisonnement affichait une ligne presque vide. */}
-        <Show when={streaming()}>
+        <Show when={active()}>
           <span class="ui-spinner turn-trace-live" aria-hidden="true" />
         </Show>
         {/* L'outil en cours parle ; sans outil en cours, c'est le nom qui parle — jamais de ligne muette. */}
@@ -121,5 +137,7 @@ export function TurnTrace(props: {
         </div>
       </Show>
     </details>
+      </Match>
+    </Switch>
   )
 }

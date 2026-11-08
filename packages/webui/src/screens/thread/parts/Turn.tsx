@@ -31,10 +31,21 @@ export function Turn(props: {
   if (view().role === "user") return <TurnUser text={view().text} at={view().at} />
 
   const streaming = createMemo(() => view().streaming)
-  const list = createMemo(() =>
-    sections(view().entries).map((section, index) => ({ key: sectionKey(section, index), section })),
-  )
-  const byKey = createMemo(() => new Map(list().map((item) => [item.key, item.section] as const)))
+  /**
+   * Chaque section sait si elle est **encore celle sur laquelle la session travaille** : c'est vrai tant
+   * que le tour tourne et qu'aucun texte de l'agent n'a été produit **après** elle. L'arc d'un bloc
+   * d'outils tourne donc jusqu'au texte brut qui le clôt, et pas seulement pendant qu'un outil s'exécute
+   * (demande du 2026-11-08).
+   */
+  const list = createMemo(() => {
+    const all = sections(view().entries)
+    return all.map((section, index) => ({
+      key: sectionKey(section, index),
+      section,
+      live: streaming() && !all.slice(index + 1).some((next) => next.kind === "text"),
+    }))
+  })
+  const byKey = createMemo(() => new Map(list().map((item) => [item.key, item] as const)))
   const keys = createMemo(() => list().map((item) => item.key))
 
   const asTrace = (section: Section | undefined) =>
@@ -51,7 +62,8 @@ export function Turn(props: {
 
       <For each={keys()}>
         {(key) => {
-          const section = () => byKey().get(key)
+          const item = () => byKey().get(key)
+          const section = () => item()?.section
           return (
             <Show
               when={asTrace(section())}
@@ -65,6 +77,7 @@ export function Turn(props: {
                 <TurnTrace
                   entries={value().entries}
                   streaming={streaming()}
+                  live={item()?.live}
                   sessionRunning={props.sessionRunning}
                   now={props.now}
                 />

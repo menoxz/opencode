@@ -31,6 +31,21 @@ const mount = (node: () => unknown) => {
   }
 }
 
+/** Une étape d'outil terminée, forme minimale telle que la projection la produit. */
+const makeStep = (id: string) => ({
+  kind: "step" as const,
+  step: {
+    kind: "step" as const,
+    id,
+    callID: id,
+    tool: "read",
+    state: "executed" as const,
+    title: "a.ts",
+    startedAt: 0,
+    endedAt: 1,
+  },
+})
+
 describe("rendu en direct", () => {
   /**
    * Demande du 2026-11-08 : le bloc **ne s'ouvre pas** pendant le stream. Ouvrir d'office poussait la
@@ -116,6 +131,69 @@ describe("rendu en direct", () => {
     const { root, dispose } = mount(() => <TurnText text={text} role="assistant" />)
     expect(root.querySelectorAll(".md").length).toBe(1)
     expect(root.querySelector(".turn-text-tail")).toBeNull()
+    dispose()
+  })
+
+  /**
+   * Le défaut signalé le 2026-11-08 : des blocs de **plus d'une ligne** s'affichaient nus, sans en-tête.
+   *
+   * Cause : le choix « une ligne / plusieurs » était un `if` JS, évalué **une seule fois** à la création.
+   * Un tour qui commençait par un raisonnement seul restait dans la branche « une ligne » même quand cinq
+   * étapes s'y ajoutaient. Le test monte d'abord une entrée, puis trois : l'en-tête doit apparaître.
+   */
+  test("un tour qui grandit passe de la ligne nue au bloc avec en-tete", () => {
+    const [entries, setEntries] = createSignal<ThreadTurn["entries"]>([
+      { kind: "reasoning", block: { id: "r1", text: "réfléchit", streaming: false } },
+    ])
+    const build = (): ThreadTurn =>
+      ({
+        id: "t1",
+        role: "assistant",
+        text: "",
+        at: 0,
+        streaming: true,
+        entries: entries(),
+      }) as unknown as ThreadTurn
+
+    const { root, dispose } = mount(() => <Turn turn={build} />)
+    // Une seule ligne : pas d'en-tête, la ligne est nue.
+    expect(root.querySelector("details.turn-trace")).toBeNull()
+
+    setEntries([
+      { kind: "reasoning", block: { id: "r1", text: "réfléchit", streaming: false } },
+      makeStep("s1"),
+      makeStep("s2"),
+    ])
+    // Plusieurs lignes : le bloc doit apparaître, avec son en-tête.
+    expect(root.querySelector("details.turn-trace")).not.toBeNull()
+    expect(root.querySelector(".turn-trace-head")).not.toBeNull()
+    dispose()
+  })
+
+  /**
+   * Demande du 2026-11-08 : l'arc d'un bloc d'outils tourne **tant que l'agent n'a pas produit de texte
+   * brut**. Il ne doit donc pas s'arrêter au dernier outil terminé : un tour qui réfléchit encore après
+   * son dernier appel est toujours en train de travailler.
+   */
+  test("l arc tourne jusqu au texte de l agent, pas jusqu au dernier outil", () => {
+    const steps = [makeStep("s1"), makeStep("s2")]
+    const [entries, setEntries] = createSignal<ThreadTurn["entries"]>(steps)
+    const build = (): ThreadTurn =>
+      ({
+        id: "t1",
+        role: "assistant",
+        text: "",
+        at: 0,
+        streaming: true,
+        entries: entries(),
+      }) as unknown as ThreadTurn
+
+    const { root, dispose } = mount(() => <Turn turn={build} />)
+    expect(root.querySelector(".turn-trace-live")).not.toBeNull()
+
+    // Un texte de l'agent arrive : il clôt la trajectoire, donc l'arc de ce bloc s'arrête.
+    setEntries([...steps, { kind: "text", text: "voilà" }])
+    expect(root.querySelector(".turn-trace-live")).toBeNull()
     dispose()
   })
 })
