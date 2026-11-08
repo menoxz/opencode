@@ -23,10 +23,19 @@ import { streamCopy } from "../model"
 export function ReasoningLine(props: { block: ReasoningBlock }) {
   const copy = streamCopy()
   const running = () => props.block.streaming
+
   // Le texte n'est **créé** qu'au dépliage : un `<details>` fermé garde son contenu dans le DOM, et
   // 3 079 raisonnements de plusieurs milliers de caractères feraient payer au repos ce que personne
   // ne lit. `onToggle` est la seule source : le signal suit l'élément, il ne le précède pas.
   const [open, setOpen] = createSignal(false)
+
+  /**
+   * Les paragraphes du brouillon sont des respirations de **rédaction**, pas une structure de
+   * document : le serveur y laisse des doubles sauts qui, rendus en `pre-wrap`, ouvrent chacun une
+   * ligne vide de 19,5 px — **onze** dans un seul bloc mesuré le 2026-11-08. On les resserre à
+   * l'affichage : le contenu reste intact, seule la respiration tombe.
+   */
+  const body = () => props.block.text.replace(/\n{2,}/g, "\n").trim()
 
   return (
     <details
@@ -49,7 +58,7 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
         <span class="turn-reasoning-size">{copy.reasoningSize(props.block.text.length)}</span>
       </summary>
       <Show when={open()}>
-        <p class="turn-reasoning-body">{props.block.text}</p>
+        <p class="turn-reasoning-body">{body()}</p>
       </Show>
     </details>
   )

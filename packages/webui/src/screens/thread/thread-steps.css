@@ -13,9 +13,56 @@
    rangée avec son propre retrait interne, donc un `gap` ajoutait un blanc entre des lignes qui forment
    une suite continue. Le seul espacement conservé est celui du bloc de raisonnement, qui ouvre un
    paragraphe et non une ligne. */
-/* La séquence d'un tour : raisonnements, étapes d'outils et textes dans l'ordre du serveur. Pas de
-   `gap` : chaque ligne porte déjà sa hauteur de rangée, et un espacement de conteneur s'ajouterait au
-   leur (c'est ce qui donnait un rythme irrégulier avant le 2026-11-07). */
+/* La séquence d'un tour : raisonnements, étapes d'outils et textes dans l'ordre du serveur.
+   Le contenu déplié est une **surface** (demande du 2026-11-08) : fond `--wash-2`, filet `--line-2`,
+   rayon `--radius-control`, et un retrait de 8 px qui le rattache à son en-tête sans le confondre avec
+   lui. Sans cela, quatorze lignes grises reprenaient le bord de l'en-tête et se lisaient comme une
+   suite de frères ; la boîte dit « ceci est le contenu de cette ligne », d'un seul regard.
+   Le padding est déclaré explicitement (règle du 2026-11-07) : l'indentation vient de la marge, pas
+   d'un padding asymétrique, sinon le fond arrondi pencherait d'un côté. */
+.turn-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0 0 var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--wash-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+}
+
+/* Dans une trajectoire, une ligne d'outil est **compacte** (demande du 2026-11-08) : 40 px de hauteur
+   et 14 px de texte donnaient à quatorze appels la place d'une page entière. `--space-6` (24 px) et
+   12 px de texte les ramènent au rang de ce qu'ils sont — une trace qu'on parcourt, pas la réponse
+   qu'on lit. L'interlignage est **remis** à `--space-6` sur demande : 16 px serraient trop les appels
+   entre eux, et `--lh-tight` écrasait le conduit du texte.
+   Hors trajectoire, `.step-head` garde sa hauteur de rangée. */
+.turn-flow .step-head {
+  min-height: var(--space-6);
+}
+
+.turn-flow .step-title,
+.turn-flow .step-metric,
+.turn-flow .step-state,
+.turn-flow .step-time,
+.turn-flow .step-verb {
+  font-size: var(--fs-meta);
+}
+
+/* Un bloc de raisonnement prend **exactement** l'espacement d'un appel d'outil (demande du
+   2026-11-08). Deux écarts le séparaient encore des lignes d'outils :
+   - sa marge haute de 12 px, reste du temps où il vivait seul dans le tour — dans une séquence, elle
+     s'ajoutait à la hauteur des lignes et faisait un trou au milieu de la trace ;
+   - sa ligne de 40 px (`--row-h`), alors qu'un appel d'outil en fait 24.
+   Les deux tombent : dans une trajectoire, raisonnement et outil sont des lignes du même rang. */
+.turn-flow .turn-reasoning {
+  margin-top: 0;
+}
+
+.turn-flow .turn-reasoning-head {
+  min-height: var(--space-6);
+}
+
 /* ---- la trajectoire d'un message ----
    Repliée au repos, ouverte pendant l'exécution. Le texte de la réponse reste **dehors** : on lit un
    fil pour sa réponse, et cacher le texte derrière un clic transforme la lecture en exploration
@@ -50,12 +97,6 @@
 
 .turn-trace-count {
   font-variant-numeric: tabular-nums;
-}
-
-.turn-flow {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
 }
 
 .step {
