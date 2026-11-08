@@ -140,12 +140,9 @@
    Un anneau presque fermé — un point plein qui tourne ne se verrait pas — et un seul accent de texte
    (`--text-2`), pas de couleur : le vert/rouge est réservé au diff. */
 .step-live {
+  /* Le gabarit vient de .ui-spinner : carré, 16 px, points mouvants (identité opencode). Ici on ne
+     règle que la place dans la ligne. */
   flex: 0 0 auto;
-  width: var(--space-3);
-  height: var(--space-3);
-  border: 1px solid var(--line-2);
-  border-top-color: var(--text-2);
-  border-radius: var(--radius-pill);
 }
 
 /* L'arc de l'en-tête de trajectoire (2026-11-08) : même gabarit que la ligne d'outil en cours —
@@ -153,11 +150,6 @@
    n'est encore en cours, cas d'un tour qui ne produit que du raisonnement. */
 .turn-trace-live {
   flex: 0 0 auto;
-  width: var(--space-3);
-  height: var(--space-3);
-  border: 1px solid var(--line-2);
-  border-top-color: var(--text-2);
-  border-radius: var(--radius-pill);
 }
 
 /* Une trajectoire d'**une seule ligne** n'a pas d'en-tête (demande du 2026-11-08) : la ligne s'affiche

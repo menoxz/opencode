@@ -40,22 +40,60 @@
 
 /* ---------- Spinner ---------- */
 
-/* ADR-013 : une animation est liée à un état qui doit finir. Ce composant n'est monté que pendant
-   cet état. Le mouvement porte l'information, le texte accessible la double. */
+/* Identité opencode (demande du 2026-11-08) : plus d'arc qui tourne, mais un **carré** que deux points
+   traversent. Le carré est le repère de la marque, les points en sont le mouvement — et il est plus
+   grand que l'ancien anneau (16 px au lieu de 8), pour se lire sans plisser les yeux.
+   ADR-013 : une animation est liée à un état qui doit finir. Ce composant n'est monté que pendant cet
+   état, et le texte accessible (`aria-label`) double l'information. */
 .ui-spinner {
-  display: inline-flex;
-  color: var(--text-2);
-  animation: ui-spin 900ms linear infinite;
+  position: relative;
+  display: inline-block;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+  background: none;
+  overflow: hidden;
 }
 
-@keyframes ui-spin {
-  to {
-    transform: rotate(360deg);
+.ui-spinner::before,
+.ui-spinner::after {
+  content: "";
+  position: absolute;
+  width: var(--space-1);
+  height: var(--space-1);
+  background: var(--text-2);
+  animation: ui-travel 1200ms ease-in-out infinite;
+}
+
+/* Le second point part décalé d'une demi-boucle : deux points qui se suivent, pas un point qui clignote. */
+.ui-spinner::after {
+  animation-delay: -600ms;
+}
+
+@keyframes ui-travel {
+  0%,
+  100% {
+    left: 0;
+    top: 0;
+  }
+  25% {
+    left: calc(100% - var(--space-1));
+    top: 0;
+  }
+  50% {
+    left: calc(100% - var(--space-1));
+    top: calc(100% - var(--space-1));
+  }
+  75% {
+    left: 0;
+    top: calc(100% - var(--space-1));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-spinner {
+  .ui-spinner::before,
+  .ui-spinner::after {
     animation: none;
   }
 }
