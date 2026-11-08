@@ -48,10 +48,11 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary class="turn-reasoning-head">
-        {/* `brain` et non `plus` : le raisonnement est le **travail du modèle**, pas un contenu
-            supplémentaire. Le pictogramme du cerveau le distingue d'un appel d'outil. */}
-        <Icon name="brain" size={16} />
-        <Show when={running()}>
+        {/* Une seule chose à la fois au début de la ligne (demande du 2026-11-08) : pendant le stream,
+            le repère d'activité **remplace** le pictogramme du cerveau, il ne s'y ajoute pas. Deux
+            marques côte à côte se lisaient comme un doublon ; le cerveau revient quand le raisonnement
+            est terminé, et il dit alors ce que la ligne *est* plutôt que ce qu'elle fait. */}
+        <Show when={running()} fallback={<Icon name="brain" size={16} />}>
           <GlyphSpinner class="turn-trace-live" />
         </Show>
         <span class="turn-reasoning-label">{copy.reasoningLabel}</span>

@@ -137,4 +137,27 @@ describe("rendu en direct", () => {
     expect(order).toEqual(["reasoning", "text", "step", "text"])
     dispose()
   })
+
+  /**
+   * Demande du 2026-11-08 : « l'icône par défaut ne doit pas être visible pendant le stream, elle
+   * réapparaît seulement après ». Pendant l'exécution, le repère d'activité tient la place du
+   * pictogramme ; ensuite le pictogramme revient dire ce que la ligne **est**.
+   */
+  test("le raisonnement cache son icone pendant le stream et la retrouve apres", () => {
+    const [streaming, setStreaming] = createSignal(true)
+    const { root, dispose } = mount(() => (
+      <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: streaming() }} />
+    ))
+    const head = () => root.querySelector(".turn-reasoning-head")
+
+    // Pendant le stream : glyphe d'activité, pas d'icône.
+    expect(head()!.querySelector("svg")).toBeNull()
+    expect(root.querySelector(".turn-trace-live")).not.toBeNull()
+
+    setStreaming(false)
+    // Après le stream : l'icône revient, le glyphe disparaît.
+    expect(head()!.querySelector("svg")).not.toBeNull()
+    expect(root.querySelector(".turn-trace-live")).toBeNull()
+    dispose()
+  })
 })

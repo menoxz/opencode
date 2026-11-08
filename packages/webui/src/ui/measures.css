@@ -49,10 +49,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--space-4);
+  /* Taille relevée (demande du 2026-11-08) : à `--fs-note` (13 px) le glyphe braille se lisait mal à
+     côté d'une icône de 16 px. `--fs-title` (16 px) l'aligne sur les pictogrammes voisins sans déborder
+     de la ligne de 32 px. */
+  min-width: var(--space-5);
   color: var(--text-2);
   font-family: monospace;
-  font-size: var(--fs-note);
+  font-size: var(--fs-title);
   line-height: 1;
 }
 
