@@ -507,8 +507,18 @@ export function applyEvent(state: ChatState, event: StreamEvent): ChatState {
 
     case "delta": {
       if (event.sessionID !== state.sessionId) return state
+      /**
+       * Le delta s'applique au **texte et au raisonnement** (correctif du 2026-11-08).
+       *
+       * Le serveur publie les deux : `processor.ts:472` appelle `updatePartDelta` sur la partie de
+       * raisonnement exactement comme sur la partie de texte (`field: "text"`, `delta`). Cette
+       * réduction ne traitait que `kind: "text"`, donc **chaque delta de raisonnement était jeté** :
+       * la partie ne se remplissait qu'à son `part.updated` final, c'est-à-dire à la fin de l'épisode —
+       * souvent au moment où un outil démarre. Symptôme constaté : le bloc de raisonnement n'apparaît
+       * qu'à la première exécution d'outil, et déjà complet.
+       */
       return updatePart(state, event.messageID, event.partID, (part) =>
-        part.kind === "text" ? { ...part, text: part.text + event.delta } : part,
+        part.kind === "text" || part.kind === "reasoning" ? { ...part, text: part.text + event.delta } : part,
       )
     }
 

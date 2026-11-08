@@ -413,20 +413,10 @@
   font-size: var(--fs-meta);
 }
 
-/* La queue du raisonnement en cours : texte brut pre-wrap pour qu'elle avance au rythme des deltas,
-   avec le mème curseur que le texte du tour (2026-11-08). */
+/* La queue du raisonnement en cours : texte brut pre-wrap pour qu'elle avance au rythme des deltas.
+   Pas de curseur : la barre clignotante se lisait comme un caractère « | » du texte (retirée sur
+   demande, 2026-11-08). L'arc de l'en-tête et le mot `thinking` suffisent à dire que ça travaille. */
 .turn-reasoning-tail {
   margin: 0;
   white-space: pre-wrap;
-}
-
-.turn-reasoning.is-running .turn-reasoning-tail::after {
-  content: '';
-  display: inline-block;
-  width: var(--space-1);
-  height: 1em;
-  margin-left: var(--space-1);
-  vertical-align: text-bottom;
-  background: var(--text-2);
-  animation: md-caret 1s steps(2, start) infinite;
 }

@@ -632,33 +632,14 @@
 /* ---------- Le texte qui arrive (2026-11-08) ----------
    La **queue** du texte en cours est rendue en brut (`white-space: pre-wrap`) plutôt qu'en Markdown :
    c'est ce qui la fait avancer au rythme des deltas, sans attendre qu'un paragraphe soit complet pour
-   être re-parsé. Le préfixe terminé, lui, est du Markdown figé. Un curseur bat au bout de la queue. */
+   être re-parsé. Le préfixe terminé, lui, est du Markdown figé.
+
+   Plus aucun curseur : la barre clignotante en fin de texte se lisait comme un caractère « | » du
+   contenu, pas comme un indicateur — elle est retirée sur demande (2026-11-08). Le fait que ça
+   travaille se lit ailleurs : l'arc de l'en-tête de trajectoire, le mot d'état, et la durée qui monte. */
 .turn-text-tail {
   margin: 0;
   white-space: pre-wrap;
-}
-
-.turn.is-live .turn-text-tail::after {
-  content: "";
-  display: inline-block;
-  width: var(--space-1);
-  height: 1em;
-  margin-left: var(--space-1);
-  vertical-align: text-bottom;
-  background: var(--text-2);
-  animation: md-caret 1s steps(2, start) infinite;
-}
-
-@keyframes md-caret {
-  50% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .turn.is-live .turn-text-tail::after {
-    animation: none;
-  }
 }
 
 .md-code {
