@@ -40,19 +40,16 @@ export function Composer(props: {
   /** Ouvre le parcours d'ajout d'un dossier aux espaces de travail. */
   onAddFolder?: () => void
   busy?: boolean
-  onSend: (payload: StartPayload) => void | Promise<void>
+  /** `mode` : `queue` met en file pendant une exécution, `steer` entre dans le tour en cours. */
+  onSend: (payload: StartPayload, mode?: "queue" | "steer") => void | Promise<void>
   onStop?: () => void
 }) {
   const copy = welcomeCopy()
   const [text, setText] = createSignal("")
   const [agent, setAgent] = createSignal<string>()
   const [picked, setPicked] = createSignal<ModelChoice>()
-  /**
-   * Le modèle qui répondra : le choix explicite s'il existe, sinon celui de l'agent choisi, sinon celui
-   * du serveur. Changer d'agent efface le choix explicite — c'est ce qui fait qu'on « prend le modèle de
-   * l'agent » sans avoir à le choisir. Les trois valeurs viennent du serveur (`/agent` porte `model`,
-   * `/config` porte le modèle global), donc la pastille n'a jamais à afficher « défaut ».
-   */
+  // Choix explicite, sinon le modèle de l'agent choisi, sinon celui du serveur : les trois viennent du
+  // serveur, donc la pastille ne montre jamais « défaut ».
   const model = createMemo(() => {
     const explicit = picked()
     if (explicit) return explicit
@@ -65,20 +62,12 @@ export function Composer(props: {
     return props.defaultModel ?? defaultAgentModel(props.agents)
   })
   const [attached, setAttached] = createSignal<Attachment[]>([])
-  /**
-   * Les pièces jointes **encore citées dans le texte** : le jeton `[[nom]]` est la seule source de
-   * vérité. Effacer le jeton retire la pièce jointe de l'envoi — sinon le message partirait avec un
-   * fichier qu'il ne mentionne plus.
-   */
+  // Le jeton `[[nom]]` dans le texte est la seule source de vérité : l'effacer retire la pièce jointe.
   const files = createMemo(() => citedAttachments(text(), attached()))
   const [rejected, setRejected] = createSignal<string>()
   const [cursor, setCursor] = createSignal(0)
-  /**
-   * Position du curseur à laquelle le panneau `@`/`/` a été congédié par un clic ailleurs. Le panneau n'a
-   * pas d'état propre : il est **dérivé** du texte. Retenir la position où il a été fermé le garde fermé
-   * jusqu'à la frappe suivante, au lieu de le rouvrir au coin de page qu'on vient de cliquer
-   * (constaté le 2026-11-04 : il restait affiché quand on cliquait ailleurs).
-   */
+  // Position où le panneau `@`/`/` a été congédié : le panneau est **dérivé** du texte, donc retenir
+  // cette position le garde fermé jusqu'à la frappe suivante au lieu de le rouvrir au clic ailleurs.
   const [dismissedAt, setDismissedAt] = createSignal<number>()
   const suggestClosed = () => dismissedAt() === cursor()
 
@@ -138,10 +127,12 @@ export function Composer(props: {
     field?.insert(accepted)
   }
 
-  const submit = async () => {
+  // Entrée **met en file** pendant une exécution (`PromptQueue`), `Alt+S` **steer** dans le tour en
+  // cours. Le texte n'est vidé qu'après un envoi qui n'a pas jeté.
+  const submit = async (mode?: "queue" | "steer") => {
     const trimmed = text().trim()
-    if (trimmed.length === 0 || props.busy) return
-    await props.onSend({ text: trimmed, agent: agent(), model: model(), attachments: files() })
+    if (trimmed.length === 0) return
+    await props.onSend({ text: trimmed, agent: agent(), model: model(), attachments: files() }, mode)
     setText("")
     setAttached([])
   }
@@ -178,7 +169,14 @@ export function Composer(props: {
       class="start"
       onSubmit={(event) => {
         event.preventDefault()
-        void submit()
+        void submit(props.busy ? "queue" : undefined)
+      }}
+      onKeyDown={(event) => {
+        // Même raccourci que le TUI (`keybind.ts` : « Steer the running turn »).
+        if (event.altKey && event.key.toLowerCase() === "s") {
+          event.preventDefault()
+          void submit("steer")
+        }
       }}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {

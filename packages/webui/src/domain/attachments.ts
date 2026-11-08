@@ -97,11 +97,23 @@ export type FilePartPayload = {
  * L'ordre n'est pas cosmétique : le texte dit *ce qu'on veut*, et les fichiers sont ce sur quoi on le
  * veut. Un modèle qui reçoit les fichiers avant l'intention doit reconstituer la demande à partir de
  * pièces. Le texte vide est omis (un message qui n'est qu'une pièce jointe reste valide).
+ *
+ * `steer` marque le texte comme **entrant dans le tour en cours** (relevé dans `prompt.ts:2781` : le
+ * run lit `part.metadata.steer === true` sur les parties texte des messages utilisateur plus récents
+ * que son ancre). Sans ce drapeau, le même POST est une invite **mise en file** : le serveur la parque
+ * (`PromptQueue`) et ne la sert qu'au tour suivant. La file et le steer sont donc la même route, à un
+ * booléen près — et `TextPartInput` accepte `metadata` (schéma OpenAPI local), pas un champ inventé.
  */
-export function messageParts(text: string, attachments: readonly Attachment[]): Array<{ type: "text"; text: string } | FilePartPayload> {
-  const parts: Array<{ type: "text"; text: string } | FilePartPayload> = []
+export function messageParts(
+  text: string,
+  attachments: readonly Attachment[],
+  options: { steer?: boolean } = {},
+): Array<{ type: "text"; text: string; metadata?: { steer: true } } | FilePartPayload> {
+  const parts: Array<{ type: "text"; text: string; metadata?: { steer: true } } | FilePartPayload> = []
   const trimmed = text.trim()
-  if (trimmed.length > 0) parts.push({ type: "text", text: trimmed })
+  if (trimmed.length > 0) {
+    parts.push(options.steer ? { type: "text", text: trimmed, metadata: { steer: true } } : { type: "text", text: trimmed })
+  }
   for (const attachment of attachments) {
     parts.push({ type: "file", mime: attachment.mime, filename: attachment.name, url: attachment.url })
   }

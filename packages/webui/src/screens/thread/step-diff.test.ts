@@ -59,6 +59,28 @@ describe("stepDiff", () => {
     expect(stepDiff(write("edit"))).toBeUndefined()
   })
 
+  /**
+   * `apply_patch` (demande du 2026-11-08) : l'outil n'existe dans aucun schéma de ce serveur (mesuré :
+   * 0 appel, 0 occurrence dans `GET /doc`), donc on ne peut pas affirmer qu'il envoie `filediff`. Ce
+   * qu'il envoie, c'est son patch : on le compte, en ignorant les en-têtes `+++` / `---` qui
+   * ajouteraient un `+1 −1` fantôme par fichier.
+   */
+  test("apply_patch : les lignes sont comptees dans le patch", () => {
+    const input = ["--- a/f.ts", "+++ b/f.ts", "@@ -1,2 +1,3 @@", " const a = 1", "-const b = 2", "+const b = 3", "+const c = 4"].join("\n")
+    expect(stepDiff({ tool: "apply_patch", meta: undefined, input })).toEqual({ added: 2, removed: 1 })
+  })
+
+  test("apply_patch : un compteur serveur ne s'ecrase pas par une deduction", () => {
+    expect(stepDiff({ tool: "apply_patch", meta: { additions: 9, deletions: 4 }, input: "+x\n-y" })).toEqual({
+      added: 9,
+      removed: 4,
+    })
+  })
+
+  test("un patch illisible ne fabrique pas de compteurs", () => {
+    expect(stepDiff({ tool: "apply_patch", meta: undefined, input: "juste du texte" })).toBeUndefined()
+  })
+
   test("le chemin complet metadata vers rendu tient", () => {
     const meta = stepMeta({ filediff: { additions: 3, deletions: 11 } })
     expect(stepDiff({ tool: "edit", meta })).toEqual({ added: 3, removed: 11 })

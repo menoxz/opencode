@@ -22,13 +22,46 @@ import type { StepPart } from "../../domain/stream"
  * **est**.
  */
 export function stepDiff(
-  step: Pick<StepPart, "tool" | "meta">,
+  step: Pick<StepPart, "tool" | "meta" | "input">,
 ): { added: number; removed: number } | undefined {
-  const meta = step.meta
-  if (!meta) return undefined
   if (!/edit|write|patch/.test(step.tool.toLowerCase())) return undefined
-  const added = meta.additions ?? 0
-  const removed = meta.deletions ?? 0
+  const meta = step.meta
+  let added = meta?.additions ?? 0
+  let removed = meta?.deletions ?? 0
+  /**
+   * Repli sur le **texte du patch** quand le serveur n'envoie pas de compteurs.
+   *
+   * `apply_patch` est dans le périmètre de la demande mais ne figure dans aucun schéma d'outil de ce
+   * serveur (mesuré : 0 appel, 0 occurrence dans `GET /doc`) : on ne peut donc pas affirmer qu'il
+   * envoie `filediff`. Ce qu'il envoie à coup sûr, c'est son patch en entrée — et un diff unifié se
+   * compte sans ambiguïté. Le compteur du serveur garde la priorité : une mesure ne s'écrase pas par
+   * une déduction.
+   */
+  if (added === 0 && removed === 0) {
+    const counted = countPatch(step.input)
+    if (counted) {
+      added = counted.added
+      removed = counted.removed
+    }
+  }
   if (added === 0 && removed === 0) return undefined
   return { added, removed }
+}
+
+/**
+ * Compte les lignes d'un diff unifié : `+` ajoute, `-` retire.
+ *
+ * Les en-têtes (`+++ fichier`, `--- fichier`) ne sont **pas** des lignes de contenu : les compter
+ * ajouterait un ajout et un retrait à chaque fichier du patch, donc un `+1 −1` fantôme partout.
+ */
+function countPatch(input: string | undefined): { added: number; removed: number } | undefined {
+  if (!input || input.length === 0) return undefined
+  let added = 0
+  let removed = 0
+  for (const line of input.split(/\r?\n/)) {
+    if (line.startsWith("+++") || line.startsWith("---")) continue
+    if (line.startsWith("+")) added++
+    else if (line.startsWith("-")) removed++
+  }
+  return added === 0 && removed === 0 ? undefined : { added, removed }
 }

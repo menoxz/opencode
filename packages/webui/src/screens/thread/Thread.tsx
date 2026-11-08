@@ -122,11 +122,12 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       .catch(() => setAgents([]))
   })
 
-  /** Le compositeur partage remet son contenu complet : texte, pieces jointes, agent et modele. */
-  const send = async (payload: StartPayload): Promise<void> => {
+  /** `mode` : `queue` (le serveur parque l'invite) ou `steer` (elle entre dans le tour en cours).
+   *  Le drapeau voyage sur la partie texte (`metadata.steer`), c'est ce que lit le run. */
+  const send = async (payload: StartPayload, mode?: "queue" | "steer"): Promise<void> => {
     setFailure()
     try {
-      await sendPrompt(props.sessionId, messageParts(payload.text, payload.attachments), {
+      await sendPrompt(props.sessionId, messageParts(payload.text, payload.attachments, { steer: mode === "steer" }), {
         agent: payload.agent,
         model: payload.model,
       })
