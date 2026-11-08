@@ -36,13 +36,16 @@ export function sections(entries: readonly TurnEntry[]): Section[] {
       continue
     }
     /**
-     * Un raisonnement qui arrive **après un outil** ouvre la section suivante (demande du 2026-11-08).
+     * **Seul un texte de l'agent clôt une section** (règle corrigée le 2026-11-08).
      *
-     * Constat à l'écran : chaque bloc d'outils finissait par une ligne « Reasoning » — le brouillon qui
-     * prépare l'appel d'après se retrouvait donc collé à l'exécution d'avant. Le raisonnement appartient
-     * à ce qu'il annonce, pas à ce qu'il suit. Une section commence donc par réfléchir, puis agit.
+     * Une version intermédiaire coupait aussi *avant* un raisonnement qui suivait un outil, au motif que
+     * ce brouillon prépare l'appel d'après. C'était une erreur de lecture du flux : le raisonnement, les
+     * outils qu'il prépare et ceux qui le suivent forment **une seule exécution**, et couper au milieu
+     * détachait le raisonnement de son travail — c'est exactement ce qui se voyait à l'écran.
+     *
+     * Donc : raisonnements et étapes s'accumulent dans la même section, dans l'ordre du serveur, et le
+     * texte brut est la seule frontière.
      */
-    if (entry.kind === "reasoning" && trace.some((previous) => previous.kind === "step")) flush()
     trace.push(entry)
   }
   flush()
