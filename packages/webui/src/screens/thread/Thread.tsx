@@ -1,5 +1,4 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
-import { threadTurns, turnsEqual } from "../../domain/thread"
+import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
 import type { ChatState } from "../../domain/stream"
 import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
 import { listFileNodes } from "../../transport/files"
@@ -8,7 +7,7 @@ import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
 import { messageParts } from "../../domain/attachments"
 import { rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
-import { bindThreadKeys, createThreadClock, nearBottomAt, promptTexts, scrollBodyToEnd } from "./runtime"
+import { bindThreadKeys, createThreadClock, createTurns, nearBottomAt, promptTexts, scrollBodyToEnd } from "./runtime"
 import { trackSession } from "./session"
 import { chatState, hydrateChat, patchChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
@@ -64,18 +63,11 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
     () => body?.parentElement?.parentElement?.clientWidth ?? window.innerWidth,
   )
 
-  const ordered = (current: ChatState) =>
-    current.order.flatMap((id) => (current.messages[id] ? [current.messages[id]] : []))
-
   // Horloge des durées et suivi du bas : `runtime.ts` (le temps et le défilement, hors du composant).
   const clock = createThreadClock(state)
 
-  // Projection sans horloge (2026-11-08) : sinon `<For>` remontait les 735 tours à chaque seconde.
-  const turns = createMemo(
-    () => threadTurns(Object.values(state().messages).length ? ordered(state()) : []),
-    undefined,
-    { equals: turnsEqual },
-  )
+  // Projection avec partage de structure : seul le tour qui bouge est recréé (voir `runtime.ts`).
+  const turns = createTurns(state)
 
   const nearBottom = () => nearBottomAt(body)
   const scrollToEnd = () => scrollBodyToEnd(body)

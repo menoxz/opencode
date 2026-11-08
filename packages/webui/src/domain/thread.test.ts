@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest"
-import { formatDuration, lastIsAssistant, threadTurns } from "./thread"
+import { formatDuration, lastIsAssistant, reuseTurns, threadTurns } from "./thread"
+import type { ThreadTurn } from "./thread"
 import type { StreamMessage } from "./stream"
 
 /**
@@ -118,5 +119,41 @@ describe("formatDuration", () => {
     expect(formatDuration(1000)).toBe("1s")
     expect(formatDuration(12_000)).toBe("12s")
     expect(formatDuration(64_000)).toBe("1m 04s")
+  })
+})
+
+/**
+ * `reuseTurns` (2026-11-08) : le partage de structure qui empêche `<For>` de reconstruire tout le fil.
+ *
+ * Mesuré avant : 755 tours détruits et recréés en 16 s, pour 15 changements de texte — l'écran entier
+ * repeignait à chaque token. `<For>` compare par identité : sans réutilisation, une projection neuve
+ * rend chaque tour « nouveau ».
+ */
+describe("reuseTurns", () => {
+  const turn = (id: string, text: string) =>
+    ({ id, role: "assistant", text, at: 0, streaming: false, entries: [] }) as ThreadTurn
+
+  test("un tour inchangé garde son objet — donc son nœud", () => {
+    const first = turn("t1", "salut")
+    expect(reuseTurns([first], [turn("t1", "salut")])[0]).toBe(first)
+  })
+
+  test("un tour qui a changé est remplacé", () => {
+    const first = turn("t1", "salut")
+    const next = turn("t1", "salut, ça va ?")
+    expect(reuseTurns([first], [next])[0]).toBe(next)
+  })
+
+  test("les tours antérieurs survivent quand un nouveau arrive", () => {
+    const a = turn("t1", "un")
+    const b = turn("t2", "deux")
+    const reused = reuseTurns([a, b], [turn("t1", "un"), turn("t2", "deux"), turn("t3", "trois")])
+    expect(reused[0]).toBe(a)
+    expect(reused[1]).toBe(b)
+    expect(reused).toHaveLength(3)
+  })
+
+  test("sans historique, la projection est rendue telle quelle", () => {
+    expect(reuseTurns([], [turn("t1", "un")])).toHaveLength(1)
   })
 })

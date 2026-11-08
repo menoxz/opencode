@@ -169,6 +169,34 @@ export function turnsEqual(a: readonly ThreadTurn[], b: readonly ThreadTurn[]): 
   return true
 }
 
+/**
+ * Rend `next` en **réutilisant les objets** de `previous` quand le tour est inchangé.
+ *
+ * Défaut mesuré le 2026-11-08, à l'origine du clignotement du fil : `<For>` compare les éléments par
+ * **identité**. `threadTurns` fabriquait un tableau neuf d'objets neufs à chaque événement du flux,
+ * donc `<For>` considérait les 755 tours comme nouveaux et **retirait puis recréait les 755 lignes** —
+ * mesuré : 755 ajouts et 755 retraits en 16 secondes, pour 15 changements de texte. L'écran entier
+ * repeignait à chaque token, et tout ce qui vit dans un tour (plis ouverts, sélection, défilement
+ * interne) était perdu au passage.
+ *
+ * Avec le partage de structure, un tour garde son objet — donc son nœud DOM — tant que son contenu ne
+ * change pas : seule la ligne en cours est recréée. C'est la condition pour qu'un fondu d'apparition
+ * ait un sens : il ne peut se jouer sur ce qui vient réellement d'arriver.
+ */
+export function reuseTurns(
+  previous: readonly ThreadTurn[],
+  next: readonly ThreadTurn[],
+): ThreadTurn[] {
+  if (previous.length === 0) return next.slice()
+  // Index par identité de tour : la liste peut changer de longueur ou d'ordre entre deux projections.
+  const known = new Map<string, ThreadTurn>()
+  for (const turn of previous) known.set(turn.id, turn)
+  return next.map((turn) => {
+    const before = known.get(turn.id)
+    return before && sameTurn(before, turn) ? before : turn
+  })
+}
+
 function sameTurn(a: ThreadTurn, b: ThreadTurn): boolean {
   return (
     a.id === b.id &&

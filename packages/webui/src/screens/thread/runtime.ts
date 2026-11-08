@@ -1,12 +1,31 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ChatState, StreamMessage } from "../../domain/stream"
 import type { ThreadTurn } from "../../domain/thread"
+import { reuseTurns, threadTurns, turnsEqual } from "../../domain/thread"
 
 /**
  * Le **côté vivant** du fil : ce qui n'est ni une projection ni un rendu — le temps qui passe et le
  * défilement. Extrait de `Thread.tsx` le 2026-11-08 pour tenir le plafond de 250 lignes, mais surtout
  * parce que ces trois choses se testent et se règlent séparément du composant.
  */
+
+/**
+ * La projection du fil, avec **partage de structure** (2026-11-08).
+ *
+ * `<For>` compare les éléments par identité : une projection neuve rend chaque tour « nouveau » et le
+ * fil entier est détruit puis recréé (mesuré : 755 retraits et 755 ajouts en 16 s, pour 15 changements
+ * de texte). `reuseTurns` garde l'objet de tout tour inchangé, donc seul le tour en cours est recréé.
+ *
+ * Extraite ici après avoir poussé `Thread.tsx` au-delà du plafond de 250 lignes : c'est de la
+ * plomberie de projection, pas du rendu.
+ */
+export function createTurns(state: () => ChatState): () => ThreadTurn[] {
+  let previous: ThreadTurn[] = []
+  return createMemo(() => {
+    const messages = orderedMessages(state())
+    return (previous = reuseTurns(previous, threadTurns(messages)))
+  }, undefined, { equals: turnsEqual })
+}
 
 /** Les messages dans l'ordre du serveur (`order`), sans trou si un message manque. */
 export function orderedMessages(state: ChatState): StreamMessage[] {

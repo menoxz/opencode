@@ -88,7 +88,7 @@ export function Turn(props: { turn: ThreadTurn; now?: () => number }) {
   }, props.turn.streaming)
 
   return (
-    <article class="turn">
+    <article class="turn" classList={{ "is-live": props.turn.streaming }}>
       <Show when={props.turn.streaming}>
         <header class="turn-head">
           <span class="turn-live" aria-hidden="true" />
