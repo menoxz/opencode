@@ -11,9 +11,21 @@
  * des formes inconnues casse le rendu à la première version du serveur qui change.
  */
 
-import { stepMeta, type StepMeta } from "./step-meta"
+import { inputAdditions, stepMeta, type StepMeta } from "./step-meta"
 
 export type StepState = "pending" | "running" | "executed" | "failed"
+
+/**
+ * Ajoute le compte de lignes déduit de l'entrée quand le serveur n'en donne pas.
+ *
+ * `edit` envoie `filediff.additions` ; `write` n'envoie rien de tel — mais son contenu est dans
+ * l'entrée (voir `inputAdditions`). Le compteur du serveur garde la priorité : il est mesuré, celui-ci
+ * est déduit, et une déduction ne doit jamais écraser une mesure.
+ */
+function withAdditions(meta: StepMeta | undefined, additions: number | undefined): StepMeta | undefined {
+  if (additions === undefined) return meta
+  return { ...(meta ?? {}), additions: meta?.additions ?? additions }
+}
 
 /** Un appel d'outil : la seule chose du fil qui ait des états — c'est une exécution, pas un texte. */
 export type StepPart = {
@@ -253,7 +265,7 @@ export function toPart(raw: unknown, sessionID: string, messageID: string): Thre
     input: summarizeInput(tool, state.input),
     // La sortie n'existe qu'une fois l'exécution finie ; l'erreur prend sa place quand elle a échoué.
     output: text(state.output) ?? text(state.error),
-    meta: stepMeta(state.metadata),
+    meta: withAdditions(stepMeta(state.metadata), inputAdditions(tool, state.input)),
     startedAt: typeof time.start === "number" ? time.start : undefined,
     endedAt: typeof time.end === "number" ? time.end : undefined,
     // `sessionID`/`messageID` ne sont pas stockés sur la partie : la réduction les reçoit de l'événement,

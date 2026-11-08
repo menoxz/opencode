@@ -3,6 +3,7 @@ import type { StepView } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
 import { streamCopy } from "../model"
+import { stepDiff } from "../step-diff"
 import {
   stepFailure,
   stepMetric,
@@ -36,6 +37,7 @@ export function StepLine(props: { step: StepView }) {
   const output = () => stepOutput(props.step)
   const failure = () => stepFailure(props.step)
   const metric = () => stepMetric(props.step)
+  const diff = () => stepDiff(props.step)
 
   return (
     <details class="step" classList={{ [`is-${props.step.state}`]: true }}>
@@ -47,6 +49,20 @@ export function StepLine(props: { step: StepView }) {
         </Show>
         <Show when={metric()}>
           <span class="step-metric">{metric()}</span>
+        </Show>
+        {/* L'ampleur de l'écriture, en fin de ligne (demande du 2026-11-08) : `+30` vert, `−6` rouge.
+            Un seul des deux s'affiche quand l'autre vaut zéro — `−0` n'est pas une information. */}
+        <Show when={diff()}>
+          {(value) => (
+            <span class="step-diff">
+              <Show when={value().added > 0}>
+                <span class="step-diff-add">+{value().added}</span>
+              </Show>
+              <Show when={value().removed > 0}>
+                <span class="step-diff-del">−{value().removed}</span>
+              </Show>
+            </span>
+          )}
         </Show>
         <Show when={failure()}>
           <span class="step-failure">{failure()}</span>

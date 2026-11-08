@@ -115,6 +115,27 @@
   white-space: nowrap;
 }
 
+/* Le diff d'une écriture, en fin de ligne (demande du 2026-11-08) : `+30` vert, `−6` rouge.
+   C'est le **seul** endroit du fil où une couleur porte une information plutôt qu'une décoration —
+   ajout / retrait est une convention universelle, et deux nombres de même poids gris obligeraient à
+   lire le signe pour savoir lequel est lequel. Les deux teintes viennent des rôles d'état (`--ok`,
+   `--danger`), pas de valeurs choisies ici. */
+.step-diff {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.step-diff-add {
+  color: var(--ok);
+}
+
+.step-diff-del {
+  color: var(--danger);
+}
+
 .step {
   border-radius: var(--radius-control);
 }

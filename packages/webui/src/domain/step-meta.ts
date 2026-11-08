@@ -48,6 +48,10 @@ export type StepMeta = {
   capped?: number
   /** Réponses rendues par un `question`. */
   answers?: number
+  /** Lignes ajoutées par une écriture, telles que le serveur les compte (`filediff.additions`). */
+  additions?: number
+  /** Lignes supprimées par une écriture (`filediff.deletions`). */
+  deletions?: number
   /** Emplacement de la sortie complète quand elle a été tronquée. */
   outputPath?: string
 }
@@ -72,6 +76,11 @@ function str(value: unknown): string | undefined {
 export function stepMeta(raw: unknown): StepMeta | undefined {
   if (!raw || typeof raw !== "object") return undefined
   const value = raw as Record<string, unknown>
+  // Les compteurs de lignes vivent dans un sous-objet, pas à la racine (relevé sur des `edit` réels :
+  // `metadata.filediff = { file, patch, additions, deletions }`). Les lire à la racine rendrait
+  // toujours `undefined`, ce qui est exactement le genre de champ qu'on croit projeté et qui ne l'est pas.
+  const filediff =
+    value.filediff && typeof value.filediff === "object" ? (value.filediff as Record<string, unknown>) : undefined
 
   const meta: StepMeta = {
     exit: num(value.exit),
@@ -86,9 +95,31 @@ export function stepMeta(raw: unknown): StepMeta | undefined {
     rounds: num(value.rounds),
     capped: num(value.capped),
     answers: num(value.answers),
+    additions: num(filediff?.additions),
+    deletions: num(filediff?.deletions),
     outputPath: str(value.outputPath),
   }
 
   const kept = Object.entries(meta).filter(([, entry]) => entry !== undefined)
   return kept.length === 0 ? undefined : (Object.fromEntries(kept) as StepMeta)
+}
+
+/**
+ * Les lignes **ajoutées** d'un `write`, comptées depuis son entrée.
+ *
+ * Mesuré le 2026-11-08 : `write` n'envoie **aucun** `filediff` — ses métadonnées se limitent à
+ * `diagnostics`, `diagnosticsTruncated`, `filepath`, `exists`, `truncated`. Les compteurs d'`edit`
+ * n'existent donc pas ici ; en revanche le contenu écrit est dans l'entrée
+ * (`input = { filePath, content }`, relevé sur deux écritures réelles : 15 et 40 lignes). Le nombre de
+ * lignes ajoutées s'en déduit **exactement**.
+ *
+ * Les lignes supprimées, elles, restent inconnues : le serveur ne dit pas ce que le fichier contenait
+ * avant. On n'affiche donc que `+N` pour une écriture, jamais un `−0` inventé.
+ */
+export function inputAdditions(tool: string, raw: unknown): number | undefined {
+  if (tool.toLowerCase() !== "write") return undefined
+  if (!raw || typeof raw !== "object") return undefined
+  const content = (raw as Record<string, unknown>).content
+  if (typeof content !== "string") return undefined
+  return content.split(/\r?\n/).length
 }
