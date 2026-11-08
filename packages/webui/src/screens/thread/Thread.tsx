@@ -6,10 +6,9 @@ import { listAgents, type AgentSummary } from "../../transport/agents"
 import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
 import { messageParts } from "../../domain/attachments"
-import { rejectQuestion, replyPermission, replyQuestion } from "../../transport/interactions"
 import { bindThreadKeys, createThreadClock, createTurns, nearBottomAt, promptTexts, scrollBodyToEnd } from "./runtime"
 import { trackSession } from "./session"
-import { chatState, hydrateChat, patchChat } from "../../shell/live"
+import { chatState, hydrateChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
 import { PermissionCard } from "./parts/PermissionCard"
 import { QuestionCard } from "./parts/QuestionCard"
@@ -21,6 +20,8 @@ import { TurnWindow } from "./parts/TurnWindow"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
+import { createAgentsState } from "./agents-state"
+import { threadAnswers } from "./answers"
 
 /**
  * `Thread` — le fil d'une session, **en direct** (ADR-016).
@@ -71,6 +72,13 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const turns = createTurns(state)
 
   const nearBottom = () => nearBottomAt(body)
+
+  /**
+   * L'état des sous-agents vit **ici** et non dans le panneau : le bouton est dans l'en-tête, le
+   * panneau sur le bord droit, et les deux doivent lire la même chose. Le poser dans le panneau aurait
+   * obligé l'en-tête à deviner le compte — c'est le défaut qui avait mené au placement rejeté.
+   */
+  const subagents = createAgentsState(() => props.sessionId)
   const scrollToEnd = () => scrollBodyToEnd(body)
 
   /**
@@ -134,27 +142,14 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
     void abortSession(props.sessionId).catch((cause: unknown) => setFailure(`Could not stop — ${message(cause)}`))
   }
 
-  const resolvePermission = (id: string, reply: "once" | "always" | "reject") => {
-    // Résolution **optimiste** : la carte disparaît tout de suite, et le flux la retirerait de toute
-    // façon. Un bouton qui reste actif pendant l'aller-retour invite à cliquer deux fois.
-    patchChat(props.sessionId, (current) => ({ ...current, permissions: current.permissions.filter((entry) => entry.id !== id) }))
-    void replyPermission(id, reply).catch((cause: unknown) => setFailure(`Could not answer — ${message(cause)}`))
-  }
-
-  const answerQuestion = (id: string, answers: string[][]) => {
-    patchChat(props.sessionId, (current) => ({ ...current, questions: current.questions.filter((entry) => entry.id !== id) }))
-    void replyQuestion(id, answers).catch((cause: unknown) => setFailure(`Could not answer — ${message(cause)}`))
-  }
-
-  const dismissQuestion = (id: string) => {
-    patchChat(props.sessionId, (current) => ({ ...current, questions: current.questions.filter((entry) => entry.id !== id) }))
-    void rejectQuestion(id).catch((cause: unknown) => setFailure(`Could not dismiss — ${message(cause)}`))
-  }
+  // Les contrôles du fil (permission, question) sont sortis dans `answers.ts` : ils ne dépendent pas du
+  // rendu, et le fichier dépassait le plafond de 250 lignes avec eux.
+  const answers = threadAnswers(props.sessionId, (cause: unknown) => setFailure(message(cause)))
 
   const busy = () => state().status !== "idle" || turns().some((turn) => turn.streaming)
 
   return (
-    <div class="thread" style={threadWidth.style()}>
+    <div class="thread" classList={{ "is-agents-open": subagents.open() }} style={threadWidth.style()}>
       <ThreadHead
         sessionId={props.sessionId}
         title={props.title}
@@ -166,6 +161,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
             .then((history) => hydrateChat(props.sessionId, history))
             .catch((cause: unknown) => setFailure(`Could not load this session — ${message(cause)}`))
         }}
+        agents={{ count: subagents.count(), open: subagents.open(), onToggle: subagents.toggle }}
       />
 
       <div class="thread-stage">
@@ -188,12 +184,12 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
 
         <For each={state().questions}>
           {(request) => (
-            <QuestionCard request={request} onReply={answerQuestion} onReject={dismissQuestion} />
+            <QuestionCard request={request} onReply={answers.answer} onReject={answers.dismiss} />
           )}
         </For>
 
         <For each={state().permissions}>
-          {(request) => <PermissionCard request={request} onReply={resolvePermission} />}
+          {(request) => <PermissionCard request={request} onReply={answers.resolve} />}
         </For>
 
       </div>
@@ -216,7 +212,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       />
       </div>
 
-      <AgentsPanel rootId={props.sessionId} />
+      <AgentsPanel state={subagents} />
 
       <TodoStrip sessionId={props.sessionId} />
 

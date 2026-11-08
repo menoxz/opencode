@@ -1186,47 +1186,89 @@
   pointer-events: none;
 }
 
-/* --- Sous-agents -----------------------------------------------------------------------------
-   Barre d amorcage + panneau (demande du 2026-11-08). La barre n existe que s il y a des
-   sous-agents : au repos, rien. Le panneau vit dans une colonne a droite ; le fil garde sa largeur. */
-.agents {
-  padding: var(--space-1) var(--space-2);
-  border-top: 1px solid var(--line-1);
+/* --- Sous-agents : bouton de navigation + panneau lateral ---------------------------------------
+   Correction du 2026-11-08 apres un premier placement rejete. Le bouton vit dans l en-tete (barre de
+   navigation, a cote du goal) ; le panneau est lateral et reserver sa largeur par un padding sur
+   .thread : le fil se retrecit au lieu d etre rogne, et le compositeur reste entier. */
+
+.thread.is-agents-open {
+  padding-right: var(--agents-width);
 }
 
-.agents-bar {
-  display: flex;
+.thread-agent-toggle {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  width: 100%;
+  gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
   background: none;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: var(--fs-meta);
-  text-align: left;
   cursor: pointer;
 }
 
-.agents-bar:hover {
+.thread-agent-toggle:hover,
+.thread-agent-toggle.is-open {
   background: var(--wash-2);
+  color: var(--text-2);
 }
 
-.agents-glyph {
-  flex: 0 0 auto;
+.thread-agent-dot {
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--text-3);
 }
 
-.agents.is-open .agents-glyph {
+.thread-agent-toggle.is-open .thread-agent-dot {
   background: var(--ok);
 }
 
-.agents-count {
+.agents-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: var(--agents-width);
+  background: var(--wash-1);
+  border-left: 1px solid var(--line-1);
+}
+
+.agents-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--space-1);
+  cursor: col-resize;
+}
+
+.agents-grip:hover {
+  background: var(--wash-3);
+}
+
+.agents-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.agents-title {
   flex: 1 1 auto;
+  color: var(--text-1);
+  font-size: var(--fs-note);
+}
+
+.agents-total {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
 }
 
 .agents-live {
@@ -1234,29 +1276,54 @@
   font-size: var(--fs-meta);
 }
 
-.agents-chevron {
+.agents-close,
+.agents-back {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
   color: var(--text-3);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.agents-close:hover,
+.agents-back:hover {
+  background: var(--wash-2);
+  color: var(--text-2);
 }
 
 .agents-body {
-  padding: var(--space-2) 0 0 0;
-  /* Hauteur bornée (mesure du 2026-11-08) : ouvert à 46 vh, le tiroir réduisait le fil à 253 px sur
-     917. 34 vh laisse au fil la place de rester lisible pendant qu'on regarde un sous-agent. */
-  max-height: 34vh;
+  flex: 1 1 auto;
+  padding: var(--space-2) var(--space-3);
   overflow-y: auto;
 }
 
+.agents-empty {
+  margin: 0;
+  padding: var(--space-2) 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+/* L arbre imbrique : chaque niveau ajoute un filet vertical et une indentation, rien de plus. */
 .agents-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.agents-row {
-  padding-left: calc(var(--space-1) + var(--depth) * var(--space-3));
+.agents-list .agents-list {
+  margin-left: var(--space-2);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--line-1);
 }
 
-.agents-open {
+.agent-node {
+  padding: 0;
+}
+
+.agent-row {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
@@ -1271,11 +1338,11 @@
   cursor: pointer;
 }
 
-.agents-open:hover {
+.agent-row:hover {
   background: var(--wash-2);
 }
 
-.agents-dot {
+.agent-dot {
   flex: 0 0 auto;
   width: 5px;
   height: 5px;
@@ -1283,17 +1350,17 @@
   background: var(--text-3);
 }
 
-.agents-row.is-busy .agents-dot {
+.agent-row.is-busy .agent-dot {
   background: var(--ok);
 }
 
-.agents-agent {
+.agent-name {
   flex: 0 0 auto;
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
 
-.agents-title {
+.agent-task {
   flex: 1 1 auto;
   overflow: hidden;
   color: var(--text-1);
@@ -1301,17 +1368,11 @@
   white-space: nowrap;
 }
 
-.agents-detail {
-  padding: 0 var(--space-2);
-}
-
-.agents-back {
-  padding: var(--space-1) 0;
-  border: 0;
-  background: none;
+.agent-kids {
+  flex: 0 0 auto;
   color: var(--text-3);
   font-size: var(--fs-meta);
-  cursor: pointer;
+  font-variant-numeric: tabular-nums;
 }
 
 .agent-chat-body {

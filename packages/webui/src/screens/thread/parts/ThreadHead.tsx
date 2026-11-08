@@ -23,6 +23,8 @@ export function ThreadHead(props: {
   retry?: string
   onBack: () => void
   onRefresh: () => void
+  /** Le bouton des sous-agents : nombre, état d'ouverture, et la bascule. Absent = aucun sous-agent. */
+  agents?: { count: number; open: boolean; onToggle: () => void }
 }) {
   const copy = threadCopy()
   const live = streamCopy()
@@ -41,6 +43,26 @@ export function ThreadHead(props: {
       </Tooltip>
 
       <GoalControl sessionId={props.sessionId} />
+
+      {/* Le bouton des sous-agents vit **dans la barre de navigation**, à côté du goal (demande du
+          2026-11-08, après un premier placement rejeté entre le fil et le compositeur, où il s'empilait
+          sur la bande de tâches et le champ de saisie). Ici la zone est réservée à la navigation, et il
+          ne prend la place de rien. Il n'apparaît que s'il y a des sous-agents : une entrée qui
+          n'ouvrirait qu'un panneau vide apprendrait à l'ignorer. */}
+      <Show when={props.agents && props.agents.count > 0}>
+        <Tooltip label={props.agents?.open ? "Hide sub-agents" : "Show sub-agents"} side="bottom">
+          <button
+            type="button"
+            class="thread-agent-toggle"
+            classList={{ "is-open": props.agents?.open }}
+            aria-expanded={props.agents?.open}
+            onClick={() => props.agents?.onToggle()}
+          >
+            <span class="thread-agent-dot" aria-hidden="true" />
+            <span class="thread-agent-count">{props.agents?.count}</span>
+          </button>
+        </Tooltip>
+      </Show>
 
       <Show when={props.status === "retry"}>
         <Tooltip label={props.retry ?? ""} side="bottom">
