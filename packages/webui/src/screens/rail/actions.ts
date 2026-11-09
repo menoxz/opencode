@@ -1,5 +1,5 @@
 import { copyText } from "../../ui/clipboard"
-import { deleteSession, renameSession } from "../../transport/session"
+import { createSession, deleteSession, renameSession } from "../../transport/session"
 
 /**
  * Les **écritures** de la sidebar, rassemblées en un seul endroit.
@@ -49,6 +49,32 @@ export function createRailActions(config: RailActionsConfig) {
     config.backHome()
   }
 
+  /**
+   * Démarrer une session **dans un dossier**, tout de suite.
+   *
+   * C'est le geste attendu derrière « Scope to `<dossier>` » (relevé du 2026-11-09 sur la page réelle,
+   * au vrai clic : la portée était bien posée, la pilule du compositeur affichait le dossier, et
+   * `/session?roots=true` restait à 68 avant comme après — **aucune session n'était créée**).
+   *
+   * Poser un scope ne suffisait pas : ce menu est rangé sous les **dossiers**, donc on l'ouvre depuis un
+   * dossier pour y travailler, pas pour préparer une préférence. Créer la session ici et l'ouvrir donne
+   * la page de session avec son compositeur, dans le bon dossier, sans étape intermédiaire.
+   *
+   * L'échec remonte par `fail` : une session qui ne se crée pas en silence laisserait l'utilisateur
+   * devant un écran inchangé, ce qui est exactement le défaut corrigé.
+   */
+  const startIn = async (path: string): Promise<void> => {
+    config.fail()
+    try {
+      const session = await createSession({ directory: path })
+      await config.refetch()
+      config.refetchBusy()
+      config.openSession(session.id)
+    } catch (cause) {
+      config.fail(`Could not start in this folder — ${reason(cause)}`)
+    }
+  }
+
   const rename = async (id: string, title: string): Promise<void> => {
     config.fail()
     try {
@@ -83,5 +109,5 @@ export function createRailActions(config: RailActionsConfig) {
     }
   }
 
-  return { start, rename, remove, copy }
+  return { start, startIn, rename, remove, copy }
 }

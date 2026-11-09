@@ -249,7 +249,7 @@ export default function App() {
    * `screens/rail/actions.ts`. Même forme, même exigence : un échec se voit dans le rail, un succès se
    * dit une seconde.
    */
-  const { start, rename, remove, copy } = createRailActions({
+  const { start, startIn, rename, remove, copy } = createRailActions({
     refetch,
     refetchBusy: () => void refetchBusy(),
     openSession: (id) => go({ name: "thread", sessionId: id }),
@@ -326,17 +326,20 @@ export default function App() {
           onDelete={(id) => void remove(id)}
           onCopy={(value, label) => void copy(value, label)}
         onScope={(path) => {
-          setScope(path)
-          /**
-           * Poser la portée **et** amener au compositeur (2026-11-09). Avant, ce geste ne changeait
-           * qu'un signal : rien ne s'affichait, rien ne se passait, et « Scope to <dossier> » se lisait
-           * comme un bouton mort. Le scope ne sert qu'à « où la prochaine session démarre » : le lieu
-           * où il devient vrai est l'accueil, donc c'est là qu'on va — la portée y est affichée, et
-           * `New session` crée alors la session dans ce dossier.
-           */
-          go({ name: "home" })
-        }}
-        onClearScope={() => setScope()}
+            setScope(path)
+            /**
+             * « Scope to `<dossier>` » **démarre** une session dans ce dossier (correctif du 2026-11-09,
+             * après vérification au vrai clic : la portée était posée, la pilule l'affichait, et
+             * `/session?roots=true` restait à 68 avant comme après — rien n'était créé).
+             *
+             * Le geste est rangé sous un **dossier** : on l'ouvre depuis un dossier pour y travailler,
+             * pas pour préparer une préférence. Il crée donc la session et l'ouvre, ce qui donne la page
+             * de session avec son compositeur, dans le bon dossier, sans étape intermédiaire.
+             */
+        // `undefined` = effacer la portée, pas démarrer : on ne crée alors aucune session.
+        if (path) void startIn(path)
+          }}
+          onClearScope={() => setScope()}
           onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}
           onRetry={() => {
             setFailure()
