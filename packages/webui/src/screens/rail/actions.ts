@@ -28,6 +28,14 @@ export type RailActionsConfig = {
   fail: (message?: string) => void
   /** Un succès s'affiche une seconde, sans bloquer. */
   notify: (message?: string) => void
+  /**
+   * Le dossier où la **prochaine** session doit démarrer (`Scope to <dossier>`, feuille Folder, ou le
+   * worktree du serveur par défaut). Absent = pas de portée, la session naît dans le worktree.
+   *
+   * Il est lu au moment du départ et non à la construction : la portée change sans que la coque soit
+   * reconstruite, et une valeur figée ferait démarrer la session dans le dossier précédent.
+   */
+  scope: () => string | undefined
 }
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
@@ -36,7 +44,9 @@ export function createRailActions(config: RailActionsConfig) {
   const start = async (): Promise<void> => {
     config.fail()
     try {
-      const session = await createSession({ title: "New session" })
+      // Le dossier est transmis **à la création** : c'est là que le serveur décide où la session vit.
+      // Le lire ici (et non à la construction des actions) fait suivre un changement de portée.
+      const session = await createSession({ title: "New session", directory: config.scope() })
       await config.refetch()
       config.refetchBusy()
       config.openSession(session.id)

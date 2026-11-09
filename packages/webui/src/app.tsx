@@ -257,6 +257,9 @@ export default function App() {
     currentSessionId: activeSessionId,
     fail: (message) => setFailure(message),
     notify: (message) => setNotice(message),
+  // La portee est lue au depart (voir RailActionsConfig.scope) : New session cree alors la
+  // session dans le dossier choisi, et non dans le worktree du serveur.
+  scope: () => scope(),
   })
 
   /**
@@ -325,8 +328,18 @@ export default function App() {
           onRename={(id, title) => void rename(id, title)}
           onDelete={(id) => void remove(id)}
           onCopy={(value, label) => void copy(value, label)}
-            onScope={(path) => setScope(path)}
-          onClearScope={() => setScope()}
+        onScope={(path) => {
+          setScope(path)
+          /**
+           * Poser la portée **et** amener au compositeur (2026-11-09). Avant, ce geste ne changeait
+           * qu'un signal : rien ne s'affichait, rien ne se passait, et « Scope to <dossier> » se lisait
+           * comme un bouton mort. Le scope ne sert qu'à « où la prochaine session démarre » : le lieu
+           * où il devient vrai est l'accueil, donc c'est là qu'on va — la portée y est affichée, et
+           * `New session` crée alors la session dans ce dossier.
+           */
+          go({ name: "home" })
+        }}
+        onClearScope={() => setScope()}
           onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}
           onRetry={() => {
             setFailure()

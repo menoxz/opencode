@@ -156,8 +156,25 @@ export async function fetchRail(signal?: AbortSignal): Promise<RailPayload> {
  * Le serveur rattache la session au projet de l'instance courante, il n'y a donc pas de dossier à
  * passer ici.
  */
-export async function createSession(input: { title?: string } = {}, signal?: AbortSignal): Promise<ApiSession> {
-  const raw = await postJSON<unknown>("/session", input, signal)
+/**
+ * Créer une session — **dans un dossier donné** quand on le sait.
+ *
+ * `POST /session` accepte `directory` (et `workspace`) en **query**, pas dans le corps : relevé sur
+ * `GET /doc` le 2026-11-09, où la route déclare ces deux paramètres `in: query` et aucun champ de corps.
+ * Sans ce paramètre, la session naît dans le worktree du serveur, quel que soit le dossier que
+ * l'utilisateur a désigné — c'est exactement pourquoi « Scope to <dossier> » ne produisait rien de
+ * visible avant correction.
+ *
+ * Le corps ne porte donc **que** le titre : envoyer `directory` dedans serait un champ inconnu du
+ * schéma, et le passer deux fois ferait dépendre le résultat de l'ordre de lecture du serveur.
+ */
+export async function createSession(
+  input: { title?: string; directory?: string } = {},
+  signal?: AbortSignal,
+): Promise<ApiSession> {
+  const query = input.directory ? `?directory=${encodeURIComponent(input.directory)}` : ""
+  const body = input.title ? { title: input.title } : {}
+  const raw = await postJSON<unknown>(`/session${query}`, body, signal)
   const session = narrowSession(raw)
   if (!session) throw new TransportError("Malformed session in response", "/session")
   return session
