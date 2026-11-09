@@ -257,9 +257,6 @@ export default function App() {
     currentSessionId: activeSessionId,
     fail: (message) => setFailure(message),
     notify: (message) => setNotice(message),
-  // La portee est lue au depart (voir RailActionsConfig.scope) : New session cree alors la
-  // session dans le dossier choisi, et non dans le worktree du serveur.
-  scope: () => scope(),
   })
 
   /**
@@ -431,7 +428,13 @@ export default function App() {
                * créée vide, puis le prompt part avec `agent` et `model`. En un seul appel, il aurait
                * fallu connaître l'identifiant de la session avant de l'avoir.
                */
-              const session = await createSession()
+              /**
+               * Le dossier est transmis **ici**, et c'est le seul endroit qui compte : la session est
+               * créée au moment de l'envoi, donc c'est ce départ qui décide où elle vit. Sans ce
+               * paramètre, une portée choisie dans le rail était perdue au premier message
+               * (correctif du 2026-11-09).
+               */
+              const session = await createSession({ directory: scope() ?? serverInfo()?.worktree })
               await sendPrompt(session.id, messageParts(payload.text, payload.attachments), {
                 agent: payload.agent,
                 model: payload.model,

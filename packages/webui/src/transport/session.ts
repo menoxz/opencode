@@ -253,8 +253,19 @@ export async function fetchBusySessionIds(signal?: AbortSignal): Promise<Set<str
  * message puis un `DELETE`. Le prompt part **après**, dans un second appel : c'est ce qui permet de
  * choisir l'agent et le modèle au moment de l'envoi, et non à la création.
  */
-export async function createSession(signal?: AbortSignal): Promise<{ id: string }> {
-  const created = await postJSON<{ id?: unknown }>("/session", {}, signal)
+/**
+ * Créer une session — **dans un dossier donné** quand on le sait.
+ *
+ * `POST /session` déclare `directory` et `workspace` en **query** (relevé sur `GET /doc` le
+ * 2026-11-09), et aucun champ de corps. Sans ce paramètre, la session naît dans le worktree du serveur,
+ * quel que soit le dossier choisi dans l'interface.
+ */
+export async function createSession(
+  input: { directory?: string } = {},
+  signal?: AbortSignal,
+): Promise<{ id: string }> {
+  const query = input.directory ? `?directory=${encodeURIComponent(input.directory)}` : ""
+  const created = await postJSON<{ id?: unknown }>(`/session${query}`, {}, signal)
   if (!created || typeof created.id !== "string" || created.id.length === 0) {
     throw new TransportError("POST /session did not return an id", "/session")
   }
