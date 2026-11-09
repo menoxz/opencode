@@ -107,18 +107,25 @@ export function projectRail(
   busyIds: ReadonlySet<string> = new Set(),
   extraPaths: readonly string[] = [],
 ): RailProject[] {
-  type Draft = { key: string; path: string; name: string; bucket: ApiSession[]; time: number; pinned?: boolean }
+  type Draft = { key: string; path: string; name: string; bucket: ApiSession[]; pinned?: boolean }
 
   const drafts = new Map<string, Draft>()
 
-  const ensure = (path: string, fallback: string, time: number): Draft => {
+  /**
+   * Crée le dossier s'il n'existe pas, le rend sinon.
+   *
+   * **Pas d'horodatage, donc pas de tri par activité** (correctif du 2026-11-09). La version
+   * précédente gardait un `time` maximal et triait les dossiers dessus : créer une session dans un
+   * dossier le faisait remonter en première position, et toute la liste semblait se réorganiser sous le
+   * curseur. L'ordre est désormais celui de la **découverte** — projets serveur, puis dossiers ajoutés,
+   * puis ceux que seules les sessions révèlent — et une session neuve n'y change rien : elle rejoint un
+   * dossier qui existe déjà, ou s'ajoute à la fin si elle en révèle un.
+   */
+  const ensure = (path: string, fallback: string): Draft => {
     const key = workspaceKey(path) || `id:${fallback}`
     const found = drafts.get(key)
-    if (found) {
-      found.time = Math.max(found.time, time)
-      return found
-    }
-    const draft: Draft = { key, path, name: baseName(path) || fallback, bucket: [], time }
+    if (found) return found
+    const draft: Draft = { key, path, name: baseName(path) || fallback, bucket: [] }
     drafts.set(key, draft)
     return draft
   }
@@ -128,8 +135,7 @@ export function projectRail(
   for (const project of projects) {
     const path = project.worktree ?? ""
     if (!path || baseName(path).length === 0) continue
-    const updated = project.time?.updated
-    ensure(path, projectName(project, []), Number.isFinite(updated) ? (updated as number) : 0)
+    ensure(path, projectName(project, []))
   }
 
   // 2. Les dossiers **ajoutés à la main**. Un dossier neuf n'a ni projet serveur ni session : sans cette
@@ -138,19 +144,17 @@ export function projectRail(
   for (const path of extraPaths) {
     const trimmed = path.trim()
     if (trimmed.length === 0) continue
-    const draft = ensure(trimmed, baseName(trimmed) || UNKNOWN_PROJECT, 0)
+    const draft = ensure(trimmed, baseName(trimmed) || UNKNOWN_PROJECT)
     draft.pinned = true
   }
 
   // 3. Les sessions, rattachées à leur dossier — jamais à leur projet.
   for (const session of sessions) {
-    const time = sessionTime(session)
     const path = session.directory ?? ""
     const draft = path
-      ? ensure(path, UNKNOWN_PROJECT, time)
-      : ensure(`?project=${session.projectID ?? ""}`, UNKNOWN_PROJECT, time)
+      ? ensure(path, UNKNOWN_PROJECT)
+      : ensure(`?project=${session.projectID ?? ""}`, UNKNOWN_PROJECT)
     draft.bucket.push(session)
-    draft.time = Math.max(draft.time, time)
   }
 
   return [...drafts.values()]
@@ -165,7 +169,6 @@ export function projectRail(
      * s'il doit rester, c'est qu'on l'a ajouté exprès.
      */
     .filter((draft) => draft.pinned === true || draft.bucket.length > 0)
-    .sort((a, b) => b.time - a.time)
     .slice(0, MAX_PROJECTS)
     .map((draft) => ({
       id: draft.key,

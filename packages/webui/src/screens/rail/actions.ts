@@ -67,7 +67,13 @@ export function createRailActions(config: RailActionsConfig) {
     config.fail()
     try {
       const session = await createSession({ directory: path })
-      await config.refetch()
+      /**
+       * **Pas de `refetch()` ici** (retiré le 2026-11-09). Recharger toute la liste après une création
+       * réordonnait les dossiers sous le curseur — c'était le défaut signalé. La session ouverte est déjà
+       * routée par `openSession` ; le rail la verra à sa prochaine lecture (navigation, reprise), et son
+       * ordre ne dépend plus de l'activité. On ne rafraîchit donc que l'état « occupé », qui ne touche à
+       * aucune ligne.
+       */
       config.refetchBusy()
       config.openSession(session.id)
     } catch (cause) {
