@@ -1,4 +1,3 @@
-import { Show, createSignal } from "solid-js"
 import type { SessionEntry } from "../model"
 import { MENU_GAP, Menu, type MenuItem } from "../../../ui/menu"
 import { RowMenu } from "./RowMenu"
@@ -6,31 +5,34 @@ import { RowMenu } from "./RowMenu"
 /**
  * `SessionMenu` — les commandes d'une session, derrière un seul bouton « … ».
  *
- * Elles étaient trois icônes posées sur la ligne, révélées au survol (état du 2026-11-03). Deux coûts
- * mesurés : le titre se resserrait de leur largeur au moment où on le visait, et la suppression en deux
- * temps affichait « Delete? » **dans** la ligne, poussant encore le texte.
+ * **La confirmation est un menu à part, ancré sur le bouton de la ligne** (correctif du 2026-11-09).
+ * L'ancienne version rouvrait le **même** `RowMenu` via `autoOpen`, et `Menu` exécute `close()` après
+ * `onSelect()` : l'ancre était remise à zéro et le panneau retombait au coin de la fenêtre.
  *
- * **La confirmation est un menu à part, ancré sur le clic** (correctif du 2026-11-09). La version
- * précédente rouvrait le **même** `RowMenu` via `autoOpen` : `Menu` appelle `onSelect()` puis `close()`,
- * et ce `close` remettait l'ancre à rien — mesuré sur la page, la confirmation s'affichait à `top: 0`
- * alors que la ligne concernée était à `top: 226`, c'est-à-dire au coin de la fenêtre, très loin du
- * geste. Un panneau distinct n'a pas ce conflit : il naît avec son ancre et meurt avec elle.
+ * **L'ancre vit dans le parent** (`ProjectBlock`), pas ici. Deux tentatives l'avaient posée en local et
+ * les deux ont échoué de la même façon : le composant est remonté entre le clic et le rendu, donc le
+ * signal local repartait à vide — mesuré sur la page, plus aucun panneau ne s'ouvrait (`menusOpen: 0`).
+ * `confirmingId` du parent, lui, survit (le doute n'est pas permis : la confirmation en deux temps
+ * fonctionnait avec lui). L'état qui pilote l'affichage et celui qui porte l'ancre doivent donc vivre
+ * au même endroit.
  *
- * L'ancre est le rectangle de l'**entrée « Delete » cliquée**, pas le bouton « … » : c'est l'endroit que
- * l'utilisateur vient de viser, et le seul qui réponde à « à côté du clic ».
+ * L'ancre est le **bouton « … »** : c'est lui qui est sur la ligne (bord droit à 254 px), alors qu'un
+ * item de menu est déjà décalé hors du rail.
  */
 export function SessionMenu(props: {
   session: SessionEntry
   /** Le deuxième temps est armé pour cette session : `Delete` a été choisi, rien n'est encore détruit. */
   confirming: boolean
-  /** Arme (`id`) ou désarme (`undefined`) la confirmation. */
-  onConfirm: (id?: string) => void
+  /** Ancre de la confirmation, posée par le parent au moment du clic (survit au remontage). */
+  anchor?: { top: number; left: number }
+  /** Arme (`id` + ancre) ou désarme (`undefined`). */
+  onConfirm: (id?: string, anchor?: { top: number; left: number }) => void
   onRename: (id: string) => void
   onDelete: (id: string) => void
   onCopy: (value: string, label: string) => void
 }) {
-  /** Ancre de la confirmation : le rectangle de l'entrée qui vient d'être cliquée. */
-  const [confirmAnchor, setConfirmAnchor] = createSignal<{ top: number; left: number }>()
+  /** Le bouton « … » de la ligne : c'est lui qui porte la position à laquelle se raccrocher. */
+  let trigger: HTMLButtonElement | undefined
 
   const confirmItems = (): MenuItem[] => [
     {
@@ -64,12 +66,11 @@ export function SessionMenu(props: {
         icon: "trash",
         label: "Delete",
         danger: true,
-        onSelect: (event) => {
-          // Le rectangle de l'entrée cliquée : la confirmation s'ouvre à côté de la commande choisie.
-          const clicked = event.currentTarget as HTMLElement | null
-          const rect = clicked?.getBoundingClientRect()
-          setConfirmAnchor(rect ? { top: rect.top, left: rect.right + MENU_GAP } : undefined)
-          props.onConfirm(session.id)
+        onSelect: () => {
+          // Le rectangle du bouton, mesuré **pendant** le clic — le seul moment où il est sûr.
+          const rect = trigger?.getBoundingClientRect()
+          const anchor = rect ? { top: rect.top, left: rect.right + MENU_GAP } : undefined
+          props.onConfirm(session.id, anchor)
         },
       })
     }
@@ -83,17 +84,19 @@ export function SessionMenu(props: {
 
   return (
     <>
-      <RowMenu label={`Actions for ${props.session.title}`} items={items()} />
-      <Show when={props.confirming && confirmAnchor()}>
-        {(at) => (
-          <Menu
-            label={`Confirm deleting ${props.session.title}`}
-            anchor={at()}
-            items={confirmItems()}
-            onClose={() => props.onConfirm()}
-          />
-        )}
-      </Show>
+      <RowMenu
+        label={`Actions for ${props.session.title}`}
+        items={items()}
+        onTrigger={(element) => (trigger = element)}
+      />
+      {props.confirming && props.anchor ? (
+        <Menu
+          label={`Confirm deleting ${props.session.title}`}
+          anchor={props.anchor}
+          items={confirmItems()}
+          onClose={() => props.onConfirm()}
+        />
+      ) : null}
     </>
   )
 }

@@ -23,6 +23,13 @@ export function RowMenu(props: {
   items: MenuItem[]
   /** Ouvre le panneau dès le montage et à chaque bascule : porte le deuxième temps d'une commande. */
   autoOpen?: boolean
+  /**
+   * Reçoit le bouton déclencheur. Un appelant qui rouvre un panneau ailleurs en a besoin comme ancre :
+   * c'est **ce bouton** qui porte la position de la ligne, et c'est à côté de lui que la suite doit
+   * s'afficher. Mesure du 2026-11-09 : ancrée sur l'item du menu, la confirmation atterrissait à
+   * `left: 467` dans une zone de contenu, alors que la ligne tient jusqu'à `left: 258`.
+   */
+  onTrigger?: (element: HTMLButtonElement | undefined) => void
 }) {
   const [anchor, setAnchor] = createSignal<{ top: number; left: number }>()
   let trigger: HTMLButtonElement | undefined
@@ -58,7 +65,10 @@ export function RowMenu(props: {
   return (
     <>
       <button
-        ref={trigger}
+        ref={(element) => {
+          trigger = element
+          props.onTrigger?.(element)
+        }}
         class="rail-row-action"
         type="button"
         aria-label={props.label}

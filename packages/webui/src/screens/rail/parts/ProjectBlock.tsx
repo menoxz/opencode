@@ -49,6 +49,13 @@ export function ProjectBlock(props: {
 }) {
   const [renamingId, setRenamingId] = createSignal<string>()
   const [confirmingId, setConfirmingId] = createSignal<string>()
+  /**
+   * Ancre de la confirmation de suppression, tenue **ici** et pas dans SessionMenu : le menu de
+   * session est remonté entre le clic et le rendu, donc un signal local y repartait à vide (mesuré le
+   * 2026-11-09 : plus aucun panneau ne s'ouvrait). confirmingId, lui, survit — l'ancre suit le même
+   * chemin que l'état qu'elle accompagne.
+   */
+  const [confirmAnchor, setConfirmAnchor] = createSignal<{ top: number; left: number }>()
 
   /**
    * Un dossier **sans session ne se déplie pas** (2026-11-04). Il n'y a rien à révéler : déplier
@@ -103,7 +110,11 @@ export function ProjectBlock(props: {
     <SessionMenu
       session={session}
       confirming={confirmingId() === session.id}
-      onConfirm={setConfirmingId}
+      anchor={confirmAnchor()}
+      onConfirm={(id, anchor) => {
+        setConfirmAnchor(anchor)
+        setConfirmingId(id)
+      }}
       onRename={setRenamingId}
       onDelete={props.onDelete}
       onCopy={props.onCopy}
