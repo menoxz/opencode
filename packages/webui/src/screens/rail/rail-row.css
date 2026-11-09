@@ -283,3 +283,11 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-normal);
 }
+
+/* Les noms de **dossiers** passent en texte primaire (demande du 2026-11-09 : « passe les noms des
+   dossiers en blanc »). Les sessions gardent --text-2 : si tout était blanc, le conteneur et son
+   contenu se liraient pareil. La distinction est structurelle — une session est imbriquée
+   (.is-nested), un dossier ne l'est pas — donc aucune liste de noms n'est à maintenir. */
+.ui-row:not(.is-nested) .ui-row-label {
+  color: var(--text-1);
+}
