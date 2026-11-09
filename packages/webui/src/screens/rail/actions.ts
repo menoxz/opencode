@@ -27,7 +27,15 @@ export type RailActionsConfig = {
   fail: (message?: string) => void
   /** Un succès s'affiche une seconde, sans bloquer. */
   notify: (message?: string) => void
-
+  /**
+   * Ajoute **la seule ligne** d'une session nouvellement créée dans l'état du rail.
+   *
+   * C'est ce qui remplace le `refetch()` retiré : sans lui, créer une session n'ajoutait rien à
+   * l'affichage (relevé du 2026-11-09 : « aucune nouvelle session ajoutée »). Recharger toute la liste
+   * réglait le symptôme en réordonnant les dossiers ; insérer localement donne la ligne sans relire ni
+   * réordonner.
+   */
+  onSessionCreated: (session: { id: string; title: string; directory?: string; created: number }) => void
 }
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
@@ -67,13 +75,7 @@ export function createRailActions(config: RailActionsConfig) {
     config.fail()
     try {
       const session = await createSession({ directory: path })
-      /**
-       * **Pas de `refetch()` ici** (retiré le 2026-11-09). Recharger toute la liste après une création
-       * réordonnait les dossiers sous le curseur — c'était le défaut signalé. La session ouverte est déjà
-       * routée par `openSession` ; le rail la verra à sa prochaine lecture (navigation, reprise), et son
-       * ordre ne dépend plus de l'activité. On ne rafraîchit donc que l'état « occupé », qui ne touche à
-       * aucune ligne.
-       */
+      config.onSessionCreated({ id: session.id, title: "New session", directory: path, created: Date.now() })
       config.refetchBusy()
       config.openSession(session.id)
     } catch (cause) {

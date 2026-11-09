@@ -51,7 +51,37 @@ export default function App() {
 
   const initialHash = typeof location === "undefined" ? undefined : location.hash
   const [route, setRoute] = createSignal<Route>(parseRoute(initialHash))
-  const [payload, { refetch }] = createResource(load)
+  const [payload, { refetch, mutate }] = createResource(load)
+
+  /**
+   * Ajoute **la seule ligne** d'une session créée à l'instant, sans relire la liste.
+   *
+   * C'est la réponse au défaut relevé le 2026-11-09 : après création, il fallait soit recharger toute la
+   * liste (les dossiers se réordonnaient sous le curseur), soit ne rien recharger du tout (la session
+   * n'apparaissait nulle part — « aucune nouvelle session ajoutée »). Insérer localement donne la ligne
+   * dans son dossier sans toucher à l'ordre des dossiers, qui ne dépend plus de l'activité.
+   *
+   * La déduplication par `id` rend l'opération idempotente : si la même ligne arrive deux fois, elle
+   * n'apparaît qu'une fois.
+   */
+  const insertSession = (created: { id: string; title: string; directory?: string; created: number }) => {
+    mutate((current) =>
+      current
+        ? {
+            ...current,
+            sessions: [
+              {
+                id: created.id,
+                title: created.title,
+                directory: created.directory,
+                time: { created: created.created },
+              },
+              ...current.sessions.filter((session) => session.id !== created.id),
+            ],
+          }
+        : current,
+    )
+  }
   /**
    * Les sessions occupées. Ressource **séparée** de la liste : si `/session/status` échoue, le rail
    * affiche ses sessions sans indicateur d'activité — il ne tombe pas en erreur pour un statut
@@ -257,6 +287,7 @@ export default function App() {
     currentSessionId: activeSessionId,
     fail: (message) => setFailure(message),
     notify: (message) => setNotice(message),
+    onSessionCreated: insertSession,
   })
 
   /**
