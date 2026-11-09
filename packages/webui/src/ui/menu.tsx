@@ -21,7 +21,13 @@ export type MenuItem = {
   icon: IconName
   /** Couleur d'alerte réservée à ce qui défait. */
   danger?: boolean
-  onSelect: () => void
+  /**
+   * L'événement du clic est transmis : une commande qui rouvre un panneau a besoin de savoir **d'où**
+   * on l'a choisie. Relevé le 2026-11-09 : la confirmation de suppression s'affichait à `top: 0` alors
+   * que la ligne cliquée était à `top: 226` — l'ancre était le déclencheur, mesuré au mauvais moment,
+   * et le panneau se rabattait en haut à gauche de la fenêtre.
+   */
+  onSelect: (event: MouseEvent) => void
 }
 
 /** Largeur du panneau : publiée pour que l'appelant aligne son bord droit sur le déclencheur. */
@@ -126,8 +132,10 @@ export function Menu(props: {
               classList={{ "is-danger": item.danger }}
               type="button"
               role="menuitem"
-              onClick={() => {
-                item.onSelect()
+              onClick={(event) => {
+                // L'événement remonte à la commande : c'est lui qui porte la position du clic, donc
+                // l'ancre d'un panneau de confirmation rouvert depuis cette entrée.
+                item.onSelect(event)
                 close(true)
               }}
             >
