@@ -40,8 +40,16 @@ export function SessionMenu(props: {
       label: "Confirm delete",
       danger: true,
       onSelect: () => {
-        props.onConfirm()
+        /**
+         * Agir avant de démonter : `onConfirm()` referme le panneau qui porte cette commande.
+         *
+         * **Insuffisant à lui seul** — mesuré le 2026-11-09 : après cette inversion, la session reste sur
+         * le serveur (`GET /session/<id>` → 200) et l'action de suppression n'est jamais atteinte (aucun
+         * log en console, alors que `DELETE /session/{id}` répond 200 en direct). Le défaut est donc en
+         * amont de cette entrée de menu, pas dans son ordre.
+         */
         props.onDelete(props.session.id)
+        props.onConfirm()
       },
     },
     { icon: "back", label: "Cancel", onSelect: () => props.onConfirm() },
