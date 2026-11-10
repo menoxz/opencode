@@ -54,39 +54,10 @@ export default function App() {
   const [payload, { refetch, mutate }] = createResource(load)
 
   /**
-   * Ajoute **la seule ligne** d'une session créée à l'instant, sans relire la liste.
-   *
-   * C'est la réponse au défaut relevé le 2026-11-09 : après création, il fallait soit recharger toute la
-   * liste (les dossiers se réordonnaient sous le curseur), soit ne rien recharger du tout (la session
-   * n'apparaissait nulle part — « aucune nouvelle session ajoutée »). Insérer localement donne la ligne
-   * dans son dossier sans toucher à l'ordre des dossiers, qui ne dépend plus de l'activité.
-   *
-   * La déduplication par `id` rend l'opération idempotente : si la même ligne arrive deux fois, elle
-   * n'apparaît qu'une fois.
-   */
-  const insertSession = (created: { id: string; title: string; directory?: string; created: number }) => {
-    mutate((current) =>
-      current
-        ? {
-            ...current,
-            sessions: [
-              {
-                id: created.id,
-                title: created.title,
-                directory: created.directory,
-                time: { created: created.created },
-              },
-              ...current.sessions.filter((session) => session.id !== created.id),
-            ],
-          }
-        : current,
-    )
-  }
-  /**
    * Retire **la seule ligne** d'une session supprimée, sans relire la liste.
    *
-   * Symétrique de `insertSession`, et pour la même raison : un `refetch()` rejouait la projection
-   * entière — dossiers, comptes, ordre — alors qu'une seule ligne avait disparu. Le serveur a déjà
+   * Un `refetch()` rejouait la projection entière — dossiers, comptes, ordre — alors qu'une seule
+   * ligne avait disparu. Le serveur a déjà
    * répondu 200 à la suppression ; relire la liste pour l'apprendre réordonnait la sidebar sous le
    * curseur (demande du 2026-11-10).
    *
@@ -296,15 +267,12 @@ export default function App() {
    * `screens/rail/actions.ts`. Même forme, même exigence : un échec se voit dans le rail, un succès se
    * dit une seconde.
    */
-  const { start, startIn, rename, remove, copy } = createRailActions({
+  const { start, rename, remove, copy } = createRailActions({
     refetch,
-    refetchBusy: () => void refetchBusy(),
-    openSession: (id) => go({ name: "thread", sessionId: id }),
     backHome: () => go({ name: "home" }),
     currentSessionId: activeSessionId,
     fail: (message) => setFailure(message),
     notify: (message) => setNotice(message),
-    onSessionCreated: insertSession,
     onSessionDeleted: dropSession,
   })
 
@@ -375,18 +343,20 @@ export default function App() {
           onDelete={(id) => void remove(id)}
           onCopy={(value, label) => void copy(value, label)}
         onScope={(path) => {
-            setScope(path)
             /**
-             * « Scope to `<dossier>` » **démarre** une session dans ce dossier (correctif du 2026-11-09,
-             * après vérification au vrai clic : la portée était posée, la pilule l'affichait, et
-             * `/session?roots=true` restait à 68 avant comme après — rien n'était créé).
+             * « Scope to `<dossier>` » **ne crée plus de session** (correctif du 2026-11-10).
              *
-             * Le geste est rangé sous un **dossier** : on l'ouvre depuis un dossier pour y travailler,
-             * pas pour préparer une préférence. Il crée donc la session et l'ouvre, ce qui donne la page
-             * de session avec son compositeur, dans le bon dossier, sans étape intermédiaire.
+             * Il la créait et l'ouvrait aussitôt : on arrivait donc sur un **fil vide**, alors qu'une
+             * session neuve n'a rien à montrer et que le départ se fait depuis l'accueil, où le
+             * compositeur choisit l'agent, le modèle, les fichiers joints — et où la portée de dossier
+             * se voit. Mesuré sur la page réelle : le geste émettait `POST /session?directory=…` puis
+             * ouvrait `#/s/<id>` sans un message.
+             *
+             * Le geste pose donc la portée et ramène à l'accueil ; la session naît à l'envoi du premier
+             * message (`onStart`), avec ce dossier. `undefined` efface la portée.
              */
-        // `undefined` = effacer la portée, pas démarrer : on ne crée alors aucune session.
-        if (path) void startIn(path)
+            setScope(path)
+            go({ name: "home" })
           }}
           onClearScope={() => setScope()}
           onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}

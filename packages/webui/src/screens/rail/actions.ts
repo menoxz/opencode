@@ -1,5 +1,5 @@
 import { copyText } from "../../ui/clipboard"
-import { createSession, deleteSession, renameSession } from "../../transport/session"
+import { deleteSession, renameSession } from "../../transport/session"
 
 /**
  * Les **écritures** de la sidebar, rassemblées en un seul endroit.
@@ -13,12 +13,8 @@ import { createSession, deleteSession, renameSession } from "../../transport/ses
  */
 
 export type RailActionsConfig = {
-  /** Relit la liste des sessions. */
+  /** Relit la liste des sessions — après un renommage, dont le serveur ne renvoie pas la ligne. */
   refetch: () => unknown
-  /** Relit les sessions occupées. */
-  refetchBusy: () => unknown
-  /** Ouvre une session (écrit la route). */
-  openSession: (id: string) => void
   /** Revient à l'accueil — utilisé quand la session ouverte vient d'être supprimée. */
   backHome: () => void
   /** La session actuellement ouverte, s'il y en a une. */
@@ -36,15 +32,6 @@ export type RailActionsConfig = {
    * suppression par son 200 ; relire la liste pour l'apprendre n'apprend rien de plus.
    */
   onSessionDeleted: (id: string) => void
-  /**
-   * Ajoute **la seule ligne** d'une session nouvellement créée dans l'état du rail.
-   *
-   * C'est ce qui remplace le `refetch()` retiré : sans lui, créer une session n'ajoutait rien à
-   * l'affichage (relevé du 2026-11-09 : « aucune nouvelle session ajoutée »). Recharger toute la liste
-   * réglait le symptôme en réordonnant les dossiers ; insérer localement donne la ligne sans relire ni
-   * réordonner.
-   */
-  onSessionCreated: (session: { id: string; title: string; directory?: string; created: number }) => void
 }
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
@@ -64,32 +51,6 @@ export function createRailActions(config: RailActionsConfig) {
      * retour à l'écran de départ — qui est aussi le seul endroit où la portée de dossier se voit.
      */
     config.backHome()
-  }
-
-  /**
-   * Démarrer une session **dans un dossier**, tout de suite.
-   *
-   * C'est le geste attendu derrière « Scope to `<dossier>` » (relevé du 2026-11-09 sur la page réelle,
-   * au vrai clic : la portée était bien posée, la pilule du compositeur affichait le dossier, et
-   * `/session?roots=true` restait à 68 avant comme après — **aucune session n'était créée**).
-   *
-   * Poser un scope ne suffisait pas : ce menu est rangé sous les **dossiers**, donc on l'ouvre depuis un
-   * dossier pour y travailler, pas pour préparer une préférence. Créer la session ici et l'ouvrir donne
-   * la page de session avec son compositeur, dans le bon dossier, sans étape intermédiaire.
-   *
-   * L'échec remonte par `fail` : une session qui ne se crée pas en silence laisserait l'utilisateur
-   * devant un écran inchangé, ce qui est exactement le défaut corrigé.
-   */
-  const startIn = async (path: string): Promise<void> => {
-    config.fail()
-    try {
-      const session = await createSession({ directory: path })
-      config.onSessionCreated({ id: session.id, title: "New session", directory: path, created: Date.now() })
-      config.refetchBusy()
-      config.openSession(session.id)
-    } catch (cause) {
-      config.fail(`Could not start in this folder — ${reason(cause)}`)
-    }
   }
 
   const rename = async (id: string, title: string): Promise<void> => {
@@ -130,5 +91,5 @@ export function createRailActions(config: RailActionsConfig) {
     }
   }
 
-  return { start, startIn, rename, remove, copy }
+  return { start, rename, remove, copy }
 }
