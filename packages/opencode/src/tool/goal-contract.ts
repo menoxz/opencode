@@ -13,6 +13,7 @@ import {
   type TouchedPart,
 } from "@/session/goal-evidence"
 import { modifiedSince, observeWorkspace } from "@/session/workspace-debt"
+import { failureReport, planChecks, testsFor } from "@/session/derived-checks"
 import { classifyCommand } from "@/tool/shell-writes"
 import {
   MINIMAL_DOD_ITEM,
@@ -715,6 +716,38 @@ function completeToolDefinition() {
           const candidates = [...new Set([...declared, ...observed.map((entry) => entry.filepath)])]
           const proven = evidence.filter((entry) => proofVerdict(entry.proof).ok)
           const unaccounted = candidates.filter((file) => !proven.some((entry) => namesFile(entry.proof, file)))
+
+          // The floor nobody had to state: the tests that already mention these
+          // files are their specification. One command for the whole change, capped,
+          // so a wide diff cannot turn a closure attempt into a full suite run.
+          if (process.env.OPENCODE_DERIVED_CHECKS !== "0" && candidates.length > 0 && candidates.length <= 8) {
+            const checks = testsFor(candidates, (needle) => {
+              const found = Bun.spawnSync(
+                ["rg", "-l", "--glob", "*.test.ts", "--glob", "*.test.tsx", needle, "test", "src"],
+                { cwd: root },
+              )
+              return new TextDecoder()
+                .decode(found.stdout)
+                .split("\n")
+                .map((line) => line.trim())
+                .filter(Boolean)
+            })
+            const plan = planChecks(checks)
+            if (plan.files.length > 0) {
+              const run = Bun.spawnSync(["bun", "test", "--timeout", "30000", ...plan.files], { cwd: root })
+              const code = run.exitCode ?? 1
+              if (code !== 0) {
+                const output = new TextDecoder().decode(run.stdout) + new TextDecoder().decode(run.stderr)
+                return responseResult({
+                  status: "error",
+                  action: "complete",
+                  updatedFields: [],
+                  warnings: failureReport(checks, code, output),
+                  goalState: previous ?? undefined,
+                })
+              }
+            }
+          }
           if (outcome !== "blocked" && unaccounted.length > 0) {
             return responseResult({
               status: "error",
