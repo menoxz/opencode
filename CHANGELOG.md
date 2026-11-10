@@ -5,6 +5,12 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.35] - 2026-11-10
+
+### Fixed
+- **La porte de preuve du contrat d'objectif ne peut plus passer sur une assertion.** `proofIsSubstantive` acceptait toute preuve contenant un chiffre, une barre oblique ou le mot « test » : `tests pass`, `voir plus haut, la mesure du 12 est bonne`, `as I said above, the 3 files are correct` et `proof is in the previous message, we ran it 3 times` fermaient un item de DoD sans rien prouver. Mesure A/B sur 15 preuves (7 artefacts legitimes, 8 assertions), ancienne version contre nouvelle : **11 acceptees / 4 refusees, 4 faux positifs** avant, **7 / 8, 0 faux positif et 0 faux refus** apres. Le predicat exige desormais un ancrage de forme finie — commande + code de sortie (`exit N` avec une commande devant), `fichier:ligne`, valeur mesuree avec son unite, empreinte, URL — et refuse les renvois au discours anterieur (`voir plus haut`, `as I said above`) ainsi que les champs remplis par le nom du champ (`<chemin>`, `n/a`).
+- **Le refus dit quelle ancre manque, par item.** La consigne « add evidence » apprenait au modele a reformuler sa claim dans le vocabulaire de la preuve ; le refus cite maintenant l'item, la preuve fournie et le motif (`an approval word, not a proof`, `points at earlier words, not at an artifact`, `names no re-observable anchor (...)`). La copie locale du predicat dans `tool/goal-contract.ts` disparait : une seule definition, dans `session/goal-evidence.ts`, partagee par la porte de DoD et la cloture des findings.
+
 ## [v2.4.34] - 2026-11-10
 
 ### Added

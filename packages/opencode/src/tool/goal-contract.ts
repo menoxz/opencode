@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { Session } from "@/session/session"
 import { BackgroundJob } from "@/background/job"
 import * as Tool from "./tool"
-import { mergeGoalFindings, type GoalFinding } from "@/session/goal-evidence"
+import { mergeGoalFindings, proofIsSubstantive, proofVerdict, type GoalFinding } from "@/session/goal-evidence"
 import {
   MINIMAL_DOD_ITEM,
   normalizeGoalList,
@@ -476,20 +476,6 @@ const CompleteParameters = Schema.Struct({
   }),
 })
 
-/** A proof has to point at something someone else could re-observe. Approval
- *  words are not proof, and this is exactly the failure mode the gate exists to
- *  catch: the model asserting success in the language of success. */
-const VAGUE_PROOF =
-  /^(ok|okay|done|fait|termin[ée]s?|c'?est bon|[çc]a marche|works?|working|fine|good|yes|oui|valid[ée]?|success|r[ée]ussi|conforme|v[ée]rifi[ée]s?|test[ée]s?|no issues?|aucun probl[èe]me)[\s.!]*$/i
-
-function proofIsSubstantive(proof: string): boolean {
-  const value = proof.trim()
-  if (value.length < 12) return false
-  if (VAGUE_PROOF.test(value)) return false
-  // Something re-observable: a command, a path, a number, a status, a URL, a hash.
-  return /[\d]|[\\/]|https?:|exit|passed|failed|\bcode\b|\bscore\b|\btest/i.test(value)
-}
-
 function matchesDodItem(claim: string, item: string): boolean {
   const normalize = (value: string) =>
     value
@@ -690,6 +676,12 @@ function completeToolDefinition() {
 
           if (dodItems.length > 0) {
             const weak = evidence.filter((item) => !proofIsSubstantive(item.proof))
+            // The refusal states which anchor is missing, per item: "add evidence"
+            // taught the model to restate its claim in the language of evidence.
+            const weakReasons = evidence.flatMap((item) => {
+              const verdict = proofVerdict(item.proof)
+              return verdict.ok ? [] : [`Unproven DoD item "${item.dod}": "${item.proof}" → ${verdict.reason}`]
+            })
             const provenByEvidence = (item: string) =>
               evidence.some((entry) => proofIsSubstantive(entry.proof) && matchesDodItem(entry.dod, item))
             const declaredGap = (item: string) => unverified.some((entry) => matchesDodItem(entry.dod, item))
@@ -722,7 +714,7 @@ function completeToolDefinition() {
                 warnings: [
                   "Completion refused: the DoD is not backed by verifiable evidence.",
                   ...unproven.map((item) => `No proof for DoD item: ${item}`),
-                  ...weak.map((item) => `Proof is an assertion, not an artifact, for: ${item.dod} → "${item.proof}"`),
+                  ...weakReasons,
                   "Provide `evidence: [{ dod, proof }]` where each proof is re-observable (command + exit code, test output, measured value, file path and content).",
                   'A required item you cannot prove is more work, not completion. Only for a genuine external obstacle, call again with `outcome: "blocked"` and a reasoned `unverified` entry.',
                 ],

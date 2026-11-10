@@ -22,17 +22,70 @@ function unique(items: readonly string[]) {
 export const VAGUE_PROOF =
   /^(ok|okay|done|fait|termin[ée]s?|c'?est bon|[çc]a marche|works?|working|fine|good|yes|oui|valid[ée]?|success|r[ée]ussi|conforme|v[ée]rifi[ée]s?|test[ée]s?|no issues?|aucun probl[èe]me)[\s.!]*$/i
 
-/** Local copy of the only re-observable proof predicate of the contract, whose
- *  single branching point is the DoD evidence gate. Until the predicate moves
- *  here, `finding.evidence` — unconstrained by its schema — is never examined,
- *  so `residual` and `out_of_scope` only had to clear a non-empty string. This
- *  copy is what closes it; the contract still owns its own copy. */
-export function proofIsSubstantive(proof: string): boolean {
+/** A proof that points at the claim instead of at an artifact: "see above" is
+ *  re-observable only by someone who already believes the claim. */
+const SELF_REFERENCE =
+  /\b(?:see (?:my|the) (?:previous|above|earlier)|as (?:i )?(?:said|above|mentioned)|same as (?:before|above)|voir (?:plus haut|ci-dessus)|comme (?:dit|indiqu|mentionn)[ée]? (?:plus haut|ci-dessus)|cf\.\s*(?:plus haut|ci-dessus)|idem)\b/i
+
+/** A slot filled with the name of a slot: `<chemin>`, `n/a`, `cmd`, `exit`. */
+const PLACEHOLDER = /^(?:<[^>]*>|[.…]+|n\/?a|todo|tbd|x{3,}|cmd|command|chemin|path|valeur|value|exit|code)$/i
+
+/** `bun test x.ts` → exit 0 : the command is what makes the code meaningful. */
+const COMMAND_EXIT = /\bexit(?:\s*(?:code|=|:))?\s*(-?\d+)\b/i
+
+/** `src/index.ts:42` — a location a second party can reopen. */
+const FILE_LINE = /[\w.\\/-]+\.\w{1,10}:\d+/
+
+/** A measured quantity, or a count with its unit: `36 pass`, `12.4 %`, `93 ms`. */
+const MEASURED =
+  /\b\d+(?:[.,]\d+)?\s*(?:%|ms\b|s\b|sec|kb\b|mb\b|gb\b)|\b\d+\s*(?:tests?|assertions?|pass(?:ed|ing)?|fail(?:ed|ing)?|failures?|warnings?)\b|\b(?:pass|passed|fail|failed)\s*[:=]\s*\d+/i
+
+/** A commit id or a checksum. */
+const HASH = /\b[0-9a-f]{40}\b|\b(?:sha\S*|commit|hash)\W{0,8}[0-9a-f]{7,40}\b/i
+
+const URL = /https?:\/\/\S+/i
+
+export type ProofVerdict = { ok: true } | { ok: false; reason: string }
+
+/**
+ * Whether a proof points at something a second party could re-observe.
+ *
+ * The previous predicate accepted anything containing a digit, a slash or the
+ * word "test", so `tests pass`, `exit 0` with no command in it, or a bare path
+ * closed a DoD item without proving anything: the gate existed and could not
+ * fail — measured on this repository, `proofIsSubstantive("tests pass")` was
+ * true. This one asks for an *anchor* of finite form and states why it refused,
+ * so the refusal teaches the shape of the artifact instead of repeating "add
+ * evidence".
+ */
+export function proofVerdict(proof: string): ProofVerdict {
   const value = proof.trim()
-  if (value.length < 12) return false
-  if (VAGUE_PROOF.test(value)) return false
-  // Something re-observable: a command, a path, a number, a status, a URL, a hash.
-  return /[\d]|[\\/]|https?:|exit|passed|failed|\bcode\b|\bscore\b|\btest/i.test(value)
+  if (value.length < 12) return { ok: false, reason: "shorter than 12 characters — not an artifact" }
+  if (VAGUE_PROOF.test(value)) return { ok: false, reason: "an approval word, not a proof" }
+  if (SELF_REFERENCE.test(value)) return { ok: false, reason: "points at earlier words, not at an artifact" }
+
+  const exit = COMMAND_EXIT.exec(value)
+  if (exit) {
+    const command = value
+      .slice(0, exit.index)
+      .replace(/[`'"\s]+$/g, "")
+      .trim()
+    if (command.length >= 2 && !PLACEHOLDER.test(command)) return { ok: true }
+  }
+  if (FILE_LINE.test(value)) return { ok: true }
+  if (MEASURED.test(value)) return { ok: true }
+  if (HASH.test(value)) return { ok: true }
+  if (URL.test(value)) return { ok: true }
+  return {
+    ok: false,
+    reason:
+      "names no re-observable anchor (command + exit code, file:line, measured value with its unit, hash, URL)",
+  }
+}
+
+/** The contract's DoD gate and the findings closure both ask this one question. */
+export function proofIsSubstantive(proof: string): boolean {
+  return proofVerdict(proof).ok
 }
 
 export function mergeGoalFindings(
