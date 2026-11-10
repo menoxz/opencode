@@ -2,7 +2,18 @@ import { Effect, Schema } from "effect"
 import { Session } from "@/session/session"
 import { BackgroundJob } from "@/background/job"
 import * as Tool from "./tool"
-import { mergeGoalFindings, proofIsSubstantive, proofVerdict, unaccountedFiles, type GoalFinding } from "@/session/goal-evidence"
+import {
+  mergeGoalFindings,
+  namesFile,
+  proofIsSubstantive,
+  proofVerdict,
+  shellWrittenFiles,
+  touchedFiles,
+  type GoalFinding,
+  type TouchedPart,
+} from "@/session/goal-evidence"
+import { modifiedSince, observeWorkspace } from "@/session/workspace-debt"
+import { classifyCommand } from "@/tool/shell-writes"
 import {
   MINIMAL_DOD_ITEM,
   normalizeGoalList,
@@ -679,10 +690,31 @@ function completeToolDefinition() {
           // each attempt — so it cannot be forgotten, restated away or rot, and it
           // costs no prompt budget. An objective that wrote nothing owes nothing.
           const transcript = yield* sessions.messages({ sessionID: ctx.sessionID }).pipe(Effect.orDie)
-          const unaccounted = unaccountedFiles(
-            transcript.flatMap((message) => message.parts) as unknown as Parameters<typeof unaccountedFiles>[0],
-            evidence,
+          const parts = transcript.flatMap((message) => message.parts) as unknown as TouchedPart[]
+          // Two sources, and the observation wins when they disagree: the tool
+          // calls say what the session meant to write, `git status` says what the
+          // working tree actually holds. A script that writes without naming a
+          // target is invisible to the first and obvious to the second.
+          const declared = [
+            ...touchedFiles(parts),
+            ...shellWrittenFiles(parts, (command) => {
+              const verdict = classifyCommand(command)
+              return verdict.kind === "writes" ? verdict.targets : []
+            }),
+          ]
+          // The server runs one instance per project directory, so its cwd is the
+          // workspace whose tree the observation reads.
+          const root = process.cwd()
+          const since = Number((session as { time?: { created?: number } }).time?.created ?? 0)
+          const observed = modifiedSince(
+            observeWorkspace(root, (command) =>
+              new TextDecoder().decode(Bun.spawnSync(command, { cwd: root }).stdout),
+            ),
+            since,
           )
+          const candidates = [...new Set([...declared, ...observed.map((entry) => entry.filepath)])]
+          const proven = evidence.filter((entry) => proofVerdict(entry.proof).ok)
+          const unaccounted = candidates.filter((file) => !proven.some((entry) => namesFile(entry.proof, file)))
           if (outcome !== "blocked" && unaccounted.length > 0) {
             return responseResult({
               status: "error",

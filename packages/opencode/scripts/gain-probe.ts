@@ -35,8 +35,8 @@ if (index < 0 || index >= lines.length) {
 }
 
 /** One token, inverted. Returns undefined when the line carries nothing to invert. */
-function swap(line) {
-  const replacement = (token) => {
+function swap(line: string): string | undefined {
+  const replacement = (token: string): string | undefined => {
     if (token === "==") return "!=="
     if (token === "!=") return "==="
     if (token === "===") return "!=="

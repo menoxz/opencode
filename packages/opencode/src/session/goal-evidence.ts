@@ -134,6 +134,22 @@ export function namesFile(proof: string, filepath: string): boolean {
 }
 
 /**
+ * Files a `bash` call named as written but that no `edit`/`write` call recorded:
+ * the intent half of the debt, taken from the command classifier. Paths outside
+ * the workspace are kept — the observation cannot see them, so nothing else can.
+ */
+export function shellWrittenFiles(parts: readonly TouchedPart[], classify: (command: string) => string[]): string[] {
+  const seen = new Set<string>()
+  for (const part of parts) {
+    if (part.type !== "tool" || part.tool !== "bash") continue
+    const command = part.state?.input?.command
+    if (typeof command !== "string") continue
+    for (const target of classify(command)) seen.add(target.trim())
+  }
+  return [...seen]
+}
+
+/**
  * The files of this session no valid proof names: the derived half of the debt.
  * Empty means every written file is accounted for by an artifact.
  */
