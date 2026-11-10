@@ -457,12 +457,24 @@ export default function App() {
                * (correctif du 2026-11-09).
                */
               const session = await createSession({ directory: scope() ?? serverInfo()?.worktree })
-              await sendPrompt(session.id, messageParts(payload.text, payload.attachments), {
-                agent: payload.agent,
-                model: payload.model,
-              })
+              /**
+               * Le fil s'ouvre **avant** l'envoi, et l'envoi n'est pas attendu (correctif du 2026-11-10).
+               *
+               * `POST /session/{id}/message` ne rend la main qu'une fois le tour de l'assistant
+               * terminé : mesuré à **4 349 ms** sur une instance réelle. L'accueil attendait cette
+               * réponse avant de naviguer, donc après « Send » il ne se passait rien de visible pendant
+               * plusieurs secondes — texte encore dans la zone de saisie, bouton d'envoi désactivé, et
+               * un second clic créait une seconde session. La session existe dès `createSession` : le
+               * fil s'ouvre tout de suite, le message part derrière, et la réponse arrive par le flux.
+               *
+               * L'échec d'envoi n'est pas avalé : il remonte dans la bande d'erreur de la coque.
+               */
               go({ name: "thread", sessionId: session.id })
               void refetch()
+              void sendPrompt(session.id, messageParts(payload.text, payload.attachments), {
+                agent: payload.agent,
+                model: payload.model,
+              }).catch((cause) => setFailure(`Could not send — ${cause instanceof Error ? cause.message : String(cause)}`))
             }}
           />
         }
