@@ -523,7 +523,7 @@ describe("line coverage", () => {
     ])
   })
 
-  test("renders the held spans in the stub's own notation", () => {
+    test("renders the held spans in the stub's own notation", () => {
     expect(
       ReadLedger.renderCoverage([
         { start: 12, end: 41 },
@@ -531,5 +531,70 @@ describe("line coverage", () => {
       ]),
     ).toBe("12-40,45-90")
     expect(ReadLedger.coveredStub(FILE, [{ start: 1, end: 41 }], 120)).toContain("Lines 1-40")
+  })
+})
+
+describe("derived notes", () => {
+  const MTIME = 1_700_000_000_000
+  const SIZE = 5_500
+  const NOTE = "Le garde-fou ne tire que sur les spans couverts."
+
+  const rendered = [
+    "<path>/repo/lib/dashboard_page.dart</path>",
+    "<type>file</type>",
+    "<content>",
+    "1: alpha",
+    "40: beta",
+    "",
+    "(Showing lines 1-40 of 120.)",
+    "</content>",
+  ].join("\n")
+
+  test("reads the window a rendered output covers from its own numbering", () => {
+    expect(ReadLedger.renderedRange(rendered)).toEqual({ start: 1, end: 41 })
+    expect(ReadLedger.renderedRange("<content>\n(End of file - total 0 lines)\n</content>")).toBeUndefined()
+  })
+
+  test("serves a note once for a window it overlaps, then never again", () => {
+    ReadLedger.recordDerived(SESSION, { filepath: FILE, mtime: MTIME, size: SIZE, range: { start: 1, end: 41 }, note: NOTE })
+    expect(ReadLedger.derivedFor(SESSION, FILE, MTIME, SIZE, { start: 10, end: 20 })).toEqual([
+      { range: { start: 1, end: 41 }, note: NOTE },
+    ])
+    ReadLedger.consumeDerived(SESSION, FILE)
+    expect(ReadLedger.derivedFor(SESSION, FILE, MTIME, SIZE, { start: 10, end: 20 })).toEqual([])
+  })
+
+  test("ignores a window that no note overlaps", () => {
+    ReadLedger.recordDerived(SESSION, { filepath: FILE, mtime: MTIME, size: SIZE, range: { start: 1, end: 41 }, note: NOTE })
+    expect(ReadLedger.derivedFor(SESSION, FILE, MTIME, SIZE, { start: 60, end: 70 })).toEqual([])
+  })
+
+  test("drops a note taken on another version of the file", () => {
+    ReadLedger.recordDerived(SESSION, { filepath: FILE, mtime: MTIME, size: SIZE, range: { start: 1, end: 41 }, note: NOTE })
+    expect(ReadLedger.derivedFor(SESSION, FILE, MTIME + 1, SIZE, { start: 1, end: 20 })).toEqual([])
+  })
+
+  test("a write to the file drops its notes, and so does a compaction", () => {
+    ReadLedger.recordDerived(SESSION, { filepath: FILE, mtime: MTIME, size: SIZE, range: { start: 1, end: 41 }, note: NOTE })
+    ReadLedger.recordProduced(SESSION, FILE, "body", MTIME, SIZE, "edit")
+    expect(ReadLedger.derivedFor(SESSION, FILE, MTIME, SIZE, { start: 1, end: 20 })).toEqual([])
+
+    ReadLedger.recordDerived(SESSION, { filepath: FILE, mtime: MTIME, size: SIZE, range: { start: 1, end: 41 }, note: NOTE })
+    ReadLedger.reset(SESSION)
+    expect(ReadLedger.derivedFor(SESSION, FILE, MTIME, SIZE, { start: 1, end: 20 })).toEqual([])
+  })
+
+  test("survives a restart", () => {
+    ReadLedger.recordDerived(SESSION, { filepath: FILE, mtime: MTIME, size: SIZE, range: { start: 1, end: 41 }, note: NOTE })
+    ReadLedger.unload(SESSION)
+    expect(ReadLedger.derivedFor(SESSION, FILE, MTIME, SIZE, { start: 1, end: 20 })[0]?.note).toBe(NOTE)
+  })
+
+  test("the stub names the window and says it is a note, not the text", () => {
+    const stub = ReadLedger.derivedStub(FILE, [{ range: { start: 1, end: 41 }, note: NOTE }], 120)
+    expect(stub).toContain("Lines 1-40")
+    expect(stub).toContain(NOTE)
+    expect(stub).toContain("not the text")
+    expect(stub).not.toContain("alpha")
   })
 })

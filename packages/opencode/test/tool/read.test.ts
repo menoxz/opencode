@@ -876,6 +876,36 @@ describe("tool.read content dedup", () => {
   )
 })
 
+describe("tool.read derived notes", () => {
+  const body = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n")
+
+  it.instance("answers a window whose bytes were pruned with the conclusion, once", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      const filepath = path.join(test.directory, "pruned.txt")
+      yield* put(filepath, body(40))
+      // Version 0 means "unknown": the note belongs to whatever is on disk.
+      ReadLedger.recordDerived(ctx.sessionID, {
+        filepath,
+        mtime: 0,
+        size: 0,
+        range: { start: 1, end: 41 },
+        note: "le fichier expose deux helpers",
+      })
+
+      const noted = yield* run({ filePath: filepath })
+      expect(noted.output).toContain("<derived>")
+      expect(noted.output).toContain("le fichier expose deux helpers")
+      expect(noted.output).not.toContain("line 40")
+      expect(noted.metadata.unchanged).toBe(true)
+
+      // One note per read: the next request is served the bytes in full.
+      const served = yield* run({ filePath: filepath })
+      expect(served.output).toContain("line 40")
+    }),
+  )
+})
+
 describe("tool.read line coverage", () => {
   const body = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n")
 

@@ -71,6 +71,12 @@ export const MAX_PRODUCED = 512
 /** Distinct files with recorded line coverage retained per session. */
 export const MAX_COVERAGE = 256
 
+/** Distinct derived notes retained per session. */
+export const MAX_DERIVED = 64
+
+/** Longest note kept from the assistant's own words. */
+export const MAX_NOTE_CHARS = 2_000
+
 /**
  * Shortest interval between two snapshots of one session. A crash inside the
  * window loses at most the entries written since the last snapshot — a lost
@@ -133,6 +139,23 @@ type Covered = {
 }
 
 /**
+ * What survives a read whose bytes are gone: the lines it covered and the
+ * sentence the model itself wrote right after it. Pruning erases the bytes, not
+ * the conclusion — this is the anchor that keeps the conclusion reachable
+ * without pretending the text is still in context.
+ */
+type Derived = {
+  filepath: string
+  /** Version the note was taken on; 0 when the read predates version metadata. */
+  mtime: number
+  size: number
+  range: Coverage
+  note: string
+  /** Set once the note was served, so the request after it is served the bytes. */
+  consumed: boolean
+}
+
+/**
  * An inspection output the model already received this session from a tool
  * other than `read`: a shell dump, grep hits, a glob listing, a batch DAG.
  * `read` is excluded because it carries an mtime/size proof and a precise
@@ -152,6 +175,7 @@ type Book = {
   content: Map<string, Tracked>
   produced: Map<string, Produced>
   coverage: Map<string, Covered>
+  derived: Map<string, Derived>
   inspections: Map<string, Inspection>
   /** Reads answered from the ledger instead of re-sending bytes (diagnostic). */
   withheld: number
@@ -223,6 +247,20 @@ function toCovered(value: { mtime: number; size: number; ranges: Coverage[]; stu
   return { mtime: value.mtime, size: value.size, ranges: value.ranges, stubbed: value.stubbed === true }
 }
 
+function isDerived(value: unknown): value is Derived {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.filepath === "string" &&
+    typeof value.mtime === "number" &&
+    typeof value.size === "number" &&
+    typeof value.note === "string" &&
+    typeof value.consumed === "boolean" &&
+    isRecord(value.range) &&
+    typeof value.range.start === "number" &&
+    typeof value.range.end === "number"
+  )
+}
+
 function parse(text: string): Book | undefined {
   const raw = Option.getOrUndefined(decode(text))
   if (!isRecord(raw) || raw.v !== VERSION) return undefined
@@ -254,6 +292,11 @@ function parse(text: string): Book | undefined {
         isCovered(v) ? [[k, toCovered(v)] as [string, Covered]] : [],
       ),
     ),
+    derived: new Map(
+      Object.entries(isRecord(raw.derived) ? raw.derived : {}).flatMap(([k, v]) =>
+        isDerived(v) ? [[k, v] as [string, Derived]] : [],
+      ),
+    ),
     withheld: typeof raw.withheld === "number" ? raw.withheld : 0,
     dirty: false,
   }
@@ -277,6 +320,7 @@ function persist(sessionID: string, state: Book): void {
     content: Object.fromEntries(state.content),
     produced: Object.fromEntries(state.produced),
     coverage: Object.fromEntries(state.coverage),
+    derived: Object.fromEntries(state.derived),
     inspections: Object.fromEntries(state.inspections),
     withheld: state.withheld,
   })
@@ -309,6 +353,7 @@ function ledger(sessionID: string): Book {
     content: new Map(),
     produced: new Map(),
     coverage: new Map(),
+    derived: new Map(),
     inspections: new Map(),
     withheld: 0,
     dirty: false,
@@ -401,8 +446,10 @@ export function recordProduced(
   const state = ledger(sessionID)
   const k = fileKey(filepath)
   // An edit moves line numbers: coverage recorded for the previous version would
-  // point at the wrong lines, so it dies with the write.
+  // point at the wrong lines, so it dies with the write. A note describes lines
+  // that just moved for the same reason.
   state.coverage.delete(k)
+  for (const [noteKey, note] of state.derived) if (note.filepath === filepath) state.derived.delete(noteKey)
   state.produced.delete(k)
   state.produced.set(k, { digest: digest(content), mtime, size, by, withheld: false })
   while (state.produced.size > MAX_PRODUCED) {
@@ -593,6 +640,111 @@ export function renderCoverage(ranges: readonly Coverage[]): string {
     .join(",")
 }
 
+/** One note left by a read whose bytes were pruned, and the window it was taken on. */
+export type DerivedNote = { range: Coverage; note: string }
+
+/**
+ * Record what a read concluded, when its bytes are about to leave the context.
+ * `note` is the model's own visible text taken right after that read: nothing is
+ * inferred, so a read that produced no sentence leaves no note at all.
+ */
+export function recordDerived(
+  sessionID: string,
+  input: { filepath: string; mtime: number; size: number; range: Coverage; note: string },
+): void {
+  const note = input.note.trim()
+  if (!note || input.range.end <= input.range.start) return
+  const state = ledger(sessionID)
+  const k = `${fileKey(input.filepath)}\u0000${input.range.start}-${input.range.end}`
+  state.derived.delete(k)
+  state.derived.set(k, {
+    filepath: input.filepath,
+    mtime: input.mtime,
+    size: input.size,
+    range: { start: input.range.start, end: input.range.end },
+    note: note.slice(0, MAX_NOTE_CHARS),
+    consumed: false,
+  })
+  while (state.derived.size > MAX_DERIVED) {
+    const oldest = state.derived.keys().next()
+    if (oldest.done) break
+    state.derived.delete(oldest.value)
+  }
+  state.dirty = true
+  snapshot(sessionID, state)
+}
+
+/**
+ * Notes covering `window` that were not served yet. A note taken on another
+ * version is skipped: the lines it describes may have moved since.
+ */
+export function derivedFor(
+  sessionID: string,
+  filepath: string,
+  mtime: number,
+  size: number,
+  window: Coverage,
+): DerivedNote[] {
+  const notes: DerivedNote[] = []
+  const wanted = fileKey(filepath)
+  for (const note of ledger(sessionID).derived.values()) {
+    if (note.consumed || fileKey(note.filepath) !== wanted) continue
+    if (note.mtime !== 0 && mtime !== 0 && !provenUnchanged(note, mtime, size)) continue
+    if (note.range.end <= window.start || note.range.start >= window.end) continue
+    notes.push({ range: note.range, note: note.note })
+    if (notes.length >= 3) break
+  }
+  return notes
+}
+
+/** The notes were served: the request that follows is served the bytes. */
+export function consumeDerived(sessionID: string, filepath: string): void {
+  const state = ledger(sessionID)
+  const wanted = fileKey(filepath)
+  let touched = false
+  for (const note of state.derived.values()) {
+    if (fileKey(note.filepath) !== wanted || note.consumed) continue
+    note.consumed = true
+    touched = true
+  }
+  if (!touched) return
+  state.dirty = true
+  snapshot(sessionID, state)
+}
+
+/**
+ * The stub that answers a read with what was concluded, not with the text. It
+ * says plainly that the bytes are gone, so a note is never mistaken for them.
+ */
+export function derivedStub(filepath: string, notes: readonly DerivedNote[], total: number): string {
+  return [
+    `<path>${filepath}</path>`,
+    `<type>file</type>`,
+    `<derived>`,
+    `Lines ${notes.map((note) => `${note.range.start}-${note.range.end - 1}`).join(",")} were read earlier this session and their bytes were pruned from the context (${total} lines in the file).`,
+    `What you concluded then:`,
+    ...notes.map((note) => `- ${note.note}`),
+    `This is a note, not the text: read again for the exact bytes — this note is not shown twice.`,
+    `</derived>`,
+  ].join("\n")
+}
+
+/** The line window a rendered `read` output covers, taken from its own numbering. */
+export function renderedRange(output: string): Coverage | undefined {
+  const body = output.slice(Math.max(0, output.indexOf("<content>")))
+  let start = Number.NaN
+  let end = Number.NaN
+  for (const line of body.split("\n")) {
+    const match = /^(\d+): /.exec(line)
+    if (!match) continue
+    const number = Number(match[1])
+    if (Number.isNaN(start)) start = number
+    end = number
+  }
+  if (Number.isNaN(start) || Number.isNaN(end)) return undefined
+  return { start, end: end + 1 }
+}
+
 /** The stub returned in place of bytes the model already holds. */
 export function stub(filepath: string, seen: Seen): string {
   return [
@@ -680,6 +832,7 @@ export function reset(sessionID?: string): void {
   state.content.clear()
   state.produced.clear()
   state.coverage.clear()
+  state.derived.clear()
   state.inspections.clear()
   state.epoch += 1
   state.dirty = true

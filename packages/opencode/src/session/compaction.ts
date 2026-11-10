@@ -417,6 +417,84 @@ const PRUNE_CALL_MAX_CHARS = 500
 /** What a refuted result is replaced by; the summary keeps the fact, not the payload. */
 export const PRUNED_MARKER = "[pruned by jev: not load-bearing for later work]"
 
+/** One thing a pruned read left behind: its window and the sentence written after it. */
+export type DerivedEntry = {
+  filepath: string
+  /** Version the read was taken on; 0 when the part carries no version metadata. */
+  mtime: number
+  size: number
+  range: { start: number; end: number }
+  note: string
+}
+
+/** The assistant's visible words in `parts` from `from`, stopping at its next call. */
+function visibleAfter(parts: readonly MessageV2.Part[], from: number): string {
+  const text: string[] = []
+  for (let index = from; index < parts.length; index++) {
+    const part = parts[index]
+    if (!part) continue
+    if (part.type === "tool") break
+    if (part.type === "text" && part.text.trim()) text.push(part.text.trim())
+  }
+  return text.join("\n")
+}
+
+/**
+ * The note a read leaves when its bytes are pruned: the sentence the model wrote
+ * right after that read, in the same message or in the next assistant message
+ * before the next call. Reasoning is deliberately excluded — only the most
+ * recent message replays its reasoning (`context-rollout.ts`), so a thought does
+ * not survive, while a visible sentence does. A read followed by silence leaves
+ * no note: nothing was concluded, and a fabricated one would be a false memory.
+ */
+function noteAfter(messages: readonly MessageV2.WithParts[], msgIndex: number, partIndex: number): string | undefined {
+  const clip = (text: string) => text.trim().slice(0, ReadLedger.MAX_NOTE_CHARS)
+  const own = visibleAfter(messages[msgIndex]?.parts ?? [], partIndex + 1)
+  if (own) return clip(own)
+  for (let index = msgIndex + 1; index < messages.length; index++) {
+    const message = messages[index]
+    if (!message) return undefined
+    if (message.info.role === "user") return undefined
+    const text = visibleAfter(message.parts, 0)
+    if (text) return clip(text)
+  }
+  return undefined
+}
+
+/** Every pruned `read` that can be turned into an anchor, in message order. */
+export function derivedNotes(
+  messages: readonly MessageV2.WithParts[],
+  pruned: readonly MessageV2.ToolPart[],
+): DerivedEntry[] {
+  if (pruned.length === 0) return []
+  const wanted = new Set(pruned.map((part) => part.id))
+  const entries: DerivedEntry[] = []
+  for (let msgIndex = 0; msgIndex < messages.length; msgIndex++) {
+    const message = messages[msgIndex]
+    if (!message) continue
+    for (let partIndex = 0; partIndex < message.parts.length; partIndex++) {
+      const part = message.parts[partIndex]
+      if (!part || part.type !== "tool" || part.tool !== "read" || !wanted.has(part.id)) continue
+      if (part.state.status !== "completed") continue
+      const input = part.state.input as Record<string, unknown> | undefined
+      const filepath = typeof input?.filePath === "string" ? input.filePath : undefined
+      const range = ReadLedger.renderedRange(part.state.output)
+      if (!filepath || !range) continue
+      const note = noteAfter(messages, msgIndex, partIndex)
+      if (!note) continue
+      const metadata = part.metadata ?? {}
+      entries.push({
+        filepath,
+        mtime: typeof metadata.mtime === "number" ? metadata.mtime : 0,
+        size: typeof metadata.size === "number" ? metadata.size : 0,
+        range,
+        note,
+      })
+    }
+  }
+  return entries
+}
+
 function renderPruneCall(part: MessageV2.ToolPart): string {
   const input = (part.state as { input?: unknown }).input
   return `${part.tool} ${JSON.stringify(input ?? {})}`.slice(0, PRUNE_CALL_MAX_CHARS)
@@ -636,6 +714,9 @@ export const layer = Layer.effect(
 
       log.info("found", { pruned, total })
       if (pruned > PRUNE_MINIMUM) {
+        // What those reads concluded survives the bytes: the model's own visible
+        // sentence after each one, taken before the output is stamped as compacted.
+        const notes = derivedNotes(msgs, toPrune)
         for (const part of toPrune) {
           if (part.state.status === "completed") {
             part.state.time.compacted = Date.now()
@@ -650,6 +731,10 @@ export const layer = Layer.effect(
         // same state for the same reason.
         ContextLedger.invalidate(input.sessionID)
         ReadLedger.reset(input.sessionID)
+        // The bytes are gone, the conclusions are not: one anchor per pruned read
+        // that produced a sentence, so a later read of the same window can answer
+        // with what was concluded instead of paying for the text again.
+        for (const note of notes) ReadLedger.recordDerived(input.sessionID, note)
       }
     })
 

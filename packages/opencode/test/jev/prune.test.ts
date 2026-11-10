@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { JevCompaction } from "@/jev/compaction"
 import type { JevSchema } from "@/jev/schema"
 import type { MessageV2 } from "@/session/message-v2"
-import { MAX_PRUNABLE_PAIRS, PRUNED_MARKER, heaviestPairs, pruneEvents, rewriteRefuted } from "@/session/compaction"
+import { MAX_PRUNABLE_PAIRS, PRUNED_MARKER, derivedNotes, heaviestPairs, pruneEvents, rewriteRefuted } from "@/session/compaction"
 
 const tool = (label: string): MessageV2.ToolPart =>
   ({
@@ -40,6 +40,95 @@ const pair = (callId: string, resultSize: number): JevCompaction.ToolPair => ({
 })
 
 const noul = (value: number): JevSchema.Answer => ({ type: "noul", noul: value })
+
+describe("derivedNotes", () => {
+  const rendered = [
+    "<path>C:\\repo\\a.ts</path>",
+    "<type>file</type>",
+    "<content>",
+    "1: alpha",
+    "40: beta",
+    "",
+    "(Showing lines 1-40 of 120.)",
+    "</content>",
+  ].join("\n")
+
+  const read = (id: string, metadata: Record<string, unknown> = {}): MessageV2.ToolPart =>
+    ({
+      id: `prt_${id}`,
+      sessionID: "ses_prune",
+      messageID: "msg_a1",
+      type: "tool",
+      callID: `call_${id}`,
+      tool: "read",
+      metadata,
+      state: {
+        status: "completed",
+        input: { filePath: "C:\\repo\\a.ts", offset: 1, limit: 40 },
+        output: rendered,
+        title: "a.ts",
+        metadata: {},
+        time: { start: 0, end: 1 },
+      },
+    }) as unknown as MessageV2.ToolPart
+
+  const text = (value: string): MessageV2.Part => ({ type: "text", text: value }) as unknown as MessageV2.Part
+  const thought = (value: string): MessageV2.Part => ({ type: "reasoning", text: value }) as unknown as MessageV2.Part
+
+  test("takes the sentence written right after the read", () => {
+    const part = read("r1")
+    const messages = [assistant([part, text("Les deux helpers sont dans ce fichier.")])]
+    expect(derivedNotes(messages, [part])).toEqual([
+      {
+        filepath: "C:\\repo\\a.ts",
+        mtime: 0,
+        size: 0,
+        range: { start: 1, end: 41 },
+        note: "Les deux helpers sont dans ce fichier.",
+      },
+    ])
+  })
+
+  test("carries the version the read was taken on", () => {
+    const part = read("r2", { mtime: 111, size: 222 })
+    const messages = [assistant([part, text("conclusion")])]
+    expect(derivedNotes(messages, [part])[0]).toMatchObject({ mtime: 111, size: 222 })
+  })
+
+  test("takes the next assistant sentence across messages", () => {
+    const part = read("r3")
+    const messages = [assistant([part], "msg_a1"), assistant([text("conclusion differee")], "msg_a2")]
+    expect(derivedNotes(messages, [part])[0]?.note).toBe("conclusion differee")
+  })
+
+  test("skips a thought: only the visible sentence survives the message", () => {
+    const part = read("r4")
+    const onlyThought = [assistant([part], "msg_a1"), assistant([thought("je crois que")], "msg_a2")]
+    expect(derivedNotes(onlyThought, [part])).toEqual([])
+    const thenSentence = [assistant([part], "msg_a1"), assistant([thought("je crois que"), text("verifie")], "msg_a2")]
+    expect(derivedNotes(thenSentence, [part])[0]?.note).toBe("verifie")
+  })
+
+  test("leaves no note when nothing follows the read", () => {
+    const part = read("r5")
+    expect(derivedNotes([assistant([part])], [part])).toEqual([])
+    expect(derivedNotes([assistant([part]), assistant([text("x")], "msg_u")].map((m, i) => (i === 1 ? ({ ...m, info: { id: "msg_u", role: "user" } } as unknown as MessageV2.WithParts) : m)), [part])).toEqual([])
+  })
+
+  test("ignores a read that was not pruned, and a tool that is not read", () => {
+    const read1 = read("r6")
+    const other = tool("bash")
+    const messages = [assistant([read1, other, text("conclusion")])]
+    expect(derivedNotes(messages, [])).toEqual([])
+    expect(derivedNotes(messages, [other])).toEqual([])
+  })
+
+  test("gives up on a read whose rendered output has no numbered lines", () => {
+    const part = read("r7")
+    ;(part.state as { output: string }).output = "<content>\n(End of file - total 0 lines)\n</content>"
+    expect(derivedNotes([assistant([part, text("conclusion")])], [part])).toEqual([])
+  })
+})
 
 describe("pruneEvents", () => {
   test("reads assistant tool calls in order, with their batch and verbatim result", () => {

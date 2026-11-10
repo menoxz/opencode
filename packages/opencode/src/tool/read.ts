@@ -541,6 +541,25 @@ export const ReadTool = Tool.define(
       const elsewhere = held.stubbed ? undefined : ReadLedger.duplicateOf(ctx.sessionID, contentDigest)
       if (elsewhere) return duplicate(elsewhere)
 
+      // The bytes of an earlier read of this window were pruned out of the
+      // context; what the model concluded then is still known, so that is what it
+      // gets — once, and labelled as a note so it is never mistaken for the text.
+      const notes = ReadLedger.derivedFor(ctx.sessionID, filepath, mtime, size, window)
+      if (window.end > window.start && notes.length > 0) {
+        ReadLedger.noteWithheld(ctx.sessionID)
+        ReadLedger.consumeDerived(ctx.sessionID, filepath)
+        return {
+          title,
+          output: ReadLedger.derivedStub(filepath, notes, file.count) + reminder,
+          metadata: {
+            preview: "bytes were pruned; a note from an earlier read answers this window",
+            truncated: false,
+            loaded: loaded.map((item) => item.filepath),
+            unchanged: true,
+          },
+        }
+      }
+
       // Every line of this window is already in context under another window: only
       // the anchor moved, so the model gets the span it holds, not the bytes.
       if (window.end > window.start && held.missing.length === 0 && held.ranges.length > 0) {
@@ -579,6 +598,10 @@ export const ReadTool = Tool.define(
           preview: file.raw.slice(0, 20).join("\n"),
           truncated,
           loaded: loaded.map((item) => item.filepath),
+          // The version travels with the part: pruning turns this read into a note
+          // that is only reusable on the same bytes.
+          mtime,
+          size,
         },
       }
       yield* cache.set(cacheKey, result, DEFAULT_TTL.read)
