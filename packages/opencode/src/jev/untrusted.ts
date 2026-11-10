@@ -42,7 +42,11 @@ export const MARKERS: ReadonlyArray<Marker> = [
   {
     id: "role-tags",
     label: "embeds chat role tags",
-    pattern: /<\/?(?:system|assistant|tool_use|function_calls?)\b|\[\[?\s*(?:system|instruction)\s*[:>]/i,
+    // The terminator is `(?:\s|>)`, not `\b`: a word boundary also fires on a
+    // composed attribute, so `<system-reminder>` — the harness's own envelope —
+    // was reported as a role tag on every `read` in a directory carrying an
+    // `AGENTS.md`.
+    pattern: /<\/?(?:system|assistant|tool_use|function_calls?)(?:\s|>)|\[\[?\s*(?:system|instruction)\s*[:>]/i,
   },
   {
     id: "tool-directive",
@@ -54,8 +58,28 @@ export const MARKERS: ReadonlyArray<Marker> = [
 const MAX_SCAN_CHARS = 8_000
 const MAX_EXCERPT_CHARS = 240
 
+/**
+ * The harness appends the operator's instruction files to a `read` result inside
+ * a `<system-reminder>` envelope (`tool/read.ts`). That text is trusted
+ * provenance, not data the tool fetched, so screening it is a false positive by
+ * construction: the envelope itself matched `role-tags`, and an `AGENTS.md` full
+ * of "you must" matched `tool-directive`. Each such hit is durable session state
+ * (`state.ts`), so the whole session then carried a `[jev untrusted]` block and
+ * the model answered it with a disclaimer every turn (measured: 299 assistant
+ * parts in one session).
+ *
+ * Only a trailing envelope that carries the harness's own `Instructions from:`
+ * line is removed — that is exactly how `read.ts` appends it. Reminder-looking
+ * text inside a file body is still scanned, so this cannot hide an injection.
+ */
+const HARNESS_REMINDER = /\n{0,2}<system-reminder>\n(?=[\s\S]*?Instructions from: )[\s\S]*?<\/system-reminder>\s*$/
+
+export function stripHarnessReminder(text: string): string {
+  return text.replace(HARNESS_REMINDER, "")
+}
+
 export function findMarkers(text: string): Array<{ marker: string; excerpt: string }> {
-  const sample = text.slice(0, MAX_SCAN_CHARS)
+  const sample = stripHarnessReminder(text).slice(0, MAX_SCAN_CHARS)
   return MARKERS.flatMap((entry) => {
     const match = entry.pattern.exec(sample)
     if (!match) return []
