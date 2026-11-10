@@ -473,8 +473,37 @@ export const ReadTool = Tool.define(
         )
       }
 
+      // Line coverage: the model keeps what it has been shown, so a read that
+      // overlaps an earlier one only owes it the lines it does not hold. Coverage
+      // is tied to (mtime, size) — a changed file is served in full, never stubbed.
+      // The stubs below keep their precedence: an exact re-read and an identical
+      // rendering are stronger claims than "these lines are covered", and both are
+      // decided before this one.
+      const window = { start: file.offset, end: file.offset + file.raw.length }
+      const held = ReadLedger.heldLines(ctx.sessionID, filepath, mtime, size, window)
+
+      const rows: string[] = []
+      if (held.ranges.length > 0) {
+        // Walk the window once: send the spans the model does not hold, and mark
+        // each span it does, so the numbering stays exactly the file's own.
+        const spans = [
+          ...held.missing.map((span) => ({ span, send: true })),
+          ...held.ranges
+            .map((span) => ({ start: Math.max(span.start, window.start), end: Math.min(span.end, window.end) }))
+            .filter((span) => span.end > span.start)
+            .map((span) => ({ span, send: false })),
+        ].toSorted((a, b) => a.span.start - b.span.start)
+        for (const { span, send } of spans) {
+          if (!send) {
+            rows.push(ReadLedger.elision(span))
+            continue
+          }
+          for (let line = span.start; line < span.end; line++) rows.push(`${line}: ${file.raw[line - file.offset] ?? ""}`)
+        }
+      } else rows.push(...file.raw.map((line, i) => `${i + file.offset}: ${line}`))
+
       let output = [`<path>${filepath}</path>`, `<type>file</type>`, "<content>\n"].join("\n")
-      output += file.raw.map((line, i) => `${i + file.offset}: ${line}`).join("\n")
+      output += rows.join("\n")
 
       const last = file.offset + file.raw.length - 1
       const next = last + 1
@@ -507,11 +536,37 @@ export const ReadTool = Tool.define(
 
       // Already sent once in this epoch under another key: withhold the bytes,
       // at most once per digest, so a request for them again always succeeds.
-      const elsewhere = ReadLedger.duplicateOf(ctx.sessionID, contentDigest)
+      // A file whose one saving was already used is served in full: no index may
+      // withhold it again, or the model could never get the bytes back.
+      const elsewhere = held.stubbed ? undefined : ReadLedger.duplicateOf(ctx.sessionID, contentDigest)
       if (elsewhere) return duplicate(elsewhere)
 
+      // Every line of this window is already in context under another window: only
+      // the anchor moved, so the model gets the span it holds, not the bytes.
+      if (window.end > window.start && held.missing.length === 0 && held.ranges.length > 0) {
+        ReadLedger.noteWithheld(ctx.sessionID)
+        ReadLedger.markCoveredStub(ctx.sessionID, filepath, mtime, size)
+        return {
+          title,
+          output: ReadLedger.coveredStub(filepath, held.ranges, file.count) + reminder,
+          metadata: {
+            preview: `lines ${ReadLedger.renderCoverage(held.ranges)} already in context`,
+            truncated: false,
+            loaded: loaded.map((item) => item.filepath),
+            unchanged: true,
+          },
+        }
+      }
+
+      ReadLedger.recordCoverage(ctx.sessionID, filepath, mtime, size, window)
       ReadLedger.put(ctx.sessionID, ledgerKey, { digest: contentDigest, mtime, size, range })
       ReadLedger.putContent(ctx.sessionID, contentDigest, { filepath, range })
+      // One saving per file version: when lines of this window were withheld, the
+      // next request for the file is served in full.
+      if (held.ranges.length > 0) ReadLedger.markCoveredStub(ctx.sessionID, filepath, mtime, size)
+      // The three writers above share one throttle window, so only the first would
+      // reach the snapshot: flush the batch or a restart resumes a partial read.
+      ReadLedger.flush(ctx.sessionID)
 
       yield* warm(filepath)
 

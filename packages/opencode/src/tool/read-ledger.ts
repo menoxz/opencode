@@ -68,6 +68,9 @@ export const MAX_CONTENT = 512
 /** Distinct files the model produced itself retained per session. */
 export const MAX_PRODUCED = 512
 
+/** Distinct files with recorded line coverage retained per session. */
+export const MAX_COVERAGE = 256
+
 /**
  * Shortest interval between two snapshots of one session. A crash inside the
  * window loses at most the entries written since the last snapshot — a lost
@@ -110,6 +113,26 @@ type Tracked = Duplicate & {
 }
 
 /**
+ * A span of lines the model has already been shown for one file version.
+ * 1-based and half-open (`end` excluded), the convention `session/context-ledger`
+ * already uses: `read` with `offset=10, limit=5` covers `{ start: 10, end: 15 }`.
+ */
+export type Coverage = { start: number; end: number }
+
+/** Lines already shown for one file, tied to the version they were shown from. */
+type Covered = {
+  mtime: number
+  size: number
+  ranges: Coverage[]
+  /**
+   * Set once a stub was served for this version. One saving per version: the
+   * request that follows a withhold is served in full, the same rule the content
+   * index already follows, so a covered window can never become unreachable.
+   */
+  stubbed: boolean
+}
+
+/**
  * An inspection output the model already received this session from a tool
  * other than `read`: a shell dump, grep hits, a glob listing, a batch DAG.
  * `read` is excluded because it carries an mtime/size proof and a precise
@@ -128,6 +151,7 @@ type Book = {
   entries: Map<string, Seen>
   content: Map<string, Tracked>
   produced: Map<string, Produced>
+  coverage: Map<string, Covered>
   inspections: Map<string, Inspection>
   /** Reads answered from the ledger instead of re-sending bytes (diagnostic). */
   withheld: number
@@ -182,6 +206,23 @@ function isProduced(value: unknown): value is Produced {
 }
 
 /** A snapshot is honoured only when its shape is intact; anything else loads empty. */
+function isCoveredValue(value: unknown): value is { start: number; end: number } {
+  return isRecord(value) && typeof value.start === "number" && typeof value.end === "number"
+}
+
+function isCovered(value: unknown): value is { mtime: number; size: number; ranges: { start: number; end: number }[]; stubbed?: boolean } {
+  if (!isRecord(value)) return false
+  if (typeof value.mtime !== "number" || typeof value.size !== "number" || !Array.isArray(value.ranges))
+    return false
+  if (value.stubbed !== undefined && typeof value.stubbed !== "boolean") return false
+  return value.ranges.every(isCoveredValue)
+}
+
+/** A snapshot written before `stubbed` existed means "no stub served yet". */
+function toCovered(value: { mtime: number; size: number; ranges: Coverage[]; stubbed?: boolean }): Covered {
+  return { mtime: value.mtime, size: value.size, ranges: value.ranges, stubbed: value.stubbed === true }
+}
+
 function parse(text: string): Book | undefined {
   const raw = Option.getOrUndefined(decode(text))
   if (!isRecord(raw) || raw.v !== VERSION) return undefined
@@ -207,6 +248,12 @@ function parse(text: string): Book | undefined {
           : [],
       ),
     ),
+    // A snapshot written before COVERAGE existed has no `coverage` map.
+    coverage: new Map(
+      Object.entries(isRecord(raw.coverage) ? raw.coverage : {}).flatMap(([k, v]) =>
+        isCovered(v) ? [[k, toCovered(v)] as [string, Covered]] : [],
+      ),
+    ),
     withheld: typeof raw.withheld === "number" ? raw.withheld : 0,
     dirty: false,
   }
@@ -229,6 +276,7 @@ function persist(sessionID: string, state: Book): void {
     entries: Object.fromEntries(state.entries),
     content: Object.fromEntries(state.content),
     produced: Object.fromEntries(state.produced),
+    coverage: Object.fromEntries(state.coverage),
     inspections: Object.fromEntries(state.inspections),
     withheld: state.withheld,
   })
@@ -260,6 +308,7 @@ function ledger(sessionID: string): Book {
     entries: new Map(),
     content: new Map(),
     produced: new Map(),
+    coverage: new Map(),
     inspections: new Map(),
     withheld: 0,
     dirty: false,
@@ -351,6 +400,9 @@ export function recordProduced(
 ): void {
   const state = ledger(sessionID)
   const k = fileKey(filepath)
+  // An edit moves line numbers: coverage recorded for the previous version would
+  // point at the wrong lines, so it dies with the write.
+  state.coverage.delete(k)
   state.produced.delete(k)
   state.produced.set(k, { digest: digest(content), mtime, size, by, withheld: false })
   while (state.produced.size > MAX_PRODUCED) {
@@ -418,6 +470,129 @@ export function provenUnchanged(seen: { mtime: number; size: number }, mtime: nu
   return seen.mtime !== 0 && mtime !== 0 && seen.mtime === mtime && seen.size === size
 }
 
+/** Sorted union of `ranges`: overlapping and adjacent spans become one. */
+export function mergeCoverage(ranges: readonly Coverage[]): Coverage[] {
+  const sorted = ranges.filter((range) => range.end > range.start).toSorted((a, b) => a.start - b.start)
+  const merged: Coverage[] = []
+  for (const range of sorted) {
+    const last = merged[merged.length - 1]
+    if (last && range.start <= last.end) last.end = Math.max(last.end, range.end)
+    else merged.push({ start: range.start, end: range.end })
+  }
+  return merged
+}
+
+/**
+ * `window` minus `covered`: the spans a read still owes the model, in order.
+ * Empty means every line of the window is already in context.
+ */
+export function uncovered(window: Coverage, covered: readonly Coverage[]): Coverage[] {
+  const missing: Coverage[] = []
+  let cursor = window.start
+  for (const range of mergeCoverage(covered)) {
+    if (range.end <= cursor) continue
+    if (range.start >= window.end) break
+    if (range.start > cursor) missing.push({ start: cursor, end: Math.min(range.start, window.end) })
+    cursor = Math.max(cursor, range.end)
+    if (cursor >= window.end) break
+  }
+  if (cursor < window.end) missing.push({ start: cursor, end: window.end })
+  return missing
+}
+
+export type Held = {
+  /** Every span of this window the model already holds, merged (empty once stubbed). */
+  ranges: Coverage[]
+  /** What of the window it does not hold yet. */
+  missing: Coverage[]
+  /**
+   * A stub was already served for this file version: the caller must serve the
+   * bytes, and must not let another index withhold them either.
+   */
+  stubbed: boolean
+}
+
+/**
+ * What of `window` the model already holds for this file version.
+ *
+ * Coverage is line coverage, so it is only meaningful for the exact bytes it was
+ * recorded on: a different `(mtime, size)` means the lines may have moved, and
+ * the record is dropped rather than trusted. A stub that points at the wrong
+ * lines is worse than re-sending them.
+ */
+export function heldLines(
+  sessionID: string,
+  filepath: string,
+  mtime: number,
+  size: number,
+  window: Coverage,
+): Held {
+  const state = ledger(sessionID)
+  const k = fileKey(filepath)
+  const held = state.coverage.get(k)
+  const whole = window.end > window.start ? [window] : []
+  if (!held) return { ranges: [], missing: whole, stubbed: false }
+  if (!provenUnchanged(held, mtime, size)) {
+    // The version we recorded is gone: drop it instead of carrying a dead entry.
+    state.coverage.delete(k)
+    state.dirty = true
+    return { ranges: [], missing: whole, stubbed: false }
+  }
+  // One saving per file version, so a reachable request is never stub-walled.
+  if (held.stubbed) return { ranges: [], missing: whole, stubbed: true }
+  const ranges = mergeCoverage(held.ranges)
+  return { ranges, missing: uncovered(window, ranges), stubbed: false }
+}
+
+/** Record that a stub was served for this version: the next request gets the bytes. */
+export function markCoveredStub(sessionID: string, filepath: string, mtime: number, size: number): void {
+  const state = ledger(sessionID)
+  const held = state.coverage.get(fileKey(filepath))
+  if (!held || held.stubbed || !provenUnchanged(held, mtime, size)) return
+  held.stubbed = true
+  state.dirty = true
+  snapshot(sessionID, state)
+}
+
+/** Record that `window` of this file version reached the model's context. */
+export function recordCoverage(
+  sessionID: string,
+  filepath: string,
+  mtime: number,
+  size: number,
+  window: Coverage,
+): void {
+  if (window.end <= window.start) return
+  const state = ledger(sessionID)
+  const k = fileKey(filepath)
+  const held = state.coverage.get(k)
+  const previous = held && provenUnchanged(held, mtime, size) ? held.ranges : []
+  state.coverage.delete(k)
+  state.coverage.set(k, { mtime, size, ranges: mergeCoverage([...previous, window]), stubbed: false })
+  while (state.coverage.size > MAX_COVERAGE) {
+    const oldest = state.coverage.keys().next()
+    if (oldest.done) break
+    state.coverage.delete(oldest.value)
+  }
+  state.dirty = true
+  snapshot(sessionID, state)
+}
+
+/** Line numbers move with a write: forget what was known about this file's lines. */
+export function clearCoverage(sessionID: string, filepath: string): void {
+  const state = ledger(sessionID)
+  if (!state.coverage.delete(fileKey(filepath))) return
+  state.dirty = true
+  snapshot(sessionID, state)
+}
+
+/** "12-40,45-90": the merged span of those ranges, in the stub's own notation. */
+export function renderCoverage(ranges: readonly Coverage[]): string {
+  return mergeCoverage(ranges)
+    .map((range) => `${range.start}-${range.end - 1}`)
+    .join(",")
+}
+
 /** The stub returned in place of bytes the model already holds. */
 export function stub(filepath: string, seen: Seen): string {
   return [
@@ -440,6 +615,26 @@ export function duplicateStub(filepath: string, where: Duplicate): string {
     `Use it from there — do not re-read.`,
     `</duplicate>`,
   ].join("\n")
+}
+
+/**
+ * The stub returned when every line of the request is already in context under a
+ * different window: the model holds the bytes, only its anchor moved.
+ */
+export function coveredStub(filepath: string, ranges: readonly Coverage[], total: number): string {
+  return [
+    `<path>${filepath}</path>`,
+    `<type>file</type>`,
+    `<covered>`,
+    `Lines ${renderCoverage(ranges)} are already in your context from earlier reads this session (${total} lines in the file).`,
+    `Use them from there — do not re-read.`,
+    `</covered>`,
+  ].join("\n")
+}
+
+/** The marker printed in place of lines a read withheld because they are held. */
+export function elision(range: Coverage): string {
+  return `... lines ${range.start}-${range.end - 1} already in your context from an earlier read (not re-sent) ...`
 }
 
 /** The stub returned in place of bytes the model itself produced this session. */
@@ -484,6 +679,7 @@ export function reset(sessionID?: string): void {
   state.entries.clear()
   state.content.clear()
   state.produced.clear()
+  state.coverage.clear()
   state.inspections.clear()
   state.epoch += 1
   state.dirty = true

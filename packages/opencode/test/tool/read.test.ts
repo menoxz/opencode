@@ -810,9 +810,10 @@ describe("tool.read content dedup", () => {
       const first = yield* run({ filePath: filepath })
       expect(first.output).toContain("line 40")
 
-      // Same bytes, different ledger key: another limit renders the same lines.
+      // Same bytes, different ledger key: the lines are pinned by coverage, so the
+      // stub names the span the model already holds instead of the identical bytes.
       const second = yield* run({ filePath: filepath, limit: 1000 })
-      expect(second.output).toContain("<duplicate>")
+      expect(second.output).toContain("<covered>")
       expect(second.output).not.toContain("line 40")
       expect(second.metadata.unchanged).toBe(true)
     }),
@@ -826,7 +827,7 @@ describe("tool.read content dedup", () => {
 
       yield* run({ filePath: filepath })
       const withheld = yield* run({ filePath: filepath, limit: 1000 })
-      expect(withheld.output).toContain("<duplicate>")
+      expect(withheld.output).toContain("<covered>")
 
       // One withhold per digest and per epoch: the next request must succeed.
       const served = yield* run({ filePath: filepath, limit: 1000 })
@@ -871,6 +872,58 @@ describe("tool.read content dedup", () => {
       yield* cache.invalidate()
       const afterCompaction = yield* run({ filePath: filepath })
       expect(afterCompaction.output).toContain("line 40")
+    }),
+  )
+})
+
+describe("tool.read line coverage", () => {
+  const body = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`).join("\n")
+
+  it.instance("sends only the lines a second window does not already hold", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      const filepath = path.join(test.directory, "window.txt")
+      yield* put(filepath, body(80))
+
+      const first = yield* run({ filePath: filepath, limit: 40 })
+      expect(first.output).toContain("40: line 40")
+
+      // Lines 1-40 are held, so this window only owes 41-59 and marks the rest.
+      const second = yield* run({ filePath: filepath, offset: 20, limit: 40 })
+      expect(second.output).toContain("41: line 41")
+      expect(second.output).toContain("59: line 59")
+      expect(second.output).not.toContain("25: line 25")
+      expect(second.output).toContain("lines 20-40 already in your context")
+    }),
+  )
+
+  it.instance("answers a window it already holds everywhere with a covered stub", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      const filepath = path.join(test.directory, "covered.txt")
+      yield* put(filepath, body(80))
+      yield* run({ filePath: filepath, limit: 40 })
+
+      const held = yield* run({ filePath: filepath, offset: 10, limit: 15 })
+      expect(held.output).toContain("<covered>")
+      expect(held.output).toContain("Lines 1-40")
+      expect(held.output).not.toContain("line 20")
+      expect(held.metadata.unchanged).toBe(true)
+    }),
+  )
+
+  it.instance("re-sends every line once the file changes", () =>
+    Effect.gen(function* () {
+      const test = yield* TestInstance
+      const filepath = path.join(test.directory, "grown.txt")
+      yield* put(filepath, body(40))
+      yield* run({ filePath: filepath })
+
+      yield* put(filepath, body(41))
+      const after = yield* run({ filePath: filepath, limit: 40 })
+      expect(after.output).toContain("1: line 1")
+      expect(after.output).not.toContain("<covered>")
+      expect(after.output).not.toContain("already in your context")
     }),
   )
 })

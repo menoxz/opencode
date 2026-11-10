@@ -457,3 +457,79 @@ describe("withholdInspection", () => {
     expect(ReadLedger.INSPECTION_DEDUPE_TOOLS.has("read")).toBe(false)
   })
 })
+
+describe("line coverage", () => {
+  const MTIME = 1_700_000_000_000
+  const SIZE = 5_500
+
+  test("merges overlapping and adjacent spans", () => {
+    expect(
+      ReadLedger.mergeCoverage([
+        { start: 10, end: 20 },
+        { start: 15, end: 30 },
+        { start: 30, end: 40 },
+        { start: 60, end: 70 },
+      ]),
+    ).toEqual([
+      { start: 10, end: 40 },
+      { start: 60, end: 70 },
+    ])
+  })
+
+  test("a window minus what is held leaves only the gaps", () => {
+    expect(ReadLedger.uncovered({ start: 50, end: 150 }, [{ start: 1, end: 100 }])).toEqual([{ start: 100, end: 150 }])
+    expect(ReadLedger.uncovered({ start: 10, end: 20 }, [{ start: 1, end: 100 }])).toEqual([])
+    expect(ReadLedger.uncovered({ start: 1, end: 200 }, [{ start: 1, end: 100 }])).toEqual([{ start: 100, end: 200 }])
+    expect(ReadLedger.uncovered({ start: 1, end: 20 }, [])).toEqual([{ start: 1, end: 20 }])
+  })
+
+  test("a window already held owes nothing, a wider one owes only the overflow", () => {
+    ReadLedger.recordCoverage(SESSION, FILE, MTIME, SIZE, { start: 1, end: 100 })
+    expect(ReadLedger.heldLines(SESSION, FILE, MTIME, SIZE, { start: 10, end: 20 })).toEqual({
+      ranges: [{ start: 1, end: 100 }],
+      missing: [],
+      stubbed: false,
+    })
+    expect(ReadLedger.heldLines(SESSION, FILE, MTIME, SIZE, { start: 50, end: 150 }).missing).toEqual([
+      { start: 100, end: 150 },
+    ])
+    expect(ReadLedger.heldLines(SESSION, FILE, MTIME, SIZE, { start: 1, end: 200 }).missing).toEqual([
+      { start: 100, end: 200 },
+    ])
+  })
+
+  test("coverage recorded on another version is dropped, never trusted", () => {
+    ReadLedger.recordCoverage(SESSION, FILE, MTIME, SIZE, { start: 1, end: 100 })
+    const moved = ReadLedger.heldLines(SESSION, FILE, MTIME + 1, SIZE, { start: 1, end: 100 })
+    expect(moved.ranges).toEqual([])
+    expect(moved.missing).toEqual([{ start: 1, end: 100 }])
+  })
+
+  test("a write to the file forgets the lines it moved", () => {
+    ReadLedger.recordCoverage(SESSION, FILE, MTIME, SIZE, { start: 1, end: 100 })
+    ReadLedger.recordProduced(SESSION, FILE, "body", MTIME + 5, SIZE + 9, "edit")
+    expect(ReadLedger.heldLines(SESSION, FILE, MTIME + 5, SIZE + 9, { start: 1, end: 100 }).missing).toEqual([
+      { start: 1, end: 100 },
+    ])
+  })
+
+  test("survives a restart and dies with a compaction", () => {
+    ReadLedger.recordCoverage(SESSION, FILE, MTIME, SIZE, { start: 1, end: 100 })
+    ReadLedger.unload(SESSION)
+    expect(ReadLedger.heldLines(SESSION, FILE, MTIME, SIZE, { start: 1, end: 50 }).missing).toEqual([])
+    ReadLedger.reset(SESSION)
+    expect(ReadLedger.heldLines(SESSION, FILE, MTIME, SIZE, { start: 1, end: 50 }).missing).toEqual([
+      { start: 1, end: 50 },
+    ])
+  })
+
+  test("renders the held spans in the stub's own notation", () => {
+    expect(
+      ReadLedger.renderCoverage([
+        { start: 12, end: 41 },
+        { start: 45, end: 91 },
+      ]),
+    ).toBe("12-40,45-90")
+    expect(ReadLedger.coveredStub(FILE, [{ start: 1, end: 41 }], 120)).toContain("Lines 1-40")
+  })
+})
