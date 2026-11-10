@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, createUniqueId, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
 import { Portal } from "solid-js/web"
 import { Spinner } from "./spinner"
@@ -134,6 +134,20 @@ export function Row(props: {
   onCleanup(() => window.clearTimeout(timer))
 
   /**
+   * La queue — `trailing` et `action` — est lue **une seule fois**.
+   *
+   * Un accesseur JSX **crée** son composant à chaque lecture. `Show when={props.trailing || props.action}`
+   * en faisait donc une première instance pour savoir s'il fallait la queue, puis `{props.action}` une
+   * seconde pour l'afficher. La première n'était jamais posée dans la page mais elle vivait bel et bien,
+   * et son `Portal` s'ajoutait à `document.body` : mesuré le 2026-11-10 sur le rail réel, **deux** menus
+   * « Confirm deleting … » empilés au même pixel. Le `pointerdown` de « Confirm delete » refermait alors
+   * les deux panneaux (`onConfirm()` → plus aucun menu) avant que le `click` n'arrive : la suppression
+   * n'était jamais demandée au serveur, aucun `DELETE /session/<id>` ne partait. Une mémoïsation rend la
+   * même instance aux deux lectures, et la recrée d'un bloc quand une dépendance change.
+   */
+  const tail = createMemo(() => ({ trailing: props.trailing, action: props.action }))
+
+  /**
    * Le nom accessible est **composé explicitement** : sans lui, il vaut le texte concaténé des
    * enfants — relevé « New session38m », libellé et âge collés sans séparateur.
    */
@@ -193,7 +207,7 @@ export function Row(props: {
         </Show>
       </button>
 
-      <Show when={props.trailing || props.action}>
+      <Show when={tail().trailing || tail().action}>
         {/* Les commandes **éteignent l'infobulle**, au survol comme au clic. Le survol seul ne suffisait
             pas : une bulle déjà ouverte par le passage sur le texte restait affichée pendant qu'on
             cliquait, et le menu s'ouvrait dessous. Le clic ferme donc aussi, avant même que le panneau
@@ -207,8 +221,8 @@ export function Row(props: {
           onMouseDown={closeTip}
           onClick={closeTip}
         >
-          {props.trailing}
-          {props.action}
+          {tail().trailing}
+          {tail().action}
         </span>
       </Show>
 

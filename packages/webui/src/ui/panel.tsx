@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+import { Show, createMemo } from "solid-js"
 import type { JSX } from "solid-js"
 
 /**
@@ -24,18 +24,26 @@ export function Panel(props: {
   /** Classe de l'appelant : elle **ajoute**, elle ne redessine pas la surface. */
   class?: string
 }) {
+  /**
+   * La tête est lue **une seule fois** (`actions` est un accesseur JSX, donc il crée son composant à
+   * chaque lecture : testé pour le titre puis inséré en créait deux). Même défaut que dans `Row`,
+   * où la seconde instance, jamais posée dans la page, ouvrait quand même un panneau dans le
+   * `document.body` — mesure du 2026-11-10.
+   */
+  const head = createMemo(() => ({ title: props.title, actions: props.actions }))
+
   return (
     <section
       class={["ui-panel", props.class].filter(Boolean).join(" ")}
       classList={{ "is-dense": props.dense, "is-plain": props.tone === "plain" }}
     >
-      <Show when={props.title || props.actions}>
+      <Show when={head().title || head().actions}>
         <header class="ui-panel-head">
-          <Show when={props.title}>
-            <h3 class="ui-panel-title">{props.title}</h3>
+          <Show when={head().title}>
+            <h3 class="ui-panel-title">{head().title}</h3>
           </Show>
-          <Show when={props.actions}>
-            <div class="ui-panel-actions">{props.actions}</div>
+          <Show when={head().actions}>
+            <div class="ui-panel-actions">{head().actions}</div>
           </Show>
         </header>
       </Show>

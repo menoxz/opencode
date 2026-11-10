@@ -197,6 +197,29 @@ describe("Row — infobulle et commandes", () => {
   })
 })
 
+describe("Row — une seule instance de la queue", () => {
+  /**
+   * Défaut mesuré le 2026-11-10 dans le rail réel : `Show when={props.trailing || props.action}`
+   * testait l'accesseur JSX puis `{props.action}` l'insérait, donc **deux** `SessionMenu` vivaient.
+   * La première instance n'était pas dans la page, mais son `Portal` s'ajoutait au `document.body` :
+   * deux menus « Confirm deleting … » empilés, dont le `pointerdown` refermait tout avant le `click`.
+   * La suppression d'une session n'atteignait jamais le serveur. Ce test compte les montages.
+   */
+  test("l'action est montée une fois, pas une par lecture", () => {
+    const mounted = vi.fn()
+    function Actions() {
+      mounted()
+      return <button aria-label="Commandes">…</button>
+    }
+
+    const { root, dispose } = mount(() => <Row label="une seule instance" action={<Actions />} />)
+
+    expect(mounted).toHaveBeenCalledTimes(1)
+    expect(root.querySelectorAll('[aria-label="Commandes"]').length).toBe(1)
+    dispose()
+  })
+})
+
 describe("Row — l'infobulle se tait quand le menu de la ligne existe", () => {
   test("un panneau ouvert empêche la bulle de s'ouvrir", () => {
     vi.useFakeTimers()
