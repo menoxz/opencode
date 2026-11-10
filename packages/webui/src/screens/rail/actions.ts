@@ -28,6 +28,15 @@ export type RailActionsConfig = {
   /** Un succès s'affiche une seconde, sans bloquer. */
   notify: (message?: string) => void
   /**
+   * Retire **la seule ligne** d'une session supprimée de l'état du rail.
+   *
+   * C'est ce qui remplace le `refetch()` qui suivait la suppression : recharger la liste rejouait la
+   * projection entière, donc les dossiers et leurs comptes se réordonnaient sous le curseur alors
+   * qu'une ligne venait de disparaître (demande du 2026-11-10). Le serveur a déjà confirmé la
+   * suppression par son 200 ; relire la liste pour l'apprendre n'apprend rien de plus.
+   */
+  onSessionDeleted: (id: string) => void
+  /**
    * Ajoute **la seule ligne** d'une session nouvellement créée dans l'état du rail.
    *
    * C'est ce qui remplace le `refetch()` retiré : sans lui, créer une session n'ajoutait rien à
@@ -94,15 +103,19 @@ export function createRailActions(config: RailActionsConfig) {
   }
 
   /**
-   * Supprimer. Si la session était ouverte, on revient à l'accueil **avant** de relire : sinon la
-   * route pointe sur un identifiant qui n'existe plus et le fil affiche une erreur de lecture.
+   * Supprimer. Si la session était ouverte, on revient à l'accueil **avant** de retirer la ligne :
+   * sinon la route pointe sur un identifiant qui n'existe plus et le fil affiche une erreur de lecture.
+   *
+   * La ligne part de l'état local (`onSessionDeleted`), la liste n'est **pas** relue : un `refetch()`
+   * rejouait toute la projection et réordonnait les dossiers sous le curseur pour une seule ligne
+   * disparue (demande du 2026-11-10).
    */
   const remove = async (id: string): Promise<void> => {
     config.fail()
     try {
       await deleteSession(id)
       if (config.currentSessionId() === id) config.backHome()
-      await config.refetch()
+      config.onSessionDeleted(id)
     } catch (cause) {
       config.fail(`Could not delete — ${reason(cause)}`)
     }

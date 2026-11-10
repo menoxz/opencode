@@ -83,6 +83,23 @@ export default function App() {
     )
   }
   /**
+   * Retire **la seule ligne** d'une session supprimée, sans relire la liste.
+   *
+   * Symétrique de `insertSession`, et pour la même raison : un `refetch()` rejouait la projection
+   * entière — dossiers, comptes, ordre — alors qu'une seule ligne avait disparu. Le serveur a déjà
+   * répondu 200 à la suppression ; relire la liste pour l'apprendre réordonnait la sidebar sous le
+   * curseur (demande du 2026-11-10).
+   *
+   * Neutralisée quand la ressource n'a jamais abouti : il n'y a alors rien à retirer, et un état
+   * absent ne doit pas être remplacé par une liste vide — le prochain chargement ferait foi.
+   */
+  const dropSession = (id: string) => {
+    mutate((current) =>
+      current ? { ...current, sessions: current.sessions.filter((session) => session.id !== id) } : current,
+    )
+  }
+
+  /**
    * Les sessions occupées. Ressource **séparée** de la liste : si `/session/status` échoue, le rail
    * affiche ses sessions sans indicateur d'activité — il ne tombe pas en erreur pour un statut
    * manquant. Un ensemble vide est donc un cas normal.
@@ -288,6 +305,7 @@ export default function App() {
     fail: (message) => setFailure(message),
     notify: (message) => setNotice(message),
     onSessionCreated: insertSession,
+    onSessionDeleted: dropSession,
   })
 
   /**

@@ -144,6 +144,31 @@ describe("projectRail", () => {
     expect(out[0].sessions.map((entry) => entry.id)).toEqual(["neuf", "vieux"])
   })
 
+  /**
+   * Défaut mesuré le 2026-11-10 sur le rail réel : supprimer la session la plus récente d'un dossier le
+   * faisait **descendre en fin de liste**, alors que le serveur n'avait rendu qu'un `DELETE`. La place
+   * d'un dossier révélé par ses sessions venait de la première session rencontrée pour lui, donc de
+   * l'ordre — variable — du tableau reçu. L'ordre est désormais indépendant de cette entrée.
+   */
+  test("supprimer une session ne déplace pas son dossier", () => {
+    const a1 = session("a1", "p1", 90, { directory: "C:/jeanluc/aa" })
+    const b1 = session("b1", "p1", 80, { directory: "C:/jeanluc/bb" })
+    const a2 = session("a2", "p1", 50, { directory: "C:/jeanluc/aa" })
+
+    const avant = projectRail([a1, b1, a2], []).map((entry) => entry.id)
+    // `a1` supprimée : le dossier `aa` survit par `a2`, servie après `bb`.
+    const apres = projectRail([b1, a2], []).map((entry) => entry.id)
+
+    expect(apres).toEqual(avant)
+    expect(avant).toEqual(["c:/jeanluc/aa", "c:/jeanluc/bb"])
+  })
+
+  test("l'ordre des dossiers de sessions ne dépend pas de l'ordre reçu", () => {
+    const a = session("a", "p1", 10, { directory: "C:/jeanluc/aa" })
+    const b = session("b", "p1", 20, { directory: "C:/jeanluc/bb" })
+    expect(projectRail([a, b], []).map((entry) => entry.id)).toEqual(projectRail([b, a], []).map((entry) => entry.id))
+  })
+
   test("un dossier sans session n'apparaît pas, même récent", () => {
     const out = projectRail(
       [],

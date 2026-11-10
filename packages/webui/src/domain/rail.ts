@@ -113,7 +113,15 @@ export function projectRail(
   busyIds: ReadonlySet<string> = new Set(),
   extraPaths: readonly string[] = [],
 ): RailProject[] {
-  type Draft = { key: string; path: string; name: string; bucket: ApiSession[]; pinned?: boolean }
+  type Draft = {
+    key: string
+    path: string
+    name: string
+    bucket: ApiSession[]
+    pinned?: boolean
+    /** D'où vient ce dossier : serveur, ajout manuel, ou simple révélation par une session. */
+    origin: "server" | "pinned" | "session"
+  }
 
   const drafts = new Map<string, Draft>()
 
@@ -127,11 +135,11 @@ export function projectRail(
    * puis ceux que seules les sessions révèlent — et une session neuve n'y change rien : elle rejoint un
    * dossier qui existe déjà, ou s'ajoute à la fin si elle en révèle un.
    */
-  const ensure = (path: string, fallback: string): Draft => {
+  const ensure = (path: string, fallback: string, origin: Draft["origin"]): Draft => {
     const key = workspaceKey(path) || `id:${fallback}`
     const found = drafts.get(key)
     if (found) return found
-    const draft: Draft = { key, path, name: baseName(path) || fallback, bucket: [] }
+    const draft: Draft = { key, path, name: baseName(path) || fallback, bucket: [], origin }
     drafts.set(key, draft)
     return draft
   }
@@ -141,7 +149,7 @@ export function projectRail(
   for (const project of projects) {
     const path = project.worktree ?? ""
     if (!path || baseName(path).length === 0) continue
-    ensure(path, projectName(project, []))
+    ensure(path, projectName(project, []), "server")
   }
 
   // 2. Les dossiers **ajoutés à la main**. Un dossier neuf n'a ni projet serveur ni session : sans cette
@@ -150,7 +158,7 @@ export function projectRail(
   for (const path of extraPaths) {
     const trimmed = path.trim()
     if (trimmed.length === 0) continue
-    const draft = ensure(trimmed, baseName(trimmed) || UNKNOWN_PROJECT)
+    const draft = ensure(trimmed, baseName(trimmed) || UNKNOWN_PROJECT, "pinned")
     draft.pinned = true
   }
 
@@ -158,8 +166,8 @@ export function projectRail(
   for (const session of sessions) {
     const path = session.directory ?? ""
     const draft = path
-      ? ensure(path, UNKNOWN_PROJECT)
-      : ensure(`?project=${session.projectID ?? ""}`, UNKNOWN_PROJECT)
+      ? ensure(path, UNKNOWN_PROJECT, "session")
+      : ensure(`?project=${session.projectID ?? ""}`, UNKNOWN_PROJECT, "session")
     draft.bucket.push(session)
   }
 
@@ -175,6 +183,23 @@ export function projectRail(
      * s'il doit rester, c'est qu'on l'a ajouté exprès.
      */
     .filter((draft) => draft.pinned === true || draft.bucket.length > 0)
+    /**
+     * **L'ordre ne dépend plus de l'ordre des sessions reçues** (correctif du 2026-11-10).
+     *
+     * Les dossiers que seules les sessions révèlent étaient créés dans l'ordre du tableau : la
+     * première session rencontrée pour un dossier fixait sa place. Supprimer la session la plus
+     * récente — donc la première servie par le serveur — suffisait alors à faire **descendre le
+     * dossier en fin de liste**, alors qu'une seule ligne avait disparu (mesuré : position 5 → 7
+     * après un `DELETE`, sans aucun rechargement). Les dossiers déclarés (serveur, ajout manuel)
+     * gardent leur ordre de découverte ; ceux des sessions sont rangés par chemin, ce qui est stable
+     * quelle que soit la liste d'entrée. `sort` est stable : les déclarés ne bougent pas entre eux.
+     */
+    .sort((a, b) => {
+      if (a.origin !== "session" && b.origin !== "session") return 0
+      if (a.origin !== "session") return -1
+      if (b.origin !== "session") return 1
+      return a.key < b.key ? -1 : a.key > b.key ? 1 : 0
+    })
     .slice(0, MAX_PROJECTS)
     .map((draft) => ({
       id: draft.key,
