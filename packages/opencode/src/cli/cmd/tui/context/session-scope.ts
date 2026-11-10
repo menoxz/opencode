@@ -1,21 +1,26 @@
 /**
- * How the session list is scoped: which folders it shows, and how old a session may be to still show.
+ * How the session list is scoped: which folders it shows. Age is not a bound any more (2026-11-10):
+ * the sidebar lists every session of a folder, all time, and folds the list ten lines at a time
+ * inside `session-nav`. The volume problem the age bound answered moved to the fold, which is
+ * reversible; an age bound silently deleted history that no gesture could bring back.
  *
  * The sidebar opens on the folder the user is working in, and only widens when they add a folder on
- * purpose. Age is a hard bound on the listing, so a folder that accumulated months of sessions does
- * not push the recent ones out of view. Kept free of UI so the sync layer and the sidebar share one
- * rule instead of two that drift apart.
+ * purpose. Kept free of UI so the sync layer and the sidebar share one rule instead of two that
+ * drift apart.
  */
 
-/** Sessions updated before the cut-off are not listed. */
-export const SESSION_MAX_AGE_DAYS = 7
+/**
+ * No age bound: `0` is the epoch. The server drops a falsy `start`, so the whole history is asked
+ * for, and a cut-off of `0` keeps every session that comes back.
+ */
+export const SESSION_MAX_AGE_DAYS = 0
 
 /** Ceiling on sessions fetched per folder, so one busy folder cannot flood the list. */
 export const SESSION_FETCH_LIMIT = 200
 
-/** The `start` bound handed to the session list: sessions older than this are not requested. */
+/** The `start` bound handed to the session list: `0` asks for the whole history of the folder. */
 export function sessionAgeCutoff(now: number, days = SESSION_MAX_AGE_DAYS): number {
-  return now - days * 24 * 60 * 60 * 1000
+  return days <= 0 ? 0 : now - days * 24 * 60 * 60 * 1000
 }
 
 /**

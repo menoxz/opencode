@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Unreleased]
+
+### Changed
+- **La barre de sessions du TUI liste tout l'historique, dix sessions à la fois.** Deux bornes la cachaient, et aucune n'était réversible : `SESSION_MAX_AGE_DAYS = 7` ne demandait au serveur que la dernière semaine (`session-scope.ts`), et `NAV_SESSION_LIMIT = 3` ne montrait que trois sessions par dossier, le « Read more » déversant ensuite le dossier entier d'un coup. La borne d'âge disparaît — `sessionAgeCutoff` rend `0`, que le serveur lit comme « pas de `start` », donc chaque dossier est lu en entier — et le repli devient un **pas** : `revealed` n'est plus une liste de dossiers mais un compte par dossier (`revealMore`/`revealLess`), dix sessions de plus par clic, `Read more (+N)` recalculé sur ce qui reste caché, et `Read less` une fois tout révélé. Mesure : `session-nav.test.ts` + `session-scope.test.ts` **84 pass / 0 fail**, `test/cli/tui/session-nav.view.test.tsx` **35 pass / 0 fail** (deux fixtures passées de 10 à 12 sessions et un terminal de test à 40 lignes, parce que dix lignes de session plus leurs blancs ne tiennent plus dans une trame de 24), `tsgo --noEmit` inchangé.
+
 ## [v2.4.37] - 2026-11-10
 
 ### Added

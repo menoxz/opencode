@@ -44,14 +44,14 @@ export function SessionNavBar(props: {
   /** The folder the workspace opened on: never marked as added, and never removable. */
   origin?: string
   overrides: Readonly<Record<string, boolean>>
-  revealed: string[]
+  revealed: Readonly<Record<string, number>>
   frame: number
   pendingDelete?: string
   shortcuts: { new: string; delete: string; rename: string }
   onMove: (delta: number) => void
   onOpen: (id: string) => void
   onToggleDir: (key: string, collapsed: boolean) => void
-  onToggleMore: (key: string) => void
+  onToggleMore: (key: string, hidden: number) => void
   onNew: () => void
   onDelete: (id: string) => void
   onRename: (id: string) => void
@@ -137,7 +137,8 @@ export function SessionNavBar(props: {
     if (row.kind === "gap") return
     if (row.kind === "session") return props.onOpen(row.id)
     if (row.kind === "dir") return props.onToggleDir(row.key, row.collapsed)
-    return props.onToggleMore(row.key.slice("more:".length))
+    // The row's own hidden count decides the gesture: ten more sessions, or fold the folder back.
+    return props.onToggleMore(row.key.slice("more:".length), row.hidden)
   }
 
   useKeyboard((evt) => {

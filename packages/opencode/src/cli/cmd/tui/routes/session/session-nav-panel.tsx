@@ -25,7 +25,8 @@ import {
   removableDirectories,
   selectionSessionID,
   toggleCollapsed,
-  toggleRevealed,
+  revealLess,
+  revealMore,
   usedDirectories,
   type NavSession,
 } from "./session-nav"
@@ -56,7 +57,7 @@ export function SessionNavPanel() {
 
   const [navOverrides, setNavOverrides] = createSignal<Record<string, boolean>>({})
   const [navQuery, setNavQuery] = createSignal("")
-  const [navRevealed, setNavRevealed] = createSignal<string[]>([])
+  const [navRevealed, setNavRevealed] = createSignal<Record<string, number>>({})
   const [navFrame, setNavFrame] = createSignal(0)
   const [navSearching, setNavSearching] = createSignal(false)
   const navNewShortcut = useCommandShortcut("session.new")
@@ -159,7 +160,8 @@ export function SessionNavPanel() {
     )
     if (directory) void sync.session.loadDirectory(directory)
   }
-  const navToggleMore = (key: string) => setNavRevealed((current) => toggleRevealed(current, key))
+  const navToggleMore = (key: string, hidden: number) =>
+    setNavRevealed((current) => (hidden > 0 ? revealMore(current, key) : revealLess(current, key)))
 
   const showNavbar = () => {
     setNav(() => "auto")

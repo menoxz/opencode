@@ -85,7 +85,8 @@ import {
   removableDirectories,
   selectionSessionID,
   toggleCollapsed,
-  toggleRevealed,
+  revealLess,
+  revealMore,
   usedDirectories,
   removableDirKey,
 } from "./session-nav"
@@ -366,7 +367,7 @@ export function Session() {
 
   const [navOverrides, setNavOverrides] = createSignal<Record<string, boolean>>({})
   const [navQuery, setNavQuery] = createSignal("")
-  const [navRevealed, setNavRevealed] = createSignal<string[]>([])
+  const [navRevealed, setNavRevealed] = createSignal<Record<string, number>>({})
   const [navFrame, setNavFrame] = createSignal(0)
   const [navSearching, setNavSearching] = createSignal(false)
   const navNewShortcut = useCommandShortcut("session.new")
@@ -1569,7 +1570,8 @@ export function Session() {
     navigate({ type: "session", sessionID: id })
   }
   const navToggleDir = (key: string, collapsed: boolean) => setNavOverrides((current) => toggleCollapsed(current, key.slice("dir:".length), collapsed))
-  const navToggleMore = (key: string) => setNavRevealed((current) => toggleRevealed(current, key))
+  const navToggleMore = (key: string, hidden: number) =>
+    setNavRevealed((current) => (hidden > 0 ? revealMore(current, key) : revealLess(current, key)))
 
   return (
     <PathFormatterProvider path={session()?.directory}>

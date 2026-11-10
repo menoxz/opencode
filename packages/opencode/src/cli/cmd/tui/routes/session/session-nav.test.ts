@@ -41,7 +41,8 @@ import {
   selectionSessionID,
   spinGlyph,
   toggleCollapsed,
-  toggleRevealed,
+  revealLess,
+  revealMore,
   type NavSession,
   usedDirectories,
   removableDirectories,
@@ -326,30 +327,35 @@ describe("TUI session navbar", () => {
   })
 
   test("breaks ties on the directory label so the order is stable", () => {
-    const rows = navRows(grouped, undefined, { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, undefined, { overrides: {}, revealed: {} })
     const labels = rows.filter((row) => row.kind === "dir").map((row) => (row.kind === "dir" ? row.label : ""))
     expect(labels).toEqual(["command-code", "deepseek", "harness", "misc", "opencode-fork"])
   })
 
-  test("shows at most three sessions and tells how many are hidden", () => {
-    const items = Array.from({ length: 5 }, (_, index) => ({
+  test("shows at most ten sessions and tells how many are hidden", () => {
+    const items = Array.from({ length: 25 }, (_, index) => ({
       id: `s${index}`,
       title: `Session ${index}`,
       active: false,
       index,
       activity: "idle" as const,
     }))
-    const folded = navVisibleSessions(items, false)
+    const folded = navVisibleSessions(items)
     expect(folded.shown).toHaveLength(NAV_SESSION_LIMIT)
     expect(folded.hidden).toBe(items.length - NAV_SESSION_LIMIT)
 
-    const opened = navVisibleSessions(items, true)
+    // Each reveal step adds ten sessions, and the last one clamps to what the folder holds.
+    const stepped = navVisibleSessions(items, NAV_SESSION_LIMIT)
+    expect(stepped.shown).toHaveLength(2 * NAV_SESSION_LIMIT)
+    expect(stepped.hidden).toBe(items.length - 2 * NAV_SESSION_LIMIT)
+
+    const opened = navVisibleSessions(items, items.length)
     expect(opened.shown).toHaveLength(items.length)
     expect(opened.hidden).toBe(0)
   })
 
   test("flattens the tree into headers and sessions", () => {
-    const rows = navRows(grouped, "a1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "a1", { overrides: {}, revealed: {} })
     const dirs = rows.filter((row) => row.kind === "dir")
     expect(dirs).toHaveLength(5)
     const open = rows.findIndex((row) => row.kind === "dir" && row.label === "opencode-fork")
@@ -360,7 +366,7 @@ describe("TUI session navbar", () => {
   })
 
   test("separates a directory from the previous one and from its sessions", () => {
-    const rows = navRows(grouped, "a1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "a1", { overrides: {}, revealed: {} })
     expect(rows[0]?.kind).toBe("dir")
     expect(rows.at(-1)?.kind).not.toBe("gap")
     // One separator opens each group after the first, and one opens every open group's sessions.
@@ -372,14 +378,14 @@ describe("TUI session navbar", () => {
       if (row.kind === "dir" && index > 0) expect(rows[index - 1]?.kind).not.toBe("dir")
     })
     // A folded directory keeps its header, shows none of its sessions, and adds no trailing separator.
-    const folded = navRows(grouped, "a1", { overrides: { "C:\\other\\deepseek": true }, revealed: [] })
+    const folded = navRows(grouped, "a1", { overrides: { "C:\\other\\deepseek": true }, revealed: {} })
     expect(folded.some((row) => row.kind === "session" && row.id === "c1")).toBe(false)
     expect(folded.at(-1)?.kind).not.toBe("gap")
     expect(folded.some((row, index) => row.kind === "gap" && folded[index + 1]?.kind === "gap")).toBe(false)
   })
 
   test("separates every pair of neighbouring content lines, sessions included", () => {
-    const rows = navRows(grouped, "a1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "a1", { overrides: {}, revealed: {} })
     const content = rows.filter((row) => row.kind !== "gap")
     expect(content.length).toBeGreaterThan(3)
     // The whole convention: content, blank, content, blank, ... and nothing else.
@@ -403,7 +409,7 @@ describe("TUI session navbar", () => {
   })
 
   test("the selection never rests on a separator", () => {
-    const rows = navRows(grouped, "a1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "a1", { overrides: {}, revealed: {} })
     const firstSeparator = rows.findIndex((row) => row.kind === "gap")
     expect(firstSeparator).toBeGreaterThan(0)
     // Asked for a separator, the selection moves off it instead of highlighting a blank line.
@@ -415,58 +421,65 @@ describe("TUI session navbar", () => {
     expect(rows[moveSelectionRows(rows, open, 1)]?.kind).toBe("session")
   })
 
-  test("caps a directory's sessions at three and hides the rest behind its Read more", () => {
-    const crowded: NavSession[] = Array.from({ length: 5 }, (_, index) => ({
+  test("caps a directory's sessions at ten and hides the rest behind its Read more", () => {
+    const crowded: NavSession[] = Array.from({ length: 25 }, (_, index) => ({
       id: `c${index}`,
       title: `Crowded ${index}`,
       directory: "C:\\work\\opencode-fork",
     }))
-    const rows = navRows(crowded, "c0", { overrides: {}, revealed: [] })
+    const rows = navRows(crowded, "c0", { overrides: {}, revealed: {} })
     expect(rows.filter((row) => row.kind === "dir")).toHaveLength(1)
     expect(rows.filter((row) => row.kind === "session")).toHaveLength(NAV_SESSION_LIMIT)
     const more = rows.filter((row) => row.kind === "more")
     expect(more).toHaveLength(1)
-    expect(more[0]).toMatchObject({ kind: "more", hidden: 5 - NAV_SESSION_LIMIT })
+    expect(more[0]).toMatchObject({ kind: "more", hidden: 25 - NAV_SESSION_LIMIT })
   })
 
-  test("a directory's Read more turns into a reversible Read less", () => {
+  test("a directory's Read more walks ten sessions at a time, then folds back", () => {
     const key = "C:\\work\\opencode-fork"
-    const crowded: NavSession[] = Array.from({ length: 5 }, (_, index) => ({
+    const crowded: NavSession[] = Array.from({ length: 25 }, (_, index) => ({
       id: `c${index}`,
       title: `Crowded ${index}`,
       directory: key,
     }))
-    const open = { overrides: { [key]: false }, revealed: [key] }
-    const rows = navRows(crowded, "c0", open)
-    // Everything shows, and the row that revealed them now offers to fold them back.
-    expect(rows.filter((row) => row.kind === "session")).toHaveLength(5)
-    const more = rows.filter((row) => row.kind === "more")
+    const open = { overrides: { [key]: false }, revealed: {} }
+
+    // First click: ten more, so twenty show and five stay hidden — not the whole folder at once.
+    const first = navRows(crowded, "c0", { ...open, revealed: revealMore(open.revealed, key) })
+    expect(first.filter((row) => row.kind === "session")).toHaveLength(20)
+    expect(first.filter((row) => row.kind === "more")[0]).toMatchObject({ kind: "more", expanded: true, hidden: 5 })
+
+    // Second click: everything shows, and the row that revealed them offers to fold them back.
+    const second = navRows(crowded, "c0", { ...open, revealed: revealMore(revealMore(open.revealed, key), key) })
+    expect(second.filter((row) => row.kind === "session")).toHaveLength(25)
+    const more = second.filter((row) => row.kind === "more")
     expect(more).toHaveLength(1)
     expect(more[0]).toMatchObject({ kind: "more", expanded: true, hidden: 0 })
     expect(navMoreRow(0, NAV_WIDTH, 2, true)).toContain("Read less")
     expect(navMoreRow(0, NAV_WIDTH, 2, true)).not.toContain("Read more")
-    // Toggling the directory out of `revealed` restores the cap and the original row.
-    const folded = navRows(crowded, "c0", { ...open, revealed: toggleRevealed(open.revealed, key) })
+
+    // Folding back restores the cap and the original row.
+    const folded = navRows(crowded, "c0", { ...open, revealed: revealLess({ [key]: 20 }, key) })
     expect(folded.filter((row) => row.kind === "session")).toHaveLength(NAV_SESSION_LIMIT)
     const foldedMore = folded.filter((row) => row.kind === "more")
     expect(foldedMore).toHaveLength(1)
-    expect(foldedMore[0]).toMatchObject({ kind: "more", expanded: false, hidden: 5 - NAV_SESSION_LIMIT })
-    expect(navMoreRow(5 - NAV_SESSION_LIMIT, NAV_WIDTH, 2, false)).toContain("Read more (+2)")
+    expect(foldedMore[0]).toMatchObject({ kind: "more", expanded: false, hidden: 25 - NAV_SESSION_LIMIT })
+    expect(navMoreRow(25 - NAV_SESSION_LIMIT, NAV_WIDTH, 2, false)).toContain("Read more (+15)")
   })
 
   test("a search reveals every session without adding a Read less row", () => {
-    const crowded: NavSession[] = Array.from({ length: 5 }, (_, index) => ({
+    const crowded: NavSession[] = Array.from({ length: 25 }, (_, index) => ({
       id: `c${index}`,
       title: `Crowded ${index}`,
       directory: "C:\\work\\opencode-fork",
     }))
-    const rows = navRows(crowded, "c0", { overrides: {}, revealed: [], reveal: true })
-    expect(rows.filter((row) => row.kind === "session")).toHaveLength(5)
+    const rows = navRows(crowded, "c0", { overrides: {}, revealed: {}, reveal: true })
+    expect(rows.filter((row) => row.kind === "session")).toHaveLength(25)
     expect(rows.filter((row) => row.kind === "more")).toHaveLength(0)
   })
 
   test("never caps the directories themselves", () => {
-    const rows = navRows(grouped, "a1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "a1", { overrides: {}, revealed: {} })
     expect(rows.filter((row) => row.kind === "dir")).toHaveLength(navGroups(grouped, "a1").length)
   })
 
@@ -476,7 +489,7 @@ describe("TUI session navbar", () => {
   })
 
   test("only the active session's directory starts open", () => {
-    const rows = navRows(grouped, "b1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "b1", { overrides: {}, revealed: {} })
     expect(rows.find((row) => row.kind === "dir" && row.label === "command-code")).toMatchObject({ kind: "dir", collapsed: false })
     expect(rows.some((row) => row.kind === "session" && row.id === "b1")).toBe(true)
     expect(rows.some((row) => row.kind === "session" && row.id === "a1")).toBe(false)
@@ -489,40 +502,40 @@ describe("TUI session navbar", () => {
     ]
     const pinned = { "C:\\work\\beta": false }
     const findBeta = (rows: ReturnType<typeof navRows>) => rows.find((row) => row.kind === "dir" && row.label === "beta")
-    expect(findBeta(navRows(sessions, "a1", { overrides: pinned, revealed: [] }))).toMatchObject({ collapsed: false })
+    expect(findBeta(navRows(sessions, "a1", { overrides: pinned, revealed: {} }))).toMatchObject({ collapsed: false })
     // the active session now lives in the pinned directory: a baseline flip used to close it here
-    expect(findBeta(navRows(sessions, "b1", { overrides: pinned, revealed: [] }))).toMatchObject({ collapsed: false })
+    expect(findBeta(navRows(sessions, "b1", { overrides: pinned, revealed: {} }))).toMatchObject({ collapsed: false })
   })
 
   test("a directory the user opened stays open without an active session", () => {
-    const rows = navRows(grouped, undefined, { overrides: { "C:\\work\\opencode-fork": false }, revealed: [] })
+    const rows = navRows(grouped, undefined, { overrides: { "C:\\work\\opencode-fork": false }, revealed: {} })
     expect(rows.find((row) => row.kind === "dir" && row.label === "opencode-fork")).toMatchObject({ kind: "dir", collapsed: false })
     expect(rows.some((row) => row.kind === "session" && row.id === "a1")).toBe(true)
   })
 
   test("a search reveals sessions in folded directories", () => {
-    const folded = navRows(grouped, "a1", { overrides: {}, revealed: [] })
+    const folded = navRows(grouped, "a1", { overrides: {}, revealed: {} })
     expect(folded.some((row) => row.kind === "session" && row.id === "b1")).toBe(false)
-    const searched = navRows(grouped, "a1", { overrides: {}, revealed: [], reveal: true })
+    const searched = navRows(grouped, "a1", { overrides: {}, revealed: {}, reveal: true })
     expect(searched.some((row) => row.kind === "session" && row.id === "b1")).toBe(true)
     expect(searched.some((row) => row.kind === "more")).toBe(false)
   })
 
   test("expanding removes the reveal and lists every directory", () => {
-    const rows = navRows(grouped, undefined, { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, undefined, { overrides: {}, revealed: {} })
     expect(rows.some((row) => row.kind === "more")).toBe(false)
     expect(rows.filter((row) => row.kind === "dir")).toHaveLength(5)
   })
 
   test("selects the active session's row, otherwise a clamped position", () => {
-    const rows = navRows(grouped, "b1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "b1", { overrides: {}, revealed: {} })
     const index = navSelection(rows, "b1", 0)
     expect(rows[index]).toMatchObject({ kind: "session", id: "b1" })
     expect(navSelection(rows, "gone", 999)).toBe(rows.length - 1)
   })
 
   test("resolves the session and directory under a row", () => {
-    const rows = navRows(grouped, "a1", { overrides: {}, revealed: [] })
+    const rows = navRows(grouped, "a1", { overrides: {}, revealed: {} })
     const dirIndex = rows.findIndex((row) => row.kind === "dir" && row.label === "opencode-fork")
     const sessionIndex = rows.findIndex((row) => row.kind === "session" && row.id === "a1")
     expect(selectionDirKey(rows, dirIndex)).toBe("C:\\work\\opencode-fork")
@@ -535,8 +548,9 @@ describe("TUI session navbar", () => {
     expect(toggleCollapsed({}, "x", false)).toEqual({ x: true })
     expect(toggleCollapsed({ x: false, y: true }, "x", false)).toEqual({ x: true, y: true })
     expect(toggleCollapsed({ y: false }, "x", false)).toEqual({ x: true, y: false })
-    expect(toggleRevealed([], "x")).toEqual(["x"])
-    expect(toggleRevealed(["x", "y"], "x")).toEqual(["y"])
+    expect(revealMore({}, "x")).toEqual({ x: NAV_SESSION_LIMIT })
+    expect(revealMore({ x: NAV_SESSION_LIMIT }, "x")).toEqual({ x: 2 * NAV_SESSION_LIMIT })
+    expect(revealLess({ x: 2 * NAV_SESSION_LIMIT, y: 5 }, "x")).toEqual({ y: 5 })
   })
 
   test("a directory header prefixes the folder with a slash and carries its count", () => {
@@ -663,7 +677,7 @@ describe("TUI session navbar", () => {
     const rows = navRows(
       [{ id: "s_b", title: "Session in the workspace's own folder", directory: "C:\\work\\b" }],
       undefined,
-      { overrides: {}, revealed: [], added: ["C:\\work\\a"] },
+      { overrides: {}, revealed: {}, added: ["C:\\work\\a"] },
     )
     const added = rows.findIndex((row) => row.kind === "dir" && row.key === "dir:C:\\work\\a")
     const origin = rows.findIndex((row) => row.kind === "dir" && row.key === "dir:C:\\work\\b")
@@ -695,7 +709,7 @@ describe("TUI session navbar", () => {
       { id: "b1", title: "Fix parser", directory: "C:\\work\\beta" },
     ]
     // The route filters before grouping, so the bar renders only what the query matched.
-    const rendered = navRows(filterNavSessions(rows, "parser"), "a1", { overrides: {}, revealed: [], reveal: true })
+    const rendered = navRows(filterNavSessions(rows, "parser"), "a1", { overrides: {}, revealed: {}, reveal: true })
     expect(rendered.flatMap((row) => (row.kind === "dir" ? [row.label] : []))).toEqual(["beta"])
     expect(rendered.some((row) => row.kind === "session" && row.id === "b1")).toBe(true)
     expect(rendered.some((row) => row.kind === "session" && row.id === "a1")).toBe(false)

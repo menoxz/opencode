@@ -7,7 +7,7 @@ import { KVProvider } from "../../../src/cli/cmd/tui/context/kv"
 import { ThemeProvider } from "../../../src/cli/cmd/tui/context/theme"
 import { TuiConfigProvider } from "../../../src/cli/cmd/tui/context/tui-config"
 import { SessionNavBar } from "../../../src/cli/cmd/tui/routes/session/session-nav-bar"
-import { filterNavSessions, toggleRevealed, type NavSession } from "../../../src/cli/cmd/tui/routes/session/session-nav"
+import { filterNavSessions, revealLess, revealMore, type NavSession } from "../../../src/cli/cmd/tui/routes/session/session-nav"
 import { Locale } from "../../../src/util/locale"
 import { pickSessionFolder } from "../../../src/cli/cmd/tui/component/dialog-directory-select"
 
@@ -37,7 +37,7 @@ const manyDirs: NavSession[] = [
   { id: "n5", title: "In epsilon", directory: "C:\\w\\epsilon" },
 ]
 
-const oneDirMany: NavSession[] = Array.from({ length: 10 }, (_, index) => ({
+const oneDirMany: NavSession[] = Array.from({ length: 12 }, (_, index) => ({
   id: `ses_${index}`,
   title: `Session ${index}`,
   directory: "C:\\w\\solo",
@@ -67,17 +67,23 @@ async function renderBar(props: {
   selected: number
   focused: boolean
   height?: number
+  /**
+   * The terminal the bar is rendered into. 24 rows by default, as the sidebar's own container is;
+   * a test that needs the fold row ("Read more") inside the frame asks for more, since ten session
+   * rows and their blank lines already overflow 24.
+   */
+  terminal?: { width: number; height: number }
   added?: string[]
   origin?: string
   overrides?: Readonly<Record<string, boolean>>
-  revealed?: string[]
+  revealed?: Readonly<Record<string, number>>
   frame?: number
   pendingDelete?: string
   shortcuts?: { new: string; delete: string; rename: string }
   onMove?: (delta: number) => void
   onOpen?: (id: string) => void
   onToggleDir?: (key: string, collapsed: boolean) => void
-  onToggleMore?: (key: string) => void
+  onToggleMore?: (key: string, hidden: number) => void
   onNew?: () => void
   onDelete?: (id: string) => void
   onRename?: (id: string) => void
@@ -98,7 +104,7 @@ async function renderBar(props: {
           added={props.added}
           origin={props.origin}
           overrides={props.overrides ?? {}}
-          revealed={props.revealed ?? []}
+          revealed={props.revealed ?? {}}
           frame={props.frame ?? 0}
           pendingDelete={props.pendingDelete}
           shortcuts={props.shortcuts ?? { new: "alt+n", delete: "ctrl+d", rename: "ctrl+r" }}
@@ -115,7 +121,7 @@ async function renderBar(props: {
           onClose={props.onClose}
         />
       )),
-    { width: 60, height: 24 },
+    props.terminal ?? { width: 60, height: 24 },
   )
   renderers.push(app.renderer)
   await settled(app)
@@ -213,7 +219,7 @@ test("a search keeps the match under its own directory header", async () => {
     selected: 0,
     focused: false,
     searchQuery: "beta",
-    revealed: [],
+    revealed: {},
   })
   const text = app.captureCharFrame()
   expect(text).toContain("beta")
@@ -266,7 +272,7 @@ test("leaves a blank line between a directory header and its sessions", async ()
 })
 
 test("separates two sessions and the Read more line with one blank line each", async () => {
-  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_0", selected: 0, focused: false, height: 20 })
+  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_0", selected: 0, focused: false, height: 40, terminal: { width: 60, height: 40 } })
   const lines = linesOf(app)
   const header = lines.findIndex((line) => line.includes("solo"))
   expect(header).toBeGreaterThanOrEqual(0)
@@ -277,16 +283,26 @@ test("separates two sessions and the Read more line with one blank line each", a
   expect(lines[header + 4]).toContain("Session 1")
   expect(lines[header + 5]?.trim()).toBe("")
   expect(lines[header + 6]).toContain("Session 2")
-  expect(lines[header + 7]?.trim()).toBe("")
-  expect(lines[header + 8]).toContain("Read more")
+  // The Read more line follows the last session it hides, separated the same way — wherever the
+  // ten-session budget puts that boundary.
+  const more = lines.findIndex((line) => line.includes("Read more"))
+  expect(more).toBeGreaterThan(header)
+  expect(lines[more - 1]?.trim()).toBe("")
 })
 
-test("caps a directory's sessions at three and offers Read more for the rest", async () => {
-  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_0", selected: 0, focused: false })
+test("caps a directory's sessions at ten and offers Read more for the rest", async () => {
+  const app = await renderBar({
+    sessions: oneDirMany,
+    activeID: "ses_0",
+    selected: 0,
+    focused: false,
+    height: 40,
+    terminal: { width: 60, height: 40 },
+  })
   const text = app.captureCharFrame()
-  expect(text).toContain("Read more (+7)")
+  expect(text).toContain("Read more (+2)")
   expect(text).toContain("Session 0")
-  expect(text).not.toContain("Session 9")
+  expect(text).not.toContain("Session 10")
 })
 
 test("lists every directory, since the cap applies to sessions and not to folders", async () => {
@@ -298,14 +314,22 @@ test("lists every directory, since the cap applies to sessions and not to folder
 })
 
 test("a directory's Read more reveals its extra sessions", async () => {
-  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_0", selected: 0, focused: false, revealed: ["C:\\w\\solo"] })
+  const app = await renderBar({
+    sessions: oneDirMany,
+    activeID: "ses_0",
+    selected: 0,
+    focused: false,
+    height: 40,
+    terminal: { width: 60, height: 40 },
+    revealed: { "C:\\w\\solo": 2 },
+  })
   const text = app.captureCharFrame()
-  expect(text).toContain("Session 4")
+  expect(text).toContain("Session 10")
   expect(text).not.toContain("Read more")
 })
 
 test("replaces the fixed window with a scrollable box, so the height stops bounding what is reachable", async () => {
-  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_9", selected: 10, focused: false, height: 3, revealed: ["C:\\w\\solo"] })
+  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_9", selected: 10, focused: false, height: 3, revealed: { "C:\\w\\solo": 2 } })
   const frame = app.captureCharFrame()
   // The rows live in the bar's scrollbox, so the box only has to fit its height; before, a fixed
   // window stood in for every hidden row with a static "N more" line, which is what made the rest
@@ -469,7 +493,7 @@ test("takes keys in the search field, narrows the list and leaves on Escape", as
           focused={true}
           height={20}
           overrides={{ "C:\\w\\alpha": false }}
-          revealed={[]}
+          revealed={{}}
           frame={0}
           onMove={() => {}}
           onOpen={() => {}}
@@ -574,7 +598,7 @@ test("creating a session in a picked folder registers that folder, and nothing w
 const leadingSpaces = (text: string) => text.length - text.trimStart().length
 
 test("the Read more line is indented like the sessions it hides", async () => {
-  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_0", selected: 0, focused: false, height: 20 })
+  const app = await renderBar({ sessions: oneDirMany, activeID: "ses_0", selected: 0, focused: false, height: 40, terminal: { width: 60, height: 40 } })
   const lines = linesOf(app)
   const more = lines.find((line) => line.includes("Read more")) ?? ""
   const session = lines.find((line) => line.includes("Session 0")) ?? ""
@@ -586,21 +610,23 @@ test("the Read more line is indented like the sessions it hides", async () => {
 test("clicking a directory's Read more reveals its extra sessions", async () => {
   const app = await testRender(() =>
     withTheme(() => {
-      const [revealed, setRevealed] = createSignal<string[]>([])
+      const [revealed, setRevealed] = createSignal<Record<string, number>>({})
       return (
         <SessionNavBar
           sessions={oneDirMany}
           activeID="ses_0"
           selected={0}
           focused={false}
-          height={20}
+          height={40}
           overrides={{}}
           revealed={revealed()}
           frame={0}
           onMove={() => {}}
           onOpen={() => {}}
           onToggleDir={() => {}}
-          onToggleMore={(key) => setRevealed((current) => toggleRevealed(current, key))}
+          onToggleMore={(key, hidden) =>
+            setRevealed((current) => (hidden > 0 ? revealMore(current, key) : revealLess(current, key)))
+          }
           onNew={() => {}}
           onDelete={() => {}}
           onRename={() => {}}
@@ -608,11 +634,12 @@ test("clicking a directory's Read more reveals its extra sessions", async () => 
         />
       )
     }),
+    { width: 60, height: 40 },
   )
   renderers.push(app.renderer)
   await settled(app)
-  expect(app.captureCharFrame()).toContain("Read more (+7)")
-  expect(app.captureCharFrame()).not.toContain("Session 3")
+  expect(app.captureCharFrame()).toContain("Read more (+2)")
+  expect(app.captureCharFrame()).not.toContain("Session 10")
 
   const y = linesOf(app).findIndex((line) => line.includes("Read more"))
   expect(y).toBeGreaterThanOrEqual(0)
@@ -627,57 +654,56 @@ test("clicking a directory's Read more reveals its extra sessions", async () => 
 })
 
 test("clicking Read less folds the revealed sessions back", async () => {
-  // A small directory keeps the whole list inside the frame, so the reversible row stays clickable
-  // after the reveal: four sessions fold one behind "Read more (+1)" and show a "Read less" once open.
-  const key = "C:\\work\\opencode-fork"
-  const small: NavSession[] = Array.from({ length: 4 }, (_, index) => ({
-    id: `sm_${index}`,
-    title: `Small ${index}`,
-    directory: key,
-  }))
-  const app = await testRender(() =>
-    withTheme(() => {
-      const [revealed, setRevealed] = createSignal<string[]>([])
-      return (
-        <SessionNavBar
-          sessions={small}
-          activeID="sm_0"
-          selected={0}
-          focused={false}
-          height={24}
-          overrides={{ [key]: false }}
-          revealed={revealed()}
-          frame={0}
-          onMove={() => {}}
-          onOpen={() => {}}
-          onToggleDir={() => {}}
-          onToggleMore={(key) => setRevealed((current) => toggleRevealed(current, key))}
-          onNew={() => {}}
-          onDelete={() => {}}
-          onRename={() => {}}
-          shortcuts={{ new: "alt+n", delete: "ctrl+d", rename: "ctrl+r" }}
-        />
-      )
-    }),
+  // Twelve sessions fold two behind "Read more (+2)"; the terminal is tall enough that the fold row
+  // and the two it hides stay clickable, which a 24-row frame cannot do at a ten-session budget.
+  const key = "C:\\w\\solo"
+  const app = await testRender(
+    () =>
+      withTheme(() => {
+        const [revealed, setRevealed] = createSignal<Record<string, number>>({})
+        return (
+          <SessionNavBar
+            sessions={oneDirMany}
+            activeID="ses_0"
+            selected={0}
+            focused={false}
+            height={40}
+            overrides={{ [key]: false }}
+            revealed={revealed()}
+            frame={0}
+            onMove={() => {}}
+            onOpen={() => {}}
+            onToggleDir={() => {}}
+            onToggleMore={(key, hidden) =>
+              setRevealed((current) => (hidden > 0 ? revealMore(current, key) : revealLess(current, key)))
+            }
+            onNew={() => {}}
+            onDelete={() => {}}
+            onRename={() => {}}
+            shortcuts={{ new: "alt+n", delete: "ctrl+d", rename: "ctrl+r" }}
+          />
+        )
+      }),
+    { width: 60, height: 40 },
   )
   renderers.push(app.renderer)
   await settled(app)
-  expect(app.captureCharFrame()).toContain("Read more (+1)")
-  expect(app.captureCharFrame()).not.toContain("Small 3")
+  expect(app.captureCharFrame()).toContain("Read more (+2)")
+  expect(app.captureCharFrame()).not.toContain("Session 10")
 
   const yMore = linesOf(app).findIndex((line) => line.includes("Read more"))
   expect(yMore).toBeGreaterThanOrEqual(0)
   await app.mockMouse.click(1, yMore)
   await settled(app)
-  expect(app.captureCharFrame()).toContain("Small 3")
+  expect(app.captureCharFrame()).toContain("Session 10")
   expect(app.captureCharFrame()).toContain("Read less")
 
   const yLess = linesOf(app).findIndex((line) => line.includes("Read less"))
   expect(yLess).toBeGreaterThanOrEqual(0)
   await app.mockMouse.click(1, yLess)
   await settled(app)
-  expect(app.captureCharFrame()).toContain("Read more (+1)")
-  expect(app.captureCharFrame()).not.toContain("Small 3")
+  expect(app.captureCharFrame()).toContain("Read more (+2)")
+  expect(app.captureCharFrame()).not.toContain("Session 10")
 })
 
 test("the list takes the space left over instead of pushing the footer out of the bar", async () => {

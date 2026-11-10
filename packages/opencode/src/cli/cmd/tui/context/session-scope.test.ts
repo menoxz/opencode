@@ -14,19 +14,20 @@ import {
 } from "./session-scope"
 
 describe("session scope", () => {
-  test("bounds the listing to recent sessions, excluding anything older than the limit", () => {
+  test("bounds the listing to no age at all: every session of a folder is listed", () => {
     const now = 1_700_000_000_000
     const cutoff = sessionAgeCutoff(now)
-    expect(now - cutoff).toBe(SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000)
+    // `0` is the epoch, which the server reads as "no `start` filter": the whole history is asked for.
+    expect(cutoff).toBe(0)
+    expect(SESSION_MAX_AGE_DAYS).toBe(0)
 
-    // A session updated inside the window stays; one millisecond past it does not.
-    const kept = { time: { updated: cutoff } }
-    const dropped = { time: { updated: cutoff - 1 } }
-    expect(kept.time.updated >= cutoff).toBe(true)
-    expect(dropped.time.updated >= cutoff).toBe(false)
+    // Nothing is dropped at that bound — a session from years ago and one from now both stay.
+    expect(isRecentSession({ time: { updated: 1 } }, cutoff)).toBe(true)
+    expect(isRecentSession({ time: { updated: now } }, cutoff)).toBe(true)
 
-    // The bound is configurable, so the rule can be read from one place.
+    // The bound is still computable, so a caller that wants a window can ask for one.
     expect(now - sessionAgeCutoff(now, 7)).toBe(7 * 24 * 60 * 60 * 1000)
+    expect(now - sessionAgeCutoff(now, 30)).toBe(30 * 24 * 60 * 60 * 1000)
   })
 
   test("adds a folder to the watched list, refusing duplicates and empty input", () => {
@@ -51,31 +52,15 @@ describe("session scope", () => {
     expect(watchedDirectories(undefined, ["C:\\work\\b"])).toEqual(["C:\\work\\b"])
   })
 
-  test("keeps a session on the age boundary and drops the one a millisecond past it", () => {
+  test("an explicit window still behaves like a window, for callers that ask for one", () => {
     const now = 1_700_000_000_000
-    const cutoff = sessionAgeCutoff(now)
+    const week = 7 * 24 * 60 * 60 * 1000
+    const cutoff = sessionAgeCutoff(now, 7)
 
     // Exactly on the bound: kept. One millisecond older: gone. The pair is what proves the rule
     // is the stated one and not an off-by-one in either direction.
-    const boundary = { time: { updated: cutoff } }
-    const beyond = { time: { updated: cutoff - 1 } }
-    expect(isRecentSession(boundary, cutoff)).toBe(true)
-    expect(isRecentSession(beyond, cutoff)).toBe(false)
-
-    // A session well inside the window, and one well outside it, behave the same way.
-    expect(isRecentSession({ time: { updated: now } }, cutoff)).toBe(true)
-    expect(isRecentSession({ time: { updated: cutoff - SESSION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000 } }, cutoff)).toBe(false)
-  })
-
-  test("keeps a week of sessions and no more", () => {
-    const now = 1_700_000_000_000
-    const week = 7 * 24 * 60 * 60 * 1000
-    const cutoff = sessionAgeCutoff(now)
-
-    // The window is a week: a 30-day bound would keep the boundary case below and fail here.
-    expect(now - cutoff).toBe(week)
-
-    // A week exactly: kept; a millisecond older: dropped.
+    expect(isRecentSession({ time: { updated: cutoff } }, cutoff)).toBe(true)
+    expect(isRecentSession({ time: { updated: cutoff - 1 } }, cutoff)).toBe(false)
     expect(isRecentSession({ time: { updated: now - week } }, cutoff)).toBe(true)
     expect(isRecentSession({ time: { updated: now - week - 1 } }, cutoff)).toBe(false)
   })
