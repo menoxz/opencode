@@ -5,6 +5,16 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.34] - 2026-11-10
+
+### Added
+- **Un `read` qui recoupe une lecture precedente ne renvoie plus que les lignes manquantes.** Le registre ne comparait que des cles exactes (fichier + offset + limite) : mesure sur l'API reelle, `[1-100]` repondait HIT mais `[50-150]`, `[10-20]` et `[1-200]` repondaient tous MISS, donc le meme contenu repartait des que la fenetre bougeait d'une ligne. `read-ledger.ts` enregistre desormais une couverture de lignes par fichier et par version (`mtime`, taille), fusionne les intervalles qui se recoupent ou se touchent, et `read` n'envoie que les spans non couverts en marquant chaque span deja tenu a sa position exacte, pour que la numerotation reste celle du fichier. Fenetre entierement couverte : stub `<covered>` qui nomme les lignes deja dans le contexte. Une seule economie par version de fichier, puis service complet ; une couverture enregistree sur une autre version est jetee, jamais suivie.
+- **Une lecture dont les octets ont ete elagues repond par ce qui en a ete conclu.** Le prune effacait les sorties de `read` au-dela de 40 000 tokens gardes verbatim sans conserver ce que la lecture avait servi a produire. `derivedNotes` (`session/compaction.ts`) prend, pour chaque `read` elague, la phrase visible que l'assistant a ecrite juste apres, et `ReadLedger.recordDerived` l'accroche a la fenetre lue avec la version du fichier. Un `read` sur cette fenetre repond `<derived>` : les lignes, la conclusion telle quelle, et l'avertissement que c'est une note et non le texte. Une seule prestation par note ; une note d'une autre version est ignoree ; un write ou une compaction l'efface. Le raisonnement n'alimente jamais une note (`reasoningKeepRecent: 1`), et une lecture suivie de silence n'en produit aucune.
+
+### Fixed
+- **Le scan d'injection ne signale plus le rappel d'instructions du harnais.** `read` ajoute les fichiers d'instructions de l'operateur dans une enveloppe `<system-reminder>` ; ce texte est une provenance de confiance, pas une donnee ramenee par l'outil, mais le scanner le traitait comme du contenu hostile : l'enveloppe elle-meme matchait `role-tags` (le `\b` tombait entre `system` et `-`) et un `AGENTS.md` plein de « you must » matchait `tool-directive`. Les hits etant un etat de session sans decroissance, le bloc `[jev untrusted]` restait dans chaque prompt et le modele y repondait par un avertissement a chaque tour (mesure : 299 parts assistant dans une session). `stripHarnessReminder` retire l'enveloppe terminale qui porte la ligne `Instructions from:` du harnais, et seulement celle-la ; `role-tags` termine sur `(?:\s|>)`.
+- **Les trois ecritures d'une lecture atteignent le disque ensemble.** Elles partagent la fenetre de 250 ms du snapshot, donc seule la premiere etait persistee et un redemarrage reprenait une lecture partielle. Le lot est flushe apres ecriture.
+
 ## [v2.4.33] - 2026-11-02
 
 ### Added
