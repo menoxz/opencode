@@ -5,6 +5,15 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.36] - 2026-11-10
+
+### Added
+- **La dette de preuve est derivee du transcript, plus du recit.** Une cloture est refusee si un fichier que la session a ecrit — `edit`, `write`, ou les cibles `*** Update File:` d'`apply_patch` — n'est nomme par aucune preuve valide. `touchedFiles` lit les appels d'outils eux-memes, `namesFile` exige le chemin ou le nom de base (un `a.test.ts` ne nomme pas `a.ts`), et la dette est recalculee a chaque tentative : rien n'est stocke, donc rien ne peut etre oublie, reformule ou perimer, et cela ne consomme aucun budget de prompt — l'injection de gardes est plafonnee a 2 gardes et 600 caracteres, un rappel de plus n'y aurait pas tenu. Un objectif qui n'a rien ecrit ne doit rien. Mesure : 10 tests unitaires sur les trois fonctions, 14 tests d'integration sur le chemin complet du refus (exit 0), typecheck inchange.
+- **`scripts/gain-probe.ts` — un controle qui reste vert sur une mutation ne prouve rien.** Le script inverse un jeton sur une ligne, lance la commande, restaure le fichier dans tous les chemins de sortie, et rend un verdict : `GAIN` (rouge sur la mutation, exit 0) ou `NO GAIN` (vert, exit 1). Ce qui manquait a tous les mecanismes de preuve du harnais : la preuve que la verification discrimine. Auto-test des deux bras : mutation de `a == b` en `a !== b` avec `findstr` → `GAIN: the check went red on the mutation (exit 1, 55 ms)` ; controle avec une commande qui ignore le fichier → `NO GAIN ... it proves nothing about this line` ; fichier restaure dans les deux cas.
+
+### Changed
+- **Le refus de cloture cite le fichier orphelin, pas une consigne generale.** `No proof names: <path>` remplace l'invitation a « ajouter des preuves », pour que le refus enseigne la forme de l'artefact attendu.
+
 ## [v2.4.35] - 2026-11-10
 
 ### Fixed

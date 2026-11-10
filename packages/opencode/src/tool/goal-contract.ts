@@ -2,7 +2,7 @@ import { Effect, Schema } from "effect"
 import { Session } from "@/session/session"
 import { BackgroundJob } from "@/background/job"
 import * as Tool from "./tool"
-import { mergeGoalFindings, proofIsSubstantive, proofVerdict, type GoalFinding } from "@/session/goal-evidence"
+import { mergeGoalFindings, proofIsSubstantive, proofVerdict, unaccountedFiles, type GoalFinding } from "@/session/goal-evidence"
 import {
   MINIMAL_DOD_ITEM,
   normalizeGoalList,
@@ -671,6 +671,29 @@ function completeToolDefinition() {
               status: "ok", action: "complete", updatedFields: findingsChanged ? ["findings"] : [],
               warnings: [findingsChanged ? "Objective already completed; sticky findings updated." : "Objective already completed."],
               goalState: completed,
+            })
+          }
+
+          // Derived debt: every file this transcript claims to have written must be
+          // named by a valid proof. Recomputed here, from the parts themselves, on
+          // each attempt — so it cannot be forgotten, restated away or rot, and it
+          // costs no prompt budget. An objective that wrote nothing owes nothing.
+          const transcript = yield* sessions.messages({ sessionID: ctx.sessionID }).pipe(Effect.orDie)
+          const unaccounted = unaccountedFiles(
+            transcript.flatMap((message) => message.parts) as unknown as Parameters<typeof unaccountedFiles>[0],
+            evidence,
+          )
+          if (outcome !== "blocked" && unaccounted.length > 0) {
+            return responseResult({
+              status: "error",
+              action: "complete",
+              updatedFields: [],
+              warnings: [
+                "Completion refused: a file this turn wrote is named by no proof.",
+                ...unaccounted.map((file) => `No proof names: ${file}`),
+                "Name each file you changed in a proof (its path or path:line plus what you observed), or mark the item unverified with the reason it cannot be checked.",
+              ],
+              goalState: previous ?? undefined,
             })
           }
 

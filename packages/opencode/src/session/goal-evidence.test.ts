@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { mergeGoalFindings, proofIsSubstantive, proofVerdict, type GoalFinding } from "./goal-evidence"
+import {
+  mergeGoalFindings,
+  namesFile,
+  proofIsSubstantive,
+  proofVerdict,
+  touchedFiles,
+  unaccountedFiles,
+  type GoalFinding,
+} from "./goal-evidence"
 
 const open: GoalFinding = {
   id: "SEC-001", severity: "high", status: "open", summary: "tenant filter missing",
@@ -64,5 +72,52 @@ describe("proof verdict", () => {
     for (const proof of [...accepted, ...refused.map(([proof]) => proof)]) {
       expect(proofIsSubstantive(proof)).toBe(proofVerdict(proof).ok)
     }
+  })
+})
+
+describe("derived debt", () => {
+  const edit = (filePath: string) => ({ type: "tool", tool: "edit", state: { input: { filePath } } })
+  const write = (filePath: string) => ({ type: "tool", tool: "write", state: { input: { filePath } } })
+  const read = (filePath: string) => ({ type: "tool", tool: "read", state: { input: { filePath } } })
+  const patch = (text: string) => ({ type: "tool", tool: "apply_patch", state: { input: { patchText: text } } })
+
+  test("derives the written files from the tool calls, not from a claim", () => {
+    const parts = [
+      edit("/repo/src/a.ts"),
+      write("/repo/b.md"),
+      read("/repo/c.ts"),
+      edit("/repo/src/a.ts"),
+      patch("*** Begin Patch\n*** Update File: /repo/d.ts\n@@\n-x\n+y\n*** End Patch"),
+    ]
+    expect(touchedFiles(parts)).toEqual(["/repo/src/a.ts", "/repo/b.md", "/repo/d.ts"])
+  })
+
+  test("a file is named by its path or its basename, never by a look-alike", () => {
+    expect(namesFile("ran src/a.ts:12 and saw the guard", "/repo/src/a.ts")).toBe(true)
+    expect(namesFile("read /repo/b.md at line 4", "/repo/b.md")).toBe(true)
+    // A test file is not the file it tests: `a.test.ts` does not name `a.ts`.
+    expect(namesFile("bun test src/a.test.ts → exit 0", "/repo/src/a.ts")).toBe(false)
+    expect(namesFile("the file was fine", "/repo/zz.ts")).toBe(false)
+    expect(namesFile("bun test → exit 0", "/repo/a.ts")).toBe(false)
+  })
+
+  test("counts a file as accounted for only through a valid proof", () => {
+    const parts = [edit("/repo/src/a.ts"), write("/repo/b.md")]
+    expect(unaccountedFiles(parts, [{ proof: "ran src/a.ts:12 and saw the guard" }])).toEqual(["/repo/b.md"])
+    expect(
+      unaccountedFiles(parts, [
+        { proof: "ran src/a.ts:12 and saw the guard" },
+        { proof: "b.md:4 the heading is present" },
+      ]),
+    ).toEqual([])
+    // An invalid proof naming the file changes nothing: the assertion does not count.
+    expect(unaccountedFiles(parts, [{ proof: "b.md was verified and everything is fine" }])).toEqual([
+      "/repo/src/a.ts",
+      "/repo/b.md",
+    ])
+  })
+
+  test("an objective that wrote nothing owes nothing", () => {
+    expect(unaccountedFiles([read("/repo/a.ts")], [])).toEqual([])
   })
 })

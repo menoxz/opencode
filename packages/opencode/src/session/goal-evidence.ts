@@ -88,6 +88,63 @@ export function proofIsSubstantive(proof: string): boolean {
   return proofVerdict(proof).ok
 }
 
+/** The little a part has to expose for the debt to be derived from it. */
+export type TouchedPart = {
+  type: string
+  tool?: string
+  state?: { input?: Record<string, unknown> }
+}
+
+const WRITES = new Set(["edit", "write"])
+const PATCH_TARGET = /^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm
+
+/**
+ * Every file this session claims to have written, derived from the tool calls
+ * themselves rather than from the model's account of them: the debt is a fact
+ * about the transcript, so it cannot be forgotten, restated away, or rot.
+ */
+export function touchedFiles(parts: readonly TouchedPart[]): string[] {
+  const seen = new Set<string>()
+  for (const part of parts) {
+    if (part.type !== "tool" || !part.tool) continue
+    const input = part.state?.input ?? {}
+    if (WRITES.has(part.tool)) {
+      const filepath = input.filePath
+      if (typeof filepath === "string" && filepath.trim()) seen.add(filepath.trim())
+      continue
+    }
+    if (part.tool !== "apply_patch") continue
+    const patch = input.patchText
+    if (typeof patch !== "string") continue
+    for (const match of patch.matchAll(PATCH_TARGET)) {
+      const filepath = match[1]?.trim()
+      if (filepath) seen.add(filepath)
+    }
+  }
+  return [...seen]
+}
+
+/** A proof names a file when it carries the path, or at least its basename. */
+export function namesFile(proof: string, filepath: string): boolean {
+  const flat = proof.replace(/\\/g, "/").toLowerCase()
+  const base = filepath.replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? ""
+  if (!base) return false
+  if (flat.includes(filepath.replace(/\\/g, "/").toLowerCase())) return true
+  return base.length >= 3 && flat.includes(base)
+}
+
+/**
+ * The files of this session no valid proof names: the derived half of the debt.
+ * Empty means every written file is accounted for by an artifact.
+ */
+export function unaccountedFiles(
+  parts: readonly TouchedPart[],
+  evidence: readonly { proof: string }[],
+): string[] {
+  const proven = evidence.filter((entry) => proofVerdict(entry.proof).ok)
+  return touchedFiles(parts).filter((filepath) => !proven.some((entry) => namesFile(entry.proof, filepath)))
+}
+
 export function mergeGoalFindings(
   existing: readonly GoalFinding[] = [],
   incoming: readonly GoalFinding[] = [],
