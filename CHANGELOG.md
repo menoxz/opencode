@@ -5,6 +5,13 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.37] - 2026-11-10
+
+### Added
+- **Une dette d'ecriture ne se contourne plus par `bash`.** Le gate de cloture voyait les fichiers passes par `edit`/`write`/`apply_patch` ; il voyait aussi ce que les commandes shell *declarent* ecrire (`src/tool/shell-writes.ts` : verbes en liste blanche, redirections, `sed -i`, `tee`, `cp|mv|rm`, cmdlets PowerShell `Set-Content`/`Out-File`/`New-Item`…) **et** ce que l'arbre de travail contient reellement (`src/session/workspace-debt.ts` : `git status --porcelain=v1 -uall`, filtre sur le `mtime` posterieur au debut de session). Quand les deux se contredisent, l'observation gagne : une commande est une declaration d'intention, le disque est le fait. Un script opaque qui ecrit sans nommer de cible est invisible au classifieur et evident pour `git status`.
+- **JEV n'est pas utilise, et la mesure dit pourquoi.** Echantillon de 4 000 commandes `bash` reelles classees : 25,9 % lecture seule, 32,7 % ecriture avec cible nommee, 41,4 % inconnu — et le seau inconnu est fait d'executeurs opaques (`python` 204, `bun run` 318, substitutions et here-docs 649) plus du staging git. Sur ces cas la bonne reponse est deja connue sans modele : inconnu n'efface rien, il faut observer le disque. Un modele ajouterait latence et un nouveau mode d'echec (un « lecture seule » confiant et faux) sans changer l'action ; il n'aurait classe que du bruit de parseur (`$o`, `$i++`, `if` — corriges depuis par une regle de statement).
+- `scripts/shell-bucket-probe.ts` rejoue la mesure sur `opencode.db` (lecture seule) pour trancher a nouveau sur un autre corpus.
+
 ## [v2.4.36] - 2026-11-10
 
 ### Added

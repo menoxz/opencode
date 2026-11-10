@@ -1,15 +1,16 @@
 import { describe, expect, test } from "vitest"
 import {
   collapsedMeta,
-  filterByRange,
   filterProjects,
   fold,
   formatAgo,
   initial,
   isCollapsed,
   moreLabel,
+  pruneOutOfRange,
   rangeStart,
   sliceSessions,
+  VISIBLE_SESSIONS,
   type ProjectGroup,
 } from "./model"
 
@@ -81,38 +82,88 @@ describe("isCollapsed", () => {
   })
 })
 
+/**
+ * Le découpage « dix, puis read more ».
+ *
+ * Les cas testés sont ceux de la demande : 0, 1, 10, 11 et 50 sessions. Le point de vigilance est le
+ * **compte** — il doit être le nombre exact de sessions encore cachées, jamais une constante, et il
+ * doit porter sur le dossier entier alors que l'affichage au repos est borné par la fenêtre.
+ */
 describe("sliceSessions", () => {
-  const big = group("a", "Projet", ["1", "2", "3", "4", "5"])
-
-  test("résume au-delà de trois sessions", () => {
-    expect(sliceSessions(big, false)).toEqual({ shown: big.sessions.slice(0, 3), hiddenCount: 2 })
+  const many = (count: number): ProjectGroup => ({
+    id: "a",
+    name: "Projet",
+    sessions: Array.from({ length: count }, (_, index) => ({ id: `a-${index}`, title: `s${index}`, updatedAt: 10_000 - index })),
   })
 
-  test("déplié, montre tout", () => {
-    expect(sliceSessions(big, true).hiddenCount).toBe(0)
-    expect(sliceSessions(big, true).shown).toHaveLength(5)
+  test("le seuil est dix", () => {
+    expect(VISIBLE_SESSIONS).toBe(10)
   })
 
-  test("sous le seuil, aucun résumé", () => {
-    expect(sliceSessions(group("b", "Petit", ["1", "2"]), false).hiddenCount).toBe(0)
+  test("zéro session : rien à montrer, rien à révéler", () => {
+    expect(sliceSessions(many(0), false)).toEqual({ shown: [], hiddenCount: 0 })
   })
 
-  test("la session active reste visible même au-delà des trois", () => {
-    // Le défaut mesuré : replier une liste faisait disparaître la session qu'on lisait.
-    const slice = sliceSessions(big, false, "a-4")
-    expect(slice.shown.map((entry) => entry.id)).toContain("a-4")
-    expect(slice.shown).toHaveLength(4)
+  test("une session : montrée, aucun résumé", () => {
+    const slice = sliceSessions(many(1), false)
+    expect(slice.shown.map((entry) => entry.id)).toEqual(["a-0"])
+    expect(slice.hiddenCount).toBe(0)
+  })
+
+  test("dix sessions : toutes montrées, aucun résumé", () => {
+    const slice = sliceSessions(many(10), false)
+    expect(slice.shown).toHaveLength(10)
+    expect(slice.hiddenCount).toBe(0)
+  })
+
+  test("onze sessions : dix montrées, une cachée", () => {
+    const slice = sliceSessions(many(11), false)
+    expect(slice.shown).toHaveLength(10)
+    expect(slice.shown[9].id).toBe("a-9")
     expect(slice.hiddenCount).toBe(1)
   })
 
-  test("une active déjà dans la tranche n'est pas dupliquée", () => {
-    const slice = sliceSessions(big, false, "a-1")
-    expect(slice.shown.filter((entry) => entry.id === "a-1")).toHaveLength(1)
-    expect(slice.shown).toHaveLength(3)
+  test("cinquante sessions : dix montrées, quarante cachées", () => {
+    const slice = sliceSessions(many(50), false)
+    expect(slice.shown).toHaveLength(VISIBLE_SESSIONS)
+    expect(slice.shown[0].id).toBe("a-0")
+    expect(slice.hiddenCount).toBe(40)
   })
 
-  test("déplié, l'active ne change rien au compte", () => {
-    expect(sliceSessions(big, true, "a-4").shown).toHaveLength(5)
+  test("déplié, montre le dossier entier et ne cache plus rien (all time)", () => {
+    expect(sliceSessions(many(50), true).shown).toHaveLength(50)
+    expect(sliceSessions(many(50), true).hiddenCount).toBe(0)
+  })
+
+  test("la session active reste visible même au-delà des dix", () => {
+    const slice = sliceSessions(many(50), false, "a-40")
+    expect(slice.shown.map((entry) => entry.id)).toContain("a-40")
+    expect(slice.shown).toHaveLength(11)
+    expect(slice.hiddenCount).toBe(39)
+  })
+
+  test("une active déjà dans la tranche n'est pas dupliquée", () => {
+    const slice = sliceSessions(many(50), false, "a-1")
+    expect(slice.shown.filter((entry) => entry.id === "a-1")).toHaveLength(1)
+    expect(slice.shown).toHaveLength(10)
+  })
+
+  test("la fenêtre borne l'affichage au repos, jamais le dépliage", () => {
+    const now = 1_700_000_000_000
+    const day = 24 * 60 * 60 * 1000
+    const group: ProjectGroup = {
+      id: "a",
+      name: "Projet",
+      sessions: [0, 5, 40].map((age, index) => ({ id: `a-${index}`, title: `s${index}`, updatedAt: now - age * day })),
+    }
+
+    const collapsed = sliceSessions(group, false, undefined, { range: "week", now })
+    expect(collapsed.shown.map((entry) => entry.id)).toEqual(["a-0", "a-1"])
+    // Le compte annoncé porte sur le dossier entier : la session de quarante jours reste à révéler.
+    expect(collapsed.hiddenCount).toBe(1)
+
+    const expanded = sliceSessions(group, true, undefined, { range: "week", now })
+    expect(expanded.shown.map((entry) => entry.id)).toEqual(["a-0", "a-1", "a-2"])
   })
 })
 
@@ -152,18 +203,20 @@ describe("collapsedMeta", () => {
 })
 
 describe("moreLabel", () => {
-  test("le résumé va dans les deux sens", () => {
-    expect(moreLabel(22, false)).toBe("Show 22 more sessions")
-    expect(moreLabel(22, true)).toBe("Show less")
+  test("le compte restant est exact, sans plafond", () => {
+    expect(moreLabel(11, 1, false)).toBe("read more (1)")
+    expect(moreLabel(50, 40, false)).toBe("read more (40)")
   })
 
-  test("accord au singulier", () => {
-    expect(moreLabel(1, false)).toBe("Show 1 more session")
+  test("dix sessions ou moins : aucune commande", () => {
+    expect(moreLabel(10, 0, false)).toBeUndefined()
+    expect(moreLabel(1, 0, false)).toBeUndefined()
+    expect(moreLabel(0, 0, false)).toBeUndefined()
   })
 
-  test("rien à annoncer quand tout est visible", () => {
-    expect(moreLabel(0, false)).toBeUndefined()
-    expect(moreLabel(-1, false)).toBeUndefined()
+  test("déplié, le retour existe tant que le dossier avait de quoi se déplier", () => {
+    expect(moreLabel(11, 0, true)).toBe("show less")
+    expect(moreLabel(10, 0, true)).toBeUndefined()
   })
 })
 
@@ -184,11 +237,12 @@ describe("initial", () => {
 })
 
 /**
- * La fenêtre temporelle (demande du 2026-11-08). Ce qui est vérifié ici n'est pas l'arithmétique mais
- * les deux décisions qui se voient à l'écran : une session hors fenêtre disparaît, et un dossier qui
- * n'a plus aucune session **disparaît aussi** — sinon une ligne vide ferait croire à une base vide.
+ * La fenêtre temporelle (demande du 2026-11-08, resserrée le 2026-11-10). Ce qui est vérifié ici n'est
+ * pas l'arithmétique mais les deux décisions qui se voient à l'écran : un dossier sans session dans la
+ * fenêtre disparaît, et **les sessions hors fenêtre d'un dossier gardé restent** — sans quoi
+ * « read more » ne pourrait pas révéler le dossier entier, toutes époques confondues.
  */
-describe("filterByRange", () => {
+describe("pruneOutOfRange", () => {
   const NOW = 1_700_000_000_000
   const DAY = 24 * 60 * 60 * 1000
 
@@ -204,27 +258,26 @@ describe("filterByRange", () => {
 
   test("all time rend les groupes tels quels, sans copie", () => {
     const groups = [group("a", [1, 400])]
-    expect(filterByRange(groups, "all", NOW)).toBe(groups)
+    expect(pruneOutOfRange(groups, "all", NOW)).toBe(groups)
   })
 
-  test("la semaine écarte ce qui a plus de sept jours", () => {
-    const result = filterByRange([group("a", [1, 5, 10])], "week", NOW)
-    expect(result).toHaveLength(1)
+  test("un dossier dont toutes les sessions sortent disparaît de la liste", () => {
+    const result = pruneOutOfRange([group("a", [3]), group("b", [90])], "week", NOW)
+    expect(result.map((entry) => entry.id)).toEqual(["a"])
+  })
+
+  test("les sessions hors fenêtre d'un dossier gardé restent : le dépliage est all time", () => {
+    const result = pruneOutOfRange([group("a", [1, 400])], "week", NOW)
     expect(result[0].sessions.map((session) => session.id)).toEqual(["a-0", "a-1"])
   })
 
   test("deux semaines garde le dixième jour, le mois l'écarte", () => {
-    expect(filterByRange([group("a", [10])], "fortnight", NOW)).toHaveLength(1)
-    expect(filterByRange([group("a", [40])], "month", NOW)).toHaveLength(0)
+    expect(pruneOutOfRange([group("a", [10])], "fortnight", NOW)).toHaveLength(1)
+    expect(pruneOutOfRange([group("a", [40])], "month", NOW)).toHaveLength(0)
   })
 
-  test("un dossier dont toutes les sessions sortent disparaît de la liste", () => {
-    const result = filterByRange([group("a", [3]), group("b", [90])], "week", NOW)
-    expect(result.map((entry) => entry.id)).toEqual(["a"])
-  })
-
-  test("la borne est inclusive : une session pile à la limite reste", () => {
-    expect(filterByRange([group("a", [7])], "week", NOW)).toHaveLength(1)
+  test("la borne est inclusive : une session pile à la limite garde son dossier", () => {
+    expect(pruneOutOfRange([group("a", [7])], "week", NOW)).toHaveLength(1)
   })
 
   test("rangeStart donne 0 pour all time", () => {

@@ -1,7 +1,7 @@
 import { For, Show, createSignal } from "solid-js"
 import { Icon } from "../../../ui/icons"
 import { Row } from "../../../ui/row"
-import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type ProjectGroup } from "../model"
+import { collapsedMeta, formatAgo, isCollapsed, moreLabel, sliceSessions, type ProjectGroup, type SessionRange } from "../model"
 import type { SessionEntry } from "../model"
 import { RenameField } from "./RenameField"
 import { RowMenu } from "./RowMenu"
@@ -10,7 +10,8 @@ import { SessionTip } from "./SessionTip"
 import type { MenuItem } from "../../../ui/menu"
 
 /**
- * `ProjectBlock` — un projet, ses sessions, ses commandes, et le résumé « Show N more sessions ».
+ * `ProjectBlock` — un projet, ses sessions, ses commandes, et le contrôle « read more (N) » qui révèle
+ * le dossier entier.
  *
  * **Ce que la ligne porte maintenant** (2026-11-03), et pourquoi :
  *  - un projet expose **« Restreindre à ce dossier »** (filtre le rail sur son arborescence) et
@@ -33,6 +34,10 @@ export function ProjectBlock(props: {
   /** Projets repliés explicitement : prioritaire sur « l'actif est ouvert ». */
   closedIds: readonly string[]
   expanded: boolean
+  /** Une recherche est active : la liste montre tous les résultats, donc le contrôle n'a rien à révéler. */
+  searching: boolean
+  /** La fenêtre de lecture appliquée au repos — elle borne l'affichage, jamais le dépliage. */
+  range: SessionRange
   now: number
   tabbable: (key: string) => boolean
   onToggleProject: (id: string) => void
@@ -65,9 +70,17 @@ export function ProjectBlock(props: {
    */
   const hasSessions = () => props.group.sessions.length > 0
   const collapsed = () => !hasSessions() || isCollapsed(props.group, props.activeProjectId, props.openIds, props.closedIds)
-  const slice = () => sliceSessions(props.group, props.expanded, props.activeSessionId)
+  const slice = () => sliceSessions(props.group, props.expanded, props.activeSessionId, { range: props.range, now: props.now })
   const projectKey = () => `p:${props.group.id}`
-  const label = () => moreLabel(props.group.sessions.length - slice().shown.length, props.expanded)
+  /**
+   * Le contrôle est **décidé par le modèle**, pas dessiné ici : son compte est exact, et il n'existe
+   * pas quand le dossier n'a que dix sessions ou moins. Pendant une recherche il disparaît — la liste
+   * montre alors tous les résultats, donc un « read more » n'aurait aucun effet visible.
+   */
+  const label = () =>
+    props.searching
+      ? undefined
+      : moreLabel(props.group.sessions.length, props.group.sessions.length - slice().shown.length, props.expanded)
 
   /**
    * Le dossier n'est **pas** marqué actif quand une de ses sessions l'est (2026-11-04).
@@ -217,6 +230,7 @@ export function ProjectBlock(props: {
 
             <Show when={label()}>
               <button
+                type="button"
                 class="rail-more"
                 aria-expanded={props.expanded ? "true" : "false"}
                 onClick={() => (props.expanded ? props.onShowLess(props.group.id) : props.onShowMore(props.group.id))}

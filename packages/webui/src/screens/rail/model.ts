@@ -4,8 +4,8 @@
  * Décisions de conception qu'il porte, et qui ne doivent pas fuir dans le rendu :
  *  - un projet est **replié sauf l'actif** (décision 3-A) : c'est une règle, donc une fonction ;
  *  - replié, il montre l'**âge** de sa session la plus récente, jamais un nombre (référence DSH) ;
- *  - au-delà de trois sessions, on résume par « Show N more sessions » — la liste ne doit pas
- *    repousser les autres projets hors de l'écran ;
+ *  - au-delà de dix sessions, on résume par « read more (N) » — la liste ne doit pas repousser les
+ *    autres projets hors de l'écran, et le dépliage révèle le dossier entier, toutes époques ;
  *  - le filtre est insensible à la casse **et aux accents** : chercher « depuis » doit trouver
  *    « Dépenses ».
  */
@@ -31,8 +31,13 @@ export type ProjectGroup = {
   sessions: SessionEntry[]
 }
 
-/** Nombre de sessions montrées avant le résumé. */
-export const VISIBLE_SESSIONS = 3
+/**
+ * Nombre de sessions montrées par dossier déplié avant le contrôle « read more ».
+ *
+ * Dix : assez pour reconnaître un dossier à ses titres récents, assez peu pour que quatre dossiers
+ * tiennent dans une colonne. Le reste est **derrière le contrôle**, jamais perdu ni tronqué.
+ */
+export const VISIBLE_SESSIONS = 10
 
 /**
  * La fenêtre temporelle du rail — choisie sur la ligne d'un dossier, appliquée à **toutes** les
@@ -69,26 +74,24 @@ export function rangeStart(range: SessionRange, now: number): number {
 }
 
 /**
- * Garde les sessions dont la dernière activité tombe dans la fenêtre, puis **retire les dossiers qui
- * n'en ont plus aucune** : une ligne de dossier vide après filtrage laisserait croire que le dossier
- * est vide alors qu'il est seulement hors fenêtre. C'est le filtre qui a vidé, pas la base.
+ * Retire les dossiers qui n'ont **aucune** session dans la fenêtre — sans toucher à leurs sessions.
+ *
+ * La fenêtre choisit quels **dossiers** sont actifs aujourd'hui ; elle ne tronque pas leur histoire.
+ * C'est la différence avec la version précédente, qui filtrait les sessions elles-mêmes : un dossier
+ * ancien n'avait alors plus rien à révéler, et « read more » n'aurait montré que la fenêtre, jamais le
+ * dossier entier.
  *
  * `all` rend les groupes tels quels — pas de copie inutile, et l'identité est préservée pour les
  * comparaisons de rendu.
  */
-export function filterByRange(
+export function pruneOutOfRange(
   groups: ProjectGroup[],
   range: SessionRange,
   now: number,
 ): ProjectGroup[] {
   if (range === "all") return groups
   const start = rangeStart(range, now)
-  return groups
-    .map((group) => ({
-      ...group,
-      sessions: group.sessions.filter((session) => session.updatedAt >= start),
-    }))
-    .filter((group) => group.sessions.length > 0)
+  return groups.filter((group) => group.sessions.some((session) => session.updatedAt >= start))
 }
 
 /** Minuscules sans diacritiques : « Dépenses » → « depenses ». */
@@ -140,21 +143,38 @@ export type Slice = {
 }
 
 /**
- * Découpe les sessions d'un projet ouvert : trois visibles, le reste résumé.
+ * La fenêtre de lecture appliquée **au repos** : la période choisie sur le rail, et l'instant courant.
  *
- * **L'active est toujours montrée**, même au-delà des trois. Sans cette règle, replier une liste
- * faisait disparaître la session qu'on est en train de lire : le rail ne disait plus où l'on est, et
- * il fallait déplier pour le retrouver. Elle est ajoutée à sa place naturelle (à la fin de la tranche
- * visible), pas en tête : l'ordre reste celui de l'activité.
+ * Elle borne ce qui est montré avant le dépliage, jamais ce que « read more » révèle : le contrôle
+ * ouvre le dossier entier, toutes époques confondues. Omise, la fenêtre est « all time ».
  */
-export function sliceSessions(group: ProjectGroup, expanded: boolean, activeId?: string): Slice {
-  if (expanded || group.sessions.length <= VISIBLE_SESSIONS) {
-    return { shown: group.sessions, hiddenCount: 0 }
-  }
+export type SliceWindow = { range: SessionRange; now: number }
 
-  const shown = group.sessions.slice(0, VISIBLE_SESSIONS)
+/**
+ * Découpe les sessions d'un dossier ouvert : dix visibles au plus, le reste derrière « read more ».
+ *
+ * **Déplié, c'est le dossier entier** — la fenêtre ne s'applique plus, sinon les sessions anciennes
+ * n'auraient aucun chemin vers l'écran. Le compte annoncé est le nombre exact de sessions encore
+ * cachées, donc `sessions.length - shown.length`, jamais une constante.
+ *
+ * **L'active est toujours montrée**, même au-delà des dix, et même hors fenêtre. Sans cette règle,
+ * replier une liste faisait disparaître la session qu'on est en train de lire : le rail ne disait
+ * plus où l'on est. Elle s'ajoute en fin de tranche visible, à sa place dans l'ordre d'activité.
+ */
+export function sliceSessions(
+  group: ProjectGroup,
+  expanded: boolean,
+  activeId?: string,
+  window?: SliceWindow,
+): Slice {
+  if (expanded) return { shown: group.sessions, hiddenCount: 0 }
+
+  const start = window ? rangeStart(window.range, window.now) : 0
+  const pool = start === 0 ? group.sessions : group.sessions.filter((session) => session.updatedAt >= start)
+  const shown = pool.slice(0, VISIBLE_SESSIONS)
   if (activeId && !shown.some((session) => session.id === activeId)) {
-    const active = group.sessions.find((session) => session.id === activeId)
+    const active =
+      pool.find((session) => session.id === activeId) ?? group.sessions.find((session) => session.id === activeId)
     if (active) shown.push(active)
   }
   return { shown, hiddenCount: group.sessions.length - shown.length }
@@ -189,16 +209,18 @@ export function collapsedMeta(group: ProjectGroup, collapsed: boolean, now: numb
 }
 
 /**
- * Le libellé de la commande qui règle le nombre de sessions montrées.
+ * Le libellé du contrôle « read more », ou `undefined` quand il n'a rien à révéler.
  *
- * **Les deux sens**, parce qu'un résumé à sens unique est un cul-de-sac : mesuré le 2026-11-03, une
- * fois les 25 sessions dépliées, le bouton « Show 22 more sessions » disparaissait et il n'existait
- * plus aucun moyen de revenir à trois lignes sans recharger la page.
+ * Le compte affiché est le **nombre exact** de sessions encore cachées, toutes époques confondues :
+ * un dossier de dix sessions ou moins n'affiche donc aucune commande. Déplié, le contrôle reste en
+ * place (« show less ») pour que le retour existe toujours ; il disparaît si le dossier n'a jamais eu
+ * de quoi se déplier — par exemple après suppression de sessions alors que l'état était retenu.
  */
-export function moreLabel(hiddenCount: number, expanded: boolean): string | undefined {
-  if (expanded) return "Show less"
+export function moreLabel(total: number, hiddenCount: number, expanded: boolean): string | undefined {
+  if (total <= VISIBLE_SESSIONS) return undefined
+  if (expanded) return "show less"
   if (hiddenCount <= 0) return undefined
-  return `Show ${hiddenCount} more session${hiddenCount === 1 ? "" : "s"}`
+  return `read more (${hiddenCount})`
 }
 
 /**

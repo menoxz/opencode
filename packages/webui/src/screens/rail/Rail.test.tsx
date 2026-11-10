@@ -65,6 +65,19 @@ const click = (element: Element | null) => {
   target?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
 }
 
+/** Les blocs de dossiers rendus, dans l'ordre du rail. */
+const blocks = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".rail-group")]
+/** La cible réelle de la ligne de dossier (le bouton, pas le conteneur). */
+const header = (block: HTMLElement) => block.querySelector<HTMLElement>(".ui-row .ui-row-main")
+/** Le contrôle « read more » / « show less » du dossier, s'il existe. */
+const more = (block: HTMLElement) => block.querySelector<HTMLButtonElement>(".rail-more")
+/** Le nombre de lignes de session affichées dans le dossier. */
+const rows = (block: HTMLElement) => block.querySelectorAll(".ui-row.is-nested").length
+
+/** Des sessions numérotées, la plus récente d'abord — l'ordre que `projectRail` produit déjà. */
+const many = (count: number, prefix = "s") =>
+  Array.from({ length: count }, (_, index) => session(`${prefix}${index}`, `${prefix} session ${index}`))
+
 beforeEach(() => {
   localStorage.clear()
 })
@@ -186,27 +199,144 @@ describe("Rail", () => {
     dispose()
   })
 
-  test("le résumé des sessions va dans les deux sens", () => {
-    const many = Array.from({ length: 6 }, (_, index) => session(`s${index}`, `session ${index}`))
+  /**
+   * Le seuil : dix sessions au plus avant le contrôle, et **aucun** contrôle quand le dossier tient
+   * dans les dix. Le compte affiché est celui des sessions encore cachées, pas une constante.
+   */
+  test("dix sessions : la liste se suffit, aucun read more", () => {
     const { root, dispose } = mount(() => (
-      <Rail {...railProps({ groups: [{ id: "p1", name: "gros", sessions: many }] })} />
+      <Rail {...railProps({ groups: [{ id: "p1", name: "dix", sessions: many(10) }] })} />
     ))
 
-    click(root.querySelector(".rail-group > .ui-row"))
+    const block = blocks(root)[0]
+    click(header(block))
+    expect(rows(block)).toBe(10)
+    expect(more(block)).toBeNull()
+    dispose()
+  })
 
-    const more = root.querySelector(".rail-more") as HTMLButtonElement
-    expect(more.textContent).toMatch(/Show 3 more sessions/)
-    expect(more.getAttribute("aria-expanded")).toBe("false")
+  test("onze sessions : dix montrées et le compte exact des cachées", () => {
+    const { root, dispose } = mount(() => (
+      <Rail {...railProps({ groups: [{ id: "p1", name: "onze", sessions: many(11) }] })} />
+    ))
 
-    click(more)
-    expect([...root.querySelectorAll(".ui-row.is-nested")]).toHaveLength(6)
-    expect(more.textContent).toBe("Show less")
-    expect(more.getAttribute("aria-expanded")).toBe("true")
+    const block = blocks(root)[0]
+    click(header(block))
+    expect(rows(block)).toBe(10)
+    expect(more(block)?.textContent).toBe("read more (1)")
+    expect(more(block)?.getAttribute("aria-expanded")).toBe("false")
+    dispose()
+  })
 
-    // Le retour : c'est le défaut mesuré avant correction, un résumé à sens unique.
-    click(more)
-    expect([...root.querySelectorAll(".ui-row.is-nested")]).toHaveLength(3)
-    expect(more.textContent).toMatch(/Show 3 more sessions/)
+  test("le clic révèle toutes les sessions du dossier, et le retour les replie", () => {
+    const { root, dispose } = mount(() => (
+      <Rail {...railProps({ groups: [{ id: "p1", name: "cinquante", sessions: many(50) }] })} />
+    ))
+
+    const block = blocks(root)[0]
+    click(header(block))
+    expect(rows(block)).toBe(10)
+    expect(more(block)?.textContent).toBe("read more (40)")
+
+    click(more(block))
+    expect(rows(block)).toBe(50)
+    expect(more(block)?.textContent).toBe("show less")
+    expect(more(block)?.getAttribute("aria-expanded")).toBe("true")
+    // Le contrôle reste monté : rien ne saute de place entre les deux états.
+    expect(block.querySelectorAll(".rail-more")).toHaveLength(1)
+
+    click(more(block))
+    expect(rows(block)).toBe(10)
+    expect(more(block)?.textContent).toBe("read more (40)")
+    expect(more(block)?.getAttribute("aria-expanded")).toBe("false")
+    dispose()
+  })
+
+  /**
+   * Le clavier. `Entrée` et `Espace` sur un `<button>` sont traduits en `click` **par le navigateur** ;
+   * jsdom ne simule pas cette traduction. Ce qui est donc vérifié ici est ce qui est réellement garanti
+   * par le code : la cible est un bouton natif, atteignable par Tab, et elle ne porte **aucun**
+   * gestionnaire clavier qui doublerait la bascule (le cas classique : `onClick` + `onKeyDown`).
+   */
+  test("le contrôle est un bouton natif, focusable, sans double bascule au clavier", () => {
+    const { root, dispose } = mount(() => (
+      <Rail {...railProps({ groups: [{ id: "p1", name: "onze", sessions: many(11) }] })} />
+    ))
+
+    const block = blocks(root)[0]
+    click(header(block))
+    const control = more(block)
+    expect(control).not.toBeNull()
+    expect(control?.tagName).toBe("BUTTON")
+    expect(control?.type).toBe("button")
+    expect(control?.disabled).toBe(false)
+    expect(control?.tabIndex).toBe(0)
+
+    control?.focus()
+    expect(document.activeElement).toBe(control)
+
+    control?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    control?.dispatchEvent(new KeyboardEvent("keyup", { key: " ", bubbles: true }))
+    expect(rows(block)).toBe(10)
+
+    // Ce que le navigateur produit ensuite : l'activation native du bouton.
+    control?.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    expect(rows(block)).toBe(11)
+    dispose()
+  })
+
+  test("la révélation est par dossier et survit au repli du dossier", () => {
+    const { root, dispose } = mount(() => (
+      <Rail
+        {...railProps({
+          groups: [
+            { id: "p1", name: "dossier-un", sessions: many(12, "a") },
+            { id: "p2", name: "dossier-deux", sessions: many(11, "b") },
+          ],
+        })}
+      />
+    ))
+
+    const [first, second] = blocks(root)
+    click(header(first))
+    click(more(first))
+    expect(rows(first)).toBe(12)
+
+    // Un autre dossier s'ouvre : le premier garde son état.
+    click(header(second))
+    expect(rows(second)).toBe(10)
+    expect(more(second)?.textContent).toBe("read more (1)")
+    expect(rows(first)).toBe(12)
+
+    // Replier puis rouvrir le dossier ne remet pas la révélation à zéro.
+    click(header(first))
+    expect(rows(first)).toBe(0)
+    click(header(first))
+    expect(rows(first)).toBe(12)
+    expect(more(first)?.textContent).toBe("show less")
+    dispose()
+  })
+
+  test("pendant une recherche, aucun read more : la liste montre déjà tous les résultats", () => {
+    const { root, dispose } = mount(() => (
+      <Rail {...railProps({ groups: [{ id: "p1", name: "gros", sessions: many(50) }] })} />
+    ))
+
+    const block = blocks(root)[0]
+    click(header(block))
+    expect(rows(block)).toBe(10)
+    expect(more(block)).not.toBeNull()
+
+    click(root.querySelector('button[aria-label="Search"]'))
+    const input = root.querySelector("input.rail-search") as HTMLInputElement
+    input.value = "session"
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+
+    // `<For>` réconcilie par valeur : une requête qui change la projection recrée les lignes, donc la
+    // référence au bloc est relue. Lire l'ancienne compterait l'état d'avant la recherche.
+    const searched = blocks(root)[0]
+    expect(rows(searched)).toBe(50)
+    expect(more(searched)).toBeNull()
     dispose()
   })
 

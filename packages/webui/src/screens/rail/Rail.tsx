@@ -1,6 +1,6 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
-import { filterByRange, filterProjects, isCollapsed, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup, type SessionRange } from "./model"
+import { pruneOutOfRange, filterProjects, isCollapsed, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup, type SessionRange } from "./model"
 import { isNavKey, nextIndex } from "./keyboard"
 import { patchRailState, readRailState } from "./persist"
 import { NavStates } from "./parts/NavStates"
@@ -22,8 +22,9 @@ import { WorkspaceHeader } from "./parts/WorkspaceHeader"
  *    à `top: -100`, donc hors de l'écran. Chercher une session faisait perdre le champ qui sert à la
  *    chercher. La zone est maintenant un `flex` en deux parties : l'en-tête fixe, la liste défilante
  *    (`.rail-body`).
- * 2. **Le résumé va dans les deux sens.** « Show 22 more sessions » disparaissait une fois déplié et
- *    il n'existait plus aucun moyen de revenir à trois lignes sans recharger (`moreLabel`).
+ * 2. **Le contrôle va dans les deux sens.** Le résumé du nombre de sessions cachées disparaissait une
+ *    fois déplié et il n'existait plus aucun moyen de revenir à la tranche courte sans recharger
+ *    (`moreLabel`).
  * 3. **L'état survit au rechargement** : portée, projets ouverts, rail replié (`persist.ts`). Le
  *    filtre de recherche, lui, n'est **pas** retenu — un filtre oublié fait croire à des sessions
  *    disparues.
@@ -93,18 +94,13 @@ export function Rail(props: {
 
   /**
    * La fenêtre s'applique **avant** la recherche : chercher dans cent sessions hors fenêtre pour n'en
-   * garder aucune est un travail que le filtre temporel rend inutile, et l'ordre inverse ferait
-   * apparaître une session que la fenêtre exclut (deux filtres, deux vérités différentes à l'écran).
+   * garder aucune est un travail que le filtre temporel rend inutile.
+   *
+   * Elle retire des **dossiers**, jamais des sessions (`pruneOutOfRange`) : le dépliage d'un dossier
+   * doit révéler son histoire entière, toutes époques confondues.
    */
-  const filtered = () =>
-    filterProjects(
-      filterByRange(
-        props.groups.filter((group) => !(props.archived ?? []).includes(group.id)),
-        range(),
-        now,
-      ),
-      query(),
-    )
+  const sliceWindow = () => ({ range: range(), now })
+  const filtered = () => filterProjects(pruneOutOfRange(props.groups.filter((group) => !(props.archived ?? []).includes(group.id)), range(), now), query())
   const filtering = () => query().trim().length > 0
   const visible = () => props.state === "ready" && filtered().length > 0
 
@@ -113,7 +109,7 @@ export function Rail(props: {
     for (const group of filtered()) {
       keys.push(`p:${group.id}`)
       if (isCollapsed(group, props.activeProjectId, openIds(), closedIds())) continue
-      const slice = sliceSessions(group, expandedIds().includes(group.id) || filtering())
+      const slice = sliceSessions(group, expandedIds().includes(group.id) || filtering(), undefined, sliceWindow())
       for (const session of slice.shown) keys.push(`s:${session.id}`)
     }
     return keys
@@ -151,6 +147,8 @@ export function Rail(props: {
       openIds={openIds()}
       closedIds={closedIds()}
       expanded={expandedIds().includes(group.id) || filtering()}
+      searching={filtering()}
+      range={range()}
       now={now}
       tabbable={tabbable}
       onToggleProject={toggleProject}

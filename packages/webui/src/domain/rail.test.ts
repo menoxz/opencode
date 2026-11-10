@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest"
 import {
   baseName,
   MAX_PROJECTS,
-  MAX_SESSIONS_PER_PROJECT,
   projectName,
   projectPath,
   projectRail,
@@ -172,12 +171,12 @@ describe("projectRail", () => {
     expect(out[0].sessions[0].title).toBe("Untitled session")
   })
 
-  test("le budget par projet est respecté", () => {
-    const many = Array.from({ length: MAX_SESSIONS_PER_PROJECT + 5 }, (_, index) => session(`s${index}`, "p1", index))
+  test("aucune session n'est retirée d'un dossier : le dépliage doit montrer son histoire entière", () => {
+    const many = Array.from({ length: 120 }, (_, index) => session(`s${index}`, "p1", index))
     const out = projectRail(many, projects)
-    expect(out[0].sessions).toHaveLength(MAX_SESSIONS_PER_PROJECT)
-    // On garde les plus récentes, pas les premières de la liste.
-    expect(out[0].sessions[0].id).toBe(`s${MAX_SESSIONS_PER_PROJECT + 4}`)
+    expect(out[0].sessions).toHaveLength(120)
+    // On garde les plus récentes en tête, pas les premières de la liste.
+    expect(out[0].sessions[0].id).toBe("s119")
   })
 
   test("le budget de projets est respecté", () => {

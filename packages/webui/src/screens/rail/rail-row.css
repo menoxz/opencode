@@ -207,9 +207,10 @@
   cursor: pointer;
 }
 
-/* Le résumé « Show N more sessions » / « Show less ». Il vit dans la colonne des sessions : il se lit
+/* Le contrôle « read more (N) » / « show less ». Il vit dans la colonne des sessions : il se lit
    comme une commande, pas comme une ligne. 13 px — un cran sous les libellés, parce que c'est une
-   commande secondaire, mais pas 12 : à 12 il se lisait comme une note de bas de page. */
+   commande secondaire, mais pas 12 : à 12 il se lisait comme une note de bas de page. Le libellé
+   change, jamais la hauteur ni la position : pas de saut de mise en page au clic. */
 .rail-more {
   padding: var(--space-1) var(--space-2) var(--space-2) var(--indent-session);
   color: var(--text-3);

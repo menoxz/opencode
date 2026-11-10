@@ -39,8 +39,14 @@ export type RailProject = {
 /** Projets affichés au maximum. Au-delà, le rail n'aide plus : on cherche, on ne parcourt pas. */
 export const MAX_PROJECTS = 20
 
-/** Sessions conservées par projet. L'affichage en montre 3, le reste est derrière « Show more ». */
-export const MAX_SESSIONS_PER_PROJECT = 25
+/**
+ * **Aucun plafond par projet** (décidé avec le « read more » du 2026-11-10).
+ *
+ * La projection coupait à 25 sessions : le dépliage d'un dossier n'aurait alors jamais montré que ces
+ * 25, alors qu'il promet « toutes les sessions du dossier, toutes époques confondues ». Le volume du
+ * rail ne vient pas de là — il vient de ce qui est **affiché**, et l'affichage en montre dix jusqu'au
+ * clic (`VISIBLE_SESSIONS`, `screens/rail/model.ts`). Le plafond ne protégeait donc plus rien.
+ */
 
 const UNKNOWN_PROJECT = "Unknown"
 const UNTITLED = "Untitled session"
@@ -176,7 +182,6 @@ export function projectRail(
       path: draft.path,
       sessions: [...draft.bucket]
         .sort((a, b) => sessionTime(b) - sessionTime(a))
-        .slice(0, MAX_SESSIONS_PER_PROJECT)
         .map((session) => ({
           id: session.id,
           title: session.title?.trim() || UNTITLED,
