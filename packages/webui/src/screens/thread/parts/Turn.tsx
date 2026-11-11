@@ -23,8 +23,10 @@ import { TurnUser } from "./TurnUser"
 export function Turn(props: {
   turn: ThreadTurn | (() => ThreadTurn)
   now?: () => number
-  /** Conservé pour l'API de `TurnList` ; sans pli, il n'y a plus d'ouverture à piloter. */
+  /** Une exécution tourne dans la session : le dernier tour n'est alors pas fini, quoi qu'il date. */
   sessionRunning?: boolean
+  /** Ce tour est le dernier du fil : c'est celui qui peut encore recevoir des étapes. */
+  last?: boolean
 }) {
   /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` en fournit un pour que le nœud
    *  survive aux mises à jour, un test ou un usage isolé peut fournir une valeur. */
@@ -77,11 +79,11 @@ export function Turn(props: {
 
       <TraceList entries={view().entries} now={props.now} streaming={streaming()} />
 
-      {/* Le pied n'apparaît **qu'une fois le tour terminé** au sens du serveur (`done`, daté par
-          `time.completed`), pas « quand aucune étape ne tourne » : entre deux étapes le modèle écrit du
-          texte, et le pied apparaissait alors au milieu du tour puis disparaissait à l'étape suivante
-          (constaté le 2026-11-11). */}
-      <Show when={view().done}>
+      {/* Le pied n'apparaît **qu'une fois le tour terminé**, et « terminé » veut dire deux choses :
+          le serveur a daté la fin (`done`, `time.completed`) **et** rien ne tourne plus dans la session
+          pour le dernier tour. La première condition seule ne suffisait pas : le serveur date une fin
+          d'étape, le tour continue, et le pied apparaissait en pleine session (constaté le 2026-11-11). */}
+      <Show when={view().done && !(props.last === true && props.sessionRunning === true)}>
         <TurnFoot
           text={view().text}
           label={threadCopy().copyAnswer}

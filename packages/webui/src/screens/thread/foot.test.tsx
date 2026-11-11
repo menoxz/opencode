@@ -24,10 +24,10 @@ function turn(over: Partial<ThreadTurn> = {}): ThreadTurn {
   }
 }
 
-function mount(view: ThreadTurn) {
+function mount(view: ThreadTurn, over: { sessionRunning?: boolean; last?: boolean } = {}) {
   const root = document.createElement("div")
   document.body.appendChild(root)
-  const dispose = render(() => <Turn turn={view} />, root)
+  const dispose = render(() => <Turn turn={view} sessionRunning={over.sessionRunning} last={over.last} />, root)
   return { root, dispose }
 }
 
@@ -75,6 +75,29 @@ describe("pied de tour", () => {
     const { root, dispose } = mount(turn({ role: "user", text: "Ma demande", tokens: undefined, durationMs: undefined }))
     expect(root.querySelector(".turn-action")?.getAttribute("aria-label")).toBe("Copy prompt")
     expect(root.querySelector(".turn-rate")).toBeNull()
+    dispose()
+  })
+
+  /**
+   * Le cas de la capture du 2026-11-11 : le pied apparaissait **au milieu** du tour, entre deux étapes,
+   * parce que le serveur avait déjà daté une fin. Le dernier tour d'une session qui travaille n'est donc
+   * pas un tour terminé, même quand `done` est vrai.
+   */
+  test("le dernier tour d'une session en cours n'affiche pas de pied, même daté", () => {
+    const { root, dispose } = mount(
+      turn({ done: true, tokens: { output: 90, reasoning: 0 }, durationMs: 60_000 }),
+      { last: true, sessionRunning: true },
+    )
+    expect(root.querySelector(".turn-foot")).toBeNull()
+    dispose()
+  })
+
+  test("un tour terminé plus haut dans le fil garde son pied pendant qu'un autre travaille", () => {
+    const { root, dispose } = mount(
+      turn({ done: true, tokens: { output: 90, reasoning: 0 }, durationMs: 60_000 }),
+      { last: false, sessionRunning: true },
+    )
+    expect(root.querySelector(".turn-foot")).not.toBeNull()
     dispose()
   })
 })
