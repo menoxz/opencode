@@ -29,7 +29,8 @@ let connected = false
  * ligne (constaté le 2026-11-11). Le statut du flux SSE, lui, arrive pour tout tour qui travaille ; il
  * suffit de le publier ici, une fois par trame, pour que le rail en dispose sans sondage.
  */
-const [busyIds, setBusyIds] = createSignal<ReadonlySet<string>>(new Set<string>())
+const [busyIds, setBusyIds] = createSignal<ReadonlySet<string>>(new Set<string>())/** Dernier événement reçu, par session : c'est ce qui distingue un tour vivant d'un tour abandonné. */
+const lastEventAt = new Map<string, number>()
 
 function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a === b) return true
@@ -51,8 +52,22 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
  * « en cours » treize minutes apres un echec) et un message **vide** (rien n'a encore ete produit, donc
  * rien n'atteste un travail). Le statut du flux reste un signal d'appoint quand il est present.
  */
-function working(state: ChatState): boolean {
-  if (state.status !== "idle") return true
+/**
+ * Un tour assistant sans date de fin **et** qui a émis quelque chose récemment travaille.
+ *
+ * Deux garde-fous, chacun pour un défaut constaté le 2026-11-11 :
+ *  - le **statut** n'est pas consulté (`/session/status` répond `{}` sur ce build, et un tour en échec
+ *    laisse un `busy` collé sans événement `idle`) ;
+ *  - la **vivacité** est bornée par le dernier événement reçu pour la session : un tour abandonné par le
+ *    serveur garde un message sans `completed` pour toujours — « Échec authentification » restait « en
+ *    cours » treize minutes après l'échec. Une étape de plusieurs minutes (commande longue) reste sous
+ *    la borne, qui est large.
+ */
+const LIVE_WINDOW_MS = 5 * 60 * 1000
+
+function working(sessionId: string, state: ChatState): boolean {
+  const seen = lastEventAt.get(sessionId)
+  if (seen === undefined || Date.now() - seen > LIVE_WINDOW_MS) return false
   return Object.values(state.messages).some(
     (message) =>
       message.role === "assistant" &&
@@ -63,7 +78,7 @@ function working(state: ChatState): boolean {
 }
 function refreshBusy() {
   const next = new Set<string>()
-  for (const [sessionId, state] of states) if (working(state)) next.add(sessionId)
+  for (const [sessionId, state] of states) if (working(sessionId, state)) next.add(sessionId)
   // Même identité quand rien ne change : sinon chaque trame réveillerait toute la projection du rail.
   setBusyIds((previous) => (sameSet(previous, next) ? previous : next))
 }
@@ -105,7 +120,10 @@ function onEvents(events: readonly StreamEvent[]) {
   // l'état à la volée — il ne porte que ce que le flux dit, ce qui suffit pour connaître son statut.
   for (const event of events) {
     const sessionId = (event as { sessionID?: string }).sessionID
-    if (sessionId && !states.has(sessionId)) chatState(sessionId)
+    if (sessionId) {
+      lastEventAt.set(sessionId, Date.now())
+      if (!states.has(sessionId)) chatState(sessionId)
+    }
   }
   // `applyEvent` filtre déjà par session : un événement d'un autre fil ne réveille personne.
   each((state) => events.reduce(applyEvent, state))
