@@ -1084,26 +1084,38 @@
 .turn-foot {
   display: flex;
   align-items: center;
-  /* L adhesion est a **droite** du bloc : l heure et la copie ferment le message, dans l axe de sa
-     marge droite, pas dans celui du libelle de role (demande du 2026-11-07). */
-  justify-content: flex-end;
+  /* L adhesion est a **gauche** du bloc (demande du 2026-11-11) : le pied ouvre la ligne sous le texte,
+     dans l axe de lecture, au lieu de flotter dans la marge droite ou l oeil ne passe pas. */
+  justify-content: flex-start;
   gap: var(--space-2);
+  /* L air **au-dessus** du pied (demande du 2026-11-11, redemandee deux fois : « un peu plus »). Mesure
+     avant la premiere correction : 0 px sous une ligne d outil et 4 px sous un paragraphe — la copie, le
+     debit et l heure se collaient a la derniere ligne du tour et se lisaient comme une fin de phrase.
+     16 px ne suffisaient pas : le pied restait visuellement rattache au bloc de texte. 24 px, un pas de
+     l echelle, marquent la separation sans creer une deuxieme zone. */
+  margin-top: var(--space-6);
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
 
 /* L ordre du pied est celui de la demande (2026-11-11) : copie, debit, heure. Chaque element qui se
    lit a cote d un autre porte **sa** marge ; s en remettre au `gap` du parent rendait l espacement
-   invisible au code et collait les boites (mesure du 2026-11-07 : 4 px). */
+   invisible au code et collait les boites (mesure du 2026-11-07 : 4 px).
+
+   Les deux ecarts sont **egaux** — 4 px du `gap` + 8 px de marge = 12 px — pour que les trois
+   informations se lisent comme trois colonnes et non comme une paire plus une. */
 .turn-rate {
   font-variant-numeric: tabular-nums;
-  margin-right: var(--space-2);
+  margin-right: var(--space-3);
 }
 
 .turn-time {
   font-variant-numeric: tabular-nums;
 }
 
+/* La copie est **toujours visible** (demande du 2026-11-11). Elle etait a `opacity: 0` et n apparaissait
+   qu au survol du tour : il fallait donc survoler pour savoir qu elle existait, alors que c est la seule
+   action du pied. Le survol ne change plus que la couleur de fond. */
 .turn-action {
   display: inline-flex;
   align-items: center;
@@ -1111,20 +1123,14 @@
   width: var(--space-5);
   height: var(--space-5);
   padding: 0;
-  /* La marge de l'autre côté de la paire : 4 px du `gap` + 4 px ici = 8 px entre la copie et ce qui
-     la suit. Assez pour que l'œil sépare l'action de la mesure sans l'éloigner du bloc. */
-  margin-right: var(--space-2);
+  /* Marge **explicite** de 8 px apres la copie (4 px du `gap` + 8 px = 12 px) : deux informations
+     differentes ne comptent pas sur le `gap` du parent pour se separer (regle du 2026-11-07). */
+  margin-right: var(--space-3);
   color: var(--text-3);
   background: none;
   border: 0;
   border-radius: var(--radius-chip);
   cursor: pointer;
-  opacity: 0;
-}
-
-.turn:hover .turn-action,
-.turn:focus-within .turn-action {
-  opacity: 1;
 }
 
 .turn-action:hover,
