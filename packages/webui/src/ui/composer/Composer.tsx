@@ -1,15 +1,15 @@
-import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, createMemo, on, onCleanup, onMount } from "solid-js"
 import type { AgentSummary } from "../../transport/agents"
 import type { ProviderListing } from "../../transport/providers"
 import type { ModelChoice } from "../../transport/config"
-import { citedAttachments, type Attachment } from "../../domain/attachments"
+import type { Attachment } from "../../domain/attachments"
 import { readAttachments, mergeAttachments } from "./files"
-import { NO_RECALL, newer, older, type RecallState } from "./history"
+import { newer, older } from "./history"
+import { createComposerState } from "./state"
 import { applyMention, filterMentions, mentionState } from "../../domain/mention"
 import { commandGroups, commandMatches, type CommandView } from "../../transport/commands"
 import { welcomeCopy } from "./copy"
 import { AgentPicker } from "./AgentPicker"
-import { createModelChoice } from "./choice"
 import { variantRequest } from "./variants"
 import { StartBar } from "./StartBar"
 import { StartField, type StartFieldApi } from "./StartField"
@@ -30,6 +30,14 @@ export type StartPayload = {
  * au-dessus (workspace, agent), puis le champ et sa barre (+, modèle, micro, envoi rond).
  */
 export function Composer(props: {
+  /**
+   * La session à laquelle ce compositeur appartient. Absent sur l'accueil.
+   *
+   * C'est la clé qui manquait : le composant ne recevait **aucune** identité de session, donc rien ne
+   * changeait quand on passait d'une session à l'autre et ses signaux internes survivaient (défaut
+   * signalé le 2026-11-11).
+   */
+  sessionId?: string
   agents: AgentSummary[]
   providers?: ProviderListing
   providersLoading?: boolean
@@ -52,26 +60,17 @@ export function Composer(props: {
   onStop?: () => void
 }) {
   const copy = welcomeCopy()
-  const [text, setText] = createSignal("")
-  /** Rappel de l'historique : `-1` tant qu'on écrit du neuf (voir `history.ts`). */
-  const [recall, setRecall] = createSignal<RecallState>(NO_RECALL)
-  const [agent, setAgent] = createSignal<string>()
-  // Modèle et variante : la décision et ses remises à zéro vivent dans `choice.ts` (plafond de 250 lignes).
-  const choice = createModelChoice({
-    agents: () => props.agents,
-    providers: () => props.providers,
-    defaultModel: () => props.defaultModel,
-    agent,
-  })
-  const model = choice.model
-  const [attached, setAttached] = createSignal<Attachment[]>([])
-  // Le jeton `[[nom]]` dans le texte est la seule source de vérité : l'effacer retire la pièce jointe.
-  const files = createMemo(() => citedAttachments(text(), attached()))
-  const [rejected, setRejected] = createSignal<string>()
-  const [cursor, setCursor] = createSignal(0)
-  // Position où le panneau `@`/`/` a été congédié : le panneau est **dérivé** du texte, donc retenir
-  // cette position le garde fermé jusqu'à la frappe suivante au lieu de le rouvrir au clic ailleurs.
-  const [dismissedAt, setDismissedAt] = createSignal<number>()
+  // Toute la saisie — texte, pièces jointes, agent, modèle, variante — vit dans `state.ts`, pour que
+  // changer de session la remette à zéro d'un seul appel (voir `reset` plus bas).
+  const { text, setText, attached, setAttached, rejected, setRejected, cursor, setCursor, dismissedAt, setDismissedAt, agent, setAgent, choice, model, files, reset, recall, setRecall } =
+    createComposerState({
+      agents: () => props.agents,
+      providers: () => props.providers,
+      defaultModel: () => props.defaultModel,
+    })
+
+  /** Une autre session n'a ni le même agent ni le même modèle : rien de la précédente ne survit. */
+  createEffect(on(() => props.sessionId, reset, { defer: true }))
   const suggestClosed = () => dismissedAt() === cursor()
 
   onMount(() => {

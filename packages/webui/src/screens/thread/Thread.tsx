@@ -219,6 +219,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
 
       <Composer
         variant="chat"
+        sessionId={props.sessionId}
         busy={busy()}
         agents={agents()}
         providers={providers()}
