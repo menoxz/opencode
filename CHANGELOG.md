@@ -5,7 +5,7 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Unreleased]
+## [v2.4.39] - 2026-11-11
 
 ### Fixed
 - **Le refus de clôture ne réclame plus une preuve pour un fragment ou pour un fichier écrit par un autre process.** Deux classes de faux positifs rendaient la liste **insatisfiable**, mesurées sur une session réelle : (a) des fragments de ligne de commande chargés comme chemins — `316` (positionnel de `Select-Object`), `bpmn_validation_status=valid` (valeur de `-Value`, retournée par le repli positionnel de `New-Item`) — donc des fichiers qu'aucune preuve ne pouvait nommer ; (b) des fichiers `mcp-servers/shared/supervisor-state-*.json` que `git status` voit changer mais qu'écrivent les superviseurs du harnais, jamais la session. Correctifs : `looksLikePath` (`session/workspace-debt.ts`) refuse drapeau, affectation `key=value`, nombre nu et URL, et `classifyCommand` ne retient une cible que si elle y répond ; `attributeDebt` sépare l'observation — un fichier **suivi** modifié reste une dette, quel qu'en soit l'auteur, car c'est le cas du script opaque que l'observation existe pour attraper ; un fichier **non suivi** n'est une dette que si la session a nommé son chemin ou son dossier, et les autres sont signalés dans le refus (jamais bloquants) pour qu'une exclusion silencieuse ne cache pas une écriture réelle. Mesure : `workspace-debt.test.ts` + `shell-writes.test.ts` **19 pass / 0 fail**, `tsgo --noEmit` sans erreur sur les fichiers touchés.
