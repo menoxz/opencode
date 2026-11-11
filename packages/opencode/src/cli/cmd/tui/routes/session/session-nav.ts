@@ -51,7 +51,7 @@ export type NavRowModel =
  * it does not mention follows the default, which only the active session's directory opens. Pinning
  * the state instead of flipping a baseline keeps a folder the user opened from closing just because
  * the active session moved into it. `revealed` counts the extra sessions each directory shows beyond
- * its ten-line budget, so a folder of sixty sessions is walked ten at a time instead of being opened
+ * its four-line budget, so a folder of sixty sessions is walked four at a time instead of being opened
  * all at once. Directories are never capped: only the sessions inside one directory fold, behind that
  * directory's own "Read more".
  */
@@ -89,11 +89,12 @@ export const NAV_CHROME_ROWS = 5
 
 /**
  * Sessions shown inside a directory before its own "Read more", and the step each further click
- * reveals. Ten: enough to recognise a folder by its titles, small enough that four folders still fit
- * a column. Directories are never capped: each one always contributes its header, so a long list
- * folds per folder instead of hiding folders.
+ * reveals. Four: the default list, folder headers and the fold row have to fit the sidebar without
+ * scrolling — at ten the fold row fell outside a 24-row frame and the rest was unreachable. The rest
+ * of the folder stays one click away, four at a time. Directories are never capped: each one always
+ * contributes its header, so a long list folds per folder instead of hiding folders.
  */
-export const NAV_SESSION_LIMIT = 10
+export const NAV_SESSION_LIMIT = 4
 
 /** Braille spinner frames, one per animation step, used while a session is working. */
 export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -322,7 +323,7 @@ export function navGroups(sessions: readonly NavSession[], activeID: string | un
 
 /**
  * The sessions of one directory shown at this reveal step, plus how many the "Read more" line hides.
- * `extra` is what the user revealed, so the size is the ten-line budget plus that count, clamped to
+ * `extra` is what the user revealed, so the size is the four-line budget plus that count, clamped to
  * what the folder actually holds — a step never overshoots, and never hides a session for good.
  */
 export function navVisibleSessions(
@@ -358,7 +359,7 @@ export function navRows(sessions: readonly NavSession[], activeID: string | unde
       selected: false,
     })
     if (collapsed) return
-    // A search reveals every session; the directory's own "Read more" walks it ten at a time, and
+    // A search reveals every session; the directory's own "Read more" walks it four at a time, and
     // stays reversible: once nothing is hidden, the same row reads "Read less" and folds it back.
     const extra = state.reveal === true ? group.sessions.length : (state.revealed[group.key] ?? 0)
     const { shown, hidden } = navVisibleSessions(group.sessions, extra)
@@ -373,9 +374,10 @@ export function navRows(sessions: readonly NavSession[], activeID: string | unde
         selected: false,
       })
     }
-    // The row is drawn whenever something is hidden, and kept once nothing is: a list with no visible
-    // way back would be a fold the user cannot close.
-    if (hidden > 0) content.push({ kind: "more", key: `more:${group.key}`, hidden, expanded: extra > 0, selected: false })
+    // While sessions remain hidden the row offers the next step, never "Read less": `expanded` was
+    // read as "the budget was touched", which labelled a half-revealed folder with the way back and
+    // hid the rest behind no affordance at all.
+    if (hidden > 0) content.push({ kind: "more", key: `more:${group.key}`, hidden, expanded: false, selected: false })
     else if (extra > 0 && state.reveal !== true)
       content.push({ kind: "more", key: `more:${group.key}`, hidden: 0, expanded: true, selected: false })
   })
@@ -444,7 +446,7 @@ export function toggleCollapsed(overrides: Readonly<Record<string, boolean>>, ke
 }
 
 /**
- * Records one "Read more" click for a directory: its next ten sessions show. The count — not a flag —
+ * Records one "Read more" click for a directory: its next four sessions show. The count — not a flag —
  * is what lets a folder of sixty sessions be walked in steps; `navVisibleSessions` clamps the total.
  */
 export function revealMore(
@@ -455,7 +457,7 @@ export function revealMore(
   return { ...revealed, [key]: (revealed[key] ?? 0) + Math.max(1, step) }
 }
 
-/** Folds a directory's extra sessions back: it returns to its ten-line budget. */
+/** Folds a directory's extra sessions back: it returns to its four-line budget. */
 export function revealLess(revealed: Readonly<Record<string, number>>, key: string): Record<string, number> {
   const next = { ...revealed }
   delete next[key]

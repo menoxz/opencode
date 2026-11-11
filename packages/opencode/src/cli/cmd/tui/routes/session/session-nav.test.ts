@@ -332,7 +332,7 @@ describe("TUI session navbar", () => {
     expect(labels).toEqual(["command-code", "deepseek", "harness", "misc", "opencode-fork"])
   })
 
-  test("shows at most ten sessions and tells how many are hidden", () => {
+  test("shows at most four sessions and tells how many are hidden", () => {
     const items = Array.from({ length: 25 }, (_, index) => ({
       id: `s${index}`,
       title: `Session ${index}`,
@@ -344,7 +344,7 @@ describe("TUI session navbar", () => {
     expect(folded.shown).toHaveLength(NAV_SESSION_LIMIT)
     expect(folded.hidden).toBe(items.length - NAV_SESSION_LIMIT)
 
-    // Each reveal step adds ten sessions, and the last one clamps to what the folder holds.
+    // Each reveal step adds the budget again, and the last one clamps to what the folder holds.
     const stepped = navVisibleSessions(items, NAV_SESSION_LIMIT)
     expect(stepped.shown).toHaveLength(2 * NAV_SESSION_LIMIT)
     expect(stepped.hidden).toBe(items.length - 2 * NAV_SESSION_LIMIT)
@@ -421,7 +421,7 @@ describe("TUI session navbar", () => {
     expect(rows[moveSelectionRows(rows, open, 1)]?.kind).toBe("session")
   })
 
-  test("caps a directory's sessions at ten and hides the rest behind its Read more", () => {
+  test("caps a directory's sessions at four and hides the rest behind its Read more", () => {
     const crowded: NavSession[] = Array.from({ length: 25 }, (_, index) => ({
       id: `c${index}`,
       title: `Crowded ${index}`,
@@ -435,7 +435,7 @@ describe("TUI session navbar", () => {
     expect(more[0]).toMatchObject({ kind: "more", hidden: 25 - NAV_SESSION_LIMIT })
   })
 
-  test("a directory's Read more walks ten sessions at a time, then folds back", () => {
+  test("a directory's Read more walks four sessions at a time, then folds back", () => {
     const key = "C:\\work\\opencode-fork"
     const crowded: NavSession[] = Array.from({ length: 25 }, (_, index) => ({
       id: `c${index}`,
@@ -444,13 +444,17 @@ describe("TUI session navbar", () => {
     }))
     const open = { overrides: { [key]: false }, revealed: {} }
 
-    // First click: ten more, so twenty show and five stay hidden — not the whole folder at once.
+    // First click: four more, so eight show and seventeen stay hidden — not the whole folder at once.
     const first = navRows(crowded, "c0", { ...open, revealed: revealMore(open.revealed, key) })
-    expect(first.filter((row) => row.kind === "session")).toHaveLength(20)
-    expect(first.filter((row) => row.kind === "more")[0]).toMatchObject({ kind: "more", expanded: true, hidden: 5 })
+    expect(first.filter((row) => row.kind === "session")).toHaveLength(2 * NAV_SESSION_LIMIT)
+    expect(first.filter((row) => row.kind === "more")[0]).toMatchObject({
+      kind: "more",
+      expanded: false,
+      hidden: 25 - 2 * NAV_SESSION_LIMIT,
+    })
 
-    // Second click: everything shows, and the row that revealed them offers to fold them back.
-    const second = navRows(crowded, "c0", { ...open, revealed: revealMore(revealMore(open.revealed, key), key) })
+    // Enough steps and everything shows, and the row that revealed them offers to fold them back.
+    const second = navRows(crowded, "c0", { ...open, revealed: { [key]: 25 } })
     expect(second.filter((row) => row.kind === "session")).toHaveLength(25)
     const more = second.filter((row) => row.kind === "more")
     expect(more).toHaveLength(1)
@@ -459,12 +463,12 @@ describe("TUI session navbar", () => {
     expect(navMoreRow(0, NAV_WIDTH, 2, true)).not.toContain("Read more")
 
     // Folding back restores the cap and the original row.
-    const folded = navRows(crowded, "c0", { ...open, revealed: revealLess({ [key]: 20 }, key) })
+    const folded = navRows(crowded, "c0", { ...open, revealed: revealLess({ [key]: 24 }, key) })
     expect(folded.filter((row) => row.kind === "session")).toHaveLength(NAV_SESSION_LIMIT)
     const foldedMore = folded.filter((row) => row.kind === "more")
     expect(foldedMore).toHaveLength(1)
     expect(foldedMore[0]).toMatchObject({ kind: "more", expanded: false, hidden: 25 - NAV_SESSION_LIMIT })
-    expect(navMoreRow(25 - NAV_SESSION_LIMIT, NAV_WIDTH, 2, false)).toContain("Read more (+15)")
+    expect(navMoreRow(25 - NAV_SESSION_LIMIT, NAV_WIDTH, 2, false)).toContain(`Read more (+${25 - NAV_SESSION_LIMIT})`)
   })
 
   test("a search reveals every session without adding a Read less row", () => {

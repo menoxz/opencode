@@ -284,13 +284,13 @@ test("separates two sessions and the Read more line with one blank line each", a
   expect(lines[header + 5]?.trim()).toBe("")
   expect(lines[header + 6]).toContain("Session 2")
   // The Read more line follows the last session it hides, separated the same way — wherever the
-  // ten-session budget puts that boundary.
+  // four-session budget puts that boundary.
   const more = lines.findIndex((line) => line.includes("Read more"))
   expect(more).toBeGreaterThan(header)
   expect(lines[more - 1]?.trim()).toBe("")
 })
 
-test("caps a directory's sessions at ten and offers Read more for the rest", async () => {
+test("caps a directory's sessions at four and offers Read more for the rest", async () => {
   const app = await renderBar({
     sessions: oneDirMany,
     activeID: "ses_0",
@@ -300,9 +300,9 @@ test("caps a directory's sessions at ten and offers Read more for the rest", asy
     terminal: { width: 60, height: 40 },
   })
   const text = app.captureCharFrame()
-  expect(text).toContain("Read more (+2)")
+  expect(text).toContain("Read more (+8)")
   expect(text).toContain("Session 0")
-  expect(text).not.toContain("Session 10")
+  expect(text).not.toContain("Session 4")
 })
 
 test("lists every directory, since the cap applies to sessions and not to folders", async () => {
@@ -321,7 +321,7 @@ test("a directory's Read more reveals its extra sessions", async () => {
     focused: false,
     height: 40,
     terminal: { width: 60, height: 40 },
-    revealed: { "C:\\w\\solo": 2 },
+    revealed: { "C:\\w\\solo": 8 },
   })
   const text = app.captureCharFrame()
   expect(text).toContain("Session 10")
@@ -638,24 +638,30 @@ test("clicking a directory's Read more reveals its extra sessions", async () => 
   )
   renderers.push(app.renderer)
   await settled(app)
-  expect(app.captureCharFrame()).toContain("Read more (+2)")
-  expect(app.captureCharFrame()).not.toContain("Session 10")
+  expect(app.captureCharFrame()).toContain("Read more (+8)")
+  expect(app.captureCharFrame()).not.toContain("Session 4")
 
+  // One step shows four more: the row keeps offering the rest, it does not dump the folder.
   const y = linesOf(app).findIndex((line) => line.includes("Read more"))
   expect(y).toBeGreaterThanOrEqual(0)
   await app.mockMouse.click(1, y)
   await settled(app)
+  expect(app.captureCharFrame()).toContain("Read more (+4)")
+  expect(app.captureCharFrame()).toContain("Session 4")
 
+  const y2 = linesOf(app).findIndex((line) => line.includes("Read more"))
+  expect(y2).toBeGreaterThanOrEqual(0)
+  await app.mockMouse.click(1, y2)
+  await settled(app)
+
+  // Two steps: everything shows, and the row that did it now folds the folder back.
   expect(app.captureCharFrame()).not.toContain("Read more")
-  // The reveal is proven by what was folded behind "Read more" before the click, not by the last
-  // line of the list fitting the frame: with a blank line between every pair of content lines the
-  // tail is scrolled off, and the assertions below still own the footer and the 24-row bound.
-  expect(app.captureCharFrame()).toContain("Session 3")
+  expect(app.captureCharFrame()).toContain("Session 11")
 })
 
 test("clicking Read less folds the revealed sessions back", async () => {
-  // Twelve sessions fold two behind "Read more (+2)"; the terminal is tall enough that the fold row
-  // and the two it hides stay clickable, which a 24-row frame cannot do at a ten-session budget.
+  // Twelve sessions fold eight behind "Read more (+8)", four at a time; the terminal is tall enough
+  // that the fold row stays clickable at every step, which a 24-row frame could not do.
   const key = "C:\\w\\solo"
   const app = await testRender(
     () =>
@@ -688,22 +694,25 @@ test("clicking Read less folds the revealed sessions back", async () => {
   )
   renderers.push(app.renderer)
   await settled(app)
-  expect(app.captureCharFrame()).toContain("Read more (+2)")
-  expect(app.captureCharFrame()).not.toContain("Session 10")
+  expect(app.captureCharFrame()).toContain("Read more (+8)")
+  expect(app.captureCharFrame()).not.toContain("Session 11")
 
-  const yMore = linesOf(app).findIndex((line) => line.includes("Read more"))
-  expect(yMore).toBeGreaterThanOrEqual(0)
-  await app.mockMouse.click(1, yMore)
-  await settled(app)
-  expect(app.captureCharFrame()).toContain("Session 10")
+  // Two steps of four: everything shows, so the row turns into "Read less".
+  for (let step = 0; step < 2; step++) {
+    const yMore = linesOf(app).findIndex((line) => line.includes("Read more"))
+    expect(yMore).toBeGreaterThanOrEqual(0)
+    await app.mockMouse.click(1, yMore)
+    await settled(app)
+  }
+  expect(app.captureCharFrame()).toContain("Session 11")
   expect(app.captureCharFrame()).toContain("Read less")
 
   const yLess = linesOf(app).findIndex((line) => line.includes("Read less"))
   expect(yLess).toBeGreaterThanOrEqual(0)
   await app.mockMouse.click(1, yLess)
   await settled(app)
-  expect(app.captureCharFrame()).toContain("Read more (+2)")
-  expect(app.captureCharFrame()).not.toContain("Session 10")
+  expect(app.captureCharFrame()).toContain("Read more (+8)")
+  expect(app.captureCharFrame()).not.toContain("Session 11")
 })
 
 test("the list takes the space left over instead of pushing the footer out of the bar", async () => {

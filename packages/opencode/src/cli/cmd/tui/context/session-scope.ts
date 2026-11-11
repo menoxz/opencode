@@ -1,6 +1,6 @@
 /**
  * How the session list is scoped: which folders it shows. Age is not a bound any more (2026-11-10):
- * the sidebar lists every session of a folder, all time, and folds the list ten lines at a time
+ * the sidebar lists every session of a folder, all time, and folds the list four lines at a time
  * inside `session-nav`. The volume problem the age bound answered moved to the fold, which is
  * reversible; an age bound silently deleted history that no gesture could bring back.
  *
