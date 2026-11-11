@@ -4,6 +4,7 @@ import type { ProviderListing } from "../../transport/providers"
 import type { ModelChoice } from "../../transport/config"
 import { MicButton } from "./MicButton"
 import { ModelPicker } from "./ModelPicker"
+import { VariantPicker } from "./VariantPicker"
 
 /**
  * `StartBar` — la barre d'actions sous le champ : joindre, modèle, dictée, envoyer ou arrêter.
@@ -22,6 +23,10 @@ export function StartBar(props: {
   listing?: ProviderListing
   loading?: boolean
   onModel: (value: ModelChoice) => void
+  /** Les variantes de raisonnement du modèle courant (`default` en tête) et celle qui s'applique. */
+  variants: string[]
+  variant: string
+  onVariant: (variant: string) => void
   onFiles: (files: FileList) => void
   onDictate: (spoken: string) => void
   onStop?: () => void
@@ -89,6 +94,7 @@ export function StartBar(props: {
       {props.agent}
 
       <div class="start-bar-right">
+        <VariantPicker options={props.variants} value={props.variant} onVariant={props.onVariant} />
         <ModelPicker
           listing={props.listing}
           loading={props.loading}

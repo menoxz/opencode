@@ -482,6 +482,23 @@
   right: 0;
 }
 
+/* Les variantes de raisonnement sont courtes (`default`, `high`, `max`) : même ancrage que le modèle,
+   panneau étroit, et pas de champ de recherche — trois entrées ne se cherchent pas, elles se lisent. */
+.start-picker-variant .start-menu {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
+  left: auto;
+  right: 0;
+  width: 180px;
+}
+
+/* Un modèle sans variante garde sa pastille, désactivée : elle dit qu'il n'y a rien à régler au lieu
+   de disparaître. Le silence visuel est porté par l'opacité, jamais par un retrait du contrôle. */
+.start-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* Le champ de recherche : la loupe **dans** le champ, à gauche du texte, et le rembourrage porté par le
    conteneur. L'input n'a ni bordure ni fond, donc l'icône et le texte partagent exactement le même
    retrait vertical quelle que soit la taille de police (relevé du 2026-11-04 : l'input nu, sans icône,
@@ -567,6 +584,22 @@
      ailleurs, de `--text-2`. Deux entrées du même menu n'avaient donc pas la même couleur de nom. */
   color: var(--text-1);
   font-size: var(--fs-note);
+}
+
+/* Une ligne de modèle se lit « fournisseur · modèle » (demande du 2026-11-11) : deux fournisseurs
+   portent le même nom de modèle, et l'en-tête de groupe sort du champ dès qu'on défile. La classe est
+   propre au sélecteur de modèle — l'agent, lui, garde sa description sous son nom. */
+.start-option-model {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.start-option-provider {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
 }
 
 .start-option-detail {

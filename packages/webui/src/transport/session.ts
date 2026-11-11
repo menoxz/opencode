@@ -139,7 +139,7 @@ export type PromptPart =
 export async function sendPrompt(
   sessionId: string,
   parts: PromptPart[],
-  options: { agent?: string; model?: { providerID: string; modelID: string } } = {},
+  options: { agent?: string; model?: { providerID: string; modelID: string }; variant?: string } = {},
   signal?: AbortSignal,
 ): Promise<void> {
   const path = `/session/${encodeURIComponent(sessionId)}/message`
@@ -155,6 +155,12 @@ export async function sendPrompt(
   // `packages/opencode/src/session/prompt.ts:3274`) : le sélecteur de l'accueil peut donc choisir le
   // modèle sans passer par les réglages du serveur.
   if (options.model) body.model = options.model
+  /**
+   * `variant` est dans `PromptInput` (`prompt.ts:3283`) : l'effort de raisonnement se choisit **par
+   * message**, pas par session. Absent quand l'utilisateur n'a rien choisi, pour que le serveur applique
+   * la variante de l'agent ou celle du modèle sans qu'on prétende avoir décidé.
+   */
+  if (options.variant) body.variant = options.variant
   await postJSON<unknown>(path, body, signal)
 }
 

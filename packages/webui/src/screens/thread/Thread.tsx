@@ -130,6 +130,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       await sendPrompt(props.sessionId, messageParts(payload.text, payload.attachments, { steer: mode === "steer" }), {
         agent: payload.agent,
         model: payload.model,
+        variant: payload.variant,
       })
       scrollToEnd()
     } catch (cause) {

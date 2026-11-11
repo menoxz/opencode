@@ -535,6 +535,7 @@ export default function App() {
               void sendPrompt(session.id, messageParts(payload.text, payload.attachments), {
                 agent: payload.agent,
                 model: payload.model,
+                variant: payload.variant,
               }).catch((cause) => setFailure(`Could not send — ${cause instanceof Error ? cause.message : String(cause)}`))
             }}
           />

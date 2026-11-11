@@ -49,13 +49,20 @@ export function ModelPicker(props: {
       .filter((provider) => provider.models.length > 0)
   })
 
-  /** Le nom du modèle actif, retrouvé dans la liste déjà projetée — aucun appel réseau supplémentaire. */
+  /**
+   * Le label nomme **le fournisseur et le modèle** (demande du 2026-11-11).
+   *
+   * Défaut constaté : la liste montrait « DeepSeek V4.1 Flash » **trois fois** — trois fournisseurs
+   * différents, même nom de modèle — et la pastille ne disait pas lequel répondrait. Choisir le bon
+   * était une devinette, et un mauvais choix ne se voyait qu'à l'erreur du premier message.
+   */
   const label = () => {
     const current = props.value
     if (current) {
       const provider = props.listing?.providers.find((entry) => entry.id === current.providerID)
       const model = provider?.models.find((entry) => entry.id === current.modelID)
-      return model?.name ?? current.modelID
+      if (model) return `${provider?.name ?? current.providerID} · ${model.name}`
+      return current.modelID
     }
     if (props.loading) return "Loading models…"
     return "Server default"
@@ -106,7 +113,7 @@ export function ModelPicker(props: {
                   <For each={provider.models}>
                     {(model) => (
                       <button
-                        class="start-option"
+                        class="start-option start-option-model"
                         classList={{
                           "is-picked":
                             props.value?.providerID === provider.id && props.value?.modelID === model.id,
@@ -120,6 +127,10 @@ export function ModelPicker(props: {
                         }
                         onClick={() => choose(provider.id, model.id)}
                       >
+                        {/* Le fournisseur **en tête**, comme demandé le 2026-11-11 (« Provider + nom du
+                            modèle ») : deux fournisseurs portent le même nom de modèle, et l'en-tête de
+                            groupe sort du champ dès qu'on défile ou qu'on cherche. */}
+                        <span class="start-option-provider">{provider.name} ·</span>
                         <span class="start-option-name">{model.name}</span>
                       </button>
                     )}

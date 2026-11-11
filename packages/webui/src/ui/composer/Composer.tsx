@@ -9,7 +9,8 @@ import { applyMention, filterMentions, mentionState } from "../../domain/mention
 import { commandGroups, commandMatches, type CommandView } from "../../transport/commands"
 import { welcomeCopy } from "./copy"
 import { AgentPicker } from "./AgentPicker"
-import { defaultAgentModel } from "./defaults"
+import { createModelChoice } from "./choice"
+import { variantRequest } from "./variants"
 import { StartBar } from "./StartBar"
 import { StartField, type StartFieldApi } from "./StartField"
 import { StartSuggest } from "./StartSuggest"
@@ -19,6 +20,8 @@ export type StartPayload = {
   text: string
   agent?: string
   model?: { providerID: string; modelID: string }
+  /** L'effort de raisonnement demandé (`high`, `max`, …), absent quand rien n'est choisi. */
+  variant?: string
   attachments: Attachment[]
 }
 
@@ -53,20 +56,14 @@ export function Composer(props: {
   /** Rappel de l'historique : `-1` tant qu'on écrit du neuf (voir `history.ts`). */
   const [recall, setRecall] = createSignal<RecallState>(NO_RECALL)
   const [agent, setAgent] = createSignal<string>()
-  const [picked, setPicked] = createSignal<ModelChoice>()
-  // Choix explicite, sinon le modèle de l'agent choisi, sinon celui du serveur : les trois viennent du
-  // serveur, donc la pastille ne montre jamais « défaut ».
-  const model = createMemo(() => {
-    const explicit = picked()
-    if (explicit) return explicit
-    const name = agent()
-    if (name) {
-      const chosen = props.agents.find((entry) => entry.name === name)
-      if (chosen?.model) return chosen.model
-    }
-    // Repli : le modèle de l'agent par défaut — la pastille nomme donc toujours un modèle réel.
-    return props.defaultModel ?? defaultAgentModel(props.agents)
+  // Modèle et variante : la décision et ses remises à zéro vivent dans `choice.ts` (plafond de 250 lignes).
+  const choice = createModelChoice({
+    agents: props.agents,
+    providers: props.providers,
+    defaultModel: props.defaultModel,
+    agent,
   })
+  const model = choice.model
   const [attached, setAttached] = createSignal<Attachment[]>([])
   // Le jeton `[[nom]]` dans le texte est la seule source de vérité : l'effacer retire la pièce jointe.
   const files = createMemo(() => citedAttachments(text(), attached()))
@@ -117,18 +114,20 @@ export function Composer(props: {
   })
 
   const read = (list: FileList | File[]) =>
-    readAttachments(list, {
-      reject: setRejected,
-      accept: (accepted) => setAttached((current) => mergeAttachments(current, accepted)),
-      insert: (accepted) => field?.insert(accepted),
-    })
-
+    readAttachments(list, { reject: setRejected, accept: (ok) => setAttached((c) => mergeAttachments(c, ok)), insert: (ok) => field?.insert(ok) })
   // Entrée **met en file** pendant une exécution (`PromptQueue`), `Alt+S` **steer** dans le tour en
   // cours. Le texte n'est vidé qu'après un envoi qui n'a pas jeté.
   const submit = async (mode?: "queue" | "steer") => {
     const trimmed = text().trim()
     if (trimmed.length === 0) return
-    await props.onSend({ text: trimmed, agent: agent(), model: model(), attachments: files() }, mode)
+    const payload: StartPayload = {
+      text: trimmed,
+      agent: agent(),
+      model: model(),
+      variant: variantRequest(choice.variant()),
+      attachments: files(),
+    }
+    await props.onSend(payload, mode)
     setText("")
     setAttached([])
   }
@@ -155,7 +154,7 @@ export function Composer(props: {
       agent={agent()}
       onAgent={(name) => {
         setAgent(name)
-        setPicked(undefined)
+        choice.clearPicked()
       }}
     />
   )
@@ -232,7 +231,10 @@ export function Composer(props: {
           model={model()}
           listing={props.providers}
           loading={props.providersLoading}
-          onModel={setPicked}
+          onModel={choice.setPicked}
+          variants={choice.variants()}
+          variant={choice.variant()}
+          onVariant={choice.setVariant}
           onFiles={(list) => void read(list)}
           onDictate={(spoken) => {
             const next = text().trim().length > 0 ? `${text()} ${spoken}` : spoken

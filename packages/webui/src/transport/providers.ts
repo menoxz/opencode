@@ -15,7 +15,7 @@ import { getJSON } from "./client"
  *  - **Le modèle par défaut du fournisseur est connu** (`default[providerID]`) : le sélecteur peut
  *    l'annoncer au lieu de laisser croire qu'aucun modèle n'est choisi.
  */
-export type ProviderModel = { providerID: string; id: string; name: string }
+export type ProviderModel = { providerID: string; id: string; name: string; variants: string[] }
 export type ProviderView = { id: string; name: string; models: ProviderModel[] }
 
 export type ProviderListing = {
@@ -24,7 +24,7 @@ export type ProviderListing = {
   fallback: Record<string, string>
 }
 
-type RawModel = { id?: unknown; name?: unknown }
+type RawModel = { id?: unknown; name?: unknown; variants?: unknown }
 type RawProvider = { id?: unknown; name?: unknown; models?: unknown }
 
 /** Extrait le dernier segment d'un identifiant de modèle (`openai/gpt-5` → `gpt-5`) pour l'affichage. */
@@ -64,7 +64,9 @@ export async function listProviders(signal?: AbortSignal): Promise<ProviderListi
     if (entry.models && typeof entry.models === "object") {
       for (const [modelID, value] of Object.entries(entry.models as Record<string, RawModel>)) {
         const id = typeof value?.id === "string" ? value.id : modelID
-        models.push({ providerID: entry.id, id, name: modelName(id, value?.name) })
+        const variants =
+          value?.variants && typeof value.variants === "object" ? Object.keys(value.variants as Record<string, unknown>) : []
+        models.push({ providerID: entry.id, id, name: modelName(id, value?.name), variants })
       }
     }
     // Un fournisseur sans modèle n'a rien à choisir : il ne peut pas être le porteur d'un envoi.
