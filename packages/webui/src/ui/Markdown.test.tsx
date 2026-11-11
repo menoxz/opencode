@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { createSignal } from "solid-js"
 import { render } from "solid-js/web"
 import { Markdown } from "./Markdown"
 
@@ -67,6 +68,83 @@ describe("Markdown — bloc de code", () => {
   test("le code conserve son indentation a l ecran", () => {
     const { root, dispose } = mount("```js\nif (x) {\n  y()\n}\n```")
     expect(root.querySelector("pre.md-pre code")?.textContent).toBe("if (x) {\n  y()\n}")
+    dispose()
+  })
+})
+
+describe("Markdown — le texte qui grandit garde ses nœuds", () => {
+  /**
+   * Le défaut du 2026-11-11, tenu par la mesure : un texte qui s'allonge ne doit **rien retirer** du
+   * DOM. Le rendu précédent passait par `<For>` (comparaison par identité) et par un `<Show keyed>`
+   * chez l'appelant : chaque rafraîchissement reconstruisait tout le sous-arbre, alors que seule la
+   * fin du texte avait changé. C'est ce que l'utilisateur voyait clignoter.
+   */
+  test("aucun nœud n'est retiré quand la fin du texte s'allonge", async () => {
+    const root = document.createElement("div")
+    document.body.appendChild(root)
+    const [text, setText] = createSignal("premier paragraphe")
+    const dispose = render(() => <Markdown text={text()} />, root)
+
+    // Le **premier** rafraîchissement part d'une valeur initiale vide, donc Solid remplace une fois le
+    // nœud de texte (`parent.textContent = value`) : c'est invisible, et ce n'est pas le défaut.
+    setText("premier paragraphe, qui continue")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const paragraph = root.querySelector("p.md-p")
+    expect(paragraph).not.toBeNull()
+
+    const removed: Node[] = []
+    const added: Node[] = []
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        removed.push(...record.removedNodes)
+        added.push(...record.addedNodes)
+      }
+    })
+    observer.observe(root, { childList: true, subtree: true, characterData: true })
+    setText("premier paragraphe, qui continue encore un peu")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    observer.disconnect()
+
+    // Le point du défaut : plus aucun **élément** n'est reconstruit à chaque flush. Solid remplace
+    // encore le nœud de texte lui-même (`parent.textContent = value` quand la valeur de départ est
+    // vide) : mêmes glyphes, même boîte, donc rien de visible — ce n'est pas le clignotement.
+    const elements = (nodes: Node[]) => nodes.filter((node) => node.nodeType === 1)
+    expect(elements(removed)).toEqual([])
+    expect(elements(added)).toEqual([])
+    expect(root.querySelector("p.md-p")).toBe(paragraph)
+    expect(root.textContent).toContain("qui continue encore un peu")
+    dispose()
+  })
+
+  test("un paragraphe à fragments garde son gras quand le texte grandit", async () => {
+    const root = document.createElement("div")
+    document.body.appendChild(root)
+    const [text, setText] = createSignal("bonjour **monde**")
+    const dispose = render(() => <Markdown text={text()} />, root)
+    setText("bonjour **monde** et encore")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const strong = root.querySelector("strong")
+    expect(strong).not.toBeNull()
+    setText("bonjour **monde** et encore bien plus")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(root.querySelector("strong")).toBe(strong)
+    expect(root.querySelector("strong")?.textContent).toBe("monde")
+    expect(root.textContent).toContain("bien plus")
+    dispose()
+  })
+
+  test("un paragraphe ajouté ne recrée pas le précédent", async () => {
+    const root = document.createElement("div")
+    document.body.appendChild(root)
+    const [text, setText] = createSignal("premier")
+    const dispose = render(() => <Markdown text={text()} />, root)
+    const paragraph = root.querySelector("p.md-p")
+
+    setText("premier\n\nsecond")
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(root.querySelectorAll("p.md-p").length).toBe(2)
+    expect(root.querySelector("p.md-p")).toBe(paragraph)
     dispose()
   })
 })

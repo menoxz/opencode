@@ -217,6 +217,69 @@ export function projectRail(
 }
 
 /**
+ * Réutilise l'objet de **tout dossier et de toute session inchangés** (partage de structure, 2026-11-11).
+ *
+ * Sans lui, `projectRail` rendait un objet neuf pour chaque ligne à **chaque** projection. `<For>`
+ * compare par identité : le moindre recompute — le sondage `/session/status` toutes les 4 s suffit —
+ * recréait tous les blocs du rail. Mesuré dans la page réelle : **28 nœuds retirés puis réinsérés toutes
+ * les 4 s** dans `.rail-body`, ce qui faisait clignoter la liste alors que rien n'avait changé.
+ *
+ * La comparaison est champ par champ (les objets sortent d'une projection pure, donc comparables
+ * valeur par valeur) et le tableau d'entrée **lui-même** est rendu identique quand rien n'a bougé, pour
+ * que le mémo qui l'entoure ne propage pas un réveil inutile.
+ */
+export function reuseProjects(previous: readonly RailProject[], next: RailProject[]): RailProject[] {
+  if (previous.length === 0) return next
+  const known = new Map(previous.map((project) => [project.id, project]))
+  let changed = next.length !== previous.length
+  const out = next.map((project, index) => {
+    const before = known.get(project.id)
+    if (!before) {
+      changed = true
+      return project
+    }
+    const sessions = reuseSessions(before.sessions, project.sessions)
+    if (before.name === project.name && before.path === project.path && sessions === before.sessions) {
+      if (previous[index] !== before) changed = true
+      return before
+    }
+    changed = true
+    return { ...project, sessions }
+  })
+  return changed ? out : (previous as RailProject[])
+}
+
+/** Les entrées de session, même règle que `reuseProjects` : l'objet inchangé est gardé. */
+function reuseSessions(previous: readonly RailSession[], next: RailSession[]): RailSession[] {
+  if (previous.length === 0) return next
+  const known = new Map(previous.map((session) => [session.id, session]))
+  let changed = next.length !== previous.length
+  const out = next.map((session, index) => {
+    const before = known.get(session.id)
+    if (before && before.title === session.title && before.updatedAt === session.updatedAt && before.busy === session.busy) {
+      if (previous[index] !== before) changed = true
+      return before
+    }
+    changed = true
+    return session
+  })
+  return changed ? out : (previous as RailSession[])
+}
+
+/**
+ * Deux ensembles d'identifiants portent-ils la même information ?
+ *
+ * Sert d'égalité à un mémo : `/session/status` rend un `Set` neuf à chaque sondage, donc l'identité
+ * changeait toutes les 4 s sans qu'aucun identifiant ait bougé, et tout ce qui en dépendait se recalculait.
+ */
+export function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  for (const id of a) if (!b.has(id)) return false
+  return true
+}
+
+/**
  * Le dossier d'un projet : son `worktree`, sinon le dossier d'une de ses sessions, sinon `""`.
  *
  * Le `worktree` racine (`/`) ne compte pas : c'est le projet « global » du serveur, il ne désigne

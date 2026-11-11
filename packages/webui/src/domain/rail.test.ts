@@ -5,6 +5,8 @@ import {
   projectName,
   projectPath,
   projectRail,
+  reuseProjects,
+  sameIds,
   sessionTime,
 } from "./rail"
 import type { ApiProject, ApiSession } from "../transport/rail"
@@ -207,5 +209,80 @@ describe("projectRail", () => {
   test("le budget de projets est respecté", () => {
     const many = Array.from({ length: MAX_PROJECTS + 3 }, (_, index) => session(`s${index}`, `p${index}`, index))
     expect(projectRail(many, []).length).toBe(MAX_PROJECTS)
+  })
+})
+
+/**
+ * Le partage de structure (correctif du 2026-11-11).
+ *
+ * Deux projections successives qui portent la **même** information doivent rendre les mêmes objets :
+ * `<For>` compare par identité, donc sans ça n'importe quel recompute recréait tous les blocs du rail.
+ * C'est exactement ce qui clignotait : le sondage `/session/status` (toutes les 4 s) suffisait à
+ * refaire la projection alors qu'aucune ligne n'avait changé — mesuré dans la page réelle à 28 nœuds
+ * retirés puis réinsérés dans `.rail-body` à chaque sondage.
+ */
+describe("reuseProjects", () => {
+  const projects = [project("p1", "C:/jeanluc/opencode-fork")]
+
+  test("deux projections identiques rendent le tableau et les objets reçus", () => {
+    const first = projectRail([session("s1", "p1", 10), session("s2", "p1", 20)], projects, new Set(["s2"]))
+    const second = projectRail([session("s1", "p1", 10), session("s2", "p1", 20)], projects, new Set(["s2"]))
+    const out = reuseProjects(first, second)
+    expect(out).toBe(first)
+    expect(out[0]).toBe(first[0])
+    expect(out[0].sessions[0]).toBe(first[0].sessions[0])
+  })
+
+  test("un statut qui change ne recrée que la session concernée", () => {
+    const first = projectRail(
+      [session("s1", "p1", 10), session("s2", "p1", 20), session("s3", "p1", 30)],
+      projects,
+      new Set(["s3"]),
+    )
+    const second = projectRail(
+      [session("s1", "p1", 10), session("s2", "p1", 20), session("s3", "p1", 30)],
+      projects,
+      new Set(["s3", "s1"]),
+    )
+    const out = reuseProjects(first, second)
+    expect(out).not.toBe(first)
+    // Ordre : s3 (30), s2 (20), s1 (10). Seule s1 change de statut ; s3 et s2 gardent leur objet.
+    expect(out[0].sessions[2].busy).toBe(true)
+    expect(out[0].sessions[0]).toBe(first[0].sessions[0])
+    expect(out[0].sessions[1]).toBe(first[0].sessions[1])
+  })
+
+  test("un titre renommé ne touche pas les autres lignes", () => {
+    const first = projectRail([session("s1", "p1", 10), session("s2", "p1", 20)], projects)
+    const second = projectRail([session("s1", "p1", 10, { title: "neuf" }), session("s2", "p1", 20)], projects)
+    const out = reuseProjects(first, second)
+    expect(out[0].sessions[1].title).toBe("neuf")
+    expect(out[0].sessions[0]).toBe(first[0].sessions[0])
+  })
+
+  test("un dossier ajouté ne recrée pas les dossiers déjà présents", () => {
+    const first = projectRail([session("s1", "p1", 10)], projects)
+    const second = projectRail([session("s1", "p1", 10), session("s2", "p2", 20)], projects)
+    const out = reuseProjects(first, second)
+    expect(out.length).toBe(2)
+    expect(out[0]).toBe(first[0])
+  })
+})
+
+/**
+ * L'égalité d'ensembles qui rend le sondage muet : sans elle, `/session/status` rendant un `Set` neuf à
+ * chaque appel, le mémo du statut changeait de valeur toutes les 4 s sans qu'aucun identifiant ait bougé.
+ */
+describe("sameIds", () => {
+  test("deux ensembles de même contenu sont égaux", () => {
+    expect(sameIds(new Set(["a", "b"]), new Set(["b", "a"]))).toBe(true)
+  })
+
+  test("un identifiant de plus les distingue", () => {
+    expect(sameIds(new Set(["a"]), new Set(["a", "b"]))).toBe(false)
+  })
+
+  test("deux ensembles vides sont égaux", () => {
+    expect(sameIds(new Set(), new Set())).toBe(true)
   })
 })

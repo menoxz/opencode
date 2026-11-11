@@ -1,4 +1,3 @@
-import { Show } from "solid-js"
 import { Markdown } from "../../../ui/Markdown"
 import { createStreamingText } from "../streaming-text"
 
@@ -19,8 +18,10 @@ import { createStreamingText } from "../streaming-text"
  * **cadence** est bornée (`createStreamingText`, 80 ms) pour ne pas re-parser le Markdown à chaque
  * token.
  *
- * `keyed` est nécessaire : `Markdown` lit son texte une fois à sa création, donc sans cette remontée il
- * resterait figé sur la première valeur.
+ * Le texte est passé **en propriété** à `ui/Markdown`, sans `<Show keyed>` : un `keyed` comparait les
+ * textes par valeur et remontait le composant à chaque flush, donc le sous-arbre Markdown entier était
+ * détruit puis reconstruit toutes les 80 ms — le clignotement signalé le 2026-11-11. `Markdown`
+ * réconcilie désormais par position (voir son en-tête), donc seule la fin du texte est réécrite.
  *
  * `data-role` porte la variante au lieu de la seule classe : la feuille peut cibler
  * `.turn-text[data-role]` sans dépendre de l'ordre des classes, et un test peut lire le rôle sans CSS.
@@ -33,9 +34,7 @@ export function TurnText(props: { text: string; role: "user" | "assistant"; stre
 
   return (
     <div class="turn-text" data-role={props.role}>
-      <Show when={text()} keyed>
-        {(value) => <Markdown text={value} />}
-      </Show>
+      <Markdown text={text()} />
     </div>
   )
 }

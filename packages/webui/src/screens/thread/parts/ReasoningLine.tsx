@@ -69,9 +69,7 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
       </summary>
       <Show when={open()}>
         <div class="turn-reasoning-body">
-          <Show when={body()} keyed>
-            {(value) => <Markdown text={value} />}
-          </Show>
+          <Markdown text={body()} />
         </div>
       </Show>
     </details>

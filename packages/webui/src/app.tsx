@@ -4,7 +4,7 @@ import { AppOverlays } from "./shell/AppOverlays"
 import { AppRail } from "./shell/AppRail"
 import { Home } from "./screens/home/Home"
 import { Thread } from "./screens/thread/Thread"
-import { projectRail } from "./domain/rail"
+import { projectRail, reuseProjects, sameIds, type RailProject } from "./domain/rail"
 import { formatRoute, parseRoute, type Route } from "./domain/route"
 import { patchRailState, readRailState } from "./screens/rail/persist"
 import { archiveRows, archiveTotals } from "./domain/archived"
@@ -38,6 +38,9 @@ import { createRailActions } from "./screens/rail/actions"
  * restaure, et peut purger leurs sessions ; la purge elle-même est dans `shell/archive.ts`, parce
  * qu'elle appelle le transport et qu'un écran n'appelle pas le transport.
  */
+/** L'ensemble vide partagé : en créer un neuf à chaque lecture rendrait toute égalité fausse. */
+const EMPTY_IDS: ReadonlySet<string> = new Set<string>()
+
 export default function App() {
   let inflight: AbortController | undefined
 
@@ -160,7 +163,16 @@ export default function App() {
    * affiche ses sessions sans indicateur d'activité — il ne tombe pas en erreur pour un statut
    * manquant. Un ensemble vide est donc un cas normal.
    */
-  const [busy, { refetch: refetchBusy }] = createResource(() => fetchBusySessionIds().catch(() => new Set<string>()))
+  const [busy, { refetch: refetchBusy }] = createResource(() => fetchBusySessionIds().catch(() => EMPTY_IDS))
+
+  /**
+   * Le même ensemble d'identifiants qu'au sondage précédent **garde son identité**.
+   *
+   * `/session/status` rend un `Set` neuf à chaque appel : sans cette égalité, le mémo qui suivait
+   * changeait de valeur toutes les 4 s alors qu'aucune session n'avait bougé, et toute la projection du
+   * rail se refaisait pour rien (mesuré : 28 nœuds recréés dans `.rail-body` à chaque sondage).
+   */
+  const busyIds = createMemo(() => busy() ?? EMPTY_IDS, undefined, { equals: sameIds })
 
   /**
    * Le rail **ne peut pas** apprendre l'activité depuis `/session/status` : mesuré le 2026-11-11, la
@@ -169,11 +181,11 @@ export default function App() {
    */
   const [sendingId, setSendingId] = createSignal<string>()
   const busyWithSend = createMemo(() => {
-    const set = new Set(busy() ?? [])
+    const set = new Set(busyIds())
     const sending = sendingId()
     if (sending) set.add(sending)
     return set
-  })
+  }, undefined, { equals: sameIds })
 
   /**
    * `/session/status` était lu **une fois**, au montage : une session démarrée ensuite ne pouvait donc
@@ -302,15 +314,27 @@ export default function App() {
    * page réelle le 2026-11-04). `scope` ne sert désormais qu'à **où la prochaine session démarre** —
    * la navigation et le démarrage sont deux choses différentes, et les confondre coûtait la liste.
    */
-  const groups = createMemo(() =>
-    projectRail(sessions(), payload()?.projects ?? [], busyWithSend(), addedFolders()),
+  let previousGroups: RailProject[] = []
+  const groups = createMemo(
+    () =>
+      (previousGroups = reuseProjects(
+        previousGroups,
+        projectRail(sessions(), payload()?.projects ?? [], busyWithSend(), addedFolders()),
+      )),
   )
 
   /**
    * La projection **non filtrée** par la portée. L'écran d'archive ne doit pas se vider parce que le
    * rail est restreint à un autre dossier : on y range des dossiers, pas des vues.
    */
-  const allGroups = createMemo(() => projectRail(sessions(), payload()?.projects ?? [], busy() ?? new Set(), addedFolders()))
+  let previousAllGroups: RailProject[] = []
+  const allGroups = createMemo(
+    () =>
+      (previousAllGroups = reuseProjects(
+        previousAllGroups,
+        projectRail(sessions(), payload()?.projects ?? [], busyIds(), addedFolders()),
+      )),
+  )
   const shelved = createMemo(() => archiveRows(archived(), allGroups()))
 
   /**
