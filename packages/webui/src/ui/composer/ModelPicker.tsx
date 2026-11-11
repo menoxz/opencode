@@ -62,10 +62,12 @@ export function ModelPicker(props: {
       const provider = props.listing?.providers.find((entry) => entry.id === current.providerID)
       const model = provider?.models.find((entry) => entry.id === current.modelID)
       if (model) return `${provider?.name ?? current.providerID} · ${model.name}`
-      return current.modelID
+      return `${current.providerID} · ${current.modelID}`
     }
-    if (props.loading) return "Loading models…"
-    return "Server default"
+    // Jamais « Server default » (demande du 2026-11-11) : la pastille ne nomme que des modèles réels.
+    // `choice.ts` garantit qu'il y en a un dès que la liste est chargée ; ce texte ne couvre donc que
+    // le chargement, et il le dit au lieu de laisser croire à un réglage.
+    return "Loading models…"
   }
 
   const choose = (providerID: string, modelID: string) => {

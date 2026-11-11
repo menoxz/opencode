@@ -58,9 +58,9 @@ export function Composer(props: {
   const [agent, setAgent] = createSignal<string>()
   // Modèle et variante : la décision et ses remises à zéro vivent dans `choice.ts` (plafond de 250 lignes).
   const choice = createModelChoice({
-    agents: props.agents,
-    providers: props.providers,
-    defaultModel: props.defaultModel,
+    agents: () => props.agents,
+    providers: () => props.providers,
+    defaultModel: () => props.defaultModel,
     agent,
   })
   const model = choice.model

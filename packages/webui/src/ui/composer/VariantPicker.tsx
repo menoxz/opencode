@@ -1,4 +1,4 @@
-import { For, Show, createMemo } from "solid-js"
+import { For, Show } from "solid-js"
 import { Icon } from "../icons"
 import { usePopover } from "../popover"
 import { DEFAULT_VARIANT, variantLabel } from "./variants"
@@ -25,7 +25,6 @@ export function VariantPicker(props: {
   onVariant: (variant: string) => void
 }) {
   const { open, setOpen, ref: popoverRef } = usePopover()
-  const usable = createMemo(() => props.options.length > 1)
 
   const choose = (variant: string) => {
     props.onVariant(variant)
@@ -39,15 +38,14 @@ export function VariantPicker(props: {
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open() ? "true" : "false"}
-        aria-label={usable() ? "Reasoning effort" : "No reasoning variants for this model"}
-        disabled={!usable()}
+        aria-label="Reasoning effort"
         onClick={() => setOpen((current) => !current)}
       >
         <span class="start-chip-label">{variantLabel(props.value)}</span>
         <Icon name="caret" />
       </button>
 
-      <Show when={open() && usable()}>
+      <Show when={open()}>
         <div class="start-menu start-menu-variant" role="dialog" aria-label="Choose a reasoning variant">
           <div class="start-list" role="listbox" aria-label="Reasoning variants">
             <For each={props.options}>
@@ -66,6 +64,12 @@ export function VariantPicker(props: {
                 </button>
               )}
             </For>
+            {/* Un modèle sans variante garde le sélecteur **actif** (demande du 2026-11-11 : « le choix du
+                mode de raisonnement ne doit pas être grisé ») et le dit ici, plutôt que de laisser
+                deviner pourquoi la liste est vide. */}
+            <Show when={props.options.length <= 1}>
+              <p class="start-empty">This model declares no reasoning variants.</p>
+            </Show>
           </div>
         </div>
       </Show>

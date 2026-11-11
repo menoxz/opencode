@@ -10,7 +10,7 @@ import { patchRailState, readRailState } from "./screens/rail/persist"
 import { archiveRows, archiveTotals } from "./domain/archived"
 import { destroySessions } from "./shell/archive"
 import { fetchRail } from "./transport/rail"
-import { fetchBusySessionIds, createSession, sendPrompt } from "./transport/session"
+import { fetchBusySessionIds, createSession, listStreamMessages, sendPrompt } from "./transport/session"
 import { listAgents } from "./transport/agents"
 import { listCommands } from "./transport/commands"
 import { readDefaultModel } from "./transport/config"
@@ -101,6 +101,42 @@ export default function App() {
     setPendingStart(undefined)
     return (target.directory ?? "") === (directory ?? "") ? target : undefined
   }
+
+  /**
+   * Une session **vide** n'est pas un fil : c'est l'accueil, avec son dossier déjà rempli.
+   *
+   * Demande du 2026-11-11 : ouvrir une session neuve tombait sur un fil sans un message, où il fallait
+   * deviner quoi faire — alors que l'accueil porte le dossier, l'agent, le modèle, la variante et les
+   * fichiers. Tant qu'aucun message n'existe, on y renvoie ; la session reste la cible du premier envoi
+   * (`pendingStart`), sinon envoyer depuis cet accueil en créerait une seconde et laisserait la
+   * première vide.
+   *
+   * La lecture se fait ici, une fois par session ouverte : le fil lit les mêmes messages pour son
+   * rendu, mais le choix accueil/fil appartient à la coque, pas à l'écran qui les affiche.
+   */
+  const [blankId, setBlankId] = createSignal<string>()
+  createEffect(() => {
+    const id = activeSessionId()
+    setBlankId(undefined)
+    if (!id) return
+    let alive = true
+    void listStreamMessages(id)
+      .then((list) => {
+        if (!alive || list.length > 0) return
+        setBlankId(id)
+        const directory = sessions().find((session) => session.id === id)?.directory
+        // La portée **est** le dossier de la session : la pastille du compositeur doit l'afficher, et
+        // `takePendingStart` compare ce dossier à celui du départ pour retrouver la bonne cible.
+        if (directory) setScope(directory)
+        setPendingStart({ id, directory })
+      })
+      .catch(() => {
+        // Lecture impossible : on reste sur le fil, qui sait déjà afficher son erreur de chargement.
+      })
+    onCleanup(() => {
+      alive = false
+    })
+  })
 
   /**
    * Retire **la seule ligne** d'une session supprimée, sans relire la liste.
@@ -476,8 +512,10 @@ export default function App() {
         />
       }
     >
+      {/* Une session **vide** affiche l'accueil, pas un fil sans message (demande du 2026-11-11) :
+          `blankId` porte l'identifiant constaté vide, et il est remis à zéro dès qu'un départ le remplit. */}
       <Show
-        when={activeSessionId()}
+        when={activeSessionId() && blankId() !== activeSessionId()}
         fallback={
           <Home
             agents={agents() ?? []}
@@ -517,6 +555,8 @@ export default function App() {
                */
               const pending = takePendingStart(directory)
               const session = pending ?? (await createSession({ directory }))
+              // La session cesse d'être vide dès ce départ : l'accueil doit laisser place au fil.
+              setBlankId((current) => (current === session.id ? undefined : current))
               /**
                * Le fil s'ouvre **avant** l'envoi, et l'envoi n'est pas attendu (correctif du 2026-11-10).
                *
