@@ -64,10 +64,18 @@ export function turnWindow(
   scrollTop: number,
   viewport: number,
   overscan = OVERSCAN,
+  /**
+   * La hauteur à supposer pour un tour non mesuré. **Figée par l'appelant**, et c'est le cœur du
+   * correctif du 2026-11-11 : `estimateHeight` rend une *moyenne mobile*, donc chaque mesure acquise
+   * pendant un stream changeait la hauteur de tous les tours jamais rendus, donc `tops`, donc
+   * l'espaceur du dessus — et le contenu se décalait de plusieurs centaines de pixels alors que
+   * `scrollTop` n'avait pas bougé. À l'écran : le fil « remontait » sur des sorties d'outils plus
+   * anciennes à chaque nouvelle ligne écrite pendant une exécution.
+   */
+  fallback = estimateHeight(heights),
 ): TurnWindow {
   if (ids.length === 0) return { start: 0, end: 0, before: 0, after: 0 }
 
-  const fallback = estimateHeight(heights)
   const height = (index: number): number => heights.get(ids[index]) ?? fallback
 
   // Les positions cumulées : une passe, et `total` sert aux deux espaceurs.
@@ -97,4 +105,49 @@ export function turnWindow(
   const before = tops[start]
   const after = end < ids.length ? Math.max(0, total - tops[end]) : 0
   return { start, end, before, after }
+}
+
+/**
+ * Tolérance sous laquelle un écart de défilement n'est pas un geste de l'utilisateur.
+ *
+ * Un tour de molette, un trackpad ou un `scrollTo` du navigateur produisent des écarts de quelques
+ * pixels ; un geste volontaire pour relire en remonte de dizaines. 40 px sépare les deux, et c'est la
+ * valeur déjà retenue sur la page réelle.
+ */
+export const STICKY_TOLERANCE = 40
+
+/**
+ * Le fil doit-il rester collé au bas ?
+ *
+ * Défaut corrigé le 2026-11-11 : l'appelant enregistrait `scrollHeight` (une **hauteur**) dans
+ * `anchoredAt`, puis le comparait à `scrollTop` (un **défilement**). Comme
+ * `scrollTop ≤ scrollHeight − clientHeight`, la condition « l'utilisateur est remonté » était vraie à
+ * chaque événement de défilement — le suivi du bas se relâchait donc au premier `scrollTop` posé par
+ * le programme, et le fil ne suivait plus l'exécution.
+ *
+ * La règle est ici, pure, pour être éprouvée sans navigateur.
+ */
+export function nextSticky(current: boolean, scrollTop: number, anchoredAt: number, atBottom: boolean): boolean {
+  // Être au bas est **prioritaire** : si l'ancre est périmée (une hauteur a grandi sous le doigt), la
+  // comparer d'abord relâcherait le suivi alors qu'on est justement au bas — c'est le défaut du
+  // 2026-11-11, où le fil cessait de suivre l'exécution.
+  if (atBottom) return true
+  if (scrollTop < anchoredAt - STICKY_TOLERANCE) return false
+  return current
+}
+
+/**
+ * Le décalage à appliquer au défilement quand la hauteur réservée **au-dessus** de la vue change.
+ *
+ * Deux origines possibles, et une seule se corrige :
+ *  - l'utilisateur a défilé → la fenêtre glisse, `before` et `scrollTop` bougent ensemble : compenser
+ *    doublerait le mouvement (c'est pourquoi la compensation avait été retirée) ;
+ *  - une **mesure** est arrivée et a changé la hauteur réservée → `scrollTop` n'a pas bougé, et sans
+ *    correction la ligne qu'on lisait quitte l'écran.
+ *
+ * `moved` porte cette distinction : `true` quand le défilement a bougé depuis le calcul précédent.
+ */
+export function scrollCompensation(previousBefore: number, nextBefore: number, moved: boolean): number {
+  if (moved) return 0
+  return nextBefore - previousBefore
 }

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { nearBottomAt } from "../runtime"
-import { OVERSCAN, turnWindow } from "../window"
+import { OVERSCAN, FALLBACK_HEIGHT, estimateHeight, nextSticky, scrollCompensation, turnWindow } from "../window"
 import { TurnList } from "./TurnList"
 
 /**
@@ -36,6 +36,23 @@ export function TurnWindow(props: {
   const heights = new Map<string, number>()
 
   /**
+   * La hauteur supposée d'un tour jamais rendu, **figée à la première mesure**.
+   *
+   * Elle était recalculée à chaque mesure : la moyenne bougeait donc à chaque nouvelle ligne écrite
+   * pendant une exécution, ce qui changeait la hauteur réservée au-dessus de la vue, donc le contenu
+   * sous les yeux — le fil « remontait » sur des sorties d'outils plus anciennes (2026-11-11). Une
+   * estimation un peu fausse ne coûte qu'une barre de défilement approximative ; une estimation qui
+   * bouge coûte la position de lecture.
+   */
+  let frozen: number | undefined
+  const fallback = (): number => {
+    if (frozen !== undefined) return frozen
+    if (heights.size === 0) return FALLBACK_HEIGHT
+    frozen = estimateHeight(heights)
+    return frozen
+  }
+
+  /**
    * Collé au bas du fil.
    *
    * La fenêtre rend une tranche : au montage, la hauteur réelle du contenu n'existe pas encore, donc le
@@ -55,6 +72,10 @@ export function TurnWindow(props: {
    * geste.
    */
   let anchoredAt = 0
+  /** Dernier défilement observé : distingue un geste de l'utilisateur d'une mesure qui arrive. */
+  let lastTop = 0
+  /** Dernière hauteur réservée au-dessus de la vue, pour ne compenser que ce qui a réellement changé. */
+  let appliedBefore = 0
 
   createEffect(
     on(
@@ -64,8 +85,10 @@ export function TurnWindow(props: {
         const read = () => {
           setScrollTop(body.scrollTop)
           setViewport(body.clientHeight)
-          if (body.scrollTop < anchoredAt - 40) sticky = false
-          else if (nearBottomAt(body)) sticky = true
+          lastTop = body.scrollTop
+          // Décision **pure** (`window.ts`) : elle comparait une hauteur de contenu à un défilement,
+          // donc elle relâchait le suivi au premier scroll programmé (défaut du 2026-11-11).
+          sticky = nextSticky(sticky, body.scrollTop, anchoredAt, nearBottomAt(body))
         }
         read()
         body.addEventListener("scroll", read, { passive: true })
@@ -84,7 +107,7 @@ export function TurnWindow(props: {
   const window = createMemo(() => {
     revision()
     // 800 px avant la première mesure : une fenêtre généreuse au montage évite de rendre puis défaire.
-    return turnWindow(ids(), heights, scrollTop(), viewport() || 800, OVERSCAN)
+    return turnWindow(ids(), heights, scrollTop(), viewport() || 800, OVERSCAN, fallback())
   })
 
   const shown = createMemo(() => props.turns.slice(window().start, window().end))
@@ -129,8 +152,36 @@ export function TurnWindow(props: {
     if (!body || !sticky) return
     requestAnimationFrame(() => {
       if (!sticky) return
-      anchoredAt = body.scrollHeight
       body.scrollTop = body.scrollHeight
+      // On retient le défilement **réellement atteint**, pas la hauteur du contenu : les deux n'ont pas
+      // la même unité, et les confondre relâchait le collage à chaque événement (défaut du 2026-11-11).
+      anchoredAt = body.scrollTop
+      lastTop = body.scrollTop
+    })
+  })
+
+  /**
+   * Une mesure qui change la hauteur réservée **au-dessus** de la vue décale ce qu'on lit.
+   *
+   * C'est le geste qui manquait : sans lui, l'arrivée d'une mesure pendant une exécution faisait
+   * sauter le fil de plusieurs centaines de pixels — à l'écran, « la session remonte sur des sorties
+   * d'outils plus anciennes à chaque nouvelle ligne » (2026-11-11). La compensation ne s'applique que
+   * si le défilement n'a pas bougé : quand c'est l'utilisateur qui a défilé, `before` et `scrollTop`
+   * ont bougé ensemble et compenser doublerait le mouvement.
+   */
+  createEffect(() => {
+    const next = window().before
+    const previous = appliedBefore
+    appliedBefore = next
+    const body = props.body()
+    if (!body || previous === 0) return
+    const moved = Math.abs(body.scrollTop - lastTop) >= 1
+    const delta = scrollCompensation(previous, next, moved)
+    if (delta === 0) return
+    requestAnimationFrame(() => {
+      body.scrollTop = body.scrollTop + delta
+      anchoredAt = body.scrollTop
+      lastTop = body.scrollTop
     })
   })
 

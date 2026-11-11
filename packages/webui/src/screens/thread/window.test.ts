@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, turnWindow } from "./window"
+import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, nextSticky, scrollCompensation, turnWindow } from "./window"
 
 /**
  * La fenêtre de rendu (demande du 2026-11-08 : « applique cette amélioration »).
@@ -104,5 +104,52 @@ describe("turnWindow", () => {
 
   test("l'estimation suit la moyenne des hauteurs réelles", () => {
     expect(estimateHeight(new Map([["a", 100], ["b", 300]]))).toBe(200)
+  })
+})
+
+/**
+ * Défaut relevé le 2026-11-11 pendant une exécution : « à chaque nouvelle ligne écrite dans le fil, la
+ * session remonte sur des sorties d'outils plus anciennes ». Deux causes, deux fonctions pures.
+ */
+describe("nextSticky", () => {
+  test("reste collé quand le défilement posé est celui du bas", () => {
+    expect(nextSticky(true, 5000, 5000, true)).toBe(true)
+  })
+
+  test("le défaut d'origine : une hauteur de contenu comparée à un défilement relâchait le collage", () => {
+    // `anchoredAt` valait `scrollHeight` (9 000) et `scrollTop` valait 8 200 : la condition « remonté »
+    // était vraie alors qu'on était en bas. La règle corrigée ne relâche pas.
+    expect(nextSticky(true, 8200, 9000, true)).toBe(true)
+  })
+
+  test("relâche après une remontée franche", () => {
+    expect(nextSticky(true, 4900, 5000, false)).toBe(false)
+  })
+
+  test("garde l'état courant pour un écart de quelques pixels", () => {
+    expect(nextSticky(true, 4975, 5000, false)).toBe(true)
+    expect(nextSticky(false, 4975, 5000, false)).toBe(false)
+  })
+})
+
+describe("scrollCompensation", () => {
+  test("ne compense pas un défilement de l'utilisateur", () => {
+    expect(scrollCompensation(1000, 1400, true)).toBe(0)
+  })
+
+  test("compense la seule variation due à une mesure", () => {
+    expect(scrollCompensation(1000, 1420, false)).toBe(420)
+    expect(scrollCompensation(1420, 1000, false)).toBe(-420)
+  })
+})
+
+describe("turnWindow — espaceur stable quand une mesure arrive", () => {
+  test("une hauteur mesurée sous la fenêtre ne change pas l'espaceur du dessus", () => {
+    const list = ids(40)
+    const measured = new Map(list.slice(0, 20).map((id) => [id, 100]))
+    const first = turnWindow(list, measured, 2400, 800, OVERSCAN, 100)
+    const after = new Map(measured).set("turn-35", 900)
+    const second = turnWindow(list, after, 2400, 800, OVERSCAN, 100)
+    expect(second.before).toBe(first.before)
   })
 })
