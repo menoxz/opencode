@@ -153,7 +153,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   // rendu, et le fichier dépassait le plafond de 250 lignes avec eux.
   const answers = threadAnswers(props.sessionId, (cause: unknown) => setFailure(message(cause)))
 
-  const busy = () => state().status !== "idle" || turns().some((turn) => turn.streaming)
+  const busy = () => state().status !== "idle" // statut seul : une déduction des parties restait collée (2026-11-11)
 
   return (
     <div class="thread" classList={{ "is-agents-open": subagents.open() }} style={threadWidth.style()}>
