@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { applyEvent, type ChatState } from "./stream"
+import { applyEvent, withHistory, type ChatState } from "./stream"
 
 /**
  * Les **deltas** du flux, et le défaut qui a coûté une session de diagnostic (2026-11-08).
@@ -47,5 +47,39 @@ describe("applyEvent — deltas", () => {
     const start = state([{ kind: "reasoning", id: "prt_1", text: "a" }])
     const next = applyEvent(start, delta("prt_9", "b"))
     expect(next.messages.msg_1.parts[0]).toMatchObject({ text: "a" })
+  })
+})
+
+/**
+ * Défaut signalé le 2026-11-11 : « le modèle affiché n'est pas celui de la session ». `putMessage`
+ * reconstruisait le message avec cinq champs et jetait `agent`/`model`, que seul l'historique porte —
+ * le compositeur retombait donc sur les valeurs par défaut du serveur. Ce test tient le maillon.
+ */
+describe("putMessage — métadonnées de session", () => {
+  test("agent et modèle survivent à l'hydratation", () => {
+    const empty = {
+      sessionId: "ses_1",
+      connected: true,
+      status: "idle",
+      order: [],
+      messages: {},
+      permissions: [],
+      questions: [],
+    } as unknown as ChatState
+
+    const next = withHistory(empty, [
+      {
+        id: "msg_1",
+        role: "user",
+        parts: [],
+        agent: "build",
+        model: { providerID: "opencode-go", modelID: "deepseek-v4.1-flash", variant: "high" },
+      },
+    ])
+
+    expect(next.messages.msg_1).toMatchObject({
+      agent: "build",
+      model: { providerID: "opencode-go", modelID: "deepseek-v4.1-flash", variant: "high" },
+    })
   })
 })

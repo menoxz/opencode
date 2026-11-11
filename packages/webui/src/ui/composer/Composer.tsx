@@ -5,7 +5,7 @@ import type { ModelChoice } from "../../transport/config"
 import type { Attachment } from "../../domain/attachments"
 import { readAttachments, mergeAttachments } from "./files"
 import { newer, older } from "./history"
-import { createComposerState } from "./state"
+import { createComposerState, type SessionSeed } from "./state"
 import { applyMention, filterMentions, mentionState } from "../../domain/mention"
 import { commandGroups, commandMatches, type CommandView } from "../../transport/commands"
 import { welcomeCopy } from "./copy"
@@ -38,6 +38,7 @@ export function Composer(props: {
    * signalé le 2026-11-11).
    */
   sessionId?: string
+  sessionSeed?: SessionSeed
   agents: AgentSummary[]
   providers?: ProviderListing
   providersLoading?: boolean
@@ -62,15 +63,15 @@ export function Composer(props: {
   const copy = welcomeCopy()
   // Toute la saisie — texte, pièces jointes, agent, modèle, variante — vit dans `state.ts`, pour que
   // changer de session la remette à zéro d'un seul appel (voir `reset` plus bas).
-  const { text, setText, attached, setAttached, rejected, setRejected, cursor, setCursor, dismissedAt, setDismissedAt, agent, setAgent, choice, model, files, reset, recall, setRecall } =
+  const { text, setText, attached, setAttached, rejected, setRejected, cursor, setCursor, dismissedAt, setDismissedAt, agent, setAgent, choice, model, files, applySession, recall, setRecall } =
     createComposerState({
       agents: () => props.agents,
       providers: () => props.providers,
       defaultModel: () => props.defaultModel,
     })
 
-  /** Une autre session n'a ni le même agent ni le même modèle : rien de la précédente ne survit. */
-  createEffect(on(() => props.sessionId, reset, { defer: true }))
+  /** Changer de session vide la saisie puis **reprend** ce que la session a réellement employé. */
+  createEffect(on(() => [props.sessionId, props.sessionSeed] as const, () => applySession(props.sessionSeed), { defer: true }))
   const suggestClosed = () => dismissedAt() === cursor()
 
   onMount(() => {

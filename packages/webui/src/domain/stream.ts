@@ -98,6 +98,15 @@ export type StreamMessage = {
    */
   /** L'échec du tour, s'il y en a un : la projection en fait une ligne visible dans le fil. */
   error?: StreamError
+  /**
+   * L'agent et le modèle **réellement employés** pour ce message (`info.agent`, `info.model`).
+   *
+   * C'est ce qu'un compositeur de session doit afficher : sans ces deux champs, il ne pouvait montrer
+   * que les valeurs par défaut du serveur, donc annoncer un modèle que la session n'a jamais employé
+   * (constaté le 2026-11-11).
+   */
+  agent?: string
+  model?: { providerID: string; modelID: string; variant?: string }
   compaction?: boolean
   parts: ThreadPart[]
 }
@@ -508,6 +517,16 @@ function putMessage(state: ChatState, message: StreamMessage): ChatState {
          * de l'écran au moment où elle devient utile.
          */
         error: message.error ?? existing?.error,
+        /**
+         * L'agent et le modèle employés sont **collants** comme l'erreur, et pour la même raison : seul
+         * l'historique les porte (`info.agent`, `info.model`), le flux ne les envoie pas. Ce message
+         * reconstruisait l'objet avec cinq champs seulement, donc tout ce que la projection apportait
+         * mourait ici — le compositeur retombait sur les valeurs par défaut du serveur (constaté le
+         * 2026-11-11 : session en `opencode-go/deepseek-v4.1-flash` + `high`, pastille
+         * « Command Code GOAT · DeepSeek V4.1 Flash »).
+         */
+        agent: message.agent ?? existing?.agent,
+        model: message.model ?? existing?.model,
       },
     },
   }
@@ -634,8 +653,27 @@ export function applyEvent(state: ChatState, event: StreamEvent): ChatState {
  */
 export function withHistory(state: ChatState, history: StreamMessage[]): ChatState {
   let next = state
-  const missing = history.filter((message) => !state.messages[message.id])
-  for (const message of missing) next = putMessage(next, message)
+  for (const message of history) {
+    const known = next.messages[message.id]
+    if (!known) {
+      next = putMessage(next, message)
+      continue
+    }
+    /**
+     * Le message existe déjà (le flux l'a créé avant l'hydratation) : on **complète** les métadonnées
+     * que seul l'historique porte — `agent` et `model`. Ne traiter que les messages inconnus perdait
+     * ces deux champs, donc le compositeur retombait sur les valeurs par défaut du serveur au lieu du
+     * modèle réellement employé (constaté le 2026-11-11 sur une session en `opencode-go`).
+     */
+    if (known.agent === message.agent && known.model === message.model) continue
+    next = {
+      ...next,
+      messages: {
+        ...next.messages,
+        [message.id]: { ...known, agent: message.agent ?? known.agent, model: message.model ?? known.model },
+      },
+    }
+  }
 
   const known = new Set(history.map((message) => message.id))
   const leading = history.map((message) => message.id)

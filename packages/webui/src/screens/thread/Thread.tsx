@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
+import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
 import type { ChatState } from "../../domain/stream"
 import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
 import { listFileNodes } from "../../transport/files"
@@ -6,7 +6,7 @@ import { listAgents, type AgentSummary } from "../../transport/agents"
 import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
 import { messageParts } from "../../domain/attachments"
-import { bindThreadKeys, createThreadClock, createTurns, nearBottomAt, promptTexts, scrollBodyToEnd } from "./runtime"
+import { bindThreadKeys, createThreadClock, createTurns, nearBottomAt, orderedMessages, promptTexts, scrollBodyToEnd } from "./runtime"
 import { trackSession } from "./session"
 import { chatState, hydrateChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
@@ -70,6 +70,12 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
 
   // Projection avec partage de structure : seul le tour qui bouge est recréé (voir `runtime.ts`).
   const turns = createTurns(state)
+
+  /** Ce que cette session a réellement employé au dernier message (agent, modèle, variante). */
+  const sessionSeed = createMemo(() => {
+    const last = orderedMessages(state()).filter((entry) => entry.role === "user").at(-1)
+    return last ? { agent: last.agent, model: last.model, variant: last.model?.variant } : undefined
+  })
 
   const nearBottom = () => nearBottomAt(body)
 
@@ -220,6 +226,7 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
       <Composer
         variant="chat"
         sessionId={props.sessionId}
+        sessionSeed={sessionSeed()}
         busy={busy()}
         agents={agents()}
         providers={providers()}

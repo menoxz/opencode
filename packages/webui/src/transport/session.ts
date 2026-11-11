@@ -102,6 +102,22 @@ export async function listMessages(sessionId: string, signal?: AbortSignal): Pro
  * l'historique perdrait ses états d'outil, ou les afficherait avec d'autres règles. Une seule fonction
  * de forme, deux sources — c'est la seule façon d'éviter que les deux divergent au premier changement.
  */
+/**
+ * Le couple fournisseur/modèle qu'un message a réellement employé, tel que le serveur le pose dans
+ * `info.model`. Une forme incomplète est ignorée plutôt que devinée : afficher un modèle faux vaut
+ * moins que ne rien affirmer.
+ */
+function promptModel(value: unknown): { providerID: string; modelID: string; variant?: string } | undefined {
+  if (typeof value !== "object" || value === null) return undefined
+  const model = value as Record<string, unknown>
+  if (typeof model.providerID !== "string" || typeof model.modelID !== "string") return undefined
+  return {
+    providerID: model.providerID,
+    modelID: model.modelID,
+    variant: typeof model.variant === "string" ? model.variant : undefined,
+  }
+}
+
 export async function listStreamMessages(sessionId: string, signal?: AbortSignal): Promise<StreamMessage[]> {
   const path = `/session/${encodeURIComponent(sessionId)}/message`
   const raw = await getJSON<unknown>(path, signal)
@@ -109,7 +125,17 @@ export async function listStreamMessages(sessionId: string, signal?: AbortSignal
 
   return list.flatMap((entry) => {
     if (typeof entry !== "object" || entry === null) return []
-    const message = entry as { info?: { id?: unknown; role?: unknown; time?: { created?: unknown }; error?: unknown }; parts?: unknown }
+    const message = entry as {
+      info?: {
+        id?: unknown
+        role?: unknown
+        time?: { created?: unknown }
+        error?: unknown
+        agent?: unknown
+        model?: unknown
+      }
+      parts?: unknown
+    }
     const id = typeof message.info?.id === "string" ? message.info.id : ""
     if (!id) return []
     const parts = Array.isArray(message.parts) ? message.parts : []
@@ -121,6 +147,14 @@ export async function listStreamMessages(sessionId: string, signal?: AbortSignal
         // Relevé du 2026-11-11 : un message assistant en échec arrive avec `parts: []` et
         // `info.error`. Sans cette projection, l'historique relu ne portait aucune trace de l'échec.
         error: streamError(message.info?.error),
+        /**
+         * L'agent et le modèle **réellement employés** pour ce message : le serveur les pose dans
+         * `info` à l'envoi. Sans eux, le compositeur ne pouvait afficher que les valeurs par défaut du
+         * serveur — constaté le 2026-11-11 sur une session menée en `opencode-go/deepseek-v4.1-flash`
+         * variante `high`, dont la pastille annonçait « Command Code GOAT · DeepSeek V4.1 Flash ».
+         */
+        agent: typeof message.info?.agent === "string" ? message.info.agent : undefined,
+        model: promptModel(message.info?.model),
         parts: parts.flatMap((part) => {
           const projected = toPart(part, sessionId, id)
           return projected ? [projected] : []

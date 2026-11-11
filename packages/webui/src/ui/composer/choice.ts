@@ -80,6 +80,14 @@ export function createModelChoice(props: {
       setPickedRaw(undefined)
       setVariant(DEFAULT_VARIANT)
     },
+    /**
+     * Aligner le choix sur une session **existante** : le modèle et sa variante viennent de son dernier
+     * message. Distinct de `setPicked`, qui remet la variante à zéro — ici on veut justement la garder.
+     */
+    setSession: (next: ModelChoice, chosen?: string) => {
+      setPickedRaw(next)
+      setVariant(chosen ?? DEFAULT_VARIANT)
+    },
     setVariant,
   }
 }

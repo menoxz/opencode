@@ -54,6 +54,23 @@ export function createComposerState(props: {
     choice.clearPicked()
   }
 
+  /**
+   * Aligner la saisie sur ce que la session a **réellement** employé.
+   *
+   * `reset()` vide, puis on repose l'agent, le modèle et la variante du **dernier message** de la
+   * session. Sans cette reprise, le compositeur affichait les valeurs par défaut du serveur et pouvait
+   * annoncer un modèle que la session n'avait jamais employé — constaté le 2026-11-11 sur une session
+   * menée en `opencode-go/deepseek-v4.1-flash` variante `high`, dont la pastille disait
+   * « Command Code GOAT · DeepSeek V4.1 Flash » et `Reasoning`.
+   */
+  const applySession = (seed?: SessionSeed) => {
+    reset()
+    if (!seed) return
+    if (seed.agent) setAgent(seed.agent)
+    if (seed.model) choice.setSession(seed.model, seed.variant)
+    else if (seed.variant) choice.setVariant(seed.variant)
+  }
+
   return {
     text,
     setText,
@@ -75,5 +92,13 @@ export function createComposerState(props: {
     variant: choice.variant,
     files,
     reset,
+    applySession,
   }
+}
+
+/** Ce qu'un message de la session a réellement employé : de quoi remplir le compositeur à l'ouverture. */
+export type SessionSeed = {
+  agent?: string
+  model?: ModelChoice
+  variant?: string
 }
