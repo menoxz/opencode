@@ -95,11 +95,18 @@ describe("rendu en direct", () => {
     dispose()
   })
 
-  test("un texte en cours est rendu en deux parties : markdown fige et queue brute", () => {
-    const text = "Premier paragraphe.\n\nDeuxième en cou"
+  /**
+   * Correctif du 2026-11-11 : « le texte est tantôt rendu en markdown, tantôt non, ça produit un
+   * flicker ». La queue brute a disparu — le Markdown s'applique dès le premier caractère, et c'est le
+   * gras ci-dessous qui le prouve : avec l'ancien découpage, `**cou**` s'affichait tel quel tant que le
+   * paragraphe n'était pas terminé.
+   */
+  test("un texte en cours est rendu en markdown, sans queue brute", () => {
+    const text = "Premier paragraphe.\n\nDeuxième en **cou**"
     const { root, dispose } = mount(() => <TurnText text={text} role="assistant" streaming={true} />)
     expect(root.querySelectorAll(".md").length).toBe(1)
-    expect(root.querySelector(".turn-text-tail")?.textContent).toBe("Deuxième en cou")
+    expect(root.querySelector(".turn-text-tail")).toBeNull()
+    expect(root.querySelector("strong")?.textContent).toBe("cou")
     dispose()
   })
 

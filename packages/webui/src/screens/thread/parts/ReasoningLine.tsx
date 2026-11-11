@@ -1,11 +1,11 @@
 import { Show, createMemo, createSignal } from "solid-js"
-import { splitStable } from "../../../domain/stream-text"
 import type { ReasoningBlock } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Icon } from "../../../ui/icons"
 import { Markdown } from "../../../ui/Markdown"
 import { streamCopy } from "../model"
+import { createStreamingText } from "../streaming-text"
 
 /**
  * `ReasoningLine` — **un** appel au modèle, présenté comme un repère d'exécution.
@@ -34,11 +34,14 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
 
   const [open, setOpen] = createSignal(false)
 
-  const cut = createMemo(() =>
-    running() ? splitStable(props.block.text) : { stable: props.block.text, tail: "" },
+  /**
+   * Le raisonnement suit la **même** voie de rendu que le texte : tout en Markdown, cadence bornée.
+   * Il avait le même défaut (préfixe rendu, queue brute) et clignotait de la même façon.
+   */
+  const body = createStreamingText(
+    () => props.block.text,
+    () => props.block.streaming,
   )
-  const stable = createMemo(() => cut().stable)
-  const tail = createMemo(() => cut().tail)
 
   return (
     <details
@@ -66,11 +69,8 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
       </summary>
       <Show when={open()}>
         <div class="turn-reasoning-body">
-          <Show when={stable().length > 0}>
-            <Markdown text={stable()} />
-          </Show>
-          <Show when={tail().length > 0}>
-            <p class="turn-reasoning-tail">{tail()}</p>
+          <Show when={body()} keyed>
+            {(value) => <Markdown text={value} />}
           </Show>
         </div>
       </Show>
