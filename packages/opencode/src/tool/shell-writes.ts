@@ -1,3 +1,5 @@
+import { looksLikePath } from "@/session/workspace-debt"
+
 /**
  * Reading a shell command for what it *writes*, so the evidence gate can hold a
  * session to the files it touched through `bash` and not only through `edit`.
@@ -278,7 +280,10 @@ export function classifyCommand(command: string): ShellVerdict {
     if (!READ_ONLY.has(verb)) unknown.push(verb)
   }
 
-  const named = [...new Set(targets)].filter((target) => target && !target.startsWith("/dev/"))
+  // Only tokens that can be a path: a positional argument is often a count
+  // (`Select-Object -Last 316`) or an assignment (`key=valid`), and a fragment
+  // charged as a file is a proof nobody can write.
+  const named = [...new Set(targets)].filter((target) => looksLikePath(target) && !target.startsWith("/dev/"))
   if (named.length > 0) return { kind: "writes", targets: named }
   if (unknown.length > 0) return { kind: "unknown", reason: unknown.slice(0, 3).join(", ") }
   return { kind: "read-only" }

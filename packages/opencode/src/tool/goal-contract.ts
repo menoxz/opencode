@@ -12,7 +12,7 @@ import {
   type GoalFinding,
   type TouchedPart,
 } from "@/session/goal-evidence"
-import { modifiedSince, observeWorkspace } from "@/session/workspace-debt"
+import { attributeDebt, looksLikePath, modifiedSince, observeWorkspace } from "@/session/workspace-debt"
 import { failureReport, planChecks, testsFor } from "@/session/derived-checks"
 import { classifyCommand } from "@/tool/shell-writes"
 import {
@@ -696,24 +696,37 @@ function completeToolDefinition() {
           // calls say what the session meant to write, `git status` says what the
           // working tree actually holds. A script that writes without naming a
           // target is invisible to the first and obvious to the second.
-          const declared = [
+          // The transcript's own claim, kept whole: `attributeDebt` needs the raw entries to decide
+          // which observed files the session said it wrote, while only path-shaped values may become
+          // a file the closure must name — `316` or `key=valid` were charged as paths no proof could
+          // ever name, which is a refusal with no way out.
+          const claimed = [
             ...touchedFiles(parts),
             ...shellWrittenFiles(parts, (command) => {
               const verdict = classifyCommand(command)
               return verdict.kind === "writes" ? verdict.targets : []
             }),
           ]
+          const declared = claimed.filter(looksLikePath)
           // The server runs one instance per project directory, so its cwd is the
           // workspace whose tree the observation reads.
           const root = process.cwd()
           const since = Number((session as { time?: { created?: number } }).time?.created ?? 0)
-          const observed = modifiedSince(
-            observeWorkspace(root, (command) =>
-              new TextDecoder().decode(Bun.spawnSync(command, { cwd: root }).stdout),
-            ),
-            since,
+          // `git status` never says who wrote a file. The harness's own supervisors (and any other
+          // process in the tree) write untracked state files there, so charging them blocked a
+          // closure on files this session had never touched. A tracked edit stays debt whoever
+          // wrote it — that is the opaque-script case the observation exists for — and an untracked
+          // file is charged only where this session said it wrote.
+          const { charged, unattributed } = attributeDebt(
+            claimed,
+            modifiedSince(
+              observeWorkspace(root, (command) =>
+                new TextDecoder().decode(Bun.spawnSync(command, { cwd: root }).stdout),
+              ),
+              since,
+            ).filter((entry) => looksLikePath(entry.filepath)),
           )
-          const candidates = [...new Set([...declared, ...observed.map((entry) => entry.filepath)])]
+          const candidates = [...new Set([...declared, ...charged.map((entry) => entry.filepath)])]
           const proven = evidence.filter((entry) => proofVerdict(entry.proof).ok)
           const unaccounted = candidates.filter((file) => !proven.some((entry) => namesFile(entry.proof, file)))
 
@@ -756,6 +769,15 @@ function completeToolDefinition() {
               warnings: [
                 "Completion refused: a file this turn wrote is named by no proof.",
                 ...unaccounted.map((file) => `No proof names: ${file}`),
+                // Reported, never charged: the session is told what else moved in the tree, so a
+                // silent exclusion cannot hide a write the session did make outside its declarations.
+                ...(unattributed.length > 0
+                  ? [
+                      `Changed in the tree but not charged to this session (no tool call named them): ${unattributed
+                        .map((entry) => entry.filepath)
+                        .join(", ")}`,
+                    ]
+                  : []),
                 "Name each file you changed in a proof (its path or path:line plus what you observed), or mark the item unverified with the reason it cannot be checked.",
               ],
               goalState: previous ?? undefined,

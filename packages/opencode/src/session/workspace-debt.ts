@@ -39,6 +39,55 @@ export function modifiedSince(entries: readonly StatusEntry[], since: number): S
   })
 }
 
+/**
+ * Whether a token is a path a tool could have written.
+ *
+ * A shell command's arguments are mostly not paths: `Select-Object -Last 316` yielded `316`,
+ * `python x.py bpmn_validation_status=valid` yielded `bpmn_validation_status=valid`, and both were
+ * charged as files no proof could name — an unsatisfiable refusal. A value is a path when it is not
+ * a flag, not an assignment and not a bare count, and when it shows a separator or an extension.
+ */
+export function looksLikePath(value: string): boolean {
+  const path = value.trim()
+  if (!path || path.startsWith("-")) return false
+  // `key=value` is an argument and a bare number is a count; neither names a file.
+  if (path.includes("=") || /^\d+$/.test(path)) return false
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return false
+  if (/[/\\]/.test(path)) return true
+  return /\.[a-z0-9]{1,8}$/i.test(path)
+}
+
+/**
+ * Splits the observation into the debt this session owes and the changes it does not.
+ *
+ * `git status` says a file changed, never who changed it: a harness supervisor writing its own
+ * `state-*.json`, an editor formatting on save, a second agent in the same tree all appear there.
+ * A **tracked** file that changed is an edit to the repository and stays debt whoever wrote it —
+ * that is the case the gate exists for. An **untracked** file is charged only when the session said
+ * it wrote there (its path, or a directory it named): a new file nobody claimed is reported as
+ * unattributed instead of blocking a closure no proof could satisfy.
+ */
+export function attributeDebt(
+  declared: readonly string[],
+  observed: readonly StatusEntry[],
+): { charged: StatusEntry[]; unattributed: StatusEntry[] } {
+  // Coverage is a prefix test against a real observed path, so a fragment cannot cover anything:
+  // `316` is no prefix of `out/report.md`. A directory declared without a separator (`mkdir out`)
+  // still covers its files, which a `looksLikePath` filter here would have thrown away.
+  const flat = declared.map((path) => path.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "")).filter(Boolean)
+  const covered = (filepath: string) => {
+    const path = filepath.replace(/\\/g, "/").toLowerCase()
+    return flat.some((entry) => path === entry || path.startsWith(`${entry}/`))
+  }
+  const charged: StatusEntry[] = []
+  const unattributed: StatusEntry[] = []
+  for (const entry of observed) {
+    if (entry.code !== "??" || covered(entry.filepath)) charged.push(entry)
+    else unattributed.push(entry)
+  }
+  return { charged, unattributed }
+}
+
 /** The files git sees as modified in `root` right now. Empty when git is absent. */
 export function observeWorkspace(root: string, run: (command: string[], cwd: string) => string): StatusEntry[] {
   try {

@@ -44,4 +44,21 @@ describe("classifyCommand", () => {
   test("an empty command writes nothing", () => {
     expect(classifyCommand("   ").kind).toBe("read-only")
   })
+
+  /**
+   * Measured on a real session: the positional fallback of `New-Item` returned the `-Value`
+   * argument, which the closure gate then charged as a file no proof could name.
+   */
+  test("an argument that is not a path is never a target", () => {
+    expect(classifyCommand("New-Item -ItemType File -Path out.json -Value bpmn_validation_status=valid")).toEqual({
+      kind: "writes",
+      targets: ["out.json"],
+    })
+    expect(classifyCommand("Get-ChildItem . | Select-Object -Last 316 | Out-File -LiteralPath notes.md")).toEqual({
+      kind: "writes",
+      targets: ["notes.md"],
+    })
+    // Nothing left but fragments: no target, so the verdict falls back to what the verb is.
+    expect(classifyCommand("Remove-Item 316").kind).toBe("read-only")
+  })
 })
