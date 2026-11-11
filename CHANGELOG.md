@@ -5,7 +5,7 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
-## [Unreleased]
+## [v2.4.40] - 2026-11-11
 
 ### Changed
 - **Quatre sessions par dossier avant « Read more », et l'étiquette dit ce qui reste caché.** La fenêtre par défaut montrait dix sessions ; à l'écran, dix lignes de session plus leurs blancs et l'en-tête de dossier dépassent la trame de la barre, donc la ligne « Read more » sortait du cadre et le reste du dossier devenait inatteignable — l'affichage par défaut était le vrai défaut. `NAV_SESSION_LIMIT` passe à 4, et chaque clic en révèle quatre. Corollaire trouvé par les tests de rendu : la ligne de repli portait `expanded: extra > 0`, donc un dossier à moitié révélé affichait « Read less » **tout en cachant encore des sessions** — l'affordance du reste disparaissait. La ligne lit maintenant « Read more (+N) » tant qu'il reste des sessions cachées, et « Read less » seulement quand la révélation est complète. Mesure : `session-nav.test.ts` + `session-nav.view.test.tsx` **107 pass / 0 fail**, dont les deux clics successifs (4 → 8 → 12) et le retour à « Read more (+8) ».
