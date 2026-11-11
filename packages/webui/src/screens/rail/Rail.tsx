@@ -1,5 +1,6 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
+import { createRevealNewSessions } from "./reveal"
 import { pruneOutOfRange, filterProjects, isCollapsed, sliceSessions, VISIBLE_SESSIONS, type ProjectGroup, type SessionRange } from "./model"
 import { isNavKey, nextIndex } from "./keyboard"
 import { patchRailState, readRailState } from "./persist"
@@ -91,6 +92,23 @@ export function Rail(props: {
     setClosedIds(nextClosed)
     patchRailState({ open: nextOpen, closed: nextClosed })
   }
+
+  /**
+   * Un dossier replié qui reçoit une session **neuve** s'ouvre tout seul — sinon la ligne insérée reste
+   * invisible et le geste paraît sans effet. Règle et mémoire : `reveal.ts`.
+   */
+  createRevealNewSessions({
+    groups: () => props.groups,
+    ready: () => props.state === "ready",
+    activeProjectId: () => props.activeProjectId,
+    open: openIds,
+    closed: closedIds,
+    apply: ({ open, closed }) => {
+      setOpenIds(open)
+      setClosedIds(closed)
+      patchRailState({ open, closed })
+    },
+  })
 
   /**
    * La fenêtre s'applique **avant** la recherche : chercher dans cent sessions hors fenêtre pour n'en

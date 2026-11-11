@@ -54,6 +54,55 @@ export default function App() {
   const [payload, { refetch, mutate }] = createResource(load)
 
   /**
+   * La session qu'un « Scope to `<dossier>` » vient de créer et qui attend son premier message.
+   *
+   * Le clic crée la session et la fait apparaître dans la sidebar, mais laisse l'accueil affiché : sans
+   * cette mémoire, le premier message envoyé depuis l'accueil créerait une **seconde** session et
+   * laisserait la première vide — une ligne morte par clic.
+   */
+  const [pendingStart, setPendingStart] = createSignal<{ id: string; directory?: string } | undefined>()
+
+  /**
+   * Ajoute **la seule ligne** d'une session créée à l'instant, et la retient comme cible du prochain
+   * départ (demande du 2026-11-11 : le clic doit se voir dans la sidebar).
+   *
+   * Insérer localement plutôt que relire la liste : un `refetch()` rejouait la projection entière, donc
+   * les dossiers changeaient de place sous le curseur pour une seule ligne ajoutée. La déduplication par
+   * `id` rend l'insertion idempotente.
+   */
+  const insertSession = (created: { id: string; title: string; directory?: string; created: number }) => {
+    mutate((current) =>
+      current
+        ? {
+            ...current,
+            sessions: [
+              {
+                id: created.id,
+                title: created.title,
+                directory: created.directory,
+                time: { created: created.created },
+              },
+              ...current.sessions.filter((session) => session.id !== created.id),
+            ],
+          }
+        : current,
+    )
+    setPendingStart({ id: created.id, directory: created.directory })
+  }
+
+  /**
+   * La cible d'un départ depuis l'accueil : la session créée par « Scope to », **tant que le dossier visé
+   * n'a pas changé**. Un dossier différent signifie que l'utilisateur a changé d'avis entre-temps ; le
+   * départ crée alors sa propre session plutôt que d'écrire dans la mauvaise.
+   */
+  const takePendingStart = (directory: string | undefined) => {
+    const target = pendingStart()
+    if (!target) return undefined
+    setPendingStart(undefined)
+    return (target.directory ?? "") === (directory ?? "") ? target : undefined
+  }
+
+  /**
    * Retire **la seule ligne** d'une session supprimée, sans relire la liste.
    *
    * Un `refetch()` rejouait la projection entière — dossiers, comptes, ordre — alors qu'une seule
@@ -267,13 +316,14 @@ export default function App() {
    * `screens/rail/actions.ts`. Même forme, même exigence : un échec se voit dans le rail, un succès se
    * dit une seconde.
    */
-  const { start, rename, remove, copy } = createRailActions({
+  const { start, startIn, rename, remove, copy } = createRailActions({
     refetch,
     backHome: () => go({ name: "home" }),
     currentSessionId: activeSessionId,
     fail: (message) => setFailure(message),
     notify: (message) => setNotice(message),
     onSessionDeleted: dropSession,
+    onSessionCreated: insertSession,
   })
 
   /**
@@ -344,19 +394,21 @@ export default function App() {
           onCopy={(value, label) => void copy(value, label)}
         onScope={(path) => {
             /**
-             * « Scope to `<dossier>` » **ne crée plus de session** (correctif du 2026-11-10).
+             * « Scope to `<dossier>` » **crée la session et la montre** (demande du 2026-11-11), sans
+             * ouvrir son fil.
              *
-             * Il la créait et l'ouvrait aussitôt : on arrivait donc sur un **fil vide**, alors qu'une
-             * session neuve n'a rien à montrer et que le départ se fait depuis l'accueil, où le
-             * compositeur choisit l'agent, le modèle, les fichiers joints — et où la portée de dossier
-             * se voit. Mesuré sur la page réelle : le geste émettait `POST /session?directory=…` puis
-             * ouvrait `#/s/<id>` sans un message.
+             * Les deux formes précédentes échouaient sur la même chose, ce que l'écran montre : ne rien
+             * créer laissait l'utilisateur devant un geste sans effet (2026-11-09), et créer puis ouvrir
+             * le fil l'amenait sur une page vide, alors que le départ se choisit sur l'accueil — agent,
+             * modèle, fichiers joints (2026-11-10). Ici la ligne apparaît dans la sidebar, ce qui rend le
+             * clic visible, et l'accueil reste affiché.
              *
-             * Le geste pose donc la portée et ramène à l'accueil ; la session naît à l'envoi du premier
-             * message (`onStart`), avec ce dossier. `undefined` efface la portée.
+             * La session créée est retenue comme cible du prochain départ : le premier message part
+             * dedans au lieu d'en créer une seconde (`takePendingStart`). `undefined` efface la portée.
              */
             setScope(path)
-            go({ name: "home" })
+            if (path) void startIn(path)
+            else go({ name: "home" })
           }}
           onClearScope={() => setScope()}
           onArchive={(id) => setArchived((current) => (current.includes(id) ? current : [...current, id]))}
@@ -456,7 +508,15 @@ export default function App() {
                * paramètre, une portée choisie dans le rail était perdue au premier message
                * (correctif du 2026-11-09).
                */
-              const session = await createSession({ directory: scope() ?? serverInfo()?.worktree })
+              const directory = scope() ?? serverInfo()?.worktree
+              /**
+               * Un « Scope to `<dossier>` » vient peut-être de créer la session : elle sert alors de cible,
+               * sinon le premier message en créerait une seconde et laisserait la première vide — une
+               * ligne morte par clic (demande du 2026-11-11). `takePendingStart` refuse la cible si le
+               * dossier visé a changé entre-temps.
+               */
+              const pending = takePendingStart(directory)
+              const session = pending ?? (await createSession({ directory }))
               /**
                * Le fil s'ouvre **avant** l'envoi, et l'envoi n'est pas attendu (correctif du 2026-11-10).
                *
@@ -470,7 +530,8 @@ export default function App() {
                * L'échec d'envoi n'est pas avalé : il remonte dans la bande d'erreur de la coque.
                */
               go({ name: "thread", sessionId: session.id })
-              void refetch()
+              // Une session reprise de « Scope to » a déjà sa ligne : la relire réordonnerait les dossiers.
+              if (!pending) void refetch()
               void sendPrompt(session.id, messageParts(payload.text, payload.attachments), {
                 agent: payload.agent,
                 model: payload.model,

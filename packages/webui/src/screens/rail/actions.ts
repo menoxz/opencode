@@ -1,5 +1,5 @@
 import { copyText } from "../../ui/clipboard"
-import { deleteSession, renameSession } from "../../transport/session"
+import { createSession, deleteSession, renameSession } from "../../transport/session"
 
 /**
  * Les **écritures** de la sidebar, rassemblées en un seul endroit.
@@ -32,6 +32,14 @@ export type RailActionsConfig = {
    * suppression par son 200 ; relire la liste pour l'apprendre n'apprend rien de plus.
    */
   onSessionDeleted: (id: string) => void
+  /**
+   * Ajoute **la seule ligne** d'une session qui vient d'être créée, sans relire la liste.
+   *
+   * C'est la réponse à la demande du 2026-11-11 : « Scope to `<dossier>` » crée une session, et sans
+   * cette ligne l'utilisateur ne voit rien se passer — le geste semble sans effet. Insérer localement
+   * donne la ligne immédiatement, sans rejouer la projection (qui réordonnerait les dossiers).
+   */
+  onSessionCreated: (session: { id: string; title: string; directory?: string; created: number }) => void
 }
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause))
@@ -51,6 +59,31 @@ export function createRailActions(config: RailActionsConfig) {
      * retour à l'écran de départ — qui est aussi le seul endroit où la portée de dossier se voit.
      */
     config.backHome()
+  }
+
+  /**
+   * « Scope to `<dossier>` » crée **une** session dans ce dossier, en ajoute la ligne, et revient à
+   * l'accueil (demande du 2026-11-11).
+   *
+   * Le geste a déjà eu trois formes : ne rien créer (aucune session n'apparaissait, « aucune nouvelle
+   * session ajoutée », 2026-11-09), créer puis ouvrir le fil (fil vide à l'écran, 2026-11-10), et
+   * maintenant créer sans ouvrir. Ce qui manquait aux deux premières, c'est ce que l'écran montre :
+   * ici la ligne apparaît dans la sidebar — la session existe, on la voit — et l'accueil reste affiché
+   * pour choisir agent, modèle et fichiers avant le premier message.
+   *
+   * Le premier message ira dans **cette** session : `onSessionCreated` la retient comme cible du
+   * prochain départ (`app.tsx`), sinon envoyer depuis l'accueil en créerait une seconde et laisserait
+   * une ligne vide derrière chaque clic.
+   */
+  const startIn = async (path: string): Promise<void> => {
+    config.fail()
+    try {
+      const session = await createSession({ directory: path })
+      config.onSessionCreated({ id: session.id, title: "New session", directory: path, created: Date.now() })
+      config.backHome()
+    } catch (cause) {
+      config.fail(`Could not start in this folder — ${reason(cause)}`)
+    }
   }
 
   const rename = async (id: string, title: string): Promise<void> => {
@@ -91,5 +124,5 @@ export function createRailActions(config: RailActionsConfig) {
     }
   }
 
-  return { start, rename, remove, copy }
+  return { start, startIn, rename, remove, copy }
 }
