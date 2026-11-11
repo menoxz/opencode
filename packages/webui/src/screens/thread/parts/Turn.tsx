@@ -1,6 +1,8 @@
 import { Show, createMemo } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
+import { threadCopy } from "../model"
 import { TraceList } from "./TraceList"
+import { TurnFoot } from "./TurnFoot"
 import { TurnUser } from "./TurnUser"
 
 /**
@@ -74,6 +76,19 @@ export function Turn(props: {
       </Show>
 
       <TraceList entries={view().entries} now={props.now} streaming={streaming()} />
+
+      {/* Le pied n'apparaît **qu'une fois le tour fini** (demande du 2026-11-11) : le débit et l'heure
+          de fin n'existent pas pendant l'écoulement, et un pied qui apparaîtrait puis changerait
+          ferait sauter le bas du fil à chaque tour. */}
+      <Show when={!streaming()}>
+        <TurnFoot
+          text={view().text}
+          label={threadCopy().copyAnswer}
+          tokens={view().tokens}
+          durationMs={view().durationMs}
+          at={view().at}
+        />
+      </Show>
     </article>
   )
 }

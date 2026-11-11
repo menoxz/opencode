@@ -91,6 +91,15 @@ export type StreamMessage = {
   id: string
   role: "user" | "assistant"
   created?: number
+  /** Fin du tour (`info.time.completed`). Absent tant que le tour n'est pas fini. */
+  completed?: number
+  /**
+   * Les jetons **produits** par le tour (`info.tokens`) : sortie et raisonnement.
+   *
+   * `input` n'y est pas : il décrit ce qui a été lu, pas ce qui a été écrit, et le rapport à la durée
+   * d'un tour n'a de sens que pour la production (le débit affiché en pied de tour).
+   */
+  tokens?: StreamTokens
   /**
    * Message de **compaction** : le serveur le marque `summary: true` sur son `info` (`message-v2.ts`).
    * Son texte est un résumé interne du contexte, pas une réponse au fil — affiché en clair, il noie la
@@ -123,6 +132,29 @@ export type StreamError = {
   name?: string
   message?: string
   data?: { message?: string }
+}
+
+/** Les jetons produits par un tour. Lus dans `info.tokens`, jamais devinés depuis le texte. */
+export type StreamTokens = {
+  /** Jetons de réponse visibles. */
+  output: number
+  /** Jetons de raisonnement : produits eux aussi, donc comptés dans le débit. */
+  reasoning: number
+}
+
+/**
+ * Projette `info.tokens` — la même forme côté REST et côté flux (`message-v2.ts`).
+ *
+ * Un tour sans compteur n'affiche pas de débit : mieux vaut rien qu'un zéro qui se lirait comme une
+ * mesure. Les deux champs sont indépendants, un serveur peut n'en donner qu'un.
+ */
+export function streamTokens(raw: unknown): StreamTokens | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined
+  const tokens = raw as { output?: unknown; reasoning?: unknown }
+  const output = typeof tokens.output === "number" && Number.isFinite(tokens.output) ? tokens.output : 0
+  const reasoning = typeof tokens.reasoning === "number" && Number.isFinite(tokens.reasoning) ? tokens.reasoning : 0
+  if (output === 0 && reasoning === 0) return undefined
+  return { output, reasoning }
 }
 
 export type ChatStatus = "idle" | "busy" | "retry"
@@ -176,7 +208,7 @@ export function emptyChatState(sessionId: string): ChatState {
 
 export type StreamEvent =
   | { type: "connection"; connected: boolean }
-  | { type: "message"; sessionID: string; id: string; role: "user" | "assistant"; created?: number; compaction?: boolean; error?: StreamError }
+  | { type: "message"; sessionID: string; id: string; role: "user" | "assistant"; created?: number; completed?: number; tokens?: StreamTokens; compaction?: boolean; error?: StreamError }
   | { type: "part"; sessionID: string; messageID: string; part: ThreadPart }
   | { type: "delta"; sessionID: string; messageID: string; partID: string; delta: string }
   | { type: "part-removed"; sessionID: string; messageID: string; partID: string }
@@ -410,6 +442,10 @@ export function toStreamEvent(raw: unknown): StreamEvent {
         id,
         role: info.role === "user" ? "user" : "assistant",
         created: typeof time?.created === "number" ? time.created : undefined,
+        // `time.completed` date la fin du tour : c'est la seule source de durée, et donc du débit
+        // affiché en pied de tour. Le flux le porte, l'historique aussi — même forme.
+        completed: typeof time?.completed === "number" ? time.completed : undefined,
+        tokens: streamTokens(info.tokens),
         compaction: info.summary === true,
         error: streamError(info.error),
       }
@@ -527,6 +563,10 @@ function putMessage(state: ChatState, message: StreamMessage): ChatState {
          */
         agent: message.agent ?? existing?.agent,
         model: message.model ?? existing?.model,
+        // La fin du tour et les jetons produits sont **collants** eux aussi : l'historique les porte,
+        // et un `message.updated` tardif qui les omettrait effacerait le débit déjà affiché.
+        completed: message.completed ?? existing?.completed,
+        tokens: message.tokens ?? existing?.tokens,
       },
     },
   }

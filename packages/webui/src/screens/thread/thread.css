@@ -1092,12 +1092,16 @@
   font-size: var(--fs-meta);
 }
 
+/* L ordre du pied est celui de la demande (2026-11-11) : copie, debit, heure. Chaque element qui se
+   lit a cote d un autre porte **sa** marge ; s en remettre au `gap` du parent rendait l espacement
+   invisible au code et collait les boites (mesure du 2026-11-07 : 4 px). */
+.turn-rate {
+  font-variant-numeric: tabular-nums;
+  margin-right: var(--space-2);
+}
+
 .turn-time {
   font-variant-numeric: tabular-nums;
-  /* Un élément qui se lit à côté d'un autre porte **sa** marge (règle du 2026-11-07) : l'heure et
-     l'action sont deux informations différentes, pas un groupe homogène — s'en remettre au `gap` du
-     parent rendait leur espacement invisible au code et collait les deux (mesuré : 4 px). */
-  margin-right: var(--space-2);
 }
 
 .turn-action {
@@ -1107,9 +1111,9 @@
   width: var(--space-5);
   height: var(--space-5);
   padding: 0;
-  /* La marge de l'autre côté de la paire : 4 px du `gap` + 4 px ici + 4 px sur l'heure = 12 px entre
-     les deux boîtes. Assez pour que l'œil sépare l'horodatage de l'action sans les éloigner du bloc. */
-  margin-left: var(--space-2);
+  /* La marge de l'autre côté de la paire : 4 px du `gap` + 4 px ici = 8 px entre la copie et ce qui
+     la suit. Assez pour que l'œil sépare l'action de la mesure sans l'éloigner du bloc. */
+  margin-right: var(--space-2);
   color: var(--text-3);
   background: none;
   border: 0;

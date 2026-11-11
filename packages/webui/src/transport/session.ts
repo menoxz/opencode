@@ -1,5 +1,5 @@
 import { deleteJSON, getJSON, patchJSON, postJSON, TransportError } from "./client"
-import { streamError, toPart, type StreamMessage } from "../domain/stream"
+import { streamError, streamTokens, toPart, type StreamMessage } from "../domain/stream"
 
 /**
  * Les messages d'une session — lecture, envoi, suppression d'une session.
@@ -129,10 +129,11 @@ export async function listStreamMessages(sessionId: string, signal?: AbortSignal
       info?: {
         id?: unknown
         role?: unknown
-        time?: { created?: unknown }
+        time?: { created?: unknown; completed?: unknown }
         error?: unknown
         agent?: unknown
         model?: unknown
+        tokens?: unknown
       }
       parts?: unknown
     }
@@ -155,6 +156,10 @@ export async function listStreamMessages(sessionId: string, signal?: AbortSignal
          */
         agent: typeof message.info?.agent === "string" ? message.info.agent : undefined,
         model: promptModel(message.info?.model),
+        // La fin du tour et les jetons produits : sans eux, un tour relu n'aurait ni durée ni débit, et
+        // l'information ne vivrait que pendant le stream — donc jamais pour l'historique.
+        completed: typeof message.info?.time?.completed === "number" ? message.info.time.completed : undefined,
+        tokens: streamTokens(message.info?.tokens),
         parts: parts.flatMap((part) => {
           const projected = toPart(part, sessionId, id)
           return projected ? [projected] : []
