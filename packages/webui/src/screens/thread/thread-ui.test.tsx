@@ -429,7 +429,7 @@ describe("Turn — les états d'exécution", () => {
 })
 
 describe("contrôles de l'agent", () => {
-  test("une question rend ses options et renvoie les réponses indexées", () => {
+  test("une question à choix unique répond au clic, sans étape de validation", () => {
     const onReply = vi.fn()
     const { root, dispose } = mount(() => (
       <QuestionCard
@@ -443,17 +443,43 @@ describe("contrôles de l'agent", () => {
       />
     ))
 
+    // Les options portent leur numéro (raccourci clavier) et la réponse libre ferme la liste.
+    const labels = [...root.querySelectorAll(".question-label")].map((node) => node.textContent?.trim())
+    expect(labels).toEqual(["a", "b", "Type your own answer"])
+
+    // Choix unique : un clic répond, il n y a pas de bouton d envoi à trouver ensuite (règle du TUI).
+    const answer = [...root.querySelectorAll("button")].find((node) => node.textContent?.trim() === "Answer")
+    expect(answer).toBeUndefined()
+
     const options = [...root.querySelectorAll(".control-option")]
-    expect(options.map((node) => node.textContent?.trim())).toEqual(["a", "b"])
-
-    // Rien de coché : l'action est refusée tant qu'une réponse manque.
-    const submit = [...root.querySelectorAll("button")].find((node) => node.textContent?.trim() === "Answer") as HTMLButtonElement
-    expect(submit.disabled).toBe(true)
-
     ;(options[1] as HTMLButtonElement).click()
-    expect(submit.disabled).toBe(false)
-    submit.click()
     expect(onReply).toHaveBeenCalledWith("q1", [["b"]])
+    dispose()
+  })
+
+  test("plusieurs questions passent par les onglets et la revue avant l envoi", () => {
+    const onReply = vi.fn()
+    const { root, dispose } = mount(() => (
+      <QuestionCard
+        request={{
+          id: "q2",
+          sessionID: "s1",
+          questions: [
+            { question: "Quel dossier ?", multiple: false, options: [{ label: "a" }, { label: "b" }] },
+            { question: "Quelle cible ?", multiple: false, options: [{ label: "web" }] },
+          ],
+        }}
+        onReply={onReply}
+        onReject={vi.fn()}
+      />
+    ))
+
+    const tabs = [...root.querySelectorAll(".question-tab")].map((node) => node.textContent?.trim())
+    expect(tabs).toEqual(["Question 1", "Question 2", "Review"])
+
+    // La revue nomme ce qui manque au lieu de laisser un envoi grisé sans explication.
+    ;([...root.querySelectorAll(".question-tab")].at(-1) as HTMLButtonElement).click()
+    expect([...root.querySelectorAll(".question-review-missing")].length).toBe(2)
     dispose()
   })
 

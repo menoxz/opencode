@@ -174,6 +174,8 @@ export type QuestionInfo = {
   header?: string
   options: QuestionOption[]
   multiple: boolean
+  /** L'agent autorise-t-il une réponse libre ? (TUI : custom !== false.) Absent vaut « oui ». */
+  custom?: boolean
 }
 
 export type QuestionRequest = { id: string; sessionID: string; questions: QuestionInfo[] }
@@ -392,6 +394,8 @@ export function narrowQuestion(raw: unknown): QuestionRequest | undefined {
           question: asked,
           header: text(question.header),
           multiple: question.multiple === true,
+          // Une question sans custom explicite accepte une réponse libre : c'est la règle du TUI.
+          custom: question.custom !== false,
           options: options.flatMap((option) => {
             const value = record(option)
             const label = text(value?.label)

@@ -84,6 +84,10 @@ export type StreamCopy = {
   questionTitle: string
   questionSend: string
   questionSkip: string
+  questionNext: string
+  questionReview: string
+  questionUnanswered: string
+  questionCustom: string
   questionMultiple: string
 }
 
@@ -114,6 +118,10 @@ export function streamCopy(): StreamCopy {
     questionTitle: "The agent is asking",
     questionSend: "Answer",
     questionSkip: "Dismiss",
+    questionNext: "Next",
+    questionReview: "Review",
+    questionUnanswered: "(not answered)",
+    questionCustom: "Type your own answer",
     questionMultiple: "Pick one or more",
   }
 }

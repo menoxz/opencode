@@ -96,15 +96,14 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
     on(
       () => props.sessionId,
       (id) => {
-        // Cache chaud : affichage immédiat. Cache froid : on **garde le contenu précédent** et on
-        // signale le chargement — écraser par un cache vide faisait retomber le fil à zéro tour.
+        // L'état est **toujours** celui de la session affichée (correctif du 2026-11-11) : la version
+        // précédente ne le posait que si le cache était chaud, donc une session froide héritait de l'état
+        // de la précédente — questions et permissions comprises. Le chargement se signale par `ready`,
+        // pas en gardant un état étranger : le corps n'est pas démonté, donc rien ne clignote.
+
         const cached = chatState(id)
-        if (cached.order.length > 0) {
-          setState(cached)
-          setReady(true)
-        } else {
-          setReady(false)
-        }
+        setState(cached)
+        setReady(cached.order.length > 0)
         setFailure()
 
         onCleanup(

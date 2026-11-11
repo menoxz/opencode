@@ -211,3 +211,93 @@
   border-color: var(--text-3);
 }
 
+
+/* --- Question de l agent (comportement du TUI, 2026-11-11) ------------------------------------
+   Onglets de questions, lignes numerotees, reponse libre, revue avant envoi. Les couleurs, rayons et
+   tailles viennent des jetons ; les espacements sont explicites, comme partout dans cet ecran. */
+.question-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  margin-bottom: var(--space-3);
+}
+
+.question-tab {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--fs-meta);
+  color: var(--text-2);
+  background: var(--wash-1);
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.question-tab.is-answered {
+  color: var(--text-1);
+}
+
+.question-tab.is-active {
+  color: var(--text-1);
+  background: var(--wash-4);
+}
+
+.question-number {
+  flex: 0 0 auto;
+  margin-right: var(--space-3);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.question-label {
+  color: var(--text-1);
+}
+
+.question-note {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.question-option.is-selected {
+  background: var(--wash-2);
+}
+
+.question-input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+  color: var(--text-1);
+  background: var(--wash-1);
+  border: 0;
+  border-radius: var(--radius-chip);
+}
+
+.question-review {
+  padding: 0;
+  margin: 0 0 var(--space-3) 0;
+  list-style: none;
+}
+
+.question-review-item {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  font-size: var(--fs-meta);
+}
+
+.question-review-head {
+  color: var(--text-3);
+}
+
+.question-review-missing {
+  color: var(--danger);
+}
+
+.question-progress {
+  margin-right: var(--space-3);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
