@@ -93,12 +93,23 @@ describe("Row", () => {
     dispose()
   })
 
-  test("occupé : l'indicateur porte un nom, et le bouton se déclare occupé", () => {
+  test("occupé : l'indicateur porte un nom, et la ligne porte la classe animée", () => {
     const { root, dispose } = mount(() => <Row label="en cours" busy onClick={() => {}} />)
     const status = root.querySelector('.ui-row [role="status"]')
     expect(status).not.toBeNull()
     expect(status?.getAttribute("aria-label")).toContain("en cours")
     expect(root.querySelector(".ui-row-main")?.getAttribute("aria-busy")).toBe("true")
+    // Demande du 2026-11-11 : « je ne vois aucun feedback visuel ». La vague de lueur est portée par la
+    // **ligne**, donc la classe doit être sur `.ui-row` et non sur le bouton.
+    expect(root.querySelector(".ui-row")?.classList.contains("is-busy")).toBe(true)
+    expect(root.querySelector(".ui-row .ui-spinner")).not.toBeNull()
+    dispose()
+  })
+
+  test("au repos : aucune marque d'activité", () => {
+    const { root, dispose } = mount(() => <Row label="au repos" onClick={() => {}} />)
+    expect(root.querySelector(".ui-row")?.classList.contains("is-busy")).toBe(false)
+    expect(root.querySelector(".ui-row .ui-spinner")).toBeNull()
     dispose()
   })
 

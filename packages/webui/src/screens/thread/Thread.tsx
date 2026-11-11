@@ -22,6 +22,7 @@ import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
 import { createAgentsState } from "./agents-state"
 import { threadAnswers } from "./answers"
+import { createSessionRunning } from "./running"
 
 /**
  * `Thread` — le fil d'une session, **en direct** (ADR-016).
@@ -38,7 +39,7 @@ import { threadAnswers } from "./answers"
  *  - **les contrôles de l'agent sont dans le flux**, après le dernier tour : question et permission
  *    s'affichent là où le regard est déjà, et disparaissent quand le serveur confirme la réponse.
  */
-export function Thread(props: { sessionId: string; title?: string; onBack: () => void }) {
+export function Thread(props: { sessionId: string; title?: string; onBack: () => void; onActivity?: (active: boolean) => void }) {
   const [state, setState] = createSignal<ChatState>(chatState(props.sessionId))
   const [agents, setAgents] = createSignal<AgentSummary[]>([])
   // Le compositeur partage avec l accueil charge ses listes : commandes (/), entrees du dossier (@),
@@ -133,11 +134,11 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   const send = async (payload: StartPayload, mode?: "queue" | "steer"): Promise<void> => {
     setFailure()
     try {
-      await sendPrompt(props.sessionId, messageParts(payload.text, payload.attachments, { steer: mode === "steer" }), {
-        agent: payload.agent,
-        model: payload.model,
-        variant: payload.variant,
-      })
+    const parts = messageParts(payload.text, payload.attachments, { steer: mode === "steer" })
+    // `run` porte l'état « en cours » de l'envoi : le bouton d'arrêt apparaît au geste, pas au sondage.
+    await activity.run(() =>
+      sendPrompt(props.sessionId, parts, { agent: payload.agent, model: payload.model, variant: payload.variant }),
+    )
       scrollToEnd()
     } catch (cause) {
       setFailure(`Could not send — ${message(cause)}`)
@@ -152,9 +153,8 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   // Les contrôles du fil (permission, question) sont sortis dans `answers.ts` : ils ne dépendent pas du
   // rendu, et le fichier dépassait le plafond de 250 lignes avec eux.
   const answers = threadAnswers(props.sessionId, (cause: unknown) => setFailure(message(cause)))
-
-  const busy = () => state().status !== "idle" // statut seul : une déduction des parties restait collée (2026-11-11)
-
+  const activity = createSessionRunning(() => props.sessionId, (active) => props.onActivity?.(active))
+  const busy = () => state().status !== "idle" || activity.running()
   return (
     <div class="thread" classList={{ "is-agents-open": subagents.open() }} style={threadWidth.style()}>
       <ThreadHead

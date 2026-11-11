@@ -208,3 +208,42 @@
   flex: 0 0 auto;
   color: var(--text-2);
 }
+
+/* ---- session en cours ---------------------------------------------------- */
+
+/* Une ligne en cours porte une **vague de lueur** (demande du 2026-11-11 : « je ne vois aucun feedback
+   visuel »). Le glyphe seul, à la taille de la méta, ne se remarquait pas. C'est une **luminance**, pas
+   une teinte : ADR-013 réserve l'accent à l'erreur, et une session qui travaille n'est pas une erreur.
+   Rien ne bouge au repos : la classe n'existe que tant que le serveur liste la session dans
+   `/session/status`. */
+.ui-row.is-busy {
+  background: var(--wash-2);
+  /* Filet **persistant** à gauche : l'état se lit à n'importe quel instant, même si l'animation est
+     refusée ou coupée. */
+  box-shadow: inset 2px 0 0 var(--text-3);
+}
+
+/* La lueur **respire sans jamais s'éteindre**. La version précédente faisait passer un calque en
+   `opacity: 0` toutes les 2,4 s : à l'écran c'était un clignotement, et le calque recouvrait le
+   glyphe d'activité, qui devenait invisible (constat du 2026-11-11). On anime donc la ligne elle-même,
+   entre deux fonds de faible luminance. */
+@media (prefers-reduced-motion: no-preference) {
+  .ui-row.is-busy {
+    animation: ui-row-glow 2.6s ease-in-out infinite;
+  }
+}
+
+@keyframes ui-row-glow {
+  0%,
+  100% {
+    background-color: var(--wash-2);
+  }
+  50% {
+    background-color: var(--wash-4);
+  }
+}
+
+/* Le glyphe d'activité doit se voir dans le rail : au repos la méta grise l'absorbait. */
+.ui-row.is-busy .ui-spinner {
+  color: var(--text-1);
+}

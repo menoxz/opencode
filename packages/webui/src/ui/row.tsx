@@ -1,7 +1,7 @@
 import { Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount } from "solid-js"
 import type { JSX } from "solid-js"
 import { Portal } from "solid-js/web"
-import { Spinner } from "./spinner"
+import { GlyphSpinner } from "./glyph-spinner"
 
 /**
  * `Row` — une ligne de liste (contrat §6).
@@ -168,6 +168,7 @@ export function Row(props: {
         "is-nested": props.depth === 1,
         "is-interactive": interactive(),
         "is-overflowing": overflowing(),
+        "is-busy": props.busy === true,
       }}
       onMouseEnter={openTip}
       onMouseLeave={closeTip}
@@ -200,7 +201,7 @@ export function Row(props: {
           <span class="ui-row-label-text">{props.label}</span>
         </span>
         <Show when={props.busy}>
-          <Spinner label={`${props.label} — in progress`} />
+          <GlyphSpinner class="ui-row-live" label={`${props.label} — in progress`} />
         </Show>
         <Show when={props.meta}>
           <span class="ui-row-meta">{props.meta}</span>

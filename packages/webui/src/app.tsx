@@ -161,6 +161,32 @@ export default function App() {
    * manquant. Un ensemble vide est donc un cas normal.
    */
   const [busy, { refetch: refetchBusy }] = createResource(() => fetchBusySessionIds().catch(() => new Set<string>()))
+
+  /**
+   * Le rail **ne peut pas** apprendre l'activité depuis `/session/status` : mesuré le 2026-11-11, la
+   * route renvoie `{}` pendant qu'un tour tourne. Le seul fait fiable est l'envoi parti d'ici même, donc
+   * la session que le fil signale comme occupée s'ajoute au jeu du serveur.
+   */
+  const [sendingId, setSendingId] = createSignal<string>()
+  const busyWithSend = createMemo(() => {
+    const set = new Set(busy() ?? [])
+    const sending = sendingId()
+    if (sending) set.add(sending)
+    return set
+  })
+
+  /**
+   * `/session/status` était lu **une fois**, au montage : une session démarrée ensuite ne pouvait donc
+   * jamais s'afficher « en cours » dans la sidebar, qui restait muette (demande du 2026-11-11). Une
+   * ressource ne se rafraîchit pas seule ; on la réinterroge à cadence lente, et **pas du tout** quand
+   * l'onglet est caché — un état qui doit se voir, sans coût quand personne ne regarde.
+   */
+  onMount(() => {
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refetchBusy()
+    }, 4000)
+    onCleanup(() => window.clearInterval(timer))
+  })
   const [serverInfo] = createResource(() => fetchServerInfo())
   const [sheet, setSheet] = createSignal<"folder" | "server" | "archived">()
   /**
@@ -277,7 +303,7 @@ export default function App() {
    * la navigation et le démarrage sont deux choses différentes, et les confondre coûtait la liste.
    */
   const groups = createMemo(() =>
-    projectRail(sessions(), payload()?.projects ?? [], busy() ?? new Set(), addedFolders()),
+    projectRail(sessions(), payload()?.projects ?? [], busyWithSend(), addedFolders()),
   )
 
   /**
@@ -588,7 +614,12 @@ export default function App() {
           se contente de réabonner et recharger : l'ancien contenu reste à l'écran jusqu'à l'arrivée du
           nouveau. Le transtypage reste nécessaire parce que `Show` non-keyed ne déballe pas la valeur.
         */}
-        <Thread sessionId={activeSessionId() as string} title={activeTitle()} onBack={() => go({ name: "home" })} />
+        <Thread
+          sessionId={activeSessionId() as string}
+          title={activeTitle()}
+          onBack={() => go({ name: "home" })}
+          onActivity={(active) => setSendingId(active ? activeSessionId() : undefined)}
+        />
       </Show>
     </Shell>
   )
