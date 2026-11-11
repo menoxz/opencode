@@ -176,6 +176,40 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
     // seule partie : c'est le cas d'un refus de fournisseur, et le jeter laissait le fil muet.
     if (entries.length === 0 && !failure) continue
 
+    /**
+     * Une reponse d'assistant occupe **plusieurs messages** du serveur : chaque appel au modele produit
+     * un message, avec sa propre date de fin. Projeter un tour par message faisait apparaitre le pied de
+     * tour (copie / heure) entre deux messages d'une meme reponse — donc au milieu du fil (constat du
+     * 2026-11-11, capture a l'appui). Le tour est la **reponse**, pas le message : les messages
+     * consecutifs d'assistant sont fusionnes dans le tour precedent.
+     *
+     * La fusion garde l'identite du premier message dans id : <For> et euseTurns comparent par
+     * reference, et changer d identifiant a chaque appel reconstruirait le tour a chaque evenement.
+     */
+    const previous = out[out.length - 1]
+    const mergeable =
+      message.role === "assistant" &&
+      previous !== undefined &&
+      previous.role === "assistant" &&
+      previous.compaction !== true &&
+      message.compaction !== true
+
+    if (mergeable && previous) {
+      const joined = previous.text.length > 0 && text.length > 0 ? `${previous.text}
+\n\n
+${text}` : previous.text || text
+      previous.text = joined
+      previous.entries = [...previous.entries, ...entries]
+      previous.streaming =
+        previous.streaming ||
+        entries.some(
+          (entry) => entry.kind === "step" && (entry.step.state === "running" || entry.step.state === "pending"),
+        )
+      previous.done = message.completed !== undefined
+      if (failure) previous.error = failure
+      continue
+    }
+
     out.push({
       id: message.id,
       role: message.role,

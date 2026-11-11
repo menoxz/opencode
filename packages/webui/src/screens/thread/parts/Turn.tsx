@@ -23,8 +23,10 @@ import { TurnUser } from "./TurnUser"
 export function Turn(props: {
   turn: ThreadTurn | (() => ThreadTurn)
   now?: () => number
-  /** Quelque chose travaille dans la session : aucun pied de tour n'est affiché pendant ce temps. */
+  /** Quelque chose travaille dans la session : le dernier tour n'est alors pas terminé. */
   sessionRunning?: boolean
+  /** Ce tour est le dernier du fil : le seul qui puisse encore s'allonger. */
+  last?: boolean
 }) {
   /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` en fournit un pour que le nœud
    *  survive aux mises à jour, un test ou un usage isolé peut fournir une valeur. */
@@ -83,7 +85,7 @@ export function Turn(props: {
           réponse en cours. Deux conditions ensemble : ce message est daté fini, et **rien ne travaille**
           dans la session. Tant que la session produit, aucun pied nulle part ; au repos, tous les
           messages finis portent le leur. */}
-      <Show when={view().done && props.sessionRunning !== true}>
+      <Show when={view().done && !(props.last === true && props.sessionRunning === true)}>
         <TurnFoot text={view().text} label={threadCopy().copyAnswer} at={view().at} />
       </Show>
     </article>

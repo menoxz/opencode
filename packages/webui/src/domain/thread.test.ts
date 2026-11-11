@@ -157,3 +157,44 @@ describe("reuseTurns", () => {
     expect(reuseTurns([], [turn("t1", "un")])).toHaveLength(1)
   })
 })
+
+/**
+ * Une réponse d'assistant occupe plusieurs messages du serveur (constat du 2026-11-11). Les projeter en
+ * un tour chacun plaçait le pied de tour — copie, heure — entre deux messages de la même réponse, donc
+ * au milieu du fil. Ce test tient la fusion : deux messages consécutifs font **un** tour, avec le texte
+ * des deux et l'identité du premier.
+ */
+describe("threadTurns — fusion des messages d'une réponse", () => {
+  const assistantMessage = (id: string, text: string, created: number, completed?: number): StreamMessage => ({
+    id,
+    role: "assistant",
+    created,
+    completed,
+    parts: [{ id: `p-${id}`, kind: "text", text }],
+  })
+
+  test("deux messages consécutifs d'assistant font un seul tour", () => {
+    const turns = threadTurns([assistantMessage("m1", "première partie", 10, 20), assistantMessage("m2", "seconde", 21, 30)])
+    expect(turns.length).toBe(1)
+    expect(turns[0].id).toBe("m1")
+    expect(turns[0].text).toContain("première partie")
+    expect(turns[0].text).toContain("seconde")
+    expect(turns[0].done).toBe(true)
+  })
+
+  test("un message non daté fini laisse le tour ouvert", () => {
+    const turns = threadTurns([assistantMessage("m1", "début", 10, 20), assistantMessage("m2", "encore", 21)])
+    expect(turns.length).toBe(1)
+    expect(turns[0].done).toBe(false)
+  })
+
+  test("un message d'utilisateur sépare deux réponses", () => {
+    const turns = threadTurns([
+      assistantMessage("m1", "premier", 10, 20),
+      { id: "u1", role: "user", created: 30, parts: [{ id: "pu1", kind: "text", text: "question" }] },
+      assistantMessage("m2", "second", 40, 50),
+    ])
+    expect(turns.length).toBe(3)
+    expect(turns.map((turn) => turn.role)).toEqual(["assistant", "user", "assistant"])
+  })
+})

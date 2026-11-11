@@ -24,11 +24,16 @@ export function TurnList(props: { turns: readonly ThreadTurn[]; now?: () => numb
 
   return (
     <For each={ids()}>
-      {(id) => {
+      {(id, index) => {
         // Le tour d'un identifiant affiché existe par construction : la liste des identifiants vient de
         // la même projection. Un identifiant orphelin (changement de session) disparaît avec la ligne.
         const turn = () => byId().get(id) as ThreadTurn
-        return <Turn turn={turn} now={props.now} sessionRunning={props.sessionRunning} />
+        return <Turn
+            turn={turn}
+            now={props.now}
+            sessionRunning={props.sessionRunning}
+            last={index() === props.turns.length - 1}
+          />
       }}
     </For>
   )

@@ -24,10 +24,10 @@ function turn(over: Partial<ThreadTurn> = {}): ThreadTurn {
   }
 }
 
-function mount(view: ThreadTurn, over: { sessionRunning?: boolean } = {}) {
+function mount(view: ThreadTurn, over: { sessionRunning?: boolean; last?: boolean } = {}) {
   const root = document.createElement("div")
   document.body.appendChild(root)
-  const dispose = render(() => <Turn turn={view} sessionRunning={over.sessionRunning} />, root)
+  const dispose = render(() => <Turn turn={view} sessionRunning={over.sessionRunning} last={over.last} />, root)
   return { root, dispose }
 }
 
@@ -83,7 +83,7 @@ describe("pied de tour", () => {
   test("aucun pied sur une session en cours, même sur un message daté fini", () => {
     const { root, dispose } = mount(
       turn({ done: true }),
-      { sessionRunning: true },
+      { last: true, sessionRunning: true },
     )
     expect(root.querySelector(".turn-foot")).toBeNull()
     dispose()
