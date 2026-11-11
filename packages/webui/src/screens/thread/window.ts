@@ -64,10 +64,19 @@ export function turnWindow(
   scrollTop: number,
   viewport: number,
   overscan = OVERSCAN,
+  /**
+   * La hauteur à supposer pour un tour non mesuré, **figée par l'appelant**.
+   *
+   * `estimateHeight` rend une *moyenne mobile* : recalculée à chaque mesure, elle changeait la hauteur
+   * de tous les tours jamais rendus, donc `tops`, donc l'espaceur du dessus, et le contenu se décalait
+   * alors que `scrollTop` n'avait pas bougé — « le fil remonte sur des sorties d'outils plus anciennes
+   * à chaque nouvelle ligne » (2026-11-11). Une estimation figée un peu fausse ne coûte qu'une barre
+   * de défilement approximative.
+   */
+  fallback = estimateHeight(heights),
 ): TurnWindow {
   if (ids.length === 0) return { start: 0, end: 0, before: 0, after: 0 }
 
-  const fallback = estimateHeight(heights)
   const height = (index: number): number => heights.get(ids[index]) ?? fallback
 
   // Les positions cumulées : une passe, et `total` sert aux deux espaceurs.

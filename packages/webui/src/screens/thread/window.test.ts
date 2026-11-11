@@ -106,3 +106,20 @@ describe("turnWindow", () => {
     expect(estimateHeight(new Map([["a", 100], ["b", 300]]))).toBe(200)
   })
 })
+
+/**
+ * Défaut relevé le 2026-11-11 pendant une exécution : « le fil remonte sur des sorties d'outils plus
+ * anciennes à chaque nouvelle ligne ». L'estimation de hauteur était une moyenne **mobile** : chaque
+ * mesure acquise pendant le stream changeait la hauteur de tous les tours jamais rendus, donc l'espaceur
+ * au-dessus de la vue. Elle est désormais figée par l'appelant, et ce test le tient.
+ */
+describe("turnWindow — estimation figée", () => {
+  test("une hauteur mesurée sous la fenêtre ne change pas l'espaceur du dessus", () => {
+    const list = Array.from({ length: 40 }, (_, index) => `turn-${index}`)
+    const measured = new Map(list.slice(0, 20).map((id) => [id, 100]))
+    const first = turnWindow(list, measured, 2400, 800, OVERSCAN, 100)
+    const after = new Map(measured).set("turn-35", 900)
+    const second = turnWindow(list, after, 2400, 800, OVERSCAN, 100)
+    expect(second.before).toBe(first.before)
+  })
+})

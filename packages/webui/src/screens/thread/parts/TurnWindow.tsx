@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { nearBottomAt } from "../runtime"
-import { OVERSCAN, turnWindow } from "../window"
+import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, turnWindow } from "../window"
 import { TurnList } from "./TurnList"
 
 /**
@@ -67,12 +67,34 @@ export function TurnWindow(props: {
           if (body.scrollTop < anchoredAt - 40) sticky = false
           else if (nearBottomAt(body)) sticky = true
         }
+        /**
+         * L'intention de l'utilisateur, captée **avant** que le défilement n'ait lieu.
+         *
+         * Blocage signalé le 2026-11-11 : « impossible de scroller avec ma souris comme si le thread
+         * était bloqué ». La seule source de relâchement était l'événement `scroll`, or l'effet de
+         * collage écrit `scrollTop` dans la même image — il repassait donc avant le relâchement, et
+         * chaque tentative de remontée était annulée (mesuré : position posée à `max − 3000`, revenue
+         * au fond 900 ms plus tard). `wheel`, `touchmove` et les touches de défilement ne viennent que
+         * de l'utilisateur : les écouter donne la priorité au geste sans deviner qui a bougé.
+         */
+        const release = () => {
+          sticky = false
+        }
+        const releaseOnKey = (event: KeyboardEvent) => {
+          if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") release()
+        }
         read()
         body.addEventListener("scroll", read, { passive: true })
+        body.addEventListener("wheel", release, { passive: true })
+        body.addEventListener("touchmove", release, { passive: true })
+        body.addEventListener("keydown", releaseOnKey)
         const observer = new ResizeObserver(read)
         observer.observe(body)
         onCleanup(() => {
           body.removeEventListener("scroll", read)
+          body.removeEventListener("wheel", release)
+          body.removeEventListener("touchmove", release)
+          body.removeEventListener("keydown", releaseOnKey)
           observer.disconnect()
         })
       },
@@ -81,10 +103,25 @@ export function TurnWindow(props: {
 
   const ids = createMemo(() => props.turns.map((turn) => turn.id))
 
+  /**
+   * L'estimation de hauteur d'un tour non rendu, **figée à la première mesure**.
+   *
+   * Recalculée à chaque mesure, la moyenne mobile changeait la hauteur de tous les tours jamais rendus,
+   * donc l'espaceur au-dessus de la vue : le contenu se décalait pendant que `scrollTop` ne bougeait
+   * pas — « le fil remonte sur des sorties d'outils plus anciennes à chaque nouvelle ligne ».
+   */
+  let frozenFallback: number | undefined
+  const fallbackHeight = () => {
+    if (frozenFallback !== undefined) return frozenFallback
+    if (heights.size === 0) return FALLBACK_HEIGHT
+    frozenFallback = estimateHeight(heights)
+    return frozenFallback
+  }
+
   const window = createMemo(() => {
     revision()
     // 800 px avant la première mesure : une fenêtre généreuse au montage évite de rendre puis défaire.
-    return turnWindow(ids(), heights, scrollTop(), viewport() || 800, OVERSCAN)
+    return turnWindow(ids(), heights, scrollTop(), viewport() || 800, OVERSCAN, fallbackHeight())
   })
 
   const shown = createMemo(() => props.turns.slice(window().start, window().end))
@@ -129,8 +166,13 @@ export function TurnWindow(props: {
     if (!body || !sticky) return
     requestAnimationFrame(() => {
       if (!sticky) return
-      anchoredAt = body.scrollHeight
       body.scrollTop = body.scrollHeight
+      /**
+       * On retient le défilement **réellement atteint**, pas la hauteur du contenu : `scrollHeight` est
+       * une hauteur, `scrollTop` un défilement. Les confondre rendait la comparaison de `read()`
+       * toujours vraie, donc le collage se relâchait au premier scroll programmé (2026-11-11).
+       */
+      anchoredAt = body.scrollTop
     })
   })
 
