@@ -39,19 +39,28 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 }
 
 /**
- * Une session travaille-t-elle ? Deux signaux, parce qu'aucun ne suffit sur ce build : le statut
- * (`session.status`, souvent absent) et une **étape en cours** dans ses messages. Le second est celui
- * que le fil affiche déjà — sans lui, le rail restait muet alors que le fil montrait le travail en
- * cours (constaté le 2026-11-11). La règle est écrite ici plutôt qu'importée d'un écran : la coquille
- * ne dépend pas de `screens/`.
+ * Une session travaille-t-elle ? La question porte sur le **tour assistant**, pas sur l'outil.
+ *
+ * Premiere version : le statut du flux, ou une etape `running`/`pending`. Elle s'eteignait donc entre
+ * deux outils — quand le modele redige — alors que le tour n'etait pas fini (releve du 2026-11-11 :
+ * « le spinner ne tourne que pendant qu'un outil s'execute »). Le bon critere est la **fin du tour** :
+ * un message assistant qui n'a pas de `completed` travaille encore.
+ *
+ * Les deux cas ou l'absence de `completed` ne veut pas dire « en cours » sont ecartes :
+ * un message **en echec** (le tour est mort, il ne travaillera plus : c'est ce qui laissait une ligne
+ * « en cours » treize minutes apres un echec) et un message **vide** (rien n'a encore ete produit, donc
+ * rien n'atteste un travail). Le statut du flux reste un signal d'appoint quand il est present.
  */
 function working(state: ChatState): boolean {
   if (state.status !== "idle") return true
-  return Object.values(state.messages).some((message) =>
-    message.parts.some((part) => part.kind === "step" && (part.state === "running" || part.state === "pending")),
+  return Object.values(state.messages).some(
+    (message) =>
+      message.role === "assistant" &&
+      message.completed === undefined &&
+      message.error === undefined &&
+      message.parts.length > 0,
   )
 }
-
 function refreshBusy() {
   const next = new Set<string>()
   for (const [sessionId, state] of states) if (working(state)) next.add(sessionId)

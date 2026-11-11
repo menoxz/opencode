@@ -7,8 +7,13 @@
  *
  * Rend `undefined` quand le serveur n'a pas daté le message : une heure inventée se lirait comme une
  * observation.
+ *
+ * Le formateur est **créé une fois** : `Intl.DateTimeFormat` coûte cher à construire, et cette fonction
+ * est appelée à chaque rendu de chaque pied (revue du 2026-11-11).
  */
+const HOUR = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" })
+
 export function turnHour(at: number): string | undefined {
   if (at <= 0 || !Number.isFinite(at)) return undefined
-  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date(at))
+  return HOUR.format(new Date(at))
 }

@@ -1,4 +1,4 @@
-import { createEffect, on, type Accessor } from "solid-js"
+import { createEffect, on, onCleanup, type Accessor } from "solid-js"
 import { createSessionRunning } from "./running"
 
 /**
@@ -24,6 +24,15 @@ export function createThreadActivity(
       notify?.(active)
     }),
   )
+
+  /**
+   * Quitter un fil qui travaille **rend la main** : sans cette sortie, le parent gardait « en cours »
+   * pour toujours et sa ligne de rail restait marquée comme active alors que plus personne ne suivait
+   * ce fil (défaut relevé à la revue du 2026-11-11). `onCleanup` s'exécute au démontage de l'écran.
+   */
+  onCleanup(() => {
+    notify?.(false)
+  })
 
   return { activity, busy }
 }
