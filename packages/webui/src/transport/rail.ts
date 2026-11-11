@@ -96,13 +96,15 @@ function asArray(raw: unknown, path: string): unknown[] {
  * Un appel qui échoue ne fait pas échouer le rail : ses sessions manquent, le reste s'affiche. Sans
  * aucune réponse, il n'y a rien à montrer — c'est la seule erreur qui remonte.
  */
-export async function fetchRail(signal?: AbortSignal): Promise<RailPayload> {
-  const projectsRaw = await getJSON<unknown>("/project", signal).catch(() => [] as unknown[])
-  const projects = (Array.isArray(projectsRaw) ? projectsRaw : [])
-    .map(narrowProject)
-    .filter((entry): entry is ApiProject => entry !== undefined)
-
-  const directories = [
+/**
+ * Les dossiers de travail des projets connus — la forme que le serveur compare **exactement**.
+ *
+ * Extrait de `fetchRail` le 2026-11-11 : le statut des sessions (`/session/status`) exige le même
+ * paramètre `directory`, et sans lui il répond `{}` — ce qui faisait croire qu'aucune session ne
+ * travaillait. Deux appels, une seule dérivation.
+ */
+export function projectDirectories(projects: readonly ApiProject[]): string[] {
+  return [
     ...new Set(
       projects
         .map((project) => project.worktree?.trim() ?? "")
@@ -114,6 +116,22 @@ export async function fetchRail(signal?: AbortSignal): Promise<RailPayload> {
         .map((worktree) => worktree.replace(/\\\\/g, "\\")),
     ),
   ]
+}
+/** Les dossiers de travail à partir de la réponse brute de `/project` — pour les appelants qui n'ont
+ *  que le JSON (statut des sessions). */
+export function directoriesFromRaw(raw: unknown): string[] {
+  const projects = (Array.isArray(raw) ? raw : [])
+    .map(narrowProject)
+    .filter((entry): entry is ApiProject => entry !== undefined)
+  return projectDirectories(projects)
+}
+export async function fetchRail(signal?: AbortSignal): Promise<RailPayload> {
+  const projectsRaw = await getJSON<unknown>("/project", signal).catch(() => [] as unknown[])
+  const projects = (Array.isArray(projectsRaw) ? projectsRaw : [])
+    .map(narrowProject)
+    .filter((entry): entry is ApiProject => entry !== undefined)
+
+  const directories = projectDirectories(projects)
 
   const queries = [
     // Borné au projet de l'instance : c'est ce qui rend visibles `app_manager`, `boutik` et les

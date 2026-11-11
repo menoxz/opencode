@@ -5,7 +5,6 @@ import { AppRail } from "./shell/AppRail"
 import { Home } from "./screens/home/Home"
 import { Thread } from "./screens/thread/Thread"
 import { projectRail, reuseProjects, sameIds, type RailProject } from "./domain/rail"
-import { liveBusy } from "./shell/live"
 import { formatRoute, parseRoute, type Route } from "./domain/route"
 import { patchRailState, readRailState } from "./screens/rail/persist"
 import { archiveRows, archiveTotals } from "./domain/archived"
@@ -174,30 +173,17 @@ export default function App() {
    * rail se refaisait pour rien (mesuré : 28 nœuds recréés dans `.rail-body` à chaque sondage).
    */
   /**
-   * Les sessions en cours : le sondage `/session/status` (qui répond vide sur ce build), l'état vivant
-   * publié par la connexion SSE (`liveBusy`), réunis. Sans la seconde source, une session lancée depuis
-   * la TUI ou un autre onglet n'allumait aucun spinner sur sa ligne de rail (constaté le 2026-11-11).
+   * Les sessions en cours : le **statut du serveur**, et lui seul (mécanique du TUI).
+   *
+   * `GET /session/status` exige `?directory=` — sans lui il répond `{}`, donc « rien ne travaille »
+   * (mesuré le 2026-11-11). Il rend l'état réel et, lui seul, éteint une ligne : les statuts reçus par
+   * le flux ne se corrigent jamais d'eux-mêmes, et une session abandonnée restait « en cours » à vie.
    */
-  const busyIds = createMemo(
-    () => {
-      const polled = busy()
-      const live = liveBusy()
-      if (live.size === 0) return polled ?? EMPTY_IDS
-      if (!polled || polled.size === 0) return live
-      const union = new Set(polled)
-      for (const id of live) union.add(id)
-      return union
-    },
-    undefined,
-    { equals: sameIds },
-  )
+  const busyIds = createMemo(() => busy() ?? EMPTY_IDS, undefined, { equals: sameIds })
 
-  /**
-   * Le rail **ne peut pas** apprendre l'activité depuis `/session/status` : mesuré le 2026-11-11, la
-   * route renvoie `{}` pendant qu'un tour tourne. Le seul fait fiable est l'envoi parti d'ici même, donc
-   * la session que le fil signale comme occupée s'ajoute au jeu du serveur.
-   */
+  /** La session où l'envoi vient d'être déclenché : elle travaille avant même que le serveur le dise. */
   const [sendingId, setSendingId] = createSignal<string>()
+
   const busyWithSend = createMemo(() => {
     const set = new Set(busyIds())
     const sending = sendingId()

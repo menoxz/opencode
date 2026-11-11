@@ -1,5 +1,6 @@
 import { deleteJSON, getJSON, patchJSON, postJSON, TransportError } from "./client"
 import { streamError, streamTokens, toPart, type StreamMessage } from "../domain/stream"
+import { directoriesFromRaw } from "./rail"
 
 /**
  * Les messages d'une session — lecture, envoi, suppression d'une session.
@@ -304,9 +305,37 @@ export async function renameSession(sessionId: string, title: string, signal?: A
  * forme d'un objet qu'on n'a pas vu produirait une interface qui se trompe en silence.
  */
 export async function fetchBusySessionIds(signal?: AbortSignal): Promise<Set<string>> {
-  const raw = await getJSON<unknown>("/session/status", signal)
-  if (typeof raw !== "object" || raw === null) return new Set()
-  return new Set(Object.keys(raw as Record<string, unknown>).filter((key) => key.length > 0))
+  /**
+   * `GET /session/status` **exige le dossier** : sans `?directory=`, il répond `{}` — donc « aucune
+   * session ne travaille », ce qui laissait le rail muet (mesuré le 2026-11-11 :
+   * `{}` sans paramètre, `{"ses_e388…":{"type":"busy"}}` avec). C'est la même dérivation que la liste
+   * des sessions, et la même mécanique que le TUI (`sdk.client.session.status({ workspace })`).
+   *
+   * Seuls les `type: "busy"` comptent : le serveur peut décrire d'autres états, et une entrée présente
+   * ne veut pas dire « en cours ».
+   */
+  const projectsRaw = await getJSON<unknown>("/project", signal).catch(() => [] as unknown[])
+  const directories = directoriesFromRaw(projectsRaw)
+
+  const queries = [
+    "/session/status",
+    ...directories.map((directory) => `/session/status?directory=${encodeURIComponent(directory)}`),
+  ]
+  const pages = await Promise.all(
+    queries.map((query) => getJSON<unknown>(query, signal).catch(() => ({}) as unknown)),
+  )
+
+  const busy = new Set<string>()
+  for (const page of pages) {
+    if (typeof page !== "object" || page === null) continue
+    for (const [sessionId, status] of Object.entries(page as Record<string, unknown>)) {
+      if (!sessionId) continue
+      if (typeof status === "object" && status !== null && (status as { type?: unknown }).type === "busy") {
+        busy.add(sessionId)
+      }
+    }
+  }
+  return busy
 }
 
 /**
