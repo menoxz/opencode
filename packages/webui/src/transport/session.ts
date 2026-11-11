@@ -1,5 +1,5 @@
 import { deleteJSON, getJSON, patchJSON, postJSON, TransportError } from "./client"
-import { toPart, type StreamMessage } from "../domain/stream"
+import { streamError, toPart, type StreamMessage } from "../domain/stream"
 
 /**
  * Les messages d'une session — lecture, envoi, suppression d'une session.
@@ -109,7 +109,7 @@ export async function listStreamMessages(sessionId: string, signal?: AbortSignal
 
   return list.flatMap((entry) => {
     if (typeof entry !== "object" || entry === null) return []
-    const message = entry as { info?: { id?: unknown; role?: unknown; time?: { created?: unknown } }; parts?: unknown }
+    const message = entry as { info?: { id?: unknown; role?: unknown; time?: { created?: unknown }; error?: unknown }; parts?: unknown }
     const id = typeof message.info?.id === "string" ? message.info.id : ""
     if (!id) return []
     const parts = Array.isArray(message.parts) ? message.parts : []
@@ -118,6 +118,9 @@ export async function listStreamMessages(sessionId: string, signal?: AbortSignal
         id,
         role: message.info?.role === "user" ? ("user" as const) : ("assistant" as const),
         created: typeof message.info?.time?.created === "number" ? message.info.time.created : undefined,
+        // Relevé du 2026-11-11 : un message assistant en échec arrive avec `parts: []` et
+        // `info.error`. Sans cette projection, l'historique relu ne portait aucune trace de l'échec.
+        error: streamError(message.info?.error),
         parts: parts.flatMap((part) => {
           const projected = toPart(part, sessionId, id)
           return projected ? [projected] : []

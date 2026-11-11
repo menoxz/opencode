@@ -1,4 +1,4 @@
-import type { StepPart, StreamMessage } from "./stream"
+import type { StepPart, StreamError, StreamMessage } from "./stream"
 
 /**
  * La projection du fil — **pure**, et son entrée est désormais un message du flux, plus un message du
@@ -46,6 +46,15 @@ export type ThreadTurn = {
    * Facultatif : absent vaut « tour ordinaire ». Un tour n'a pas à porter ce champ pour exister.
    */
   compaction?: boolean
+  /**
+   * Le tour a **échoué** : le texte lisible de l'échec serveur (`error.data.message`, puis
+   * `error.message`, puis le nom de l'erreur). Absent quand le tour n'a pas d'échec.
+   *
+   * Il existe parce qu'un échec de fournisseur revient avec `parts: []` : sans ce champ, la projection
+   * écartait le message et le fil s'arrêtait sur le prompt de l'utilisateur, indéfiniment (relevé du
+   * 2026-11-11 sur une session réelle, `APIError` / « insufficient credits »).
+   */
+  error?: string
 }
 
 /** Une chose qui s'est passée dans un tour, dans l'ordre du serveur. */
@@ -65,6 +74,17 @@ export type ReasoningBlock = {
   ms?: number
   /** Ce bloc est encore en cours d'écriture. */
   streaming: boolean
+}
+
+/**
+ * Le texte d'un échec, dans l'ordre où l'information est la plus utile à lire : le message détaillé que
+ * le serveur joint (`data.message`), puis le message brut, puis le nom de l'erreur. Un échec sans aucun
+ * de ces textes vaut « rien à montrer » — une ligne vide se lirait comme un défaut de rendu.
+ */
+export function errorText(error: StreamError | undefined): string | undefined {
+  if (!error) return undefined
+  const value = (error.data?.message ?? error.message ?? error.name)?.trim()
+  return value && value.length > 0 ? value : undefined
 }
 
 function elapsed(step: StepPart, now: number): number | undefined {
@@ -139,9 +159,13 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
       }
     }
 
+    /** Le texte de l'échec, s'il y en a un : il survit à l'absence de toute partie. */
+    const failure = errorText(message.error)
+
     // Un tour vide n'informe de rien ; un tour qui ne porte que du raisonnement, si — c'est le moment
-    // où l'agent réfléchit avant d'agir.
-    if (entries.length === 0) continue
+    // où l'agent réfléchit avant d'agir. Un tour qui porte un **échec** en informe aussi, même sans une
+    // seule partie : c'est le cas d'un refus de fournisseur, et le jeter laissait le fil muet.
+    if (entries.length === 0 && !failure) continue
 
     out.push({
       id: message.id,
@@ -154,6 +178,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
           entry.kind === "step" && (entry.step.state === "running" || entry.step.state === "pending"),
       ),
       compaction: message.compaction === true,
+      error: failure,
     })
   }
 
@@ -220,6 +245,9 @@ function sameTurn(a: ThreadTurn, b: ThreadTurn): boolean {
     a.at === b.at &&
     a.streaming === b.streaming &&
     a.compaction === b.compaction &&
+    // Un tour qui reçoit son échec après coup doit re-rendre : sans cette comparaison, le fil gardait
+    // la version sans erreur et l'explication n'apparaissait qu'au rechargement.
+    a.error === b.error &&
     a.entries.length === b.entries.length &&
     a.entries.every((entry, index) => sameEntry(entry, b.entries[index]))
   )

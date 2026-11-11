@@ -96,8 +96,24 @@ export type StreamMessage = {
    * Son texte est un résumé interne du contexte, pas une réponse au fil — affiché en clair, il noie la
    * conversation sous un pavé sans locuteur (relevé du 2026-11-08).
    */
+  /** L'échec du tour, s'il y en a un : la projection en fait une ligne visible dans le fil. */
+  error?: StreamError
   compaction?: boolean
   parts: ThreadPart[]
+}
+
+/**
+ * L'échec qu'un message porte sur son `info` (`{ name, message, data: { message } }`).
+ *
+ * Relevé le 2026-11-11 sur une session réelle : un message assistant arrivé avec `parts: []` et
+ * `info.error = { name: "APIError", data: { message: "You have insufficient credits…" } }`. Ce champ
+ * n'était pas projeté, donc la projection n'avait **rien** à montrer de ce message et le fil s'arrêtait
+ * sur le prompt de l'utilisateur, indéfiniment — une absence qui se lit comme une interface cassée.
+ */
+export type StreamError = {
+  name?: string
+  message?: string
+  data?: { message?: string }
 }
 
 export type ChatStatus = "idle" | "busy" | "retry"
@@ -151,7 +167,7 @@ export function emptyChatState(sessionId: string): ChatState {
 
 export type StreamEvent =
   | { type: "connection"; connected: boolean }
-  | { type: "message"; sessionID: string; id: string; role: "user" | "assistant"; created?: number; compaction?: boolean }
+  | { type: "message"; sessionID: string; id: string; role: "user" | "assistant"; created?: number; compaction?: boolean; error?: StreamError }
   | { type: "part"; sessionID: string; messageID: string; part: ThreadPart }
   | { type: "delta"; sessionID: string; messageID: string; partID: string; delta: string }
   | { type: "part-removed"; sessionID: string; messageID: string; partID: string }
@@ -167,6 +183,21 @@ const IGNORED: StreamEvent = { type: "ignored" }
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined
+}
+
+/**
+ * Normalise l'échec porté par `info.error`. Un échec sans aucun texte n'est pas retenu : il n'y aurait
+ * rien à lire, et une ligne vide serait indistinguable d'un défaut de rendu.
+ */
+export function streamError(raw: unknown): StreamError | undefined {
+  const value = record(raw)
+  if (!value) return undefined
+  const data = record(value.data)
+  const name = text(value.name)
+  const message = text(value.message)
+  const inner = text(data?.message)
+  if (!name && !message && !inner) return undefined
+  return { name, message, data: inner === undefined ? undefined : { message: inner } }
 }
 
 function text(value: unknown): string | undefined {
@@ -371,6 +402,7 @@ export function toStreamEvent(raw: unknown): StreamEvent {
         role: info.role === "user" ? "user" : "assistant",
         created: typeof time?.created === "number" ? time.created : undefined,
         compaction: info.summary === true,
+        error: streamError(info.error),
       }
     }
 
@@ -470,6 +502,12 @@ function putMessage(state: ChatState, message: StreamMessage): ChatState {
         role: message.role,
         created: message.created ?? existing?.created,
         parts: existing?.parts ?? message.parts,
+        /**
+         * L'échec est **collant** : `message.updated` repasse après l'échec pour dater la fin du tour
+         * (`time.completed`) sans forcément reporter `error`. L'écraser ferait disparaître l'explication
+         * de l'écran au moment où elle devient utile.
+         */
+        error: message.error ?? existing?.error,
       },
     },
   }
@@ -509,6 +547,7 @@ export function applyEvent(state: ChatState, event: StreamEvent): ChatState {
         role: event.role,
         created: event.created,
         compaction: event.compaction,
+        error: event.error,
         parts: [],
       })
     }

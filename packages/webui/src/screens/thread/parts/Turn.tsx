@@ -69,6 +69,10 @@ export function Turn(props: {
         </header>
       </Show>
 
+      <Show when={view().error}>
+        {(failure) => <p class="thread-error">{failure()}</p>}
+      </Show>
+
       <TraceList entries={view().entries} now={props.now} streaming={streaming()} />
     </article>
   )

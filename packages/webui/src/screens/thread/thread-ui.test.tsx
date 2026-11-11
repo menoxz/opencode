@@ -5,7 +5,7 @@ import { QuestionCard } from "./parts/QuestionCard"
 import { PermissionCard } from "./parts/PermissionCard"
 import { TurnText } from "./parts/TurnText"
 import { TurnUser } from "./parts/TurnUser"
-import type { StreamMessage } from "../../domain/stream"
+import { applyEvent, emptyChatState, toStreamEvent, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
 
 /**
@@ -78,6 +78,70 @@ describe("TurnUser", () => {
     await Promise.resolve()
     expect(written).toEqual(["**gras** et `code`"])
     dispose()
+  })
+})
+
+/**
+ * Un tour assistant en **échec sans aucune partie** (défaut relevé le 2026-11-11).
+ *
+ * Mesure : la session `ses_e37f83d5effel7UR0V5rxwnwZO` contient un message 1 `user` à 4 parties, puis un
+ * message 2 `assistant` avec `parts: []` et
+ * `info.error = { name: "APIError", data: { message: "You have insufficient credits…" } }`. L'écran
+ * n'en montrait rien : le fil s'arrêtait sur le prompt de l'utilisateur, indéfiniment, ce qui se lit
+ * comme une interface cassée. Ces tests tiennent la ligne d'erreur — et son silence quand il n'y a rien.
+ */
+describe("Turn — un message en échec", () => {
+  /** La forme exacte reçue du serveur, une fois projetée : `parts` vide et `error` sur le message. */
+  const failed = (error: NonNullable<StreamMessage["error"]>): StreamMessage => ({
+    id: "m2",
+    role: "assistant",
+    parts: [],
+    error,
+  })
+
+  test("sans aucune partie, le message de l'erreur devient une ligne lisible dans le fil", () => {
+    const [turn] = threadTurns([failed({ name: "APIError", data: { message: "boom" } })])
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    const line = root.querySelector(".thread-error")
+    expect(line?.textContent).toBe("boom")
+    // Cette ligne est le **seul** contenu du tour : il n'y a rien d'autre à montrer de ce message.
+    expect(root.querySelector(".md-p")).toBeNull()
+    expect(root.querySelector(".step")).toBeNull()
+    dispose()
+  })
+
+  test("le nom de l'erreur prend le relais quand le serveur ne donne aucun message", () => {
+    const [turn] = threadTurns([failed({ name: "APIError" })])
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    expect(root.querySelector(".thread-error")?.textContent).toBe("APIError")
+    dispose()
+  })
+
+  test("un message assistant normal n'affiche aucune ligne d'erreur", () => {
+    const [turn] = threadTurns([message([{ kind: "text", id: "t1", text: "Voilà." }])])
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    expect(root.querySelector(".thread-error")).toBeNull()
+    expect(root.textContent).toContain("Voilà.")
+    dispose()
+  })
+
+  test("l'événement de flux porte l'erreur jusqu'au message", () => {
+    const event = toStreamEvent({
+      type: "message.updated",
+      properties: {
+        sessionID: "s1",
+        info: {
+          id: "m2",
+          role: "assistant",
+          time: { created: 1 },
+          error: { name: "APIError", data: { message: "boom" } },
+        },
+      },
+    })
+    // Sans ce transport, la projection n'avait rien à projeter : le champ était perdu à la frontière.
+    const state = applyEvent(emptyChatState("s1"), event)
+    expect(state.messages["m2"]?.error).toEqual({ name: "APIError", data: { message: "boom" } })
   })
 })
 
