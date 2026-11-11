@@ -21,6 +21,7 @@ function turn(over: Partial<ThreadTurn>): ThreadTurn {
     entries: [],
     at: 0,
     streaming: false,
+    done: true,
     ...over,
   }
 }

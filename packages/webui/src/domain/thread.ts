@@ -45,6 +45,15 @@ export type ThreadTurn = {
    */
   tokens?: StreamTokens
   durationMs?: number
+  /**
+   * Le tour est **terminé**, au sens du serveur : il a daté sa fin (`info.time.completed`).
+   *
+   * C'est le seul fait qui autorise le pied de tour (copie, débit, heure — demande du 2026-11-11).
+   * `streaming` ne pouvait pas servir : il se déduit des étapes en cours, donc il retombe à `false`
+   * entre deux étapes, pendant que le modèle écrit du texte. Le pied apparaissait alors au milieu du
+   * tour, puis disparaissait à l'étape suivante.
+   */
+  done: boolean
   /** Une étape tourne encore dans ce tour : le rendu peut dire « en cours ». */
   streaming: boolean
   /**
@@ -195,6 +204,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
       ),
       compaction: message.compaction === true,
       error: failure,
+      done: message.completed !== undefined,
     })
   }
 

@@ -19,6 +19,7 @@ function turn(over: Partial<ThreadTurn> = {}): ThreadTurn {
     entries: [],
     at: Date.UTC(2026, 10, 11, 9, 30),
     streaming: false,
+    done: true,
     ...over
   }
 }
@@ -43,7 +44,20 @@ describe("pied de tour", () => {
   })
 
   test("un tour en cours n'affiche aucun pied", () => {
-    const { root, dispose } = mount(turn({ streaming: true, tokens: { output: 10, reasoning: 0 }, durationMs: 900 }))
+    const { root, dispose } = mount(turn({ streaming: true, done: false, tokens: { output: 10, reasoning: 0 }, durationMs: 900 }))
+    expect(root.querySelector(".turn-foot")).toBeNull()
+    dispose()
+  })
+
+  /**
+   * Le cas qui a fait défaut sur la page : entre deux étapes, aucune étape ne tourne alors que le modèle
+   * écrit encore du texte. `streaming` retombait donc à `false` et le pied apparaissait au milieu du
+   * tour. La condition est la **fin datée par le serveur** (`done`), pas l'absence d'étape en cours.
+   */
+  test("un tour sans fin datée n'affiche aucun pied, même sans étape en cours", () => {
+    const { root, dispose } = mount(
+      turn({ streaming: false, done: false, tokens: { output: 40, reasoning: 0 }, durationMs: 30_000 }),
+    )
     expect(root.querySelector(".turn-foot")).toBeNull()
     dispose()
   })

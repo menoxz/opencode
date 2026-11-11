@@ -131,7 +131,7 @@ describe("formatDuration", () => {
  */
 describe("reuseTurns", () => {
   const turn = (id: string, text: string) =>
-    ({ id, role: "assistant", text, at: 0, streaming: false, entries: [] }) as ThreadTurn
+    ({ id, role: "assistant", text, at: 0, streaming: false, done: false, entries: [] }) as ThreadTurn
 
   test("un tour inchangé garde son objet — donc son nœud", () => {
     const first = turn("t1", "salut")

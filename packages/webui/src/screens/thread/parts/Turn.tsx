@@ -77,10 +77,11 @@ export function Turn(props: {
 
       <TraceList entries={view().entries} now={props.now} streaming={streaming()} />
 
-      {/* Le pied n'apparaît **qu'une fois le tour fini** (demande du 2026-11-11) : le débit et l'heure
-          de fin n'existent pas pendant l'écoulement, et un pied qui apparaîtrait puis changerait
-          ferait sauter le bas du fil à chaque tour. */}
-      <Show when={!streaming()}>
+      {/* Le pied n'apparaît **qu'une fois le tour terminé** au sens du serveur (`done`, daté par
+          `time.completed`), pas « quand aucune étape ne tourne » : entre deux étapes le modèle écrit du
+          texte, et le pied apparaissait alors au milieu du tour puis disparaissait à l'étape suivante
+          (constaté le 2026-11-11). */}
+      <Show when={view().done}>
         <TurnFoot
           text={view().text}
           label={threadCopy().copyAnswer}

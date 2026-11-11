@@ -1093,20 +1093,28 @@
      debit et l heure se collaient a la derniere ligne du tour et se lisaient comme une fin de phrase.
      16 px ne suffisaient pas : le pied restait visuellement rattache au bloc de texte. 24 px, un pas de
      l echelle, marquent la separation sans creer une deuxieme zone. */
-  margin-top: var(--space-6);
+  margin-top: var(--space-7);
   color: var(--text-3);
   font-size: var(--fs-meta);
+}
+
+/* Deux adhesions, une par role (demande du 2026-11-11). Le pied d'une **reponse** ouvre la ligne a
+   gauche, dans l axe de lecture ; celui d'un **prompt** reste a droite, ou il fermait deja le bloc de
+   l'utilisateur. Un seul alignement pour les deux aurait deplace les reperes du bloc qui a un fond et
+   des bords, alors que seul le pied de la reponse etait en cause. */
+.turn.is-user .turn-foot {
+  justify-content: flex-end;
 }
 
 /* L ordre du pied est celui de la demande (2026-11-11) : copie, debit, heure. Chaque element qui se
    lit a cote d un autre porte **sa** marge ; s en remettre au `gap` du parent rendait l espacement
    invisible au code et collait les boites (mesure du 2026-11-07 : 4 px).
 
-   Les deux ecarts sont **egaux** — 4 px du `gap` + 8 px de marge = 12 px — pour que les trois
+   Les deux ecarts sont **egaux** — 4 px du `gap` + 16 px de marge = 20 px — pour que les trois
    informations se lisent comme trois colonnes et non comme une paire plus une. */
 .turn-rate {
   font-variant-numeric: tabular-nums;
-  margin-right: var(--space-3);
+  margin-right: var(--space-5);
 }
 
 .turn-time {
@@ -1123,9 +1131,9 @@
   width: var(--space-5);
   height: var(--space-5);
   padding: 0;
-  /* Marge **explicite** de 8 px apres la copie (4 px du `gap` + 8 px = 12 px) : deux informations
+  /* Marge **explicite** de 16 px apres la copie (4 px du `gap` + 16 px = 20 px) : deux informations
      differentes ne comptent pas sur le `gap` du parent pour se separer (regle du 2026-11-07). */
-  margin-right: var(--space-3);
+  margin-right: var(--space-5);
   color: var(--text-3);
   background: none;
   border: 0;
