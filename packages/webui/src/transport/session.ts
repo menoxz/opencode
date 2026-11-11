@@ -214,11 +214,27 @@ export async function getSession(sessionId: string, signal?: AbortSignal): Promi
 }
 
 /**
- * Supprime une session. **Écriture destructive** : elle n'est appelée que derrière une confirmation
- * en deux temps dans le rail (`parts/ProjectBlock.tsx`), jamais depuis un simple survol.
+ * Supprime une session. **Écriture destructive** — appelée seulement derrière une confirmation en deux
+ * temps dans le rail (`parts/ProjectBlock.tsx`), jamais depuis un simple survol — et **idempotente** :
+ * un `404` est un succès.
+ *
+ * Défaut relevé le 2026-11-11 sur la page réelle : « dès que je supprime une session j'ai cette erreur
+ * — Could not delete — HTTP 404 on DELETE /session/… », alors que la session était bien supprimée. La
+ * ligne cliquée était **fantôme** : la session avait déjà été supprimée ailleurs (autre onglet, ou
+ * `DELETE` direct), le rail gardait sa ligne, et le `404` du serveur disait exactement ce que
+ * l'utilisateur voulait — la session n'existe plus. L'interface le présentait comme un échec et
+ * l'obligeait à cliquer « Retry » pour voir disparaître une ligne déjà morte.
+ *
+ * Un `404` décrit donc ici l'état visé, pas une panne. Tout autre statut (401, 500, réseau) reste une
+ * erreur : là, la session existe peut-être encore, et la dire est utile.
  */
 export async function deleteSession(sessionId: string, signal?: AbortSignal): Promise<void> {
-  await deleteJSON<unknown>(`/session/${encodeURIComponent(sessionId)}`, signal)
+  try {
+    await deleteJSON<unknown>(`/session/${encodeURIComponent(sessionId)}`, signal)
+  } catch (cause) {
+    if (cause instanceof TransportError && cause.status === 404) return
+    throw cause
+  }
 }
 
 /**
