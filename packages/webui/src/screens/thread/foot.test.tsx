@@ -24,10 +24,10 @@ function turn(over: Partial<ThreadTurn> = {}): ThreadTurn {
   }
 }
 
-function mount(view: ThreadTurn, over: { sessionRunning?: boolean; last?: boolean } = {}) {
+function mount(view: ThreadTurn, over: { sessionRunning?: boolean } = {}) {
   const root = document.createElement("div")
   document.body.appendChild(root)
-  const dispose = render(() => <Turn turn={view} sessionRunning={over.sessionRunning} last={over.last} />, root)
+  const dispose = render(() => <Turn turn={view} sessionRunning={over.sessionRunning} />, root)
   return { root, dispose }
 }
 
@@ -79,23 +79,23 @@ describe("pied de tour", () => {
   })
 
   /**
-   * Le cas de la capture du 2026-11-11 : le pied apparaissait **au milieu** du tour, entre deux étapes,
-   * parce que le serveur avait déjà daté une fin. Le dernier tour d'une session qui travaille n'est donc
-   * pas un tour terminé, même quand `done` est vrai.
+   * Le cas des captures du 2026-11-11 : le pied apparaissait **au milieu** de la réponse, entre deux
+   * blocs. Le serveur avait daté la fin du message alors que la réponse continuait dans le suivant —
+   * donc `done` seul ne prouve rien. La règle qui tient : aucun pied tant que la session travaille.
    */
-  test("le dernier tour d'une session en cours n'affiche pas de pied, même daté", () => {
+  test("aucun pied sur une session en cours, même sur un message daté fini", () => {
     const { root, dispose } = mount(
       turn({ done: true, tokens: { output: 90, reasoning: 0 }, durationMs: 60_000 }),
-      { last: true, sessionRunning: true },
+      { sessionRunning: true },
     )
     expect(root.querySelector(".turn-foot")).toBeNull()
     dispose()
   })
 
-  test("un tour terminé plus haut dans le fil garde son pied pendant qu'un autre travaille", () => {
+  test("au repos, les messages finis portent leur pied", () => {
     const { root, dispose } = mount(
       turn({ done: true, tokens: { output: 90, reasoning: 0 }, durationMs: 60_000 }),
-      { last: false, sessionRunning: true },
+      { sessionRunning: false },
     )
     expect(root.querySelector(".turn-foot")).not.toBeNull()
     dispose()

@@ -23,10 +23,8 @@ import { TurnUser } from "./TurnUser"
 export function Turn(props: {
   turn: ThreadTurn | (() => ThreadTurn)
   now?: () => number
-  /** Une exécution tourne dans la session : le dernier tour n'est alors pas fini, quoi qu'il date. */
+  /** Quelque chose travaille dans la session : aucun pied de tour n'est affiché pendant ce temps. */
   sessionRunning?: boolean
-  /** Ce tour est le dernier du fil : c'est celui qui peut encore recevoir des étapes. */
-  last?: boolean
 }) {
   /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` en fournit un pour que le nœud
    *  survive aux mises à jour, un test ou un usage isolé peut fournir une valeur. */
@@ -79,11 +77,13 @@ export function Turn(props: {
 
       <TraceList entries={view().entries} now={props.now} streaming={streaming()} />
 
-      {/* Le pied n'apparaît **qu'une fois le tour terminé**, et « terminé » veut dire deux choses :
-          le serveur a daté la fin (`done`, `time.completed`) **et** rien ne tourne plus dans la session
-          pour le dernier tour. La première condition seule ne suffisait pas : le serveur date une fin
-          d'étape, le tour continue, et le pied apparaissait en pleine session (constaté le 2026-11-11). */}
-      <Show when={view().done && !(props.last === true && props.sessionRunning === true)}>
+      {/* Le pied n'apparaît que sur une session **au repos** (correctif du 2026-11-11, deuxième mesure).
+          `done` ne suffit pas et ne suffira pas : le serveur date la fin d'un message même quand la
+          réponse continue dans le message suivant — la capture montre le pied entre deux blocs d'une
+          réponse en cours. Deux conditions ensemble : ce message est daté fini, et **rien ne travaille**
+          dans la session. Tant que la session produit, aucun pied nulle part ; au repos, tous les
+          messages finis portent le leur. */}
+      <Show when={view().done && props.sessionRunning !== true}>
         <TurnFoot
           text={view().text}
           label={threadCopy().copyAnswer}
