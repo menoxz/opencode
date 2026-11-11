@@ -22,7 +22,7 @@ import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
 import { createAgentsState } from "./agents-state"
 import { threadAnswers } from "./answers"
-import { createSessionRunning } from "./running"
+import { createThreadActivity } from "./activity"
 
 /**
  * `Thread` — le fil d'une session, **en direct** (ADR-016).
@@ -153,8 +153,8 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   // Les contrôles du fil (permission, question) sont sortis dans `answers.ts` : ils ne dépendent pas du
   // rendu, et le fichier dépassait le plafond de 250 lignes avec eux.
   const answers = threadAnswers(props.sessionId, (cause: unknown) => setFailure(message(cause)))
-  const activity = createSessionRunning(() => props.sessionId, (active) => props.onActivity?.(active))
-  const busy = () => state().status !== "idle" || activity.running()
+  const { activity, busy } = createThreadActivity(() => props.sessionId, () => state().status, props.onActivity)
+
   return (
     <div class="thread" classList={{ "is-agents-open": subagents.open() }} style={threadWidth.style()}>
       <ThreadHead

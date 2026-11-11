@@ -84,13 +84,7 @@ export function Turn(props: {
           dans la session. Tant que la session produit, aucun pied nulle part ; au repos, tous les
           messages finis portent le leur. */}
       <Show when={view().done && props.sessionRunning !== true}>
-        <TurnFoot
-          text={view().text}
-          label={threadCopy().copyAnswer}
-          tokens={view().tokens}
-          durationMs={view().durationMs}
-          at={view().at}
-        />
+        <TurnFoot text={view().text} label={threadCopy().copyAnswer} at={view().at} />
       </Show>
     </article>
   )

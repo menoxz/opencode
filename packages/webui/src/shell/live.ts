@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js"
 import { applyEvent, emptyChatState, withHistory, type ChatState, type StreamEvent, type StreamMessage } from "../domain/stream"
 import { bindStream } from "../transport/events"
 
@@ -20,9 +21,53 @@ const listeners = new Map<string, Set<Listener>>()
 let stop: (() => void) | undefined
 let connected = false
 
+/**
+ * Les sessions qui travaillent **dans toute l'application**.
+ *
+ * Le rail lisait `/session/status` (qui répond vide sur ce build) et le geste d'envoi de l'écran
+ * courant : une session lancée ailleurs — TUI, autre onglet — n'allumait donc aucun spinner sur sa
+ * ligne (constaté le 2026-11-11). Le statut du flux SSE, lui, arrive pour tout tour qui travaille ; il
+ * suffit de le publier ici, une fois par trame, pour que le rail en dispose sans sondage.
+ */
+const [busyIds, setBusyIds] = createSignal<ReadonlySet<string>>(new Set<string>())
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  for (const id of a) if (!b.has(id)) return false
+  return true
+}
+
+/**
+ * Une session travaille-t-elle ? Deux signaux, parce qu'aucun ne suffit sur ce build : le statut
+ * (`session.status`, souvent absent) et une **étape en cours** dans ses messages. Le second est celui
+ * que le fil affiche déjà — sans lui, le rail restait muet alors que le fil montrait le travail en
+ * cours (constaté le 2026-11-11). La règle est écrite ici plutôt qu'importée d'un écran : la coquille
+ * ne dépend pas de `screens/`.
+ */
+function working(state: ChatState): boolean {
+  if (state.status !== "idle") return true
+  return Object.values(state.messages).some((message) =>
+    message.parts.some((part) => part.kind === "step" && (part.state === "running" || part.state === "pending")),
+  )
+}
+
+function refreshBusy() {
+  const next = new Set<string>()
+  for (const [sessionId, state] of states) if (working(state)) next.add(sessionId)
+  // Même identité quand rien ne change : sinon chaque trame réveillerait toute la projection du rail.
+  setBusyIds((previous) => (sameSet(previous, next) ? previous : next))
+}
+
+/** L'ensemble des sessions en cours, suivi par la connexion vivante. */
+export function liveBusy(): ReadonlySet<string> {
+  return busyIds()
+}
+
 function notify(sessionId: string) {
   const state = states.get(sessionId)
   if (!state) return
+  refreshBusy()
   for (const listener of listeners.get(sessionId) ?? []) listener(state)
 }
 
@@ -46,6 +91,13 @@ function each(changed: (state: ChatState) => ChatState | undefined) {
  * publiés, et un seul rendu en sort.
  */
 function onEvents(events: readonly StreamEvent[]) {
+  // Un événement peut désigner une session **jamais ouverte** (tour lancé depuis la TUI ou un autre
+  // onglet) : sans état pour l'accueillir, `each` l'ignorerait et le rail resterait muet. On crée donc
+  // l'état à la volée — il ne porte que ce que le flux dit, ce qui suffit pour connaître son statut.
+  for (const event of events) {
+    const sessionId = (event as { sessionID?: string }).sessionID
+    if (sessionId && !states.has(sessionId)) chatState(sessionId)
+  }
   // `applyEvent` filtre déjà par session : un événement d'un autre fil ne réveille personne.
   each((state) => events.reduce(applyEvent, state))
 }
@@ -119,4 +171,5 @@ export function releaseChat(): void {
   stop = undefined
   states.clear()
   listeners.clear()
+  setBusyIds(new Set<string>())
 }

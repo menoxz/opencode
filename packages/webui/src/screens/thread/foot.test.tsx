@@ -33,18 +33,17 @@ function mount(view: ThreadTurn, over: { sessionRunning?: boolean } = {}) {
 
 describe("pied de tour", () => {
   test("un tour terminé affiche la copie, le débit et l'heure", () => {
-    const { root, dispose } = mount(turn({ tokens: { output: 120, reasoning: 30 }, durationMs: 100_000 }))
+    const { root, dispose } = mount(turn())
     const foot = root.querySelector(".turn-foot")
     expect(foot).not.toBeNull()
     expect(root.querySelector(".turn-action")?.getAttribute("aria-label")).toBe("Copy answer")
     // 150 jetons produits en 100 s.
-    expect(root.querySelector(".turn-rate")?.textContent).toBe("1.5 tok/s")
     expect(root.querySelector(".turn-time")?.textContent).toMatch(/\d{2}:\d{2}/)
     dispose()
   })
 
   test("un tour en cours n'affiche aucun pied", () => {
-    const { root, dispose } = mount(turn({ streaming: true, done: false, tokens: { output: 10, reasoning: 0 }, durationMs: 900 }))
+    const { root, dispose } = mount(turn({ streaming: true, done: false }))
     expect(root.querySelector(".turn-foot")).toBeNull()
     dispose()
   })
@@ -56,25 +55,23 @@ describe("pied de tour", () => {
    */
   test("un tour sans fin datée n'affiche aucun pied, même sans étape en cours", () => {
     const { root, dispose } = mount(
-      turn({ streaming: false, done: false, tokens: { output: 40, reasoning: 0 }, durationMs: 30_000 }),
+      turn({ streaming: false, done: false }),
     )
     expect(root.querySelector(".turn-foot")).toBeNull()
     dispose()
   })
 
   test("sans jetons comptés, aucun débit n'est inventé", () => {
-    const { root, dispose } = mount(turn({ durationMs: 100_000 }))
+    const { root, dispose } = mount(turn())
     expect(root.querySelector(".turn-foot")).not.toBeNull()
-    expect(root.querySelector(".turn-rate")).toBeNull()
     // L'heure, elle, existe : elle ne dépend pas des jetons.
     expect(root.querySelector(".turn-time")).not.toBeNull()
     dispose()
   })
 
   test("un tour de l'utilisateur porte le même pied, avec le libellé du prompt", () => {
-    const { root, dispose } = mount(turn({ role: "user", text: "Ma demande", tokens: undefined, durationMs: undefined }))
+    const { root, dispose } = mount(turn({ role: "user", text: "Ma demande" }))
     expect(root.querySelector(".turn-action")?.getAttribute("aria-label")).toBe("Copy prompt")
-    expect(root.querySelector(".turn-rate")).toBeNull()
     dispose()
   })
 
@@ -85,7 +82,7 @@ describe("pied de tour", () => {
    */
   test("aucun pied sur une session en cours, même sur un message daté fini", () => {
     const { root, dispose } = mount(
-      turn({ done: true, tokens: { output: 90, reasoning: 0 }, durationMs: 60_000 }),
+      turn({ done: true }),
       { sessionRunning: true },
     )
     expect(root.querySelector(".turn-foot")).toBeNull()
@@ -94,7 +91,7 @@ describe("pied de tour", () => {
 
   test("au repos, les messages finis portent leur pied", () => {
     const { root, dispose } = mount(
-      turn({ done: true, tokens: { output: 90, reasoning: 0 }, durationMs: 60_000 }),
+      turn({ done: true }),
       { sessionRunning: false },
     )
     expect(root.querySelector(".turn-foot")).not.toBeNull()

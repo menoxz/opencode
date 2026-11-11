@@ -1104,6 +1104,10 @@
    des bords, alors que seul le pied de la reponse etait en cause. */
 .turn.is-user .turn-foot {
   justify-content: flex-end;
+  /* Moitie de l air du pied d'une reponse (16 px au lieu de 32) : demande du 2026-11-11. Le bloc du
+     prompt a un fond et des bords, donc il porte deja sa separation ; l ecart du pied de reponse sert
+     a detacher la ligne du texte, ce dont le bloc utilisateur n a pas besoin. */
+  margin-top: var(--space-5);
 }
 
 /* L ordre du pied est celui de la demande (2026-11-11) : copie, debit, heure. Chaque element qui se

@@ -1,4 +1,4 @@
-import type { StepPart, StreamError, StreamMessage, StreamTokens } from "./stream"
+import type { StepPart, StreamError, StreamMessage } from "./stream"
 
 /**
  * La projection du fil — **pure**, et son entrée est désormais un message du flux, plus un message du
@@ -37,18 +37,9 @@ export type ThreadTurn = {
   /** Horodatage de création, en ms ; 0 si le serveur ne le donne pas. */
   at: number
   /**
-   * Les jetons produits par le tour, et sa durée réelle (`completed - created`).
-   *
-   * Ils n'existent que pour le **pied de tour** — la copie, le débit et l'heure (demande du
-   * 2026-11-11). Absents quand le serveur ne les donne pas : un débit calculé sur une durée inventée
-   * serait un chiffre faux, ce qui est pire que pas de chiffre.
-   */
-  tokens?: StreamTokens
-  durationMs?: number
-  /**
    * Le tour est **terminé**, au sens du serveur : il a daté sa fin (`info.time.completed`).
    *
-   * C'est le seul fait qui autorise le pied de tour (copie, débit, heure — demande du 2026-11-11).
+   * C'est le seul fait qui autorise le pied de tour (copie, heure — demande du 2026-11-11).
    * `streaming` ne pouvait pas servir : il se déduit des étapes en cours, donc il retombe à `false`
    * entre deux étapes, pendant que le modèle écrit du texte. Le pied apparaissait alors au milieu du
    * tour, puis disparaissait à l'étape suivante.
@@ -191,13 +182,6 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
       text,
       entries,
       at: message.created ?? 0,
-      // La durée réelle du tour (`time.completed - time.created`) et les jetons produits : le pied de
-      // tour n'affiche un débit que sur ces deux mesures. Sans fin datée, pas de débit.
-      tokens: message.tokens,
-      durationMs:
-        message.created !== undefined && message.completed !== undefined
-          ? Math.max(0, message.completed - message.created)
-          : undefined,
       streaming: entries.some(
         (entry) =>
           entry.kind === "step" && (entry.step.state === "running" || entry.step.state === "pending"),
