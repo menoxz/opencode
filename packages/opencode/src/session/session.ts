@@ -634,8 +634,42 @@ export const layer: Layer.Layer<
         return msg
       }).pipe(Effect.withSpan("Session.updateMessage"))
 
+    /**
+     * Deltas de texte en attente, regroupés par part.
+     *
+     * Chaque delta publié coûte un passage complet dans le bus : `InstanceState.get` + deux
+     * `PubSub.publish` + un `GlobalBus.emit` **synchrone**, donc un `JSON.stringify` et un envoi
+     * IPC vers le TUI par événement, plus l'appel de chaque hook `event()` de plugin et un
+     * `JSON.stringify` de plus par client SSE. Un modèle qui débite 30 à 60 deltas par seconde
+     * fait donc tourner le processus serveur à ~1 cœur sans écrire une seule ligne de journal
+     * (mesuré le 2026-11-15 : 2,28 s de CPU par fenêtre de 400 ms, latence de 1379 ms sur un
+     * `GET /config` trivial, et le TUI — 0,04 s de CPU — paraît gelé parce que la boucle
+     * d'événements du serveur est bloquée).
+     *
+     * Regrouper par fenêtre de {@link DELTA_FLUSH_INTERVAL_MS} ne change pas ce que lit le
+     * client : il concatène les deltas reçus (`tui/context/sync.tsx:503`), donc une chaîne plus
+     * longue et moins fréquente donne exactement le même texte. Ce qui tombe, c'est le coût fixe
+     * par événement, multiplié par le débit. Le reliquat est vidé par `updatePart` (fin de
+     * stream, erreur, abandons), donc aucun delta ne peut rester en attente indéfiniment.
+     */
+    const DELTA_FLUSH_INTERVAL_MS = 40
+    const pendingDeltas = new Map<
+      string,
+      { input: { sessionID: SessionID; messageID: MessageID; partID: PartID; field: string; delta: string }; at: number }
+    >()
+
+    const flushPartDelta = (partID: string): Effect.Effect<void> =>
+      Effect.gen(function* () {
+        const pending = pendingDeltas.get(partID)
+        if (!pending) return
+        pendingDeltas.delete(partID)
+        yield* bus.publish(MessageV2.Event.PartDelta, pending.input)
+      })
+
     const updatePart = <T extends MessageV2.Part>(part: T): Effect.Effect<T> =>
       Effect.gen(function* () {
+        // L'ordre compte : les deltas en attente précèdent la part qu'ils complètent.
+        yield* flushPartDelta(part.id)
         yield* sync.run(MessageV2.Event.PartUpdated, {
           sessionID: part.sessionID,
           part: structuredClone(part),
@@ -856,7 +890,16 @@ export const layer: Layer.Layer<
       field: string
       delta: string
     }) {
-      yield* bus.publish(MessageV2.Event.PartDelta, input)
+      const pending = pendingDeltas.get(input.partID)
+      if (!pending) {
+        pendingDeltas.set(input.partID, { input: { ...input }, at: Date.now() })
+        // Borne de sécurité : un stream abandonné sans `updatePart` laisserait son reliquat.
+        if (pendingDeltas.size > 512) for (const id of [...pendingDeltas.keys()]) yield* flushPartDelta(id)
+        return
+      }
+      pending.input = { ...pending.input, delta: pending.input.delta + input.delta }
+      if (Date.now() - pending.at < DELTA_FLUSH_INTERVAL_MS) return
+      yield* flushPartDelta(input.partID)
     })
 
     /** Finds the first message matching the predicate, searching newest-first. */
