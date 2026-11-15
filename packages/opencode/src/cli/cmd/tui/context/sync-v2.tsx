@@ -6,6 +6,7 @@ import type {
   SessionMessageAssistantText,
   SessionMessageAssistantTool,
 } from "@opencode-ai/sdk/v2"
+import { batch } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import { createSimpleContext } from "./helper"
 import { useSDK } from "./sdk"
@@ -73,7 +74,18 @@ export const { use: useSyncV2, provider: SyncProviderV2 } = createSimpleContext(
       setStore("messages", sessionID, produce(fn))
     }
 
-    event.subscribe((event) => {
+    // Rendu borné. Une réponse débitée par le modèle arrive par dizaines de deltas par seconde et,
+    // même en n'écrivant que la clé de la session concernée, chaque delta redessinait le message
+    // entier. Mesuré le 2026-11-15 sur 2.4.43 (processus TUI, PID 8532) : 21,69 s de CPU sur 20 s
+    // de temps réel — ~108 % d'un cœur dans CHAQUE fenêtre de 500 ms — pendant que la réponse
+    // défilait, alors que le serveur, lui, suivait son cours. Les événements sont donc accumulés
+    // et rejoués au plus toutes les COALESCE_MS dans un `batch` : le texte final est identique et
+    // l'ordre d'application est préservé, seul le nombre de redessins change.
+    const COALESCE_MS = 50
+    const buffered: any[] = []
+    let flushTimer: ReturnType<typeof setTimeout> | undefined
+
+    function applyEvent(event: any) {
       switch (event.type) {
         case "session.next.prompted": {
           update(event.properties.sessionID, (draft) => {
@@ -286,6 +298,18 @@ export const { use: useSyncV2, provider: SyncProviderV2 } = createSimpleContext(
           })
           break
       }
+    }
+
+    event.subscribe((event) => {
+      buffered.push(event)
+      if (flushTimer) return
+      flushTimer = setTimeout(() => {
+        flushTimer = undefined
+        const queued = buffered.splice(0, buffered.length)
+        batch(() => {
+          for (const item of queued) applyEvent(item)
+        })
+      }, COALESCE_MS)
     })
 
     const result = {
