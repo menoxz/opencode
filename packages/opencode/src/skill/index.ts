@@ -17,6 +17,7 @@ import { Discovery } from "./discovery"
 import CUSTOMIZE_OPENCODE_SKILL_BODY from "./prompt/customize-opencode.md" with { type: "text" }
 import { isRecord } from "@/util/record"
 import { isSkillFile, isConfigFile } from "@/hotreload"
+import { createHash } from "crypto"
 import * as fs from "fs"
 
 const log = Log.create({ service: "skill" })
@@ -137,6 +138,24 @@ type WatchState = {
   armed: Map<string, { watcher: fs.FSWatcher; container: boolean }>
   timers: Map<string, ReturnType<typeof setTimeout>>
   revision: number
+}
+
+/**
+ * Identité des fichiers du catalogue telle que le système de fichiers la voit : chemin absolu,
+ * taille, mtime, hachés dans l'ordre trié.
+ *
+ * Un `stat` par fichier scanné, aucune lecture de contenu : c'est ce qui distingue une vraie
+ * édition d'un événement parasite. Un `SKILL.md` qui garde sa taille et son mtime a gardé ses
+ * octets, donc rien à recharger ni à invalider.
+ */
+export function catalogFingerprint(matches: readonly string[]): string {
+  const parts: string[] = []
+  for (const match of matches) {
+    const entry = fs.statSync(match, { throwIfNoEntry: false })
+    parts.push(entry ? `${match}|${entry.size}|${entry.mtimeMs}` : `${match}|missing`)
+  }
+  parts.sort()
+  return createHash("sha1").update(parts.join("\n")).digest("hex")
 }
 
 export interface Interface {
@@ -494,18 +513,38 @@ export const layer = Layer.effect(
     const reload = Effect.fn("Skill.reload")(function* () {
       yield* ensureStarted()
       const watch = yield* InstanceState.get(watchState)
+      const current = yield* InstanceState.get(state)
+      const count = Object.keys(current.skills).length
+      // Un événement du système de fichiers dit « quelque chose a bougé dans ce dossier », pas
+      // « le catalogue a changé » : même au repos, cette machine en émettait ~16 par minute
+      // (mesuré le 2026-11-15 : 9619 reloads en 19 h, 493 en 30 min). Chacun rescanait les
+      // racines, relisait ~200 SKILL.md et bumpait la révision — et ce bump n'est pas gratuit :
+      // il entre dans la clé du cache d'injection du prompt, donc toute la section « skills »
+      // était reconstruite à chaque step de chaque session (0 succès de cache sur 175 steps,
+      // 124 s de CPU cumulées avant l'appel au fournisseur, jusqu'à 5,3 s sur un seul step).
+      // L'empreinte du catalogue est ce qui distingue une vraie édition d'un événement parasite,
+      // et c'est elle qui décide si la révision mérite d'être bumpée.
+      const previous = yield* InstanceState.get(discovered)
+      const before = catalogFingerprint(previous.matches)
+      // On ne rescanne que les racines : `state` (la lecture des 200 fichiers) reste intact tant
+      // que le scan et l'empreinte ne disent pas ensemble qu'un fichier a réellement changé.
+      yield* InstanceState.invalidate(discovered)
+      const next = yield* InstanceState.get(discovered)
+      if (before === catalogFingerprint(next.matches)) {
+        log.debug("reload skipped (catalog unchanged)", { revision: watch.revision, files: next.matches.length })
+        return count
+      }
       // Bump the revision so downstream caches (prompt injection, retrieval
       // ranking) drop stale skill text.
       watch.revision += 1
       // Invalidate both caches — next get() re-runs discovery + loading
-      yield* InstanceState.invalidate(discovered)
       yield* InstanceState.invalidate(state)
       const s = yield* InstanceState.get(state)
-      const count = Object.keys(s.skills).length
-      log.info("reload", { count, revision: watch.revision })
+      const loaded = Object.keys(s.skills).length
+      log.info("reload", { count: loaded, revision: watch.revision })
       // Re-establish watchers (roots may have changed after re-discovery)
       yield* setupWatchers(watch).pipe(Effect.catchCause(() => Effect.void))
-      return count
+      return loaded
     })
 
     const revision = Effect.fn("Skill.revision")(function* () {
