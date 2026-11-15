@@ -168,7 +168,15 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   const hotPathEnabled = hotPath?.enabled !== false
   const mcpVersion = mcp.catalogVersion ? yield* mcp.catalogVersion() : 0
   const registryVersion = yield* registry.catalogVersion()
-  const catalogKey = [
+  // Deux caches, pas un. La clé unique d'avant mêlait des valeurs qui bougent à des rythmes
+  // très différents — `registryVersion` oscille 1↔2 et `mcpVersion` saute 1→3 à chaque
+  // reconnexion MCP (mesuré le 2026-11-15 : `registry=1 mcp=1`, `registry=2 mcp=1`,
+  // `registry=1 mcp=3`… en alternance dans une même session). Chaque oscillation jetait les 133
+  // conversions de schémas des outils locaux et repayait 1,2 à 1,5 s sur le chemin critique du
+  // step (`resolveTools` = 1480, 1157, 331 ms aux miss contre 22-78 ms en cache). Les outils
+  // locaux ne dépendent PAS de la version MCP : séparer les deux couches fait qu'une
+  // reconnexion MCP ne recoûte plus que la poignée d'outils MCP.
+  const localKey = [
     "v1",
     input.model.providerID,
     input.model.api.id,
@@ -177,49 +185,57 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     input.securityMode ?? "interactive-tui",
     input.forceWriteTools ? "write" : "read",
     registryVersion,
-    mcpVersion,
     strictAllowlist ? [...strictAllowlist].sort().join(",") : "all-tools",
   ].join(":")
+  const mcpKey = ["v1-mcp", input.model.providerID, input.model.api.id, mcpVersion].join(":")
   const preparedAt = Date.now()
-  const prepared = yield* ToolCatalog.getPreparedEffect(
-    registry,
-    catalogKey,
-    Effect.gen(function* () {
-      const output: PreparedTool<CatalogValue>[] = []
-      for (const item of yield* registry.tools({
-        modelID: ModelID.make(input.model.api.id),
-        providerID: input.model.providerID,
-        agent: input.agent,
-        forceWriteTools: input.forceWriteTools,
-        securityMode: input.securityMode,
-      })) {
-        output.push({
-          id: item.id,
-          description: item.description,
-          source: "local",
-          value: { source: "local", item, schema: ProviderTransform.schema(input.model, ToolJsonSchema.fromTool(item)) },
-        })
-      }
-      // MCP ids are `sanitize(server)_sanitize(tool)`; matching the connected
-      // server identities against that prefix is exact, unlike splitting on the
-      // first underscore, which a server or tool name containing one breaks.
-      const mcpServers = Object.keys(cfg.mcp ?? {})
-        .map((name) => MCP.sanitize(name))
-        .toSorted((a, b) => b.length - a.length)
-      for (const [key, item] of Object.entries(yield* mcp.tools())) {
-        if (!item.execute) continue
-        const schema = yield* Effect.promise(() => Promise.resolve(asSchema(item.inputSchema).jsonSchema))
-        output.push({
-          id: key,
-          description: item.description ?? "",
-          source: "mcp",
-          server: mcpServers.find((name) => key.startsWith(`${name}_`)),
-          value: { source: "mcp", key, item, schema: ProviderTransform.schema(input.model, schema) },
-        })
-      }
-      return output
-    }),
-  )
+  const local = yield* ToolCatalog.getPreparedEffect(registry, localKey, Effect.gen(function* () {
+    const output: PreparedTool<CatalogValue>[] = []
+    for (const item of yield* registry.tools({
+      modelID: ModelID.make(input.model.api.id),
+      providerID: input.model.providerID,
+      agent: input.agent,
+      forceWriteTools: input.forceWriteTools,
+      securityMode: input.securityMode,
+    })) {
+      output.push({
+        id: item.id,
+        description: item.description,
+        source: "local",
+        value: { source: "local", item, schema: ProviderTransform.schema(input.model, ToolJsonSchema.fromTool(item)) },
+      })
+    }
+    return output
+  }))
+  const remote = yield* ToolCatalog.getPreparedEffect(registry, mcpKey, Effect.gen(function* () {
+    const output: PreparedTool<CatalogValue>[] = []
+    // MCP ids are `sanitize(server)_sanitize(tool)`; matching the connected
+    // server identities against that prefix is exact, unlike splitting on the
+    // first underscore, which a server or tool name containing one breaks.
+    const mcpServers = Object.keys(cfg.mcp ?? {})
+      .map((name) => MCP.sanitize(name))
+      .toSorted((a, b) => b.length - a.length)
+    for (const [key, item] of Object.entries(yield* mcp.tools())) {
+      if (!item.execute) continue
+      const schema = yield* Effect.promise(() => Promise.resolve(asSchema(item.inputSchema).jsonSchema))
+      output.push({
+        id: key,
+        description: item.description ?? "",
+        source: "mcp",
+        server: mcpServers.find((name) => key.startsWith(`${name}_`)),
+        value: { source: "mcp", key, item, schema: ProviderTransform.schema(input.model, schema) },
+      })
+    }
+    return output
+  }))
+  const prepared = {
+    catalog: {
+      version: `${localKey}|${mcpKey}`,
+      createdAt: Math.max(local.catalog.createdAt, remote.catalog.createdAt),
+      tools: [...local.catalog.tools, ...remote.catalog.tools],
+    },
+    hit: local.hit && remote.hit,
+  }
   const baseline = ToolCatalog.selectTools(prepared.catalog, input.query ?? "", {
     enabled: hotPathEnabled && hotPath?.jit_tools === true,
     threshold: hotPath?.tool_threshold,
