@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.44] - 2026-11-15
+
+### Fixed
+- **Le TUI ne tient plus un cœur pour afficher une réponse.** Après 2.4.43, la mesure restait mauvaise : le processus TUI tenait **21,69 s de CPU sur 20 s de temps réel** — ~108 % d'un cœur dans **chaque** fenêtre de 500 ms — pendant qu'une réponse défilait, alors que le serveur suivait son cours. Chaque delta reçu traversait tout le store et redessinait le message entier : borner l'écriture à la clé de la session ne suffisait donc pas, le coût restait par delta. `sync-v2.tsx` accumule maintenant les événements et les rejoue au plus toutes les 50 ms dans un `batch` : texte final identique, ordre préservé, nombre de redessins divisé d'autant. Mesure : `bun typecheck` inchangé (mêmes 2 erreurs préexistantes hors périmètre).
+
 ## [v2.4.43] - 2026-11-15
 
 ### Fixed
