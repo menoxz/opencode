@@ -6,9 +6,10 @@ import type {
   SessionMessageAssistantText,
   SessionMessageAssistantTool,
 } from "@opencode-ai/sdk/v2"
-import { batch } from "solid-js"
+import { batch, createEffect } from "solid-js"
 import { createStore, produce, reconcile } from "solid-js/store"
 import { createSimpleContext } from "./helper"
+import { useRoute } from "./route"
 import { useSDK } from "./sdk"
 
 function activeAssistant(messages: SessionMessage[]) {
@@ -61,6 +62,24 @@ export const { use: useSyncV2, provider: SyncProviderV2 } = createSimpleContext(
 
     const event = useEvent()
     const sdk = useSDK()
+    // La session à l'écran. Le store ne matérialise que celle-ci : mesuré le 2026-11-15, la
+    // session visible pesait 7,02 Mo pour 38 messages quand une session de fond en pesait 71,27
+    // Mo pour 180 messages, et le TUI appliquait les événements des deux — soit trois parcours
+    // O(taille de session) par événement pour une session que personne ne regarde. Le coût par
+    // événement ne dépend plus que de ce qui est affiché, et une session rouverte se
+    // resynchronise (`session.message.sync` ci-dessous).
+    const route = useRoute()
+    const visible = () => (route.data.type === "session" ? route.data.sessionID : undefined)
+    let synced: string | undefined
+    createEffect(() => {
+      const sessionID = visible()
+      if (!sessionID || sessionID === synced) return
+      synced = sessionID
+      void sdk.client.v2.session
+        .messages({ sessionID })
+        .then((response) => setStore("messages", sessionID, reconcile(response.data?.items ?? [])))
+        .catch(() => {})
+    })
 
     function update(sessionID: string, fn: (messages: SessionMessage[]) => void) {
       // Écrire sur le dictionnaire ENTIER notifiait les abonnés de toutes les sessions à chaque
@@ -301,6 +320,10 @@ export const { use: useSyncV2, provider: SyncProviderV2 } = createSimpleContext(
     }
 
     event.subscribe((event) => {
+      // Une session qui n'est pas à l'écran n'a rien à faire dans ce store : ses événements
+      // coûtaient O(taille de session) chacun sans que rien ne l'affiche.
+      const owner = "sessionID" in event.properties ? event.properties.sessionID : undefined
+      if (event.type.startsWith("session.next.") && owner !== visible()) return
       buffered.push(event)
       if (flushTimer) return
       flushTimer = setTimeout(() => {
