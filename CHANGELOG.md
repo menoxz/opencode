@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.42] - 2026-11-15
+
+### Fixed
+- **Le TUI ne gèle plus pendant qu'une autre session répond.** Deux coûts silencieux s'additionnaient sur le processus serveur, celui qui sert aussi l'interface. (1) Chaque delta de texte d'une réponse franchissait le bus entier : `InstanceState.get`, deux `PubSub.publish`, puis un `GlobalBus.emit` **synchrone** — donc un `JSON.stringify` et un envoi IPC par événement vers le TUI, plus chaque hook `event()` de plugin, plus un `JSON.stringify` par client SSE, sur des files `unbounded` que le TUI gelé ne drainait plus. Mesure pendant une réponse de la session BPMN : 2,28 s de CPU par fenêtre de 400 ms, 9,69 s sur 15 s, **1379 ms de latence sur un `GET /config` trivial**, +200 Mo de mémoire en 6 s, **zéro ligne de journal** — alors que le process TUI, lui, était inactif (0,04 s) : il paraissait gelé parce que la boucle d'événements du serveur était bloquée. Les deltas d'un même part sont désormais accumulés et publiés au plus toutes les 40 ms ; `updatePart` vide le reliquat, donc texte final et ordre sont inchangés (le client concaténait déjà les deltas reçus). (2) `resolveTools` repayait la conversion des schémas des 133 outils locaux à chaque oscillation de la clé de catalogue — `registryVersion` oscille 1↔2 et `mcpVersion` saute à chaque reconnexion MCP (mesuré : `registry=1 mcp=1`, `registry=2 mcp=1`, `registry=1 mcp=3`… en alternance). Mesure : 1480, 1157 et 331 ms aux miss, contre 22-78 ms en cache. Les outils locaux ne dépendant pas de la version MCP, les deux couches ont maintenant deux cachets distincts : une reconnexion MCP ne recoûte plus que la poignée d'outils MCP. Mesure : `bun typecheck` inchangé (2 erreurs préexistantes hors périmètre), `tool-catalog` + `-reliability` + `tools-allowlist` **34 pass / 0 fail**, suite `test/session` en A/B contre HEAD sans régression (l'écart de deux tests est un flake d'isolation, vérifié test par test).
+
 ## [v2.4.41] - 2026-11-15
 
 ### Fixed
