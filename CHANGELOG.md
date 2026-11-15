@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.45] - 2026-11-15
+
+### Fixed
+- **Le store du TUI ne matérialise plus les sessions qu'il n'affiche pas.** Mesure : la session affichée pesait 7,02 Mo pour 38 messages quand une session de fond en pesait 71,27 Mo pour 180 messages, et le TUI appliquait les événements des deux — trois parcours `O(taille de session)` par événement pour une session que personne ne regarde. Après le regroupement de 2.4.44, le coût par fenêtre restait à ~70 % d'un cœur : borner le débit ne change pas le coût *par* événement. Les événements `session.next.*` d'une autre session sont maintenant écartés, et la session rouverte se resynchronise (`v2.session.messages`). Mesure : `bun typecheck` inchangé (mêmes 2 erreurs préexistantes hors périmètre).
+
 ## [v2.4.44] - 2026-11-15
 
 ### Fixed
