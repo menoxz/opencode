@@ -84,6 +84,46 @@ const skillSelection = {
   },
 }
 
+/**
+ * Verdicts of the JEV skill selector, keyed like the model selector's.
+ *
+ * Same advisory contract as {@link skillSelectionCache}: read from the cache, refreshed in
+ * one background flight per key. An abstention — Jev answered none of the candidates, which
+ * is what an unreachable, keyless or overloaded endpoint produces — is remembered for
+ * {@link JEV_ABSTENTION_RETRY_MS} instead of being retried on every step: a selector that
+ * never decides must not cost ten round-trips per step, forever.
+ */
+const JEV_ABSTENTION_RETRY_MS = 5 * 60 * 1000
+const jevSelectionCache = new Map<string, string[]>()
+const jevSelectionInflight = new Set<string>()
+const jevSelectionAbstained = new Map<string, number>()
+
+const jevSelection = {
+  peek(agent: string, prompt: string): string[] | undefined {
+    return jevSelectionCache.get(skillSelectionKey(agent, prompt))
+  },
+  /** Claims a refresh flight. `undefined` means a verdict exists, one is in flight, or we abstained recently. */
+  begin(agent: string, prompt: string): string | undefined {
+    const key = skillSelectionKey(agent, prompt)
+    if (jevSelectionInflight.has(key) || jevSelectionCache.has(key)) return undefined
+    const abstained = jevSelectionAbstained.get(key)
+    if (abstained !== undefined && Date.now() - abstained < JEV_ABSTENTION_RETRY_MS) return undefined
+    jevSelectionInflight.add(key)
+    return key
+  },
+  settle(key: string, names: string[] | undefined) {
+    jevSelectionInflight.delete(key)
+    if (names === undefined) {
+      if (jevSelectionAbstained.size > 100) jevSelectionAbstained.clear()
+      jevSelectionAbstained.set(key, Date.now())
+      return
+    }
+    jevSelectionAbstained.delete(key)
+    if (jevSelectionCache.size > 100) jevSelectionCache.clear()
+    jevSelectionCache.set(key, names)
+  },
+}
+
 function skillSearchText(skill: Skill.Info): string {
   const head = `${skill.name} ${skill.description ?? ""}`
   if (!skill.content) return head
@@ -197,50 +237,66 @@ export const layer = Layer.effect(
         // outcomes. A disabled, keyless or unreachable Jev yields undefined here
         // (see JevSkills.select) and the lexical fallback below runs unchanged.
         const jev = settings.jev
-        // Always build the transport from `FetchHttpClient` here rather than
-        // reusing whatever `HttpClient.HttpClient` the ambient context holds.
-        // The selector is on the critical path of the step — nothing can be sent
-        // to the model until it answers — so it must not inherit middleware it
-        // neither controls nor can bound. Measured on a live install: the same
-        // request answered in ~130 ms on the dedicated transport while the step
-        // through the ambient one was parked for 285 s, one core pegged, no log
-        // line, and the interrupt key reaching nothing.
-        const jevHttp =
-          lastUserMessage && sessionID && JevSkills.skillsApplies(jev?.skills, list.length)
-            ? yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer))
-            : undefined
+        // The Jev selector is advisory in exactly the same sense as the model selector
+        // below: the deterministic ranking is a correct answer on its own. So the verdict is
+        // read from the cache and refreshed in the background, never awaited here.
+        //
+        // It used to be awaited. That put one bounded JEV request per batch of candidates —
+        // roughly ten round-trips for a 200-skill catalogue — in front of the very first
+        // provider call of every step, in the same process that draws the TUI. Measured on a
+        // live install (2026-11-15): 176 selections, 174 abstentions, 87.6 s of cumulative
+        // hold, 4.9 s worst case, and the fallback then produced the same catalogue anyway.
+        const jevApplies = lastUserMessage ? JevSkills.skillsApplies(jev?.skills, list.length) : false
         const selectStart = Date.now()
-        const jevSelected =
-          jevHttp && lastUserMessage
-            ? yield* JevSkills.select(jevHttp, jev, {
-                prompt: lastUserMessage,
-                skills: list.map((s) => ({ name: s.name, description: s.description, text: skillSearchText(s) })),
-                threshold: jev?.skills?.threshold,
-                timeoutMs: jev?.skills?.timeout_ms,
+        const jevSelected = lastUserMessage ? jevSelection.peek(agent.name, lastUserMessage) : undefined
+        if (jevApplies && lastUserMessage) {
+          const prompt = lastUserMessage
+          const candidates = list.map((s) => ({ name: s.name, description: s.description, text: skillSearchText(s) }))
+          const flight = jevSelection.begin(agent.name, prompt)
+          if (flight) {
+            yield* Effect.forkDetach(
+              Effect.gen(function* () {
+                // Always build the transport from `FetchHttpClient` here rather than reusing
+                // whatever `HttpClient.HttpClient` the ambient context holds: the selector
+                // must not inherit middleware it neither controls nor can bound. Measured on a
+                // live install: the same request answered in ~130 ms on the dedicated
+                // transport while the step through the ambient one was parked for 285 s, one
+                // core pegged, no log line, and the interrupt key reaching nothing.
+                const http = yield* HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer))
+                return yield* JevSkills.select(http, jev, {
+                  prompt,
+                  skills: candidates,
+                  threshold: jev?.skills?.threshold,
+                  timeoutMs: jev?.skills?.timeout_ms,
+                })
               }).pipe(
-                // The fallback is silent by design, but a selector that never
-                // succeeds is a defect an operator must see: log the reason so a
-                // misconfigured key, endpoint or runtime cannot hide behind the
-                // deterministic ranking.
+                Effect.tap((names) => Effect.sync(() => jevSelection.settle(flight, names))),
+                // The fallback is silent by design, but a selector that never succeeds is a
+                // defect an operator must see: log the reason so a misconfigured key, endpoint
+                // or runtime cannot hide behind the deterministic ranking.
                 Effect.catch((error) =>
                   Effect.sync(() => {
                     const key = JevClient.apiKey(jev)
                     log.warn("jev skills selector failed; lexical fallback", {
-                      candidates: list.length,
+                      candidates: candidates.length,
                       baseUrl: JevClient.baseUrl(jev),
                       keyLength: key?.length ?? 0,
                       keyPrefix: key ? key.slice(0, 6) : "",
                       error: String((error as any)?.message ?? error).slice(0, 300),
                     })
-                    return undefined
+                    jevSelection.settle(flight, undefined)
                   }),
                 ),
-              )
-            : undefined
+              ),
+            )
+          }
+        }
         log.info("jev skills decision", {
+          sessionID,
           candidates: list.length,
-          http: jevHttp !== undefined,
-          outcome: jevSelected === undefined ? (jevHttp ? "abstain" : "skipped") : jevSelected.length,
+          applies: jevApplies,
+          outcome: jevSelected === undefined ? (jevApplies ? "pending" : "skipped") : jevSelected.length,
+          cached: jevSelected !== undefined,
           availableMs,
           selectMs: Date.now() - selectStart,
         })
