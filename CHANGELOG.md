@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.43] - 2026-11-15
+
+### Fixed
+- **Le TUI ne se bloque plus quand une autre session travaille.** `sync-v2.tsx` appliquait chaque événement du bus en écrivant sur le dictionnaire `messages` **entier** : Solid notifiait donc les abonnés de toutes les sessions, et le coût d'un simple delta suivait le nombre de sessions ouvertes au lieu de sa taille. Mesure : en lançant un prompt dans une autre session que celle affichée, le processus TUI montait à **120-136 % d'un cœur** avec **±700 Mo alloués toutes les 2 s** (1544 → 2085 → 1362 → 1708 → 1356 Mo), pendant que le serveur, lui, continuait d'exécuter normalement — l'exécution avançait, seul l'affichage se bloquait. L'écriture porte désormais sur la seule clé de la session concernée, donc les abonnés des autres sessions ne sont plus notifiés et le coût d'un événement ne dépend plus d'elles. Mesure : `bun typecheck` inchangé (mêmes 2 erreurs préexistantes hors périmètre, `test/session/injection-format.test.ts`).
+
 ## [v2.4.42] - 2026-11-15
 
 ### Fixed
