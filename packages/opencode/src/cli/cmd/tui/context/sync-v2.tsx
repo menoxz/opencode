@@ -62,12 +62,15 @@ export const { use: useSyncV2, provider: SyncProviderV2 } = createSimpleContext(
     const sdk = useSDK()
 
     function update(sessionID: string, fn: (messages: SessionMessage[]) => void) {
-      setStore(
-        "messages",
-        produce((draft) => {
-          fn((draft[sessionID] ??= []))
-        }),
-      )
+      // Écrire sur le dictionnaire ENTIER notifiait les abonnés de toutes les sessions à chaque
+      // événement : le coût d'un delta suivait donc le nombre de sessions ouvertes, pas la taille
+      // du delta. Mesuré le 2026-11-15, en lançant un prompt dans une autre session que celle
+      // affichée : le processus TUI montait à 120-136 % d'un cœur, avec ±700 Mo alloués toutes les
+      // 2 s, pendant que le serveur continuait d'exécuter normalement — l'exécution avançait, seul
+      // l'affichage se bloquait. En écrivant sur la seule clé de la session concernée, Solid ne
+      // notifie plus que ses abonnés, et le coût d'un événement ne dépend plus des autres sessions.
+      if (!store.messages[sessionID]) setStore("messages", sessionID, [] as SessionMessage[])
+      setStore("messages", sessionID, produce(fn))
     }
 
     event.subscribe((event) => {
