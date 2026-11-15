@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.41] - 2026-11-15
+
+### Fixed
+- **Le délai avant le premier token ne vient plus du catalogue de skills.** Deux portes se cumulaient sur le chemin qui mène au fournisseur. (1) `Skill.reload` traitait un événement du système de fichiers comme « le catalogue a changé » : 9619 rechargements en 19 h sur cette machine (493 en 30 min), chacun rescan des racines et relecture de ~200 `SKILL.md`, et surtout un bump de `revision` — or `revision` entre dans la clé du cache d'injection du prompt. La section « skills » était donc reconstruite à **chaque step de chaque session** : `"cached":false` 175 fois sur 175 steps, 124 s de CPU cumulées avant l'appel au fournisseur, 5,3 s sur le pire step — dans le processus qui dessine le TUI, d'où des gels aléatoires. `reload` compare désormais l'empreinte `chemin|taille|mtime` des fichiers du catalogue et n'invalide l'état, ni ne bump la révision, que si elle a bougé. (2) Le sélecteur JEV des skills était **attendu** : ~10 requêtes par lots pour 206 candidats, en tête du premier appel au fournisseur de chaque step. Mesure : 176 sélections, 174 abstentions, 87,6 s de tenue cumulée, 4,9 s au pire — et le classement déterministe produisait de toute façon le même catalogue. Le verdict est maintenant lu dans un cache et rafraîchi par une fibre détachée, comme le sélecteur LLM vingt lignes plus bas ; une abstention est retenue 5 min au lieu d'être retentée à chaque step. Mesure : `src/skill/watcher.test.ts` **9 pass / 0 fail** (dont 4 tests neufs sur l'empreinte : catalogue inchangé → empreinte stable, édition → empreinte changée, fichier supprimé → empreinte changée, ordre du scan indifférent), `bun typecheck` inchangé (les 2 erreurs restantes sont préexistantes, dans `test/session/injection-format.test.ts`), suite `test/skill` en A/B contre HEAD : 13 pass/21 fail → 14/20, aucun échec nouveau.
+
 ## [v2.4.40] - 2026-11-11
 
 ### Changed
