@@ -35,6 +35,7 @@ import { CachePrefix } from "./llm/cache-prefix"
 import { CachePrefixAdapters } from "./llm/cache-prefix-adapters"
 import { batchNudge, previousTurnToolCalls, stripLoopNudge } from "./loop-counter"
 import { InstanceState } from "@/effect/instance-state"
+import { createHash } from "crypto"
 
 const log = Log.create({ service: "llm" })
 export const OUTPUT_TOKEN_MAX = ProviderTransform.OUTPUT_TOKEN_MAX
@@ -68,6 +69,14 @@ class StreamTimeoutError extends Error {
 }
 
 const elapsed = (started: number) => Date.now() - started
+/**
+ * Empreinte du prompt système, tronquée. Le fournisseur facture au tarif plein tout ce qui précède
+ * la première différence : quand un step redevient « froid » (mesuré le 2026-11-16 : 193 821 tokens
+ * frais contre ~1 500 habituellement), il faut savoir si c'est le prompt système qui a bougé — et
+ * sans empreinte dans le journal, on ne peut que le supposer. Coût : un sha1 sur ~20 000
+ * caractères, sans effet mesurable sur la préparation.
+ */
+const hashOf = (value: string) => createHash("sha1").update(value).digest("hex").slice(0, 12)
 const errorDetails = (error: unknown) => {
   if (error instanceof Error) return { name: error.name, message: error.message }
   return { message: String(error) }
@@ -235,6 +244,11 @@ const live: Layer.Layer<
         activeTools: Object.keys(prepared.tools).filter((x) => x !== "invalid").length,
         maxRetries: input.retries ?? 0,
         maxOutputTokens: prepared.params.maxOutputTokens,
+        // Attribue un step « froid » : même empreinte = le préfixe n'a pas bougé côté harnais, donc
+        // la refacturation vient du fournisseur (expiration de cache) ; empreinte différente = c'est
+        // nous qui avons cassé le préfixe, et le bloc fautif est dans le prompt système.
+        systemHash: hashOf(prepared.system.join("\n")),
+        systemChars: prepared.system.join("\n").length,
       })
 
       // Point de réunion du contexte : le payload assemblé (system + messages
