@@ -198,10 +198,13 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
         : undefined,
       topP: input.agent.topP ?? ProviderTransform.topP(input.model),
       topK: ProviderTransform.topK(input.model),
+      // Le fusible s'applique à TOUS les steps, premier compris. L'ancien code laissait le premier
+      // step demander `model.limit.output` (384 000 sur deepseek-v4.1-flash) : mesuré en 2.4.48,
+      // `maxOutputTokens=384000` dans le journal alors que le fusible venait d'être relevé à
+      // 128 000 — il n'était donc appliqué qu'aux continuations. C'est le cas d'emballement non
+      // borné (~31 min, $0,23) que la limite choisie est censée couvrir.
       maxOutputTokens: clampOutput(
-        input.firstStep
-          ? input.model.limit.output
-          : ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
+        ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
         availableForOutput({
           model: input.model,
           outputTokenMax: input.flags.outputTokenMax,
