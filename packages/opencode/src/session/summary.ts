@@ -4,6 +4,7 @@ import { Snapshot } from "@/snapshot"
 import { Storage } from "@/storage/storage"
 import * as Session from "./session"
 import { MessageV2 } from "./message-v2"
+import { leanDiffs } from "./lean-diff"
 import { SessionID, MessageID } from "./schema"
 
 function unquoteGitPath(input: string) {
@@ -139,7 +140,10 @@ export const layer = Layer.effect(
         const messages = all.filter(
           (m) => m.info.id === input.messageID || (m.info.role === "assistant" && m.info.parentID === input.messageID),
         )
-        messageDiffs = yield* computeDiff({ messages })
+        // Le message ne transporte que les statistiques : 14,6 Mo de patches dans une session
+        // mesurée, 20,7 Mo servis à chaque ouverture. Le patch complet reste dans
+        // `session_diff` (écrit plus haut), que lit le visualiseur.
+        messageDiffs = leanDiffs(yield* computeDiff({ messages })) ?? []
         messageDiffElapsedMs = Date.now() - messageDiffStarted
         target.info.summary = {
           ...(typeof target.info.summary === "object" && target.info.summary !== null ? target.info.summary : {}),

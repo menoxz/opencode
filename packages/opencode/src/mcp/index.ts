@@ -36,6 +36,7 @@ import { isConfigFile } from "@/hotreload"
 import * as fs from "fs"
 import path from "path"
 import { createHash } from "crypto"
+import { toolCallCapMs } from "./tool-cap"
 
 const log = Log.create({ service: "mcp" })
 const DEFAULT_TIMEOUT = 30_000
@@ -261,6 +262,23 @@ function convertMcpTool(
     inputSchema: jsonSchema(schema),
     execute: async (args: unknown, options) => {
       const startedAt = Date.now()
+      // Plafond ABSOLU : le `timeout` du SDK est remis à zéro par chaque notification de
+      // progression (`resetTimeoutOnProgress`), donc un outil qui progresse sans finir n'avait
+      // aucune borne — mesuré : un `web-browser_click` bloqué a tenu 9 944 s.
+      const capMs = toolCallCapMs()
+      const controller = new AbortController()
+      const outer = options.abortSignal
+      const forwardAbort = () => controller.abort()
+      if (outer) {
+        if (outer.aborted) controller.abort()
+        else outer.addEventListener("abort", forwardAbort, { once: true })
+      }
+      const cap = setTimeout(() => {
+        log.warn("mcp tool call exceeded its absolute cap", { tool: mcpTool.name, server: label, capMs })
+        controller.abort()
+      }, capMs)
+      cap.unref?.()
+
       const call = (client: MCPClient) =>
         client.callTool(
           {
@@ -271,30 +289,32 @@ function convertMcpTool(
           {
             resetTimeoutOnProgress: true,
             timeout,
-            signal: options.abortSignal,
+            signal: controller.signal,
           },
         )
 
-      const live = resolve()
-      if (!live) throw new Error(mcpUnavailableMessage(label, mcpTool.name, autoreconnect, false))
+      try {
+        const live = resolve()
+        if (!live) throw new Error(mcpUnavailableMessage(label, mcpTool.name, autoreconnect, false))
 
-      const retryOnce = async (error: unknown) => {
-        if (!isDisconnected(error) || options.abortSignal?.aborted) throw error
-        log.warn("mcp tool call hit a dead transport, reconnecting before retry", { tool: mcpTool.name, server: label })
-        const fresh = await recover(live, error)
-        if (!fresh) throw new Error(mcpUnavailableMessage(label, mcpTool.name, autoreconnect, true))
-        return await call(fresh)
+        const retryOnce = async (error: unknown) => {
+          if (!isDisconnected(error) || controller.signal.aborted) throw error
+          log.warn("mcp tool call hit a dead transport, reconnecting before retry", { tool: mcpTool.name, server: label })
+          const fresh = await recover(live, error)
+          if (!fresh) throw new Error(mcpUnavailableMessage(label, mcpTool.name, autoreconnect, true))
+          return await call(fresh)
+        }
+
+        return await call(live).catch(retryOnce)
+      } finally {
+        clearTimeout(cap)
+        if (outer) outer.removeEventListener("abort", forwardAbort)
+        log.info("tool call complete", {
+          tool: mcpTool.name,
+          durationMs: Date.now() - startedAt,
+          aborted: controller.signal.aborted,
+        })
       }
-
-      return await call(live)
-        .catch(retryOnce)
-        .finally(() =>
-          log.info("tool call complete", {
-            tool: mcpTool.name,
-            durationMs: Date.now() - startedAt,
-            aborted: options.abortSignal?.aborted ?? false,
-          }),
-        )
     },
   })
 }

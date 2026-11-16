@@ -16,6 +16,7 @@ import { inArray } from "drizzle-orm"
 import { lt } from "drizzle-orm"
 import { or } from "drizzle-orm"
 import { MessageTable, PartTable, SessionTable } from "./session.sql"
+import { leanDiffs } from "./lean-diff"
 import * as ProviderError from "@/provider/error"
 import { iife } from "@/util/iife"
 import { errorMessage } from "@/util/error"
@@ -766,12 +767,25 @@ export const cursor = {
   },
 }
 
+/**
+ * Un message renvoyé à un client ne garde que les statistiques de ses diffs (voir `./lean-diff`) :
+ * la coupure est faite ici, à la lecture, donc les messages déjà écrits en base avec leurs patches
+ * ne les renvoient plus. Le patch complet reste dans le Storage (`session_diff`) pour le
+ * visualiseur de diff.
+ */
+const leanInfo = (value: Info): Info => {
+  if (value.role !== "user") return value
+  const summary = value.summary
+  if (!summary?.diffs?.length) return value
+  return { ...value, summary: { ...summary, diffs: leanDiffs(summary.diffs) ?? summary.diffs } }
+}
+
 const info = (row: typeof MessageTable.$inferSelect) =>
-  ({
+  leanInfo({
     ...row.data,
     id: row.id,
     sessionID: row.session_id,
-  }) as Info
+  } as Info)
 
 const part = (row: typeof PartTable.$inferSelect) =>
   ({

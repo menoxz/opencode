@@ -5,6 +5,20 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.51] - 2026-11-16
+
+### Fixed
+- **Les patches de diff ne sont plus stockés ni renvoyés dans les messages.** `SessionSummary.summarize` écrivait le patch git complet du tour dans `message.summary.diffs` : mesuré sur une base réelle de 4,9 Go, **4 249 messages portent 1 360 Mo de patches**, jusqu'à 6,0 Mo dans un seul message et 14,6 Mo dans une session. L'API v1 qui alimente le TUI servait donc **20 712 671 octets** à chaque ouverture de session. Le message ne garde plus que fichier + additions/suppressions (`session/lean-diff.ts`), coupure faite **à la lecture** (`message-v2.ts`, `info`) en plus de l'écriture (`summary.ts`), donc les messages déjà écrits cessent aussi d'être renvoyés avec leurs patches. Le patch complet reste dans `session_diff` (Storage), que lit le visualiseur. A/B mesuré : 0,64 s sur un serveur sain, 142,5 s sur le serveur chargé — c'est cette charge qui faisait « du mal à charger » les sessions.
+- **Le timer de rendu du TUI ne survit plus au stream.** La borne de 2.4.46 créait un `setInterval` de 100 ms par `TextPart` au montage et le laissait vivre jusqu'au démontage : mesuré, une session de **332 blocs de texte gardait 332 timers** (~3 300 réveils/s, TUI à 15 % de CPU au repos, 681 Mo). Le timer n'existe plus que pendant le stream du bloc (`time.start` sans `time.end`) ; un bloc fini ou synthétique n'en crée aucun (`tui/util/stream-render.ts`).
+- **Un appel d'outil MCP a désormais un plafond absolu de 10 minutes.** Le délai du SDK est remis à zéro par chaque notification de progression (`resetTimeoutOnProgress`), donc un outil qui progresse sans finir n'avait aucune borne : mesuré, un `web-browser_click` bloqué a tenu **9 944 s (2,7 h)** et immobilisé le tour, ce qui a laissé expirer le cache fournisseur (step suivant repayé 190 000 tokens au prix plein). Plafond réglable par `OPENCODE_MCP_TOOL_MAX_MS` (`mcp/tool-cap.ts`), six fois la marge du plus lent appel légitime mesuré (126 s).
+
+### Changed
+- **Chien de garde d'inactivité du stream réarmé à 10 minutes** (variables d'environnement : `OPENCODE_EXPERIMENTAL_STREAM_TIMEOUT_MS=600000`, `OPENCODE_DISABLE_STREAM_TIMEOUT` retirée). Mesuré : un tour au stream fournisseur jamais clos est resté figé 25 min en brûlant **97-99 % d'un cœur**, et toutes les requêtes coûteuses du serveur étaient ralenties d'un facteur ~220 (même payload : 0,64 s contre 142,5 s). Le garde-fou ne s'arme qu'après le premier événement du stream ; une réponse humaine de plus de 10 minutes à une question posée reste la seule fausse alerte possible.
+
+### Mesure
+- `bun typecheck` : exit 2 avec **uniquement** les 2 erreurs préexistantes hors périmètre (`test/session/injection-format.test.ts`).
+- Tests ciblés : **9 pass / 0 fail** (`test/session/lean-diff.test.ts`, `test/cli/tui/stream-render.test.ts`, `test/mcp/tool-cap.test.ts`), **63 pass / 0 fail** (`test/session/message-v2.test.ts`, `test/tool/mcp.test.ts`), **16 pass / 0 fail** (`test/server/httpapi-session.test.ts`, marge de temps car la machine portait un serveur saturé).
+
 ## [v2.4.50] - 2026-11-16
 
 ### Added

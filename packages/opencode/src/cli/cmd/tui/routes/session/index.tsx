@@ -21,6 +21,7 @@ import { useProject } from "@tui/context/project"
 import { useSync } from "@tui/context/sync"
 import { sessionDirectory } from "@tui/context/session-directory"
 import { useEvent } from "@tui/context/event"
+import { needsStreamRefresh } from "@tui/util/stream-render"
 import { SplitBorder } from "@tui/component/border"
 import { DeliveryBadge } from "@tui/component/delivery-badge"
 import { Spinner } from "@tui/component/spinner"
@@ -2369,6 +2370,10 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
     if (props.part.time?.end !== undefined) setShown(pending)
   })
   createEffect(() => {
+    // Un timer par bloc n'a de sens QUE pendant le stream de ce bloc. Avant, il naissait au montage
+    // et vivait jusqu'au démontage : mesuré le 2026-11-16, une session de 332 blocs gardait 332
+    // timers de 100 ms (≈3 300 réveils/s, TUI à 15 % de CPU au repos) pour des textes figés.
+    if (!needsStreamRefresh(props.part)) return
     const timer = setInterval(() => {
       if (shown() !== pending) setShown(pending)
     }, STREAM_RENDER_MS)
