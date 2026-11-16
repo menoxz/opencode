@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.47] - 2026-11-16
+
+### Changed
+- **La limite de sortie ne décide plus de la fenêtre utile, et elle est bornée par ce qui reste.** Trois corrections liées, mesurées sur `deepseek-v4.1-flash` (context 1 000 000, `limit.output` 384 000). (1) `usable` soustrayait `maxOutput` : la fenêtre utile tombait à **616 000** au lieu de **980 000**, soit 364 000 tokens perdus pour un chiffre qui ne décrit aucune réponse réelle. `reserved` (`min(20 000, maxOutput)`) est désormais le seul prélèvement. (2) Le fusible de sortie passe de **32 000 à 128 000** tokens : à 4 caractères par token, 32 000 valaient 96 Ko de charge d'outil, donc un `write`/`edit` plus gros échouait après une continuation et sa sortie était jetée puis repayée ; 128 000 en tiennent 512 Ko. Ce n'est pas une optimisation de coût — plafonner découpe les tokens, il ne les réduit pas, et un step de plus coûte ~10× la sortie qu'il produit (mesuré : $0,00102/step contre 10,1 % du coût en sortie sur 150 steps) — c'est un limiteur de dégâts : 384 000 tokens = ~31 min et $0,230 en un step, avec un chien de garde d'inactivité désactivé par défaut. (3) `max_tokens` est maintenant borné par `guaranteedRemainder` (la fenêtre que la compaction garantit libre, `usable × (1 − seuil)`), y compris au **premier step** qui demandait `model.limit.output` sans aucun contrôle. Conséquence assumée : sur un modèle à 1 M de contexte, le plafond effectif devient **49 000** tokens (5 % de 980 000). Mesure : `bun typecheck` exit 2 avec **uniquement** les 2 erreurs préexistantes hors périmètre, `src/session/overflow.test.ts` **6 pass / 0 fail**.
+
 ## [v2.4.46] - 2026-11-16
 
 ### Fixed
