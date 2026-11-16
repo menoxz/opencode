@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.49] - 2026-11-16
+
+### Fixed
+- **Le fusible de sortie s'applique enfin à tous les steps.** En 2.4.48, le journal d'un processus réel montrait `maxOutputTokens=384000` alors que le fusible venait d'être relevé à 128 000 : `clampOutput(requested, remainder)` faisait `min(requested, remainder)`, et sur le **premier step** `requested` valait `model.limit.output` (384 000) avec un `remainder` de ~785 000 — le minimum était donc 384 000. Le fusible n'était appliqué qu'aux continuations, exactement le cas d'emballement non borné (~31 min, $0,23) que la limite est censée couvrir. Le premier step demande désormais `min(128 000, place libre)` comme les autres ; `firstStep` ne relève plus le plafond (le champ reste transmis, sans effet sur la capacité). Mesure : `bun typecheck` exit 2 avec **uniquement** les 2 erreurs préexistantes hors périmètre, `src/session/overflow.test.ts` **6 pass / 0 fail**. La vérification de bout en bout est la ligne `request prepared` du journal, champ `maxOutputTokens` — attendu 128000, contre 384000 mesuré en 2.4.48.
+
 ## [v2.4.48] - 2026-11-16
 
 ### Fixed
