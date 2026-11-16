@@ -7,6 +7,7 @@ import { useRoute } from "@tui/context/route"
 import * as Clipboard from "@tui/util/clipboard"
 import type { PromptInfo } from "@tui/component/prompt/history"
 import { strip } from "@tui/component/prompt/part"
+import { buildHandoff } from "@tui/util/handoff"
 
 export function DialogMessage(props: {
   messageID: string
@@ -110,6 +111,85 @@ export function DialogMessage(props: {
               sessionID: result.data!.id,
               type: "session",
               prompt,
+            })
+            dialog.clear()
+          },
+        },
+        {
+          // Remède mesuré à l'encrassement des sessions longues : 1 166 et 2 374 parts
+          // (3,2 et 5,0 Mo) sur deux sessions réelles, steps de 8 à 161 s, cinq messages
+          // assistant restés ouverts. Une session neuve reçoit l'objectif, le dernier état, les
+          // fichiers touchés et les todos — quelques kilo-octets au lieu de mégaoctets — et le
+          // texte reste dans l'éditeur pour relecture avant envoi.
+          title: "Reprendre dans une session neuve",
+          value: "session.handoff",
+          description: "repart d'une session propre avec le contexte du dernier step",
+          onSelect: async (dialog) => {
+            const messages = sync.data.message[props.sessionID] ?? []
+            const partsOf = (messageID: string | undefined) =>
+              messageID ? (sync.data.part[messageID] ?? []) : []
+            const visibleText = (messageID: string | undefined) =>
+              partsOf(messageID)
+                .flatMap((part) => (part.type === "text" && !part.synthetic ? [part.text] : []))
+                .join("\n")
+                .trim()
+            // Un tour interrompu laisse souvent une dernière demande triviale (« . », « continue »)
+            // et un dernier assistant sans texte visible (uniquement des appels d'outils). On
+            // remonte donc au dernier message qui porte réellement du sens, au lieu de produire une
+            // reprise vide — mesuré sur la session REPRISE : demande « . » et état vide.
+            const lastMeaningful = (role: "user" | "assistant") =>
+              [...messages]
+                .reverse()
+                .filter((item) => item.role === role)
+                .find((item) => visibleText(item.id).replace(/[.\s]/g, "").length >= 8)
+            const lastUser = lastMeaningful("user")
+            const lastAssistant = lastMeaningful("assistant")
+            const tools = partsOf([...messages].reverse().find((item) => item.role === "assistant")?.id).flatMap((part) =>
+              part.type === "tool"
+                ? [
+                    {
+                      tool: part.tool,
+                      status: part.state.status,
+                      output: part.state.status === "completed" ? part.state.output : undefined,
+                    },
+                  ]
+                : [],
+            )
+            const session = sync.data.session.find((item) => item.id === props.sessionID)
+            const created = await sdk.client.session.create({
+              agent: session?.agent,
+              model: session?.model
+                ? {
+                    providerID: session.model.providerID,
+                    id: session.model.id,
+                    variant: session.model.variant,
+                  }
+                : undefined,
+            })
+            if (!created.data) {
+              toast.show({ variant: "error", message: "Session neuve : création refusée" })
+              return
+            }
+            route.navigate({
+              sessionID: created.data.id,
+              type: "session",
+              prompt: {
+                input: buildHandoff({
+                  sourceID: props.sessionID,
+                  sourceTitle: session?.title,
+                  directory: session?.directory,
+                  goal: session?.goalState?.goal,
+                  lastUser: visibleText(lastUser?.id),
+                  lastAssistant: visibleText(lastAssistant?.id),
+                  tools,
+                  files: sync.data.session_diff[props.sessionID],
+                  todos: (sync.data.todo[props.sessionID] ?? []).map((todo) => ({
+                    content: todo.content,
+                    status: todo.status,
+                  })),
+                }),
+                parts: [],
+              },
             })
             dialog.clear()
           },

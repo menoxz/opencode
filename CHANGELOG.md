@@ -5,6 +5,18 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.52] - 2026-11-16
+
+### Added
+- **« Reprendre dans une session neuve » : le contexte du dernier step vers une session propre.** Mesure du 2026-11-16 sur deux sessions réelles : 1 179 et 2 382 parts (3,23 et 5,00 Mo), des steps de 8 à 161 s, et **5 messages assistant restés ouverts** (le plus ancien vieux de 5 h 30) — la session s'encrasse à chaque outil qui pend et le contexte grossit sans fin. Le dialogue de message offre désormais une reprise qui transporte l'objectif, la dernière demande significative, le dernier état du travail, les fichiers touchés, les outils du dernier step et les todos ouvertes : **2,4 Ko et 0,9 Ko produits** au lieu de 3,23 et 5,00 Mo rejoués. Le texte est déposé dans l'éditeur de la nouvelle session (relecture avant envoi), la session reprend l'agent et le modèle de l'originale. Un outil jamais rendu est signalé « interrompu (jamais rendu) » et jamais présenté comme un succès.
+
+### Note
+- Les deux sessions mesurées n'étaient **pas corrompues** (JSON valide, zéro part orpheline). Leur lenteur vient d'outils navigateur en échec en boucle (`MCP error -32001: Request timed out`) : chaque tentative coûte un step de 8 à 161 s et laisse un tour inachevé.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/cli/tui/handoff.test.ts` + `test/cli/tui/stream-render.test.ts` : **7 pass / 0 fail**.
+
 ## [v2.4.51] - 2026-11-16
 
 ### Fixed
