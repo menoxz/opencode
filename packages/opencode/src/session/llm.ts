@@ -88,6 +88,11 @@ export type StreamInput = {
   toolChoice?: "auto" | "required" | "none"
   /** First step of a session turn — lifts the output token cap so the model can reason freely. */
   firstStep?: boolean
+  /**
+   * Tokens déjà occupés par le prompt. Transmis tel quel à `LLMRequestPrep.prepare` (qui reçoit
+   * `...input`), il borne `max_tokens` par la place réellement libre au lieu de la borne pire-cas.
+   */
+  promptTokens?: number
   /** Compaction uses a synthetic parent; retain the real request's state anchor. */
   workingStateUserID?: string
   /**

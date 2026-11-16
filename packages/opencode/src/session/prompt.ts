@@ -2812,6 +2812,19 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
                 // never reacted to it.
                 return [...interjections]
               })
+            // Tokens déjà occupés : c'est ce que le fournisseur a compté au dernier message
+            // assistant, la même source que `Overflow.isOverflow`. Sans cette valeur, le plafond
+            // de sortie retombait sur la borne pire-cas de 5 % — 49 000 sur une fenêtre de
+            // 980 000 — au lieu des 128 000 réellement disponibles en début de session.
+            const promptTokens = (() => {
+              for (let i = msgs.length - 1; i >= 0; i--) {
+                const info = msgs[i]?.info
+                if (info?.role !== "assistant" || !info.tokens) continue
+                const t = info.tokens
+                return t.total || t.input + t.output + t.cache.read + t.cache.write
+              }
+              return undefined
+            })()
             const result = yield* handle.process({
               user: lastUser,
               agent,
@@ -2820,6 +2833,7 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
               parentSessionID: session.parentID,
               system,
               steer,
+              promptTokens,
               messages: [
                 ...modelMsgs,
                 ...(injectedMessage ? [{ role: "user" as const, content: PromptMethodology.wrapInjectedGuidance(injectedMessage)! }] : []),

@@ -48,7 +48,7 @@ export function limits(input: { cfg: Config.Info; model: Provider.Model; outputT
   }
 }
 
-function tokenCount(tokens: MessageV2.Assistant["tokens"]) {
+export function tokenCount(tokens: MessageV2.Assistant["tokens"]) {
   // Prefer provider-reported total when it is non-zero; otherwise use the already-recorded parts.
   // This avoids any expensive recounting while preserving the previous undercount guard for total=0.
   return tokens.total || tokens.input + tokens.output + tokens.cache.read + tokens.cache.write
@@ -90,16 +90,36 @@ export function usable(input: { cfg: Config.Info; model: Provider.Model; outputT
  * Fenêtre que la politique de compaction garantit encore libre au moment où elle déclenche : elle
  * compacte à `usable × threshold`, donc il reste `usable × (1 − threshold)` — 5 % par défaut.
  *
- * Sert de borne basse à `max_tokens` : demander plus que ce reste produirait une requête refusée
- * par le fournisseur en fin de session, précisément quand la compaction vient de rendre la main.
- * Les réglages de compaction ne sont pas dans la portée de l'appelant (`llm/request.ts` n'a que le
- * modèle et les drapeaux), donc cette fonction s'appuie sur les valeurs par défaut et non sur
- * `cfg.compaction` : elle sous-estime si l'opérateur a baissé le seuil, ce qui est le sens sûr.
+ * C'est la borne PIRE-CAS, pour les appelants qui ne connaissent pas la taille du prompt.
  */
 export function guaranteedRemainder(input: { model: Provider.Model; outputTokenMax?: number }) {
   const limit = limits({ cfg: {} as Config.Info, model: input.model, outputTokenMax: input.outputTokenMax })
   const proportional = Math.floor(limit.usable * DEFAULT_THRESHOLD)
   return Math.max(0, limit.usable - proportional)
+}
+
+/**
+ * Place réellement disponible pour une sortie, sachant ce que le prompt occupe déjà :
+ * `usable − reserved − promptTokens`.
+ *
+ * Remplace la borne pire-cas quand le prompt est connu : sur `deepseek-v4.1-flash`
+ * (usable 980 000, reserved 20 000), un prompt de 175 000 tokens laisse **785 000** tokens, donc
+ * le plafond de sortie de 128 000 s'applique en entier — et se resserre de lui-même à mesure que
+ * la session se remplit, jusqu'à ce que la compaction rende la main.
+ *
+ * `reserved` est re-prélevé ici pour que l'estimation du prompt puisse se tromper un peu sans
+ * faire déborder la fenêtre : c'est le même coussin que la compaction, employé comme marge d'erreur.
+ */
+export function availableForOutput(input: {
+  model: Provider.Model
+  outputTokenMax?: number
+  promptTokens?: number
+}) {
+  if (input.promptTokens === undefined || input.promptTokens <= 0) {
+    return guaranteedRemainder({ model: input.model, outputTokenMax: input.outputTokenMax })
+  }
+  const limit = limits({ cfg: {} as Config.Info, model: input.model, outputTokenMax: input.outputTokenMax })
+  return Math.max(0, limit.usable - limit.reserved - input.promptTokens)
 }
 
 // A provider that bills cached input far below fresh input (Anthropic-style

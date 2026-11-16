@@ -6,7 +6,7 @@ import type { Agent } from "@/agent/agent"
 import type { MessageV2 } from "../message-v2"
 import type { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
-import { guaranteedRemainder } from "../overflow"
+import { availableForOutput } from "../overflow"
 import { SystemPrompt } from "../system"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { Effect, Option, Record } from "effect"
@@ -46,6 +46,12 @@ type PrepareInput = {
   readonly isWorkflow: boolean
   /** First step of a session turn — lifts the output token cap. */
   readonly firstStep?: boolean
+  /**
+   * Tokens déjà occupés par le prompt au moment de l'appel. Sert à borner `max_tokens` par la
+   * place réellement libre plutôt que par la borne pire-cas de 5 % : sans lui, une fenêtre de
+   * 980 000 tokens laissait un plafond de sortie de 49 000 au lieu des 128 000 disponibles.
+   */
+  readonly promptTokens?: number
   readonly workingState?: string
 }
 
@@ -196,7 +202,11 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
         input.firstStep
           ? input.model.limit.output
           : ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
-        guaranteedRemainder({ model: input.model, outputTokenMax: input.flags.outputTokenMax }),
+        availableForOutput({
+          model: input.model,
+          outputTokenMax: input.flags.outputTokenMax,
+          promptTokens: input.promptTokens,
+        }),
       ),
       options,
     },
