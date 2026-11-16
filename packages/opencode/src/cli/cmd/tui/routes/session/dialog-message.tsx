@@ -121,9 +121,9 @@ export function DialogMessage(props: {
           // assistant restés ouverts. Une session neuve reçoit l'objectif, le dernier état, les
           // fichiers touchés et les todos — quelques kilo-octets au lieu de mégaoctets — et le
           // texte reste dans l'éditeur pour relecture avant envoi.
-          title: "Reprendre dans une session neuve",
+          title: "Resume in a new session",
           value: "session.handoff",
-          description: "repart d'une session propre avec le contexte du dernier step",
+          description: "start from a clean session with the last step's context",
           onSelect: async (dialog) => {
             const messages = sync.data.message[props.sessionID] ?? []
             const partsOf = (messageID: string | undefined) =>
@@ -167,7 +167,7 @@ export function DialogMessage(props: {
                 : undefined,
             })
             if (!created.data) {
-              toast.show({ variant: "error", message: "Session neuve : création refusée" })
+              toast.show({ variant: "error", message: "New session: creation refused" })
               return
             }
             route.navigate({

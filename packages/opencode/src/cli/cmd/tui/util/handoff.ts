@@ -1,15 +1,17 @@
 /**
- * Texte de reprise d'un travail dans une session neuve.
+ * Handoff text: everything needed to continue a piece of work in a fresh session, without replaying
+ * the history.
  *
- * Mesuré le 2026-11-16 sur deux sessions réelles : 1 166 et 2 374 parts (3,2 et 5,0 Mo) après
- * quelques heures ; l'assemblage du contexte sur ces volumes bloque le thread principal du harnais
- * (steps de 8 à 161 s, dont un `web-browser_take_screenshot` jamais rendu) et laisse des tours
- * inachevés (5 messages assistant restés ouverts, le plus ancien vieux de 5 h 30). Une reprise ne
- * transporte donc **pas** l'historique : elle transporte l'objectif, le dernier état, les fichiers
- * touchés, les outils du dernier step et les todos ouvertes.
+ * Measured on 2026-11-16 over two real sessions: 1 179 and 2 382 parts (3.23 and 5.00 MB) after a
+ * few hours; assembling the context over those volumes blocks the harness main thread (steps from
+ * 8 to 161 s, one of them a `web-browser_take_screenshot` that never returned) and leaves turns
+ * unfinished (5 assistant messages left open, the oldest 5 h 30 old). A handoff therefore does
+ * **not** carry the history: it carries the goal, the last state, the files touched, the last step's
+ * tools and the open todos.
  *
- * Fonction pure et bornée : tout est tronqué à `limit` caractères, donc la session neuve démarre
- * avec quelques kilo-octets de contexte au lieu de plusieurs mégaoctets.
+ * Pure and bounded: everything is clipped to `limit` characters, so the new session starts with a
+ * few kilobytes of context instead of several megabytes. Every string produced here is English: it
+ * lands in a prompt and in the UI, which are English.
  */
 
 export type HandoffTool = {
@@ -39,7 +41,7 @@ export type HandoffInput = {
   tools?: HandoffTool[]
   files?: HandoffFile[]
   todos?: HandoffTodo[]
-  /** Budget total du texte produit, en caractères. */
+  /** Total budget of the produced text, in characters. */
   limit?: number
 }
 
@@ -55,7 +57,7 @@ function clip(value: string | undefined, max: number): string {
   if (!value) return ""
   const text = value.replace(/\r\n?/g, "\n").trim()
   if (text.length <= max) return text
-  return `${text.slice(0, max).trimEnd()}\n…[tronqué]`
+  return `${text.slice(0, max).trimEnd()}\n…[truncated]`
 }
 
 function section(title: string, body: string): string {
@@ -63,21 +65,27 @@ function section(title: string, body: string): string {
   return trimmed ? `## ${title}\n${trimmed}` : ""
 }
 
+function toolState(status: string): string {
+  switch (status) {
+    case "completed":
+      return "completed"
+    case "running":
+    case "pending":
+      return "interrupted (never returned)"
+    default:
+      return status
+  }
+}
+
 export function buildHandoff(input: HandoffInput): string {
   const limit = input.limit && input.limit > 0 ? input.limit : DEFAULT_LIMIT
-  const origin = [`Session d'origine : ${input.sourceID}`]
-  if (input.sourceTitle) origin.push(`Titre : « ${input.sourceTitle} »`)
-  if (input.directory) origin.push(`Projet : ${input.directory}`)
+  const origin = [`Source session: ${input.sourceID}`]
+  if (input.sourceTitle) origin.push(`Title: "${input.sourceTitle}"`)
+  if (input.directory) origin.push(`Project: ${input.directory}`)
 
   const tools = (input.tools ?? []).slice(0, MAX_TOOLS).map((tool) => {
     const rendered = tool.output ? ` — ${clip(tool.output, TOOL_OUTPUT_CHARS).replace(/\n/g, " ")}` : ""
-    const state =
-      tool.status === "completed"
-        ? "terminé"
-        : tool.status === "running" || tool.status === "pending"
-          ? "interrompu (jamais rendu)"
-          : tool.status
-    return `- ${tool.tool} (${state})${rendered}`
+    return `- ${tool.tool} (${toolState(tool.status)})${rendered}`
   })
 
   const files = (input.files ?? [])
@@ -90,26 +98,26 @@ export function buildHandoff(input: HandoffInput): string {
     .map((todo) => `- [${todo.status === "completed" ? "x" : " "}] ${clip(todo.content, 160)}`)
 
   const blocks = [
-    "# Reprise de session",
+    "# Session handoff",
     origin.join("\n"),
-    section("Objectif", clip(input.goal, 600)),
-    section("Dernière demande de l'opérateur", clip(input.lastUser, USER_CHARS)),
-    section("Dernier état du travail", clip(input.lastAssistant, ASSISTANT_CHARS)),
-    section("Fichiers touchés au dernier tour", files.join("\n")),
-    section("Outils du dernier step", tools.join("\n")),
-    section("Todos ouvertes", todos.join("\n")),
+    section("Goal", clip(input.goal, 600)),
+    section("Last operator request", clip(input.lastUser, USER_CHARS)),
+    section("Last working state", clip(input.lastAssistant, ASSISTANT_CHARS)),
+    section("Files touched in the last turn", files.join("\n")),
+    section("Last step tools", tools.join("\n")),
+    section("Open todos", todos.join("\n")),
     section(
-      "Consigne",
+      "How to continue",
       [
-        "Tu reprends ce travail dans une session neuve, volontairement sans l'historique complet.",
-        "Avant d'agir, vérifie l'état réel des fichiers (git status, lecture ciblée) : le dernier tour a pu être interrompu.",
-        "Reprends au premier point non terminé, sans rejouer les étapes déjà faites.",
-        "Si une information manque, redemande-la au lieu de la supposer.",
+        "You are resuming this work in a fresh session, deliberately without the full history.",
+        "Before acting, check the real state of the files (git status, a targeted read): the last turn may have been interrupted.",
+        "Resume at the first unfinished item without redoing the steps already done.",
+        "If something is missing, ask for it instead of assuming.",
       ].join("\n"),
     ),
   ]
 
   const text = blocks.filter(Boolean).join("\n\n")
   if (text.length <= limit) return text
-  return `${text.slice(0, limit).trimEnd()}\n…[reprise tronquée à ${limit} caractères]`
+  return `${text.slice(0, limit).trimEnd()}\n…[handoff truncated to ${limit} characters]`
 }

@@ -5,6 +5,15 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.53] - 2026-11-16
+
+### Changed
+- **« Resume in a new session » est entièrement en anglais.** Les libellés du dialogue de message (`Resume in a new session`, `start from a clean session with the last step's context`, `New session: creation refused`) et **tout le document produit** (`# Session handoff`, `## Goal`, `## Last operator request`, `## Last working state`, `## Files touched in the last turn`, `## Last step tools`, `## Open todos`, `## How to continue`, `completed`, `interrupted (never returned)`, `…[truncated]`) passent en anglais : ce texte atterrit dans un prompt et dans l'interface, tous deux en anglais. Un test interdit désormais toute régression (aucune chaîne française ne doit apparaître dans le document produit).
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/cli/tui/handoff.test.ts` : **5 pass / 0 fail**, dont le garde-fou « no French UI text leaks ».
+
 ## [v2.4.52] - 2026-11-16
 
 ### Added
