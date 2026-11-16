@@ -16,7 +16,24 @@ function mimeToModality(mime: string): Modality | undefined {
   return undefined
 }
 
-export const OUTPUT_TOKEN_MAX = 32_000
+/**
+ * Fusible de sortie pour les continuations (une réponse après un appel d'outil). Le premier step
+ * d'un tour n'est pas concerné : `llm/request.ts` lui donne `model.limit.output`.
+ *
+ * C'est un limiteur de dégâts, pas une optimisation de coût : plafonner ne réduit pas les tokens
+ * d'une réponse utile, il les découpe entre plusieurs steps — et un step de plus coûte environ dix
+ * fois la sortie qu'il produit (mesuré le 2026-11-16 : $0,00102 pour un step de plus contre 10,1 %
+ * du coût en sortie sur 150 steps). Ce qui justifie la borne est le cas d'emballement : sans elle,
+ * une réponse qui part en boucle peut émettre la limite native du modèle. À 206 tok/s et $0,60/M
+ * de sortie, 32 000 tokens = 155 s et $0,019 ; 128 000 = ~10 min et $0,077 ; 384 000 = ~31 min et
+ * $0,230 — avec le chien de garde d'inactivité désactivé par défaut (`runtime-flags.ts:76`).
+ *
+ * 128 000 et non 32 000 : à `CHARS_PER_TOKEN = 4` (session/overflow.ts), 32 000 tokens valaient
+ * 96 Ko de charge d'outil, donc un `write` ou un `edit` plus gros échouait après une continuation
+ * et sa sortie était jetée puis repayée. 128 000 en tient 512 Ko, au-delà desquels découper l'appel
+ * est la bonne réponse.
+ */
+export const OUTPUT_TOKEN_MAX = 128_000
 
 // OpenAI Responses `include` value that returns the encrypted reasoning state
 // needed for stateless multi-turn reasoning (store: false). Hoisted so every

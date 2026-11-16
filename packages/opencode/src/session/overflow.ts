@@ -28,11 +28,16 @@ export function limits(input: { cfg: Config.Info; model: Provider.Model; outputT
   const context = input.model.limit.context
   const maxOutput = ProviderTransform.maxOutputTokens(input.model, input.outputTokenMax)
   const reserved = input.cfg.compaction?.reserved ?? Math.min(COMPACTION_BUFFER, maxOutput)
+  // `reserved` est le SEUL prélèvement sur la fenêtre. `maxOutput` déclare une intention (ce
+  // qu'une réponse peut consommer), pas une taille attendue : le soustraire amputait la fenêtre
+  // utile de la limite de sortie elle-même. Mesure du 2026-11-16 sur `deepseek-v4.1-flash`
+  // (context 1 000 000, limit.output 384 000) : `usable` tombait à 616 000 au lieu de 980 000 —
+  // 364 000 tokens de fenêtre perdue pour un chiffre qui ne décrit aucune réponse réelle.
   const usable = context === 0
     ? 0
     : input.model.limit.input
       ? Math.max(0, input.model.limit.input - reserved)
-      : Math.max(0, context - Math.max(maxOutput, reserved))
+      : Math.max(0, context - reserved)
 
   return {
     context,
@@ -79,6 +84,22 @@ export function isReadHeavy(messages: MessageV2.WithParts[], cfg: Config.Info) {
 
 export function usable(input: { cfg: Config.Info; model: Provider.Model; outputTokenMax?: number }) {
   return limits(input).usable
+}
+
+/**
+ * Fenêtre que la politique de compaction garantit encore libre au moment où elle déclenche : elle
+ * compacte à `usable × threshold`, donc il reste `usable × (1 − threshold)` — 5 % par défaut.
+ *
+ * Sert de borne basse à `max_tokens` : demander plus que ce reste produirait une requête refusée
+ * par le fournisseur en fin de session, précisément quand la compaction vient de rendre la main.
+ * Les réglages de compaction ne sont pas dans la portée de l'appelant (`llm/request.ts` n'a que le
+ * modèle et les drapeaux), donc cette fonction s'appuie sur les valeurs par défaut et non sur
+ * `cfg.compaction` : elle sous-estime si l'opérateur a baissé le seuil, ce qui est le sens sûr.
+ */
+export function guaranteedRemainder(input: { model: Provider.Model; outputTokenMax?: number }) {
+  const limit = limits({ cfg: {} as Config.Info, model: input.model, outputTokenMax: input.outputTokenMax })
+  const proportional = Math.floor(limit.usable * DEFAULT_THRESHOLD)
+  return Math.max(0, limit.usable - proportional)
 }
 
 // A provider that bills cached input far below fresh input (Anthropic-style

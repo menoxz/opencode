@@ -6,6 +6,7 @@ import type { Agent } from "@/agent/agent"
 import type { MessageV2 } from "../message-v2"
 import type { Provider } from "@/provider/provider"
 import { ProviderTransform } from "@/provider/transform"
+import { guaranteedRemainder } from "../overflow"
 import { SystemPrompt } from "../system"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { Effect, Option, Record } from "effect"
@@ -67,6 +68,16 @@ const mergeOptions = (target: Record<string, any>, source: Record<string, any> |
   mergeDeep(target, source ?? {}) as Record<string, any>
 
 const approxSize = (value: unknown) => JSON.stringify(value)?.length ?? 0
+
+/**
+ * `max_tokens` ne peut pas dépasser la fenêtre que la compaction garantit libre, sinon la requête
+ * est refusée en fin de session. Le premier step n'y échappait pas : il demandait
+ * `model.limit.output` (384 000 sur `deepseek-v4.1-flash`) sans aucun contrôle.
+ *
+ * Une fenêtre inconnue (0) ne doit pas annuler le plafond : on garde alors la valeur demandée.
+ */
+const clampOutput = (requested: number, remainder: number) =>
+  remainder > 0 ? Math.min(requested, remainder) : requested
 
 const summarizeMessages = (messages: ModelMessage[]) => ({
   count: messages.length,
@@ -181,9 +192,12 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
         : undefined,
       topP: input.agent.topP ?? ProviderTransform.topP(input.model),
       topK: ProviderTransform.topK(input.model),
-      maxOutputTokens: input.firstStep
-        ? input.model.limit.output
-        : ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
+      maxOutputTokens: clampOutput(
+        input.firstStep
+          ? input.model.limit.output
+          : ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
+        guaranteedRemainder({ model: input.model, outputTokenMax: input.flags.outputTokenMax }),
+      ),
       options,
     },
   )
