@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.48] - 2026-11-16
+
+### Fixed
+- **Le fusible de sortie de 128 000 tokens est réellement disponible, plus ramené à 49 000 par la borne pire-cas.** En 2.4.47, `max_tokens` était borné par `guaranteedRemainder` (5 % de la fenêtre, soit 49 000) faute de connaître la place occupée par le prompt : le fusible relevé ne servait donc à rien. Le nombre de tokens du prompt est maintenant remonté la chaîne — `prompt.ts` lit `tokens.total` du dernier message assistant (la même source que `Overflow.isOverflow`), le transmet par `StreamInput` jusqu'à `LLMRequestPrep.prepare`, et `overflow.availableForOutput` rend `usable − reserved − promptTokens`. Plafond effectif sur `deepseek-v4.1-flash` (usable 980 000, reserved 20 000) : **128 000** de 0 à ~600 000 tokens de prompt, puis dégressif (60 000 à 900 000), donc la borne ne mord plus qu'en fin de fenêtre, là où elle sert. Mesure : `bun typecheck` exit 2 avec **uniquement** les 2 erreurs préexistantes hors périmètre, `src/session/overflow.test.ts` **6 pass / 0 fail**.
+
 ## [v2.4.47] - 2026-11-16
 
 ### Changed
