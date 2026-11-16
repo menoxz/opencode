@@ -5,6 +5,21 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.54] - 2026-11-16
+
+### Fixed
+- **La session de reprise naît dans le dossier de la session d'origine.** `session.create` était appelé sans `directory` : la nouvelle session atterrissait dans le projet de l'instance TUI courante, pas dans celui de la session reprise (le TUI peut afficher une session d'un autre projet). Le champ est désormais transmis depuis la session source. Vérifié sur un serveur réel : `POST /session?directory=C:\jeanluc\intégrationATD\integration-atd` renvoie `directory = C:\jeanluc\intégrationATD\integration-atd` (et le bon `projectID`), alors que le serveur tournait dans `C:\jeanluc\boutikV2`.
+- **Le handoff ne coupe plus le dernier état du travail.** Mesure : le plus long texte assistant final des deux sessions auditées fait **17 838 caractères**, alors que le budget était de 3 000 — la coupe tombait en pleine phrase et emportait le bloc « In Progress », exactement ce qu'une reprise doit conserver. Budgets relevés d'après la donnée réelle : dernier état 20 000 car. (couvre le maximum mesuré, donc plus aucune coupe), demande opérateur 6 000, sortie d'outil 400, 12 outils, 20 fichiers, total 40 000 car. (≈10k tokens, contre 3–5 Mo de session source).
+
+### Changed
+- **Deux règles de coupe au lieu d'une.** Le début et la fin ne portent pas la même information : l'objectif, la demande et la liste de fichiers gardent leur **début** ; le dernier état du travail garde sa **fin** (les constats les plus récents) avec un marqueur explicite `…[N characters omitted]`. Toutes les coupes tombent sur une frontière de ligne, donc un bloc markdown ou une commande shell n'est jamais coupé en deux.
+- **Les outils les plus récents gagnent.** Quand un step contient plus d'appels que le budget, la liste garde sa fin (les derniers appels) au lieu de son début.
+- **Un budget serré n'ampute plus la consigne.** Les sections élastiques (état, sorties d'outils, listes) sont réduites par demi-tours ; si le document dépasse encore, la coupe finale préserve le bloc `## How to continue`, sans quoi la reprise ne serait qu'un vidage sans mode d'emploi.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/cli/tui/handoff.test.ts` : **9 pass / 0 fail**, dont « a 17 838-character last state is kept whole », « when the last state exceeds the budget, its end survives », « the most recent tools win » et « a tight limit squeezes the elastic sections but keeps the contract ».
+
 ## [v2.4.53] - 2026-11-16
 
 ### Changed

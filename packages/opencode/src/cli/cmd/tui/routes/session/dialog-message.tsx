@@ -157,6 +157,11 @@ export function DialogMessage(props: {
             )
             const session = sync.data.session.find((item) => item.id === props.sessionID)
             const created = await sdk.client.session.create({
+              // La session neuve doit naître dans le dossier de la session d'origine : le TUI peut
+              // afficher une session d'un autre projet que l'instance courante, et sans ce champ la
+              // reprise atterrissait dans le projet de l'instance (mesuré : session source dans
+              // C:\jeanluc\intégrationATD, reprise créée dans le projet courant).
+              directory: session?.directory,
               agent: session?.agent,
               model: session?.model
                 ? {

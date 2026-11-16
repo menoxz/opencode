@@ -33,15 +33,47 @@ describe("buildHandoff", () => {
     expect(text).toContain("browse_screenshot (interrupted (never returned))")
   })
 
-  test("stays bounded: the text never exceeds the requested limit", () => {
+  test("a 17 838-character last state (the longest measured) is kept whole", () => {
+    // Real measurement: the longest final assistant text on the two audited sessions.
+    const body = `${"ligne de contexte\n".repeat(900)}### In Progress\n- Mesure du builder e5706\n`
+    expect(body.length).toBeGreaterThan(15_000)
+    const text = buildHandoff({ sourceID: "ses_abc", lastAssistant: body })
+    expect(text).toContain("### In Progress")
+    expect(text).toContain("Mesure du builder e5706")
+    expect(text).not.toContain("characters omitted")
+  })
+
+  test("when the last state exceeds the budget, its end survives and the omission is stated", () => {
+    const body = `DEBUT\n${"x".repeat(60_000)}\nFIN-DU-STEP\n`
+    const text = buildHandoff({ sourceID: "ses_abc", lastAssistant: body })
+    expect(text).toContain("FIN-DU-STEP")
+    expect(text).not.toContain("DEBUT")
+    expect(text).toContain("characters omitted")
+  })
+
+  test("the most recent tools win when a step has more calls than the budget", () => {
+    const tools = Array.from({ length: 30 }, (_, i) => ({ tool: `tool-${i}`, status: "completed" }))
+    const text = buildHandoff({ sourceID: "ses_abc", tools })
+    expect(text).toContain("tool-29")
+    expect(text).not.toContain("- tool-0 ")
+  })
+
+  test("a tight limit squeezes the elastic sections but keeps the contract", () => {
     const text = buildHandoff({
       sourceID: "ses_abc",
-      lastAssistant: "x".repeat(50_000),
+      goal: "g".repeat(5_000),
+      lastAssistant: "a".repeat(50_000),
       lastUser: "y".repeat(50_000),
       limit: 2_000,
     })
-    expect(text.length).toBeLessThanOrEqual(2_000 + 80)
-    expect(text).toContain("handoff truncated")
+    expect(text.length).toBeLessThanOrEqual(2_080)
+    expect(text).toContain("# Session handoff")
+    expect(text).toContain("## How to continue")
+  })
+
+  test("an impossible limit falls back to an explicit truncation marker", () => {
+    const text = buildHandoff({ sourceID: "ses_abc", lastAssistant: "a".repeat(50_000), limit: 120 })
+    expect(text).toContain("handoff truncated to 120 characters")
   })
 
   test("a minimal input does not break", () => {
