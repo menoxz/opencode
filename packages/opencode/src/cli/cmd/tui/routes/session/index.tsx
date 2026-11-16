@@ -2354,14 +2354,34 @@ function ReasoningHeader(props: {
 function TextPart(props: { last: boolean; part: TextPart; message: AssistantMessage }) {
   const ctx = use()
   const { theme, syntax } = useTheme()
+  // Le bloc markdown est ré-analysé EN ENTIER à chaque contenu reçu, donc le coût d'un delta suit
+  // la longueur du texte déjà écrit, pas celle du delta. Mesuré le 2026-11-15 sur 2.4.45 : le
+  // processus TUI tenait 0,65 s de CPU par fenêtre de 0,5 s (~130 % d'un cœur) avec la mémoire qui
+  // doublait (1158 → 2443 Mo), alors que le serveur suivait son cours. Pendant le stream, le
+  // contenu n'est donc poussé au markdown qu'au plus toutes les STREAM_RENDER_MS ; à la fin
+  // (`time.end`), le texte complet est appliqué immédiatement. L'affichage prend au pire 100 ms de
+  // retard, le texte final est identique.
+  const STREAM_RENDER_MS = 100
+  const [shown, setShown] = createSignal(props.part.text.trim())
+  let pending = shown()
+  createEffect(() => {
+    pending = props.part.text.trim()
+    if (props.part.time?.end !== undefined) setShown(pending)
+  })
+  createEffect(() => {
+    const timer = setInterval(() => {
+      if (shown() !== pending) setShown(pending)
+    }, STREAM_RENDER_MS)
+    onCleanup(() => clearInterval(timer))
+  })
   return (
-    <Show when={props.part.text.trim()}>
+    <Show when={shown()}>
       <box id={"text-" + props.part.id} paddingLeft={3} marginTop={1} flexShrink={0}>
         <markdown
           syntaxStyle={syntax()}
           streaming={true}
           internalBlockMode="top-level"
-          content={props.part.text.trim()}
+          content={shown()}
           tableOptions={{ style: "grid" }}
           conceal={ctx.conceal()}
           fg={theme.markdownText}
