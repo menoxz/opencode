@@ -5,6 +5,11 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.46] - 2026-11-16
+
+### Fixed
+- **Le texte en cours de stream n'est plus ré-analysé à chaque delta.** `TextPart` poussait `props.part.text.trim()` au composant `<markdown>` à chaque contenu reçu : le bloc entier était donc re-copié puis re-analysé, et le coût d'un delta suivait la longueur déjà écrite. Mesure sur 2.4.45 : processus TUI à **0,65 s de CPU par fenêtre de 0,5 s** (~130 % d'un cœur), mémoire de 1158 à **2443 Mo**, 100 % des fenêtres au-dessus de 0,4 s, alors que le serveur suivait son cours. Pendant le stream, le contenu est maintenant poussé au markdown au plus toutes les 100 ms ; à `time.end`, le texte complet est appliqué immédiatement. Retard d'affichage ≤ 100 ms, texte final identique. Mesure : `bun typecheck` exit 2 avec **uniquement** les 2 erreurs préexistantes hors périmètre (`test/session/injection-format.test.ts`).
+
 ## [v2.4.45] - 2026-11-15
 
 ### Fixed
