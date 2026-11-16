@@ -5,6 +5,14 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.50] - 2026-11-16
+
+### Added
+- **Un step refacturé au prix plein devient attribuable.** Mesure : sur 48 steps de cette session, 94 % des tokens d'entrée sont servis au cache (8 247 808 cached contre 480 582 frais), mais **deux steps ont payé 191 685 et 193 821 tokens au prix plein** avec seulement ~41 000 en cache — 50× le coût d'un step normal pour le même travail. L'hypothèse « pause ⇒ expiration du cache » est réfutée par la mesure : ces steps avaient 1 235 s et 168 s d'écart avec le précédent, tandis qu'un step après 28 832 s était intégralement en cache. Le diff de snapshots n'a pas tranché non plus : `OPENCODE_CONTEXT_FILE` est partagé entre sessions, donc deux snapshots consécutifs peuvent venir de deux sessions différentes. `request prepared` journalise désormais `systemHash` (sha1 tronqué du prompt système) et `systemChars` : même empreinte d'un step à l'autre = le préfixe n'a pas bougé côté harnais, la refacturation vient du fournisseur ; empreinte différente = c'est nous, et le bloc fautif est dans le prompt système. Coût : un sha1 sur ~20 000 caractères.
+
+### Note
+- Les deux mécanismes demandés étaient **déjà en place** : les blocs dynamiques sont attachés **après** l'historique (`llm/request.ts:325` `WorkingState.attach(messages, injectedTail)`) et un rappel identique n'est jamais réémis (`session/reminders.ts:42` `hasReminder` → `skippedDuplicate`). La ré-injection du prompt système à chaque appel n'est pas un défaut : les API sont sans état, et le préfixe est facturé au tarif cache (2 % de l'entrée).
+
 ## [v2.4.49] - 2026-11-16
 
 ### Fixed
