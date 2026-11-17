@@ -86,6 +86,19 @@ describe("staleAssistantsAtRunStart", () => {
     const completed = assistant("msg0102", "msg0002", { finish: "stop" })
     expect(PromptQueue.staleAssistantsAtRunStart([user("msg0001"), stale, user("msg0002"), completed]).map((m) => m.info.id)).toEqual([stale.info.id])
   })
+
+  /**
+   * `finish: "tool-calls"` n'est pas terminal : le step s'est arrêté parce que des outils
+   * attendaient d'être exécutés, et le message n'est clos qu'après. Un processus qui meurt dans
+   * cette fenêtre laisse `finish` posé, `completed` absent et ses outils `running` pour toujours.
+   * Mesure du 2026-11-17 : 7 des 32 outils bloqués d'une base réelle étaient dans cette forme
+   * (5 bash, 2 task) et n'étaient jamais réconciliés.
+   */
+  test("a step that ended on tool-calls without closing is stale too", () => {
+    const interrupted = assistant("msg0103", "msg0003", { finish: "tool-calls" })
+    const answered = assistant("msg0104", "msg0004", { finish: "stop" })
+    expect(PromptQueue.staleAssistantsAtRunStart([user("msg0003"), interrupted, user("msg0004"), answered]).map((m) => m.info.id)).toEqual([interrupted.info.id])
+  })
 })
 
 describe("turnClosed", () => {

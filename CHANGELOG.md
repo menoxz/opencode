@@ -5,6 +5,20 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.56] - 2026-11-17
+
+### Fixed
+- **Un outil interrompu entre la fin du step et son exécution ne reste plus `running` pour toujours.** `finish: "tool-calls"` signale un step arrêté parce que des outils attendaient d'être exécutés : le message n'est clos qu'après. Un processus qui meurt dans cette fenêtre laisse `finish` posé, `completed` absent et les parts d'outil en `running` ; la réconciliation de début de run exigeait `finish === undefined` et les ignorait donc définitivement. La condition accepte désormais aussi `finish === "tool-calls"`. Mesure sur une base réelle (32 parts d'outil sans état terminal) : **7 étaient dans cette forme exacte** (5 `bash`, 2 `task`), visibles « en cours » dans le TUI à travers les redémarrages et impossibles à relancer puisque l'outil n'avait jamais rendu la main. Les 7 sont désormais clos en erreur explicite (`interrupted`) et le message porteur est clos au premier run suivant de sa session.
+
+### Note — cas restants, non couverts par ce correctif
+- **25 parts sur 32** appartiennent à des messages **sans `finish`** dans des sessions de sous-agents qui ne tournent plus jamais : la réconciliation ne s'exécute qu'au démarrage d'un run de cette session, lequel n'arrive pas pour une session enfant morte. Elles resteront « en cours » tant que ce run n'a pas lieu.
+- `task action=wait` n'a **aucun contrôle de vivacité** : sur une tâche dont l'enfant ne progresse plus, le parent attend son `timeout_minutes` complet (mesuré : 20 min) sans état intermédiaire.
+- Les parts très anciennes (septembre : `write`, `question`, `skill`) datent de versions antérieures et relèvent du même trou historique.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/session/prompt-queue.test.ts` : **29 pass / 0 fail**, dont « a step that ended on tool-calls without closing is stale too ».
+
 ## [v2.4.55] - 2026-11-17
 
 ### Fixed

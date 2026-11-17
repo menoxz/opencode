@@ -99,13 +99,24 @@ export const resolveAnchorUserID = (
 // At the start of a fresh runner, no assistant from a prior process can still
 // be executing. Persisted assistants without a terminal state are therefore
 // interrupted leftovers that must be reconciled before queue selection.
+//
+// `finish: "tool-calls"` is NOT a terminal state: the step stopped because tools
+// were waiting to run, and the message only closes once they have. A process
+// that dies in that window leaves `finish` set, `completed` unset and its tool
+// parts `running` forever. Measured 2026-11-17 on a real database: 7 of the 32
+// stuck tool parts were exactly that shape (5 bash, 2 task), excluded by the old
+// `finish === undefined` condition, so they were never reconciled and stayed
+// "in progress" in the TUI across restarts.
+const endedOnToolCalls = (message: MessageV2.WithParts) =>
+  message.info.role === "assistant" && message.info.finish === "tool-calls"
+
 export const staleAssistantsAtRunStart = (msgs: MessageV2.WithParts[]) =>
   msgs.filter(
     (m) =>
       m.info.role === "assistant" &&
       m.info.time.completed === undefined &&
-      m.info.finish === undefined &&
-      m.info.error === undefined,
+      m.info.error === undefined &&
+      (m.info.finish === undefined || endedOnToolCalls(m)),
   ) as Array<MessageV2.WithParts & { info: MessageV2.Assistant }>
 
 // Oldest user prompt whose turn is not closed (FIFO over queued prompts).
