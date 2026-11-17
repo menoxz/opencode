@@ -4,7 +4,7 @@ import { Snapshot } from "@/snapshot"
 import { Storage } from "@/storage/storage"
 import * as Session from "./session"
 import { MessageV2 } from "./message-v2"
-import { leanDiffs } from "./lean-diff"
+import { leanDiffs, leanSessionDiffs } from "./lean-diff"
 import { SessionID, MessageID } from "./schema"
 
 function unquoteGitPath(input: string) {
@@ -65,7 +65,7 @@ function unquoteGitPath(input: string) {
 
 export interface Interface {
   readonly summarize: (input: { sessionID: SessionID; messageID: MessageID }) => Effect.Effect<void>
-  readonly diff: (input: { sessionID: SessionID; messageID?: MessageID }) => Effect.Effect<Snapshot.FileDiff[]>
+  readonly diff: (input: { sessionID: SessionID; messageID?: MessageID; full?: boolean }) => Effect.Effect<Snapshot.FileDiff[]>
   readonly computeDiff: (input: { messages: MessageV2.WithParts[] }) => Effect.Effect<Snapshot.FileDiff[]>
 }
 
@@ -171,7 +171,7 @@ export const layer = Layer.effect(
       )
     })
 
-    const diff = Effect.fn("SessionSummary.diff")(function* (input: { sessionID: SessionID; messageID?: MessageID }) {
+    const diff = Effect.fn("SessionSummary.diff")(function* (input: { sessionID: SessionID; messageID?: MessageID; full?: boolean }) {
       const diffs = yield* storage
         .read<Snapshot.FileDiff[]>(["session_diff", input.sessionID])
         .pipe(Effect.catch(() => Effect.succeed([] as Snapshot.FileDiff[])))
@@ -183,7 +183,10 @@ export const layer = Layer.effect(
       })
       const changed = next.some((item, i) => item.file !== diffs[i]?.file)
       if (changed) yield* storage.write(["session_diff", input.sessionID], next).pipe(Effect.ignore)
-      return next
+      // Mesure du 2026-11-17 : 34 Mo servis à chaque ouverture de session (753 fichiers, patchs
+      // complets) ; la TUI les parse, gonfle à 1,5 Go et vide l'écran. Le patch est plafonné par
+      // défaut ; `full: true` (query `full=1`) rend l'export intégral pour un usage explicite.
+      return input.full ? next : (leanSessionDiffs(next) as Snapshot.FileDiff[])
     })
 
     return Service.of({ summarize, diff, computeDiff })

@@ -120,7 +120,11 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       params: { sessionID: SessionID }
       query: typeof DiffQuery.Type
     }) {
-      return yield* summary.diff({ sessionID: ctx.params.sessionID, messageID: ctx.query.messageID })
+      return yield* summary.diff({
+        sessionID: ctx.params.sessionID,
+        messageID: ctx.query.messageID,
+        full: ctx.query.full,
+      })
     })
 
     const messages = Effect.fn("SessionHttpApi.messages")(function* (ctx: {

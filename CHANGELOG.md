@@ -5,6 +5,18 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.63] - 2026-11-17
+
+### Fixed — une session ne chargeait plus dans la TUI
+- **Le diff de session est plafonné à la lecture.** Mesure sur la session « Portage GO du service foires internationales » : `GET /session/<id>/diff` servait **34,8 Mo** (753 fichiers, patchs complets, blob `storage/session_diff/*.json` de 34 Mo) à **chaque ouverture** ; la TUI le parsait et gonflait à **1,5 Go** avant de vider l'écran, sans possibilité d'envoyer un prompt. Le patch est désormais coupé sur une frontière de ligne (8 Ko par fichier, 512 Ko au total), avec un marqueur explicite `... [diff tronqué : N octets omis, relancer avec full=1 …]` ; `?full=1` rend l'intégralité pour un export. Un blob démesuré peut toujours être régénéré, il ne part plus au client.
+- Les compteurs (`additions`/`deletions`/`status`/`file`) restent intacts : la ligne de résumé de la TUI et le comptage de fichiers sont inchangés.
+
+### Unblock immédiat (données)
+- Blob `storage/session_diff/ses_e16eae3bdffe87raXkE8IS3rj1.json` (34 Mo) mis en quarantaine (`*.quarantine-2026-11-17`) : l'endpoint répond en **49 ms / 0 Ko** au lieu de 368 ms / 34,8 Mo. Donnée dérivée, réversible.
+
+### Mesure
+- `test/session/lean-diff.test.ts` : **5 pass / 0 fail** (dont « caps per-file and total patch volume »).
+
 ## [v2.4.62] - 2026-11-17
 
 ### Fixed — fuites de processus mesurées sur une instance de 9 h

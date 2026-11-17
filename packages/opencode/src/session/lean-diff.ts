@@ -24,3 +24,40 @@ export function leanDiffs<T extends LeanFileDiff & { patch?: string }>(
   if (!diffs?.length) return diffs
   return diffs.map(({ file, additions, deletions, status }) => ({ file, additions, deletions, status }))
 }
+
+export type LeanPatchFileDiff = LeanFileDiff & { patch?: string; truncated?: boolean }
+
+/**
+ * Un diff de SESSION complet n'a pas besoin de partir en entier : le visualiseur lit le patch pour
+ * l'afficher, mais 753 fichiers × patch complet = 34 Mo mesurés le 2026-11-17, servis à chaque
+ * ouverture de session. La TUI les parse et gonfle (process à 1,5 Go) jusqu'à vider l'écran.
+ * On plafonne donc le patch par fichier et au total, en coupant sur une frontière de ligne, et on
+ * marque `truncated` ; `full: true` reste disponible pour un export explicite.
+ */
+export function leanSessionDiffs<T extends LeanPatchFileDiff>(
+  diffs: T[] | undefined,
+  options: { fileBudget?: number; totalBudget?: number } = {},
+): LeanPatchFileDiff[] | undefined {
+  if (!diffs?.length) return diffs
+  const fileBudget = options.fileBudget ?? 8_000
+  const totalBudget = options.totalBudget ?? 512_000
+  let used = 0
+  return diffs.map(({ file, additions, deletions, status, patch }) => {
+    const base = { file, additions, deletions, status }
+    if (!patch) return base
+    const room = Math.max(0, Math.min(fileBudget, totalBudget - used))
+    if (room <= 0) return { ...base, truncated: true }
+    if (patch.length <= room) {
+      used += patch.length
+      return { ...base, patch }
+    }
+    const cut = patch.lastIndexOf("\n", room)
+    const kept = cut > 0 ? patch.slice(0, cut) : patch.slice(0, room)
+    const omitted = patch.length - kept.length
+    // Le marqueur est visible dans le visualiseur ; `truncated` accompagne la donnée pour un
+    // consommateur qui voudrait recharger en `full`.
+    const marker = `\n... [diff tronqué : ${omitted} octets omis, relancer avec full=1 pour le diff intégral]`
+    used += kept.length + marker.length
+    return { ...base, patch: kept + marker, truncated: true }
+  })
+}

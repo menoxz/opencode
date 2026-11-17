@@ -37,6 +37,9 @@ export const ListQuery = Schema.Struct({
 export const DiffQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,
   ...Struct.omit(SessionSummary.DiffInput.fields, ["sessionID"]),
+  // `1` rend le diff intégral (patchs complets). Par défaut le patch est plafonné : mesuré à
+  // 34 Mo pour une session (753 fichiers), la TUI gonflait à 1,5 Go en le chargeant.
+  full: Schema.optional(QueryBoolean),
 })
 export const MessagesQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,
