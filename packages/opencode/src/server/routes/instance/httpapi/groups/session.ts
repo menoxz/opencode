@@ -45,6 +45,9 @@ export const MessagesQuery = Schema.Struct({
   ...WorkspaceRoutingQueryFields,
   limit: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
   before: Schema.optional(Schema.String),
+  // `true` renvoie les parts en version affichable : métadonnées retirées, gros textes coupés.
+  // Mesuré : 5,9 Mo -> ~2 Mo sur une session de 2 267 parts (voir session/lean-parts.ts).
+  lean: Schema.optional(QueryBoolean),
 })
 export const StatusMap = Schema.Record(Schema.String, SessionStatus.Info)
 export const UpdatePayload = Schema.Struct({

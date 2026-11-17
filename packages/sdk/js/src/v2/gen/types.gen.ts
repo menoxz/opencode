@@ -6955,6 +6955,8 @@ export type SessionMessagesData = {
     workspace?: string
     limit?: number
     before?: string
+    /** When true the parts are projected to their display form (metadata dropped, big texts clipped). */
+    lean?: boolean
   }
   url: "/session/{sessionID}/message"
 }

@@ -764,7 +764,10 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
             // message and part of the session (some run to hundreds of MB), which
             // is what drove the client to multi-GB RSS. The newest messages cover
             // the live turn and recent scroll; older history stays on the server.
-            sdk.client.session.messages({ sessionID, limit: SESSION_MESSAGE_LIMIT }),
+            // `lean: true` : version affichable des parts (métadonnées retirées, gros textes
+            // coupés). Mesuré : 5,9 Mo -> ~2 Mo sur une session de 2 267 parts ; la donnée
+            // complète reste disponible côté serveur en omettant ce drapeau.
+            sdk.client.session.messages({ sessionID, limit: SESSION_MESSAGE_LIMIT, lean: true }),
             sdk.client.session.todo({ sessionID }),
             sdk.client.session.diff({ sessionID }),
           ])

@@ -5,6 +5,22 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.65] - 2026-11-17
+
+### Changed — ouverture de session dans la TUI
+- **Payload « liste » (`lean=true`) pour `GET /session/:id/message`.** Mesure sur la session « Portage GO du service foires internationales » : 5,9 Mo / 2 267 parts, dont 1 781 Ko de `state.metadata` (snapshots/diffs) invisibles à l'affichage. La projection retire ces métadonnées (objet vide, schéma oblige), coupe les sorties d'outil à 8 Ko, les entrées à 2 Ko, le raisonnement à 2 Ko, le texte assistant à 32 Ko et les patchs à 4 Ko, avec marqueur explicite. Résultat mesuré : **6 031 Ko → 3 513 Ko** et **1 150 ms → 435 ms** côté serveur. La TUI demande `lean: true` ; la donnée complète reste disponible sans ce drapeau.
+- La session débloquée la veille reste servie par le plafond de diff (`/session/:id/diff` : 34,8 Mo → 662 Ko).
+
+### Fixed — premier prompt après démarrage
+- **Connexion des serveurs MCP en parallèle** (was: boucle séquentielle). Mesure à froid : mcp-terminal 2 572 ms, agent-tools 3 216, computer-use 4 113, browse 4 535, secret-vault 7 840, llm-memory-tool 8 603 — soit **8,6 s de poignées de main cumulées** avant le premier appel LLM. Désormais les six `create` partent ensemble : **reload complet 4,1 s**, borné par le serveur le plus lent (browse 4 083 ms). Les connexions sont lancées en parallèle, puis publiées séquentiellement dans l'état partagé.
+
+### Mesure de l'assemblage (probe instrumenté, instance fraîche)
+`toolResolution` 8 991 ms (MCP, à froid), `handleProcess` 7 482 ms (appel modèle), `skills` 113 ms, `daemon` 169 ms, `instructions` 16 284 octets / 0 ms, conversion messages 3 ms ; total du step 18 993 ms. Le reste du délai perçu est le TTFT du fournisseur.
+
+### Mesure
+- `test/session/lean-diff.test.ts` : **6 pass / 0 fail** (dont `leanParts`).
+- Typecheck : exit 2 avec uniquement les 2 erreurs préexistantes.
+- Build 2.4.65 : smoke test OK.
 ## [v2.4.64] - 2026-11-17
 
 ### Fixed

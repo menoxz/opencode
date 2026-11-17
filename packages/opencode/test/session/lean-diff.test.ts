@@ -60,3 +60,26 @@ describe("leanSessionDiffs", () => {
     expect(leanSessionDiffs(small)?.[0]).toEqual(small[0] as never)
   })
 })
+
+describe("leanParts", () => {
+  test("drops tool metadata, clips big outputs and inputs", async () => {
+    const { leanParts } = await import("@/session/lean-parts")
+    const big = "x".repeat(20_000)
+    const parts = [
+      {
+        type: "tool",
+        tool: "read",
+        state: { status: "completed", input: { filePath: "a", content: big }, output: big, metadata: { big } },
+      },
+      { type: "reasoning", text: big },
+      { type: "text", text: "court" },
+    ] as never
+    const out = leanParts(parts) as unknown as Array<Record<string, unknown>>
+    const tool = out[0] as { state: { metadata?: unknown; output: string; input: { content: string } } }
+    expect(tool.state.metadata).toEqual({})
+    expect(tool.state.output.length).toBeLessThan(9_000)
+    expect(tool.state.input.content.length).toBeLessThan(3_000)
+    expect((out[1] as { text: string }).text.length).toBeLessThan(3_000)
+    expect((out[2] as { text: string }).text).toBe("court")
+  })
+})

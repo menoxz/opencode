@@ -1194,7 +1194,14 @@ export const layer = Layer.effect(
         }
       }
 
-      // Connect new servers or reconnect changed ones
+      // Connexions en PARALLÈLE : la boucle séquentielle additionnait les poignées de main des
+      // serveurs MCP. Mesuré le 2026-11-17 à froid (serveur frais, premier prompt) :
+      // mcp-terminal 2,6 s, agent-tools 3,2 s, computer-use 4,1 s, browse 4,5 s, secret-vault
+      // 7,8 s, llm-memory-tool 8,6 s — soit ~8,6 s avant le premier appel LLM. On collecte les
+      // (re)connexions, on lance tous les `create` ensemble, puis on publie les résultats.
+      type PendingConnect = { key: string; mcp: ConfigMCP.Info; fingerprint: string; operation: string; startedAt: number }
+      const pending: PendingConnect[] = []
+
       for (const [key, mcp] of Object.entries(config)) {
         if (!isMcpConfigured(mcp)) continue
         const fingerprint = configFingerprint(mcp)
@@ -1217,31 +1224,49 @@ export const layer = Layer.effect(
           if (changed || options?.reconnect === true) {
             yield* runRestartCommand(key, mcp).pipe(Effect.catchCause(() => Effect.void))
           }
-          const operation = s.clients[key] ? "reconnect" : "connect"
-          const startedAt = Date.now()
-          log.info(`${operation} started`, { key })
-          const result = yield* create(key, mcp).pipe(Effect.catch(() => Effect.void))
-          if (result) {
-            s.status[key] = result.status
-            s.fingerprints[key] = fingerprint
-            if (result.mcpClient) {
-              const bridge = yield* EffectBridge.make()
-              yield* closeClient(s, key)
-              s.clients[key] = result.mcpClient
-              s.defs[key] = result.defs!
-              s.catalogVersion++
-              watch(s, key, result.mcpClient, bridge, mcp.timeout)
-            } else {
-              yield* closeClient(s, key)
-              delete s.clients[key]
-            }
-          }
-          log.info(`${operation} complete`, {
+          pending.push({
             key,
-            status: s.status[key]?.status ?? "failed",
-            durationMs: Date.now() - startedAt,
+            mcp,
+            fingerprint,
+            operation: s.clients[key] ? "reconnect" : "connect",
+            startedAt: Date.now(),
           })
         }
+      }
+
+      const created = yield* Effect.forEach(
+        pending,
+        (item) => {
+          log.info(`${item.operation} started`, { key: item.key })
+          return create(item.key, item.mcp).pipe(
+            Effect.map((result) => ({ item, result })),
+            Effect.catch(() => Effect.succeed({ item, result: undefined as CreateResult | undefined })),
+          )
+        },
+        { concurrency: "unbounded" },
+      )
+
+      for (const { item, result } of created) {
+        if (result) {
+          s.status[item.key] = result.status
+          s.fingerprints[item.key] = item.fingerprint
+          if (result.mcpClient) {
+            const bridge = yield* EffectBridge.make()
+            yield* closeClient(s, item.key)
+            s.clients[item.key] = result.mcpClient
+            s.defs[item.key] = result.defs!
+            s.catalogVersion++
+            watch(s, item.key, result.mcpClient, bridge, item.mcp.timeout)
+          } else {
+            yield* closeClient(s, item.key)
+            delete s.clients[item.key]
+          }
+        }
+        log.info(`${item.operation} complete`, {
+          key: item.key,
+          status: s.status[item.key]?.status ?? "failed",
+          durationMs: Date.now() - item.startedAt,
+        })
       }
 
       // Re-establish config watchers
