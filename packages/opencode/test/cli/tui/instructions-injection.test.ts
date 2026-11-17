@@ -94,4 +94,18 @@ describe("instructions injection", () => {
       instructionsInjecting({ sources: [], busy: true, compaction: false, pending: false, answered: true }),
     ).toBe(false)
   })
+
+  /**
+   * Un message purement synthétique (« Continue if you have next steps… », rappel de queue)
+   * n'affiche **aucun** texte dans le fil : sa ligne d'injection flottait alors seule, sans
+   * message à annoter, pendant toute l'exécution des sous-agents — la session restant `busy`.
+   * Mesuré le 2026-11-16 sur une session réelle : deux lignes « core/instructions: injecting »
+   * orphelines sous une erreur de stream.
+   */
+  test("a message with no visible text never announces an injection", () => {
+    expect(instructionsInjecting({ sources: [], busy: true, compaction: false, hasContent: false })).toBe(false)
+    expect(instructionsInjecting({ sources: [], busy: true, compaction: false, hasContent: true })).toBe(true)
+    // Sans le drapeau, le comportement historique est conservé (appelants qui n'ont pas de texte).
+    expect(instructionsInjecting({ sources: [], busy: true, compaction: false })).toBe(true)
+  })
 })

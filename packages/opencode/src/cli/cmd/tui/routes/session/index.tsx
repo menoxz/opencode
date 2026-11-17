@@ -1891,6 +1891,9 @@ function UserMessage(props: {
       .filter(Boolean)
     return texts.join("\n\n")
   })
+  // Un message sans texte visible (auto-continue synthétique, rappel de queue) n'a rien à annoter :
+  // ses lignes d'injection et de garde-fous flottaient seules dans le fil.
+  const hasContent = createMemo(() => text().length > 0)
   const files = createMemo(() => props.parts.flatMap((x) => (x.type === "file" ? [x] : [])))
   const { theme } = useTheme()
   const [hover, setHover] = createSignal(false)
@@ -1966,8 +1969,11 @@ function UserMessage(props: {
         sessionID={props.message.sessionID}
         pending={props.status !== undefined}
         answered={props.answered}
+        hasContent={hasContent()}
       />
-      <Guards parts={props.parts} />
+      <Show when={hasContent()}>
+        <Guards parts={props.parts} />
+      </Show>
     </>
   )
 }
@@ -1983,7 +1989,7 @@ function UserMessage(props: {
 // donc une seule cellule — le bouclier emoji y tombait et decalait la ligne d'une colonne.
 const INJECTION_ICON = "※"
 
-function Instructions(props: { parts: Part[]; sessionID: string; pending?: boolean; answered?: boolean }) {
+function Instructions(props: { parts: Part[]; sessionID: string; pending?: boolean; answered?: boolean; hasContent?: boolean }) {
   const { theme } = useTheme()
   const sync = useSync()
   const renderer = useRenderer()
@@ -2008,6 +2014,7 @@ function Instructions(props: { parts: Part[]; sessionID: string; pending?: boole
       // son animation survivait à l'injection une fois le prompt servi par la file.
       pending: props.pending,
       answered: props.answered,
+      hasContent: props.hasContent,
     }),
   )
   // Le glyphe du bloc cede sa place au spinner pendant l'injection : sinon la ligne porterait

@@ -5,6 +5,18 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.55] - 2026-11-17
+
+### Fixed
+- **Plus de lignes d'injection orphelines dans le TUI quand un sous-agent tourne.** Un message utilisateur purement synthétique (« Continue if you have next steps… », rappel de queue) n'affiche aucun texte dans le fil, mais ses lignes `core/instructions: injecting` et `Guards fired` étaient rendues **hors** du bloc qui exige du texte : elles flottaient seules sous l'erreur, pendant toute l'exécution des sous-agents (la session reste `busy`). Mesure sur une session réelle : message `msg_1e672dc2f…` créé le 2026-11-16 à 22:20:49, unique part `text` synthétique, aucun enfant assistant, aucune part d'instructions → deux lignes orphelines. Le prédicat `instructionsInjecting` reçoit désormais `hasContent` (un message sans texte visible n'annonce jamais d'injection) et le bloc `Guards` est rendu sous la même condition. La part qui porte les sources reste consultable quand elle existe.
+
+### Changed
+- **Chien de garde d'inactivité du stream désarmé** (variable d'environnement `OPENCODE_EXPERIMENTAL_STREAM_TIMEOUT_MS` retirée). Mesuré : il tuait des tours sains pendant l'exécution de sous-agents avec `stream produced no event within 600000ms`. Le code reste disponible en opt-in explicite, désactivé par défaut ; les outils sont toujours bornés par le plafond MCP absolu de 10 minutes. Contrepartie assumée : un flux fournisseur qui ne se ferme jamais peut de nouveau figer un tour.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/cli/tui/instructions-injection.test.ts` : **10 pass / 0 fail**, dont « a message with no visible text never announces an injection ».
+
 ## [v2.4.54] - 2026-11-16
 
 ### Fixed

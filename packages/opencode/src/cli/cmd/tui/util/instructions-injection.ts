@@ -57,7 +57,17 @@ export function instructionsInjecting(input: {
    * cas mesuré sur un prompt livré par la file.
    */
   answered?: boolean
+  /**
+   * Le message porte-t-il un texte visible ? Les messages purement synthétiques (auto-continue
+   * « Continue if you have next steps… », rappels de queue) n'affichent aucun texte dans le fil :
+   * leur ligne d'injection flottait alors seule, sans message à annoter. Mesuré le 2026-11-16 sur
+   * une session réelle : un message utilisateur dont l'unique part est un `text` synthétique
+   * laissait deux lignes « core/instructions: injecting » orphelines pendant l'exécution des
+   * sous-agents, la session restant `busy` tout ce temps.
+   */
+  hasContent?: boolean
 }): boolean {
+  if (input.hasContent === false) return false
   if (input.pending === true) return false
   if (input.answered === true) return false
   return input.busy && !input.compaction && input.sources.length === 0
