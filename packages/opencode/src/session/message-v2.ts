@@ -1034,7 +1034,13 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
         return part.metadata?.anthropic?.signature != null
       })
       for (const part of msg.parts) {
-        if (part.type === "text") {
+        // Une part `ignored` est une trace d'affichage, jamais du contexte : côté utilisateur la
+        // règle existe depuis toujours (`!part.ignored`), pas côté assistant. La trace des gardes y
+        // est passée en 2.4.58 : elle repartait donc au modèle avec ses métadonnées
+        // `{injection, firings}` en `providerMetadata`, et la passerelle opencode-go rejetait la
+        // requête (« The messages do not match the ModelMessage[] schema »). Mesuré le 2026-11-17 :
+        // 6 sessions cassées à la seconde où une part de garde assistant entrait dans l'historique.
+        if (part.type === "text" && !part.ignored) {
           const text = part.text === "" && hasSignedReasoning ? " " : part.text
           assistantMessage.parts.push({
             type: "text",

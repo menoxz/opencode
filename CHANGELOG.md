@@ -5,6 +5,15 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.60] - 2026-11-17
+
+### Fixed
+- **Une part `ignored` de message assistant ne part plus au modèle.** La conversion `toModelMessages` filtrait `ignored` côté **utilisateur** (`!part.ignored`) mais **pas côté assistant** : toute part `ignored` y était rejouée. La trace des gardes, déplacée sur le message assistant en 2.4.58 avec `synthetic: true, ignored: true` et `metadata: { injection, firings }`, partait donc au modèle avec ses métadonnées en `providerMetadata` — et la passerelle opencode-go rejetait la requête : **« Invalid prompt: The messages do not match the ModelMessage[] schema »**. Mesure du 2026-11-17 : 6 sessions cassées à 10:10-10:12, à la seconde où une part de garde assistant entrait dans leur historique. La règle est maintenant symétrique : une part `ignored` est une trace d'affichage, jamais du contexte.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/session/message-v2.test.ts` : **63 pass / 0 fail**, dont « an ignored assistant text part is never replayed to the model ».
+
 ## [v2.4.59] - 2026-11-17
 
 ### Fixed

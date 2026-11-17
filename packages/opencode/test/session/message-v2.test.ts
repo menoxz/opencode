@@ -2548,3 +2548,40 @@ describe("session.message-v2.fromError abort cause", () => {
     expect((error as { data?: { message?: string } }).data?.message).toBe("Aborted")
   })
 })
+
+describe("session.message-v2.toModelMessage ignored assistant parts", () => {
+  /**
+   * La trace des gardes est passée sur le message ASSISTANT en 2.4.58. Côté utilisateur les parts
+   * `ignored` étaient déjà exclues, pas côté assistant : la trace repartait au modèle avec ses
+   * métadonnées, et la passerelle opencode-go rejetait la requête (« The messages do not match the
+   * ModelMessage[] schema ») — 6 sessions cassées le 2026-11-17.
+   */
+  test("an ignored assistant text part is never replayed to the model", async () => {
+    const input: MessageV2.WithParts[] = [
+      {
+        info: userInfo("m-user"),
+        parts: [{ ...basePart("m-user", "p1"), type: "text", text: "go" }] as MessageV2.Part[],
+      },
+      {
+        info: assistantInfo("m-assistant", "m-user"),
+        parts: [
+          { ...basePart("m-assistant", "p2"), type: "text", text: "real answer" },
+          {
+            ...basePart("m-assistant", "p3"),
+            type: "text",
+            text: "Guards fired · 1 tir(s)",
+            synthetic: true,
+            ignored: true,
+            metadata: { injection: "guard", firings: [{ name: "proof-before-claim" }] },
+          },
+        ] as MessageV2.Part[],
+      },
+    ]
+
+    const messages = await MessageV2.toModelMessages(input, model)
+    const assistant = messages.find((message) => message.role === "assistant")
+    expect(JSON.stringify(assistant)).toContain("real answer")
+    expect(JSON.stringify(assistant)).not.toContain("Guards fired")
+    expect(JSON.stringify(assistant)).not.toContain("proof-before-claim")
+  })
+})
