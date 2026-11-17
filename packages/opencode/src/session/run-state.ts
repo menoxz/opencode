@@ -6,17 +6,23 @@ import * as Session from "./session"
 import { MessageV2 } from "./message-v2"
 import { SessionID } from "./schema"
 import { SessionStatus } from "./status"
-import { peekCancelCause, setCancelCause } from "./cancel-cause"
+import { peekCancelCause, setCancelCause, suppressWake } from "./cancel-cause"
 
 export interface Interface {
   readonly assertNotBusy: (sessionID: SessionID) => Effect.Effect<void, Session.BusyError>
-  /** `cause` sert à nommer l'arrêt dans le transcript des sous-agents annulés en cascade. */
-  readonly cancel: (sessionID: SessionID, cause?: string) => Effect.Effect<void>
+  /**
+   * `cause` nomme l'arrêt dans le transcript ; `cascade: false` libère le run sans arrêter les
+   * sous-agents d'arrière-plan (utilisé par le chien de garde, dont le rôle est de débloquer une
+   * session, pas de détruire l'arbre d'agents).
+   */
+  readonly cancel: (sessionID: SessionID, cause?: string, options?: { cascade?: boolean }) => Effect.Effect<void>
   readonly ensureRunning: (
     sessionID: SessionID,
     onInterrupt: Effect.Effect<MessageV2.WithParts>,
     work: Effect.Effect<MessageV2.WithParts>,
   ) => Effect.Effect<MessageV2.WithParts>
+  /** Nombre de sous-agents d'arrière-plan encore en cours pour cette session. */
+  readonly pendingSubagents: (sessionID: SessionID) => Effect.Effect<number>
   readonly waitForIdle: (sessionID: SessionID) => Effect.Effect<void>
   readonly startShell: (
     sessionID: SessionID,
@@ -94,7 +100,9 @@ export const layer = Layer.effect(
       yield* Effect.sync(() =>
         setCancelCause(sessionID, cause ?? peekCancelCause(sessionID) ?? "stopped by the operator"),
       )
-      // Cascade conservée : arrêter un agent doit arrêter ses sous-agents.
+      // Arrêt explicite : l'arbre s'arrête avec le parent (exigence de l'opérateur), et les
+      // rapports déposés par les enfants ne doivent pas relancer un run pendant l'arrêt.
+      yield* Effect.sync(() => suppressWake(sessionID))
       yield* cancelBackgroundJobs(background, sessionID)
       const data = yield* InstanceState.get(state)
       const existing = data.runners.get(sessionID)
@@ -144,7 +152,11 @@ export const layer = Layer.effect(
         )
     })
 
-    return Service.of({ assertNotBusy, cancel, ensureRunning, waitForIdle, startShell })
+    const pendingSubagents = Effect.fn("SessionRunState.pendingSubagents")(function* (sessionID: SessionID) {
+      return countPendingSubagents(yield* background.list(), sessionID)
+    })
+
+    return Service.of({ assertNotBusy, cancel, ensureRunning, pendingSubagents, waitForIdle, startShell })
   }),
 )
 
@@ -152,6 +164,11 @@ export const defaultLayer = layer.pipe(
   Layer.provide(BackgroundJob.defaultLayer),
   Layer.provide(SessionStatus.defaultLayer),
 )
+
+/** Compte les jobs d'arrière-plan encore en cours dont cette session est le parent. */
+export function countPendingSubagents(jobs: readonly BackgroundJob.Info[], sessionID: string) {
+  return jobs.filter((job) => job.status === "running" && job.metadata?.parentSessionId === sessionID).length
+}
 
 const cancelBackgroundJobs = Effect.fn("SessionRunState.cancelBackgroundJobs")(function* (
   background: BackgroundJob.Interface,

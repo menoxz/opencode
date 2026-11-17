@@ -10,7 +10,6 @@ import { PromptQueue } from "./prompt-queue"
 import * as Reconcile from "./reconcile"
 import { autoContinueInstructionFor, decideRunDecision, type DeclaredIntent } from "./continuation"
 import { SessionWorkPlan } from "./work-plan"
-import { StallWatch } from "./stall-watch"
 import { capsuleFor, environmentStateEnabled, ledgerFor } from "./environment"
 import { progressCapsule } from "./progress"
 import { contextCapsule, noteSkillRevision, setSkillSlots } from "./context-ledger"
@@ -1800,15 +1799,7 @@ export const layer = Layer.effect(
           // forever (orphan assistant message, no part, no warning). Unarming at
           // the provider call bounds that window; `onStall` releases the session
           // and leaves the orphan to reconcileStaleAssistants on the next run.
-          const reachedProvider = yield* StallWatch.arm({
-            sessionID,
-            timeout: StallWatch.PRE_PROVIDER_TIMEOUT,
-            onStall: Effect.gen(function* () {
-              yield* slog.warn("step stalled before provider; releasing session", { step })
-              yield* status.set(sessionID, { type: "idle" })
-              yield* Effect.forkDetach(state.cancel(sessionID, "the step stalled before reaching the provider"))
-            }),
-          })
+
 
           const messageFilteringStart = Date.now()
           // Vue complète (non bornée au run) : seule source des signaux de SESSION. `msgs` ci-dessous
@@ -2767,7 +2758,6 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
             const format = lastUser.format ?? { type: "text" as const }
             if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
             const handleProcessStart = Date.now()
-            yield* reachedProvider
             // A steer written while this turn is running never enters the list below: it is
             // read back from the database at every step boundary and delivered through the
             // `<system-reminder>` envelope, so the model treats it as an interjection rather
@@ -2918,7 +2908,23 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
             // going so the next step injects it.
             if (result === "stop") {
               const stillPending = pendingSteerIn(yield* MessageV2.filterCompactedEffect(sessionID))
-              if (!stillPending) return "break" as const
+              if (!stillPending) {
+                // Un tour ne se ferme pas sous les pieds de ses sous-agents : tant qu'il en reste un
+                // en cours, le run reste vivant et attend son rapport. Le chien de garde « 5 min
+                // avant provider » a été supprimé (2026-11-17) : plus rien ne coupe cette attente,
+                // et le parent ne passe plus en « interrompu » pendant que l'arbre travaille.
+                let pending = yield* state.pendingSubagents(sessionID)
+                if (pending > 0) {
+                  yield* slog.info("turn kept open: waiting for background subagents", { step, pending })
+                  while (pending > 0) {
+                    yield* Effect.sleep("2 seconds")
+                    pending = yield* state.pendingSubagents(sessionID)
+                  }
+                  // Les rapports arrivent comme prompts : on repart pour les traiter.
+                  return "continue" as const
+                }
+                return "break" as const
+              }
               yield* slog.info("pending steer keeps the run open after stop", { step })
             }
             if (result === "compact") {

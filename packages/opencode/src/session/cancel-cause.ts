@@ -46,6 +46,32 @@ export function clearCancelCause(sessionID: string) {
   causes.delete(sessionID)
 }
 
+/**
+ * Fenêtre pendant laquelle un rapport de sous-agent ne doit PAS réveiller son parent.
+ *
+ * Posée par un arrêt explicite (`SessionRunState.cancel` avec cascade) : les enfants annulés
+ * déposent alors leur rapport, et sans cette fenêtre ces rapports armaient un run juste pendant
+ * l'annulation — run interrompu dans la seconde, laissant un message assistant vide « Aborted ».
+ * Mesuré le 2026-11-17 sur trois sessions.
+ */
+const wakeSuppressedUntil = new Map<string, number>()
+
+const WAKE_SUPPRESSION_MS = 10_000
+
+export function suppressWake(sessionID: string, ms = WAKE_SUPPRESSION_MS, now = Date.now()) {
+  wakeSuppressedUntil.set(sessionID, now + ms)
+}
+
+export function isWakeSuppressed(sessionID: string, now = Date.now()): boolean {
+  const until = wakeSuppressedUntil.get(sessionID)
+  if (until === undefined) return false
+  if (now > until) {
+    wakeSuppressedUntil.delete(sessionID)
+    return false
+  }
+  return true
+}
+
 /** Réservé aux tests. */
 export function resetCancelCauses() {
   causes.clear()

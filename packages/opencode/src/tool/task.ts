@@ -22,7 +22,7 @@ import {
 } from "@/session/task-evidence"
 import { mergeGoalFindings } from "@/session/goal-evidence"
 import { Snapshot } from "@/snapshot"
-import { peekCancelCause } from "@/session/cancel-cause"
+import { isWakeSuppressed, peekCancelCause } from "@/session/cancel-cause"
 import * as Reconcile from "@/session/reconcile"
 
 export interface TaskPromptOps {
@@ -633,7 +633,10 @@ export const TaskTool = Tool.define(
             // Réveil du parent : le rapport est déposé comme message réel (plus de `noReply`), donc
             // le parent reprend son travail quand un sous-agent termine **ou** est annulé — c'est ce
             // qu'il attendait explicitement. Le prompt est mis en file si le parent travaille déjà,
-            // ce qui évite un run supplémentaire dans ce cas.
+            // ce qui évite un run supplémentaire dans ce cas. Exception : juste après un arrêt
+            // explicite, le rapport est persisté SANS réveil (sinon il arme un run que l'annulation
+            // en cours interrompt aussitôt, laissant un message « Aborted » vide).
+            ...(isWakeSuppressed(ctx.sessionID) ? { noReply: true } : {}),
             parts: [
               {
                 type: "text",

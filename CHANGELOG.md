@@ -5,6 +5,20 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.61] - 2026-11-17
+
+### Removed
+- **Le chien de garde « 5 minutes avant provider » est supprimé** (`session/stall-watch.ts`, son test, et l'armement dans la boucle). Sa justification ne tenait pas : il se déclenchait sur des sessions qui attendaient simplement leurs sous-agents, appelait `SessionRunState.cancel` sur le parent — donc la cascade arrêtait **tous** les sous-agents en plein travail — et faisait passer le parent en « interrompu » sans aucune action de l'opérateur. Mesuré le 2026-11-17, trois sessions : `WARN step stalled before provider; releasing session` puis arrêt de l'arbre entier.
+
+### Changed
+- **Un tour ne se ferme plus sous les pieds de ses sous-agents.** Quand la réponse se termine (`result === "stop"`) et qu'il reste des sous-agents d'arrière-plan en cours, le run ne se ferme pas : il attend (vérification toutes les 2 s, sans aucun appel modèle), puis repart pour traiter leurs rapports. Le parent ne repasse donc plus `idle`/interrompu pendant que l'arbre travaille, et rien ne le coupe puisque le chien de garde a disparu.
+- Conservé : la cascade sur un **arrêt explicite** (exigence de l'opérateur), la cause nommée dans les rapports d'annulation, et la fenêtre de 10 s qui empêche ces rapports de réarmer un run pendant l'arrêt (fini les messages fantômes « Aborted »).
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/tool/task.test.ts` + `cancel-cause` + `message-v2` + `test/guard/` : **172 pass / 0 fail**.
+- Base propre (HEAD) : `prompt.test.ts` **5 fail**, `overflow.test.ts` **6 fail**, `llm-native-recorded` **2 fail** — échecs **préexistants**, vérifiés par `git stash` avant/après.
+
 ## [v2.4.60] - 2026-11-17
 
 ### Fixed
