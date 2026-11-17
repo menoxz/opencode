@@ -56,7 +56,7 @@ export function leanSessionDiffs<T extends LeanPatchFileDiff>(
     const omitted = patch.length - kept.length
     // Le marqueur est visible dans le visualiseur ; `truncated` accompagne la donnée pour un
     // consommateur qui voudrait recharger en `full`.
-    const marker = `\n... [diff tronqué : ${omitted} octets omis, relancer avec full=1 pour le diff intégral]`
+    const marker = `\n... [diff tronqué : ${omitted} octets omis, relancer avec full=true pour le diff intégral]`
     used += kept.length + marker.length
     return { ...base, patch: kept + marker, truncated: true }
   })

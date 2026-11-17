@@ -5,6 +5,10 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.64] - 2026-11-17
+
+### Fixed
+- **Indice de troncature corrigé** : le marqueur disait `relancer avec full=1`, or la querybooléenne n'accepte que `full=true` (vérifié : `full=1` → HTTP 400). Contrôle positif sur le blob réel de 34 Mo : réponse par défaut **662 Ko** avec marqueur, `?full=true` **34 805 Ko**. Correctif cosmétique, aucune logique modifiée.
 ## [v2.4.63] - 2026-11-17
 
 ### Fixed — une session ne chargeait plus dans la TUI
