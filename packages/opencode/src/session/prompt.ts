@@ -32,6 +32,7 @@ import { ModelID, ProviderID } from "../provider/schema"
 import { type Tool as AITool, tool, jsonSchema } from "ai"
 import type { JSONSchema7 } from "@ai-sdk/provider"
 import { SessionCompaction } from "./compaction"
+import { tokenCount } from "./overflow"
 import { Bus } from "../bus"
 import { SystemPrompt } from "./system"
 import { unavailableToolsLine } from "./unavailable-tools"
@@ -1788,11 +1789,6 @@ export const layer = Layer.effect(
         // événement de step. Sans elle, une garde morte n'est visible que dans le dry-run — donc
         // jamais par celui qui lit le journal du service en production.
         let guardMissingLogged = false
-        // Tirs du tour, affichés dans le fil : une ligne par tir avec son origine, dans une
-        // part synthétique unique réécrite à chaque nouveau tir (pas une part par tir).
-        const guardFiringLines: GuardFiringLine[] = []
-        // Type brandé obligatoire : `updatePart` refuse un `string` nu pour un identifiant.
-        let guardFiringPartID: ReturnType<typeof PartID.ascending> | undefined
 
         while (true) {
           const contextSummary = createPromptContextSummary(step + 1)
@@ -1815,18 +1811,61 @@ export const layer = Layer.effect(
           })
 
           const messageFilteringStart = Date.now()
-          let msgs = yield* MessageV2.filterCompactedEffect(sessionID)
+          // Vue complète (non bornée au run) : seule source des signaux de SESSION. `msgs` ci-dessous
+          // est restreint au tour courant, donc y compter les appels ou les tours donnait des chiffres
+          // qui repartaient de zéro à chaque tour — c'est ce qui rendait `session-length`
+          // (`step >= 100`) structurellement incapable de tirer.
+          const retained = yield* MessageV2.filterCompactedEffect(sessionID)
+          const sessionCalls = retained.reduce(
+            (count, message) => count + message.parts.filter((part) => part.type === "step-start").length,
+            0,
+          )
+          const sessionTurns = retained.filter((message) => message.info.role === "user").length
+          let lastGuardAt = -1
+          for (let index = retained.length - 1; index >= 0; index--) {
+            const message = retained[index]!
+            if (message.parts.some((part) => part.type === "text" && part.metadata?.injection === "guard")) {
+              lastGuardAt = index
+              break
+            }
+          }
+          const turnsSinceInjection = retained
+            .slice(lastGuardAt + 1)
+            .filter((message) => message.info.role === "user").length
+          // Compteur PAR GARDE : `delegate-before-diving` et `proof-before-claim` tirent presque
+          // chaque tour, donc un compteur global restait collé à 0 et la garde de sécurité
+          // `turns_since_injection` ne pouvait jamais tirer.
+          const guardLastByName = new Map<string, number>()
+          for (let index = 0; index < retained.length; index++) {
+            for (const part of retained[index]!.parts) {
+              if (part.type !== "text") continue
+              const firings = (part.metadata as { firings?: unknown } | undefined)?.firings
+              if (!Array.isArray(firings)) continue
+              for (const firing of firings) {
+                const name = (firing as { name?: unknown } | null)?.name
+                if (typeof name === "string") guardLastByName.set(name, index)
+              }
+            }
+          }
+          const turnsSinceGuard: Record<string, number> = {}
+          for (const [name, index] of guardLastByName) {
+            turnsSinceGuard[name] = retained
+              .slice(index + 1)
+              .filter((message) => message.info.role === "user").length
+          }
           // Keep only the anchored turn (plus run-internal compaction users). A
           // user prompt queued mid-run stays invisible until a fresh run starts.
-          msgs = PromptQueue.boundToRun(msgs, anchorUserID)
+          let msgs = PromptQueue.boundToRun(retained, anchorUserID)
           contextSummary.add(
             "messageFiltering",
             "filter compacted messages before latest-state selection",
             msgs,
             Date.now() - messageFilteringStart,
           )
+          let phase: string | undefined
           if (flags.experimentalPhaseCapsuleShadow) {
             const capsule = derivePhaseCapsule(msgs)
+            phase = capsule.phase
             contextSummary.add(
               "phaseCapsuleShadow",
               "derive deterministic phase/epoch telemetry without changing prompt context",
@@ -2668,18 +2707,28 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
               lastFiredStep: guardLastStep,
               step: {
                 step,
-                turn: 1,
+                // Compteur réel de la session : le `turn: 1` codé en dur rendait structurellement
+                // morte toute garde appuyée sur `turn`.
+                turn: sessionTurns,
                 stepsInTurn: step,
+                sessionCalls,
                 messages: msgs as unknown as Parameters<typeof buildGuardBlocks>[0]["step"]["messages"],
                 tokensSinceLastGuard: guardTokens,
                 tokensSinceGuard: guardTokensByName,
                 // Fenêtre réelle du modèle : la laisser à 0 rendait `context_ratio` structurellement
                 // nul, donc toute garde qui n'en dépendait que par lui était morte sans le dire.
                 contextWindow: model.limit.context ?? 0,
-                lastPromptTokens: lastFinished?.tokens?.input ?? 0,
-                // `after_compaction`, `turns_since_injection` et `phase` ne sont volontairement pas
-                // fournis : la boucle ne les connaît pas. Les fabriquer rendrait les gardes
-                // concernées muettes sans trace ; omis, `buildGuardState` les déclare manquants.
+                // Taille du PROMPT, pas les seuls jetons frais : `tokens.input` ne compte que le
+                // cache-miss (mesuré : 1 340 sur un contexte de 233 770), donc `context_ratio` valait
+                // 0,0013 et `compaction-due` (seuil 0,65) ne pouvait jamais tirer — 0 tir en 7 jours.
+                lastPromptTokens: lastFinished ? tokenCount(lastFinished.tokens) : 0,
+                // Le summary de compaction est le `lastFinished` du step qui suit immédiatement la
+                // compaction : c'est exactement le moment où le déclencheur `after_compaction` doit
+                // valoir true, une seule fois.
+                afterCompaction: lastFinished?.summary === true,
+                turnsSinceInjection,
+                turnsSinceGuard,
+                phase,
                 agent: agent?.name,
               },
               // `SessionTools.resolve` rend un `Record<string, AITool>` : les clés sont les noms
@@ -2687,26 +2736,15 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
               // distinguer « outil absent » de « outil non utilisé » pour les gardes `tool_calls`.
               availableTools: Object.keys(tools),
             })
+            // Trace des tirs de CE step : écrite plus bas, sur le message assistant du step, pour que
+            // le fil montre la garde à sa place chronologique (une part par step) au lieu d'un
+            // journal accumulé sous le prompt du tour.
+            const stepGuardLines: GuardFiringLine[] = []
             for (const firing of guardInjection.firings) {
               guardFired[firing.name] = (guardFired[firing.name] ?? 0) + 1
               guardLastStep[firing.name] = step
               log.info("guard injected", { name: firing.name, reasons: firing.reasons, step, chars: firing.chars })
-              guardFiringLines.push({ origin: firing.origin, name: firing.name, reason: firing.reasons })
-            }
-            if (guardInjection.firings.length > 0) {
-              // Part synthétique ET ignorée : visible dans le fil, jamais renvoyée au modèle — sinon
-              // elle compterait dans le contexte et se rejouerait à chaque tour.
-              const written = yield* sessions.updatePart({
-                id: guardFiringPartID ?? PartID.ascending(),
-                messageID: lastUser.id,
-                sessionID,
-                type: "text",
-                text: formatGuardFiringsBlock(guardFiringLines),
-                synthetic: true,
-                ignored: true,
-                metadata: { injection: "guard", firings: guardFiringLines },
-              })
-              guardFiringPartID = written.id
+              stepGuardLines.push({ origin: firing.origin, name: firing.name, reason: firing.reasons })
             }
             const stepTokens = (lastFinished?.tokens?.input ?? 0) + (lastFinished?.tokens?.output ?? 0)
             for (const name of Object.keys(guardTokensByName)) guardTokensByName[name] += stepTokens
@@ -2832,6 +2870,21 @@ contextSummary.add("skills", skills ? "inject relevant skill summary" : "no rele
             // below) judges the whole turn, not this external iteration alone.
             step = carried.steps ?? step
             contextSummary.add("handleProcess", "run provider/model processing", handle.message, Date.now() - handleProcessStart)
+            // Trace inline : une part par step, sur le message assistant de ce step, donc le fil
+            // montre la garde à l'endroit où elle a tiré. Synthétique ET ignorée : jamais renvoyée au
+            // modèle ; `metadata.injection = "guard"` conserve la traçabilité exigée par le spec.
+            if (stepGuardLines.length > 0) {
+              yield* sessions.updatePart({
+                id: PartID.ascending(),
+                messageID: handle.message.id,
+                sessionID,
+                type: "text",
+                text: formatGuardFiringsBlock(stepGuardLines),
+                synthetic: true,
+                ignored: true,
+                metadata: { injection: "guard", firings: stepGuardLines },
+              })
+            }
             if (!handle.message.error && reachedStepLimit(step, maxSteps)) {
               handle.message.finish = "step-limit"
               yield* sessions.updateMessage(handle.message)

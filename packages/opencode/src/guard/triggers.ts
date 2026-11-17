@@ -22,6 +22,10 @@ export const NUMERIC_SIGNALS = {
   error_streak: "errorStreak",
   repeat_action: "repeatAction",
   steps_in_turn: "stepsInTurn",
+  // Appels LLM cumulés de la session (parts `step-start`), pas du tour : `step` et `steps_in_turn`
+  // sont remis à zéro à chaque run, donc une garde du type « la session a dépassé 100 appels » ne
+  // pouvait jamais tirer.
+  session_calls: "sessionCalls",
   turns_since_injection: "turnsSinceInjection",
   step: "step",
   turn: "turn",
@@ -61,6 +65,7 @@ export const PRIORITY: readonly string[] = [
   "error_streak",
   "repeat_action",
   "steps_in_turn",
+  "session_calls",
   "path_match",
   "turns_since_injection",
   "agent",
@@ -71,6 +76,8 @@ export type GuardState = {
   step: number
   turn: number
   stepsInTurn: number
+  /** Appels LLM de la session entière (parts `step-start` retenues), pas du tour courant. */
+  sessionCalls?: number
   toolCallsInTurn: number
   tokensSinceLastGuard: number
   /**
@@ -85,6 +92,13 @@ export type GuardState = {
   errorStreak: number
   repeatAction: number
   turnsSinceInjection: number
+  /**
+   * Tours écoulés depuis le dernier tir de CETTE garde, par nom. Le compteur global est
+   * inutilisable en pratique : `delegate-before-diving` et `proof-before-claim` tirent presque
+   * chaque tour, donc un `turns_since_injection` global restait collé à 0 et la garde de sécurité
+   * ne pouvait jamais tirer.
+   */
+  turnsSinceGuard?: Record<string, number>
   paths: string[]
   agent?: string
   phase?: string
@@ -340,7 +354,9 @@ export function shouldInject(guard: CompiledGuard, state: GuardState): { inject:
     const actual =
       condition.key === "since_last_tokens"
         ? (state.tokensSinceGuard?.[guard.name] ?? state.tokensSinceLastGuard)
-        : readNumber(state, condition.key)
+        : condition.key === "turns_since_injection"
+          ? (state.turnsSinceGuard?.[guard.name] ?? state.turnsSinceInjection)
+          : readNumber(state, condition.key)
     if (!compare(actual, condition.operator, condition.value)) return { inject: false, reasons: [] }
     reasons.push(`${condition.key}${condition.operator}${condition.value} (${actual})`)
   }

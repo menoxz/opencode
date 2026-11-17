@@ -270,3 +270,38 @@ describe("guard triggers", () => {
     expect(shouldInject(g, state({ toolCallsByName: { read: 1 } })).inject).toBe(true)
   })
 })
+
+describe("session signals", () => {
+  /**
+   * `step` et `steps_in_turn` sont remis à zéro à chaque run : une garde « la session a dépassé
+   * 100 appels » ne pouvait donc jamais tirer. `session_calls` porte le cumul de la session.
+   */
+  test("session_calls drives a session-level threshold, independent of the step", () => {
+    const g = guard("session-length", { session_calls: ">= 100" })
+    expect(shouldInject(g, state({ sessionCalls: 99 })).inject).toBe(false)
+    expect(shouldInject(g, state({ sessionCalls: 100, step: 3 })).inject).toBe(true)
+    expect(shouldInject(g, state({ sessionCalls: 100 })).reasons).toEqual(["session_calls>=100 (100)"])
+  })
+
+  test("a guard without the signal sees zero rather than a crash", () => {
+    const g = guard("session-length", { session_calls: ">= 100" })
+    expect(shouldInject(g, state()).inject).toBe(false)
+  })
+})
+
+describe("per-guard turn counter", () => {
+  /**
+   * Un compteur global de tours depuis la dernière injection ne peut pas servir : les gardes
+   * fréquentes (delegate/proof) le remettent à zéro à chaque tour. On mesure donc par garde.
+   */
+  test("turns_since_injection is measured per guard, with a global fallback", () => {
+    const g = guard("session-length", { turns_since_injection: ">= 3" })
+    expect(shouldInject(g, state({ turnsSinceInjection: 10, turnsSinceGuard: { "session-length": 2 } })).inject).toBe(
+      false,
+    )
+    expect(shouldInject(g, state({ turnsSinceInjection: 10, turnsSinceGuard: { "session-length": 3 } })).inject).toBe(
+      true,
+    )
+    expect(shouldInject(g, state({ turnsSinceInjection: 3 })).inject).toBe(true)
+  })
+})

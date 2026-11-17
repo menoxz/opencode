@@ -5,6 +5,22 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.58] - 2026-11-17
+
+### Fixed
+- **`context_ratio` mesure enfin la taille du prompt, pas les jetons frais.** Le signal valait `tokens.input / fenêtre` : mesuré sur un step réel, un contexte de **233 770 tokens** donnait **0,0013** au lieu de **0,234** (seuls 1 340 tokens étaient des cache-miss). `compaction-due` (`>= 0,65`) ne pouvait donc jamais tirer — **0 tir en 7 jours** sur la base réelle. Le signal utilise désormais `tokenCount` (total du dernier step).
+- **Nouveau signal `session_calls` : les appels cumulés de la session.** `step` et `steps_in_turn` sont remis à zéro à chaque run, donc une garde « la session a dépassé 100 appels » ne pouvait jamais tirer (0 tir en 7 jours). Le compteur est calculé sur les messages retenus avant bornage au run.
+- **`turn` n'est plus codé en dur à 1** (valeur fabriquée qui rendait toute garde dépendante de `turn` structurellement morte) : c'est le nombre réel de tours de la session.
+- **`after_compaction`, `turns_since_injection` et `phase` sont fournis.** `after_compaction` = le step qui suit immédiatement un `summary` de compaction. `turns_since_injection` est mesuré **par garde** (`turnsSinceGuard`), avec repli global : un compteur global restait collé à 0 puisque `delegate-before-diving` et `proof-before-claim` tirent presque chaque tour. `phase` vient de la capsule de phase quand le drapeau expérimental est actif, et reste déclaré manquant sinon.
+
+### Changed — UX
+- **Les gardes s'affichent à leur place chronologique.** La trace était une part synthétique unique attachée au message utilisateur du tour et réécrite à chaque tir : le journal grossissait sous le prompt, ce qui donnait l'impression qu'il n'apparaissait qu'au tour suivant. Elle est maintenant écrite **une part par step, sur le message assistant du step où la garde a tiré**, et le TUI la rend comme la ligne `※ guards` à cet endroit. Part toujours synthétique et ignorée (jamais renvoyée au modèle), `metadata.injection = "guard"` conservé pour la traçabilité. Les sessions anciennes gardent leur bloc accumulé sous le prompt (compatibilité).
+- **`guards/session-length.md`** (hors dépôt) passe de `step: ">= 100"` à `session_calls: ">= 100"` + `turns_since_injection: ">= 5"`, pour ne plus être muette ni harceler à chaque tour.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/guard/` : **68 pass / 0 fail** (dont `session_calls` et le compteur par garde) ; `test/cli/tui/` + `reconcile` + `prompt-queue` : **399 pass / 1 fail** — l'échec (`plugin-loader : does not retry permanent file plugin load errors`) est **isolé** et sans rapport avec ces fichiers.
+
 ## [v2.4.57] - 2026-11-17
 
 ### Fixed

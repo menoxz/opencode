@@ -2143,15 +2143,28 @@ function AssistantMessage(props: { message: AssistantMessage; parts: Part[]; las
       <For each={props.parts}>
         {(part, index) => {
           const component = createMemo(() => PART_MAPPING[part.type as keyof typeof PART_MAPPING])
+          // Une part de garde est un TEXTE synthétique : rendue comme du texte, elle afficherait le
+          // bloc « Guards fired » au milieu de la réponse. On la rend comme la ligne de gardes, à sa
+          // place chronologique — c'est le message assistant du step où la garde a tiré.
+          const isGuard = createMemo(
+            () => part.type === "text" && part.metadata?.injection === "guard",
+          )
           return (
             <>
-              <Show when={component()}>
-                <Dynamic
-                  last={index() === props.parts.length - 1}
-                  component={component()}
-                  part={part as any}
-                  message={props.message}
-                />
+              <Show
+                when={isGuard()}
+                fallback={
+                  <Show when={component()}>
+                    <Dynamic
+                      last={index() === props.parts.length - 1}
+                      component={component()}
+                      part={part as any}
+                      message={props.message}
+                    />
+                  </Show>
+                }
+              >
+                <Guards parts={[part]} />
               </Show>
             </>
           )

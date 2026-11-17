@@ -107,3 +107,16 @@ describe("buildGuardState", () => {
     expect(signals.missing).not.toContain("phase (non fourni)")
   })
 })
+
+describe("session call counter", () => {
+  test("session_calls comes from the caller and reaches the guard state", () => {
+    const { state } = buildGuardState({ ...base, sessionCalls: 123, messages: [user()] })
+    expect(state.sessionCalls).toBe(123)
+  })
+
+  test("an absent session_calls is declared missing, not silently zero", () => {
+    const { state, signals } = buildGuardState({ ...base, messages: [user()] })
+    expect(state.sessionCalls).toBe(0)
+    expect(signals.missing).toContain("session_calls (non fourni)")
+  })
+})

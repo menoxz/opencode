@@ -30,6 +30,8 @@ export type GuardStepInput = {
   step: number
   turn: number
   stepsInTurn: number
+  /** Appels LLM cumulés de la session (hors tour courant). Absent = signal déclaré manquant. */
+  sessionCalls?: number
   /** Messages du tour, dans l'ordre. Sert à mesurer les outils ; le système les ignore. */
   messages: Message[]
   tokensSinceLastGuard: number
@@ -45,8 +47,10 @@ export type GuardStepInput = {
    * `signals.missing`.
    */
   afterCompaction?: boolean
-  /** Nombre de tours depuis la dernière injection de garde ; absent = non fourni par l'appelant. */
+  /** Nombre de tours depuis la dernière injection de garde, tous noms confondus (repli). */
   turnsSinceInjection?: number
+  /** Compteur par garde : tours écoulés depuis le dernier tir de CETTE garde. */
+  turnsSinceGuard?: Record<string, number>
   agent?: string
   phase?: string
 }
@@ -141,12 +145,14 @@ export function buildGuardState(input: GuardStepInput): {
   if (input.afterCompaction === undefined) missing.push("after_compaction (non fourni par la boucle)")
   if (input.turnsSinceInjection === undefined) missing.push("turns_since_injection (non fourni)")
   if (input.phase === undefined) missing.push("phase (non fourni)")
+  if (input.sessionCalls === undefined) missing.push("session_calls (non fourni)")
 
   return {
     state: {
       step: input.step,
       turn: input.turn,
       stepsInTurn: input.stepsInTurn,
+      sessionCalls: input.sessionCalls ?? 0,
       toolCallsInTurn: tools.length,
       tokensSinceLastGuard: input.tokensSinceLastGuard,
       tokensSinceGuard: input.tokensSinceGuard,
@@ -156,6 +162,7 @@ export function buildGuardState(input: GuardStepInput): {
       errorStreak,
       repeatAction,
       turnsSinceInjection: input.turnsSinceInjection ?? 0,
+      turnsSinceGuard: input.turnsSinceGuard,
       paths,
       agent: input.agent,
       phase: input.phase,
