@@ -5,6 +5,19 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.62] - 2026-11-17
+
+### Fixed — fuites de processus mesurées sur une instance de 9 h
+- **Les shells résidents sont recyclés.** Un shell est gardé par session (`tool/shell/session.ts`) pour éviter un spawn par commande, mais **rien ne le refermait** : mesure du 2026-11-17, **35 `pwsh` accumulés (827 Mo, jusqu'à 9 h d'âge)** sous un serveur de 9 h. Après **10 min sans commande**, le shell est refermé (timer détaché qui s'annule si une autre commande l'a réutilisé) ; la commande suivante en respawn un. Les 31 shells de plus de 2 h ont été arrêtés : 500 Mo rendus.
+- **Les serveurs MCP stdio ne survivent plus à leur harnais.** Sous Windows, les enfants vivaient après la mort du parent (mesure : deux enfants orphelins d'un serveur mort). Les PID sont mémorisés à la connexion et `taskkill /T` est exécuté à la sortie du processus — même garde-fou que pour les shells.
+
+### Analyse de latence (mesurée, instance 2.4.61)
+- CPU : serve **59 %**, TUI **47 %**, pyright LSP **31 %** d'un cœur (~1,4 cœur saturé).
+- Latences à chaud : health 13-45 ms, config 147 ms, sessions 112 ms, MCP 34 ms ; **chargement d'historique 658 ms pour 4,7 Mo / 1671 parts** (pire session du dossier : 6652 parts / 18 Mo).
+- Stream : 37 `message.part.delta` + 10 `message.part.updated` en 10 s → re-render TUI continu.
+- Serveurs MCP eux-mêmes : 3-5 s de CPU, inactifs — **pas** la cause ; browse n'utilise que 0-1 s.
+- `pyright` désactivé par configuration (`lsp.pyright.disabled`) : renderait 31 % d'un cœur sur un projet sans Python.
+
 ## [v2.4.61] - 2026-11-17
 
 ### Removed

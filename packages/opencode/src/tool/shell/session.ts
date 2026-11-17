@@ -59,7 +59,17 @@ type Host = {
   lock: Semaphore.Semaphore
   spawns: number
   dead: boolean
+  /** Dernier usage, pour recycler un shell résident laissé inactif. */
+  lastUsed: number
 }
+
+/**
+ * Un shell résident par session reste en vie pour éviter un spawn par commande, mais rien ne le
+ * refermait : mesuré le 2026-11-17, 35 `pwsh` accumulés (827 Mo, jusqu'à 9 h d'âge) sous un serveur
+ * qui n'avait tourné que 9 h. Au-delà de ce délai sans commande, le shell est refermé ; la prochaine
+ * commande en respawnera un.
+ */
+const IDLE_REAP_MS = 10 * 60_000
 
 const ENCODER = new TextEncoder()
 const hosts = new Map<string, Host>()
@@ -155,6 +165,7 @@ function spawnHost(spawner: Spawner, key: string, input: RunInput) {
       lock: Semaphore.makeUnsafe(1),
       spawns: 1,
       dead: false,
+      lastUsed: Date.now(),
     }
     // pwsh writes redirected stdout in the OEM code page; without this prologue
     // every non-ASCII byte reaches the model as U+FFFD. The one-shot spawn path
@@ -238,7 +249,8 @@ export function run(
   return Effect.gen(function* () {
     hook()
     const host = yield* acquire(spawner, input)
-    return yield* Semaphore.withPermits(host.lock, 1)(
+    host.lastUsed = Date.now()
+    const result = yield* Semaphore.withPermits(host.lock, 1)(
       Effect.gen(function* () {
         yield* drainStale(host.out)
         const token = randomUUID()
@@ -317,6 +329,22 @@ export function run(
         }
       }),
     )
+
+    // Recyclage : sans cela, un shell par session reste vivant jusqu'à la fin du processus
+    // (mesure du 2026-11-17 : 35 pwsh, 827 Mo). Le timer est détaché et s'annule de lui-même si
+    // une autre commande a réutilisé le shell entre-temps (`lastUsed` différent) ou s'il a été
+    // remplacé dans la map.
+    const stamp = host.lastUsed
+    yield* Effect.forkDetach(
+      Effect.gen(function* () {
+        yield* Effect.sleep(IDLE_REAP_MS)
+        if (host.dead || host.lastUsed !== stamp) return
+        if (hosts.get(input.sessionID) !== host) return
+        hosts.delete(input.sessionID)
+        yield* disposeHost(host)
+      }),
+    )
+    return result
   })
 }
 

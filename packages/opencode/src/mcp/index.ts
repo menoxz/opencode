@@ -12,6 +12,7 @@ import {
   type Tool as MCPToolDef,
   ToolListChangedNotificationSchema,
 } from "@modelcontextprotocol/sdk/types.js"
+import { spawnSync } from "node:child_process"
 import { Config } from "@/config/config"
 import { ConfigMCP } from "../config/mcp"
 import * as Log from "@opencode-ai/core/util/log"
@@ -39,6 +40,42 @@ import { createHash } from "crypto"
 import { toolCallCapMs } from "./tool-cap"
 
 const log = Log.create({ service: "mcp" })
+
+/**
+ * Un serveur MCP stdio est un enfant du processus harnais. Sous Windows il survit à son parent :
+ * mesure du 2026-11-17, deux enfants (browse, mcp-terminal) encore vivants après la mort du
+ * serveur qui les avait lancés. On tue donc les enfants à la sortie du processus — même garde-fou
+ * que `tool/shell/session.ts` pour les shells résidents.
+ */
+const mcpChildPids = new Set<number>()
+let mcpExitHooked = false
+
+function trackMcpChild(client: unknown) {
+  try {
+    const transport =
+      client && typeof client === "object" && "transport" in client
+        ? (client as { transport?: unknown }).transport
+        : undefined
+    if (!(transport instanceof StdioClientTransport) || typeof transport.pid !== "number") return
+    mcpChildPids.add(transport.pid)
+    if (mcpExitHooked) return
+    mcpExitHooked = true
+    process.once("exit", () => {
+      for (const pid of mcpChildPids) {
+        try {
+          if (process.platform === "win32")
+            spawnSync("taskkill", ["/pid", String(pid), "/f", "/t"], { stdio: "ignore" })
+          else process.kill(pid, "SIGKILL")
+        } catch {
+          // best effort on the way out
+        }
+      }
+      mcpChildPids.clear()
+    })
+  } catch {
+    // la traçabilité ne doit jamais empêcher le démarrage d'un serveur MCP
+  }
+}
 const DEFAULT_TIMEOUT = 30_000
 
 export const defaultMcpHealthIntervalMs = 30_000
@@ -892,6 +929,11 @@ export const layer = Layer.effect(
 
     function closeClient(s: State, name: string) {
       const client = s.clients[name]
+      if (client) {
+        const transport = (client as unknown as { transport?: unknown }).transport
+        if (transport instanceof StdioClientTransport && typeof transport.pid === "number")
+          mcpChildPids.delete(transport.pid)
+      }
       if (s.defs[name]) s.catalogVersion++
       delete s.defs[name]
       if (!client) return Effect.void
@@ -925,6 +967,8 @@ export const layer = Layer.effect(
       yield* closeClient(s, name)
       s.status[name] = { status: "connected" }
       s.clients[name] = client
+      // Mémorisé pour tuer l'enfant à la sortie du processus (voir trackMcpChild).
+      trackMcpChild(client)
       s.defs[name] = listed
       delete s.healthFailures[name]
       s.catalogVersion++
