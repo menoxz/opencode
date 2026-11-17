@@ -22,6 +22,7 @@ import {
 } from "@/session/task-evidence"
 import { mergeGoalFindings } from "@/session/goal-evidence"
 import { Snapshot } from "@/snapshot"
+import * as Reconcile from "@/session/reconcile"
 
 export interface TaskPromptOps {
   cancel(sessionID: SessionID): Effect.Effect<void>
@@ -300,6 +301,49 @@ export const TaskTool = Tool.define(
     const scope = yield* Scope.Scope
     const evidenceLock = yield* Semaphore.make(1)
 
+    // Suivi d'un sous-agent lancé en arrière-plan : on ne bloque plus aveuglément sur un job qui se
+    // dit `running` alors que l'enfant n'écrit plus rien. Mesure du 2026-11-17 : un `task action=wait`
+    // sur un enfant mort depuis 5 h attendait son `timeout_minutes` complet (20 min) sans rendre la
+    // main, et le parent restait « en cours » aux yeux du TUI.
+    const TASK_WAIT_CHECK_MS = 60_000
+    const TASK_STALL_MS = 8 * 60_000
+
+    const progressSignature = Effect.fn("TaskTool.progressSignature")(function* (sessionID: SessionID) {
+      const msgs = yield* sessions
+        .messages({ sessionID, limit: 1 })
+        .pipe(Effect.orElseSucceed(() => [] as MessageV2.WithParts[]))
+      const message = msgs.at(-1)
+      if (!message) return "empty"
+      const last = message.parts.at(-1)
+      return `${message.info.id}|${message.parts.length}|${last?.id ?? "-"}`
+    })
+
+    const waitForTask = Effect.fn("TaskTool.waitForTask")(function* (input: {
+      target: SessionID
+      timeoutMs?: number
+    }) {
+      const started = Date.now()
+      let seen = yield* progressSignature(input.target)
+      let lastChange = Date.now()
+      while (true) {
+        const left = input.timeoutMs === undefined ? undefined : input.timeoutMs - (Date.now() - started)
+        if (left !== undefined && left <= 0) {
+          const final = yield* background.wait({ id: input.target, timeout: 0 })
+          return { info: final.info, stalled: false }
+        }
+        const slice = left === undefined ? TASK_WAIT_CHECK_MS : Math.min(TASK_WAIT_CHECK_MS, left)
+        const waited = yield* background.wait({ id: input.target, timeout: Math.max(1, slice) })
+        if (!waited.timedOut) return { info: waited.info, stalled: false }
+        const now = yield* progressSignature(input.target)
+        if (now !== seen) {
+          seen = now
+          lastChange = Date.now()
+          continue
+        }
+        if (Date.now() - lastChange >= TASK_STALL_MS) return { info: waited.info, stalled: true }
+      }
+    })
+
     const run = Effect.fn("TaskTool.execute")(function* (
       input: Schema.Schema.Type<typeof Parameters>,
       ctx: Tool.Context,
@@ -321,30 +365,46 @@ export const TaskTool = Tool.define(
         if (!child || child.parentID !== ctx.sessionID)
           return yield* Effect.fail(new Error(`Task ${target} does not belong to this session.`))
 
-        const job =
+        // Un job absent ou terminal alors que la session enfant garde des tours ouverts = enfant mort
+        // (processus precedent, run interrompu). Le reconcilier AVANT de repondre evite de rapporter
+        // « running » indefiniment et rend la tache relancable.
+        const live = yield* background.get(target)
+        if (live?.status !== "running" && live?.status !== "cancelling") {
+          const reconciled = yield* Reconcile.session(sessions, target)
+          if (reconciled.tools > 0)
+            yield* Effect.logWarning("reconciled a dead subagent session before reporting it", {
+              sessionID: target,
+              assistants: reconciled.assistants,
+              tools: reconciled.tools,
+            })
+        }
+
+        const waited =
           params.action === "wait"
-            ? yield* background
-                .wait({
-                  id: target,
-                  ...(params.timeout_minutes ? { timeout: params.timeout_minutes * 60_000 } : {}),
-                })
-                .pipe(Effect.map((result) => result.info))
-            : params.action === "cancel"
-              ? yield* lifecycleLock(background, target).withPermits(1)(
-                  Effect.gen(function* () {
-                    const current = yield* background.get(target)
-                    if (!current || (current.status !== "running" && current.status !== "cancelling")) return current
-                    if (current.type !== id)
-                      return yield* Effect.fail(new Error(`Task ${target} is not a managed subagent job.`))
-                    const ops = ctx.extra?.promptOps as TaskPromptOps | undefined
-                    if (!ops)
-                      return yield* Effect.fail(
-                        new Error("TaskTool requires promptOps in ctx.extra to cancel running work"),
-                      )
-                    return yield* background.cancel(target)
-                  }),
-                )
-              : yield* background.get(target)
+            ? yield* waitForTask({
+                target,
+                timeoutMs: params.timeout_minutes ? params.timeout_minutes * 60_000 : undefined,
+              })
+            : undefined
+        const stalled = waited?.stalled === true
+        const job = waited
+          ? waited.info
+          : params.action === "cancel"
+            ? yield* lifecycleLock(background, target).withPermits(1)(
+                Effect.gen(function* () {
+                  const current = yield* background.get(target)
+                  if (!current || (current.status !== "running" && current.status !== "cancelling")) return current
+                  if (current.type !== id)
+                    return yield* Effect.fail(new Error(`Task ${target} is not a managed subagent job.`))
+                  const ops = ctx.extra?.promptOps as TaskPromptOps | undefined
+                  if (!ops)
+                    return yield* Effect.fail(
+                      new Error("TaskTool requires promptOps in ctx.extra to cancel running work"),
+                    )
+                  return yield* background.cancel(target)
+                }),
+              )
+            : yield* background.get(target)
         // A finished task reports exactly what the parent would have received;
         // a running one can only offer the transcript it has written so far.
         const rawReport =
@@ -379,6 +439,11 @@ export const TaskTool = Tool.define(
               partial: report,
               waited: params.action === "wait",
             }),
+            ...(stalled
+              ? [
+                  `[task wait] no progress for ${Math.round(TASK_STALL_MS / 60_000)} minutes: the subagent may be stuck. Use action=check to inspect it, action=cancel to stop it, then relaunch.`,
+                ]
+              : []),
             ...(evidencePacket?.workspace
               ? [
                   `<evidence_packet id="${evidencePacket.id}" workspace_fingerprint="${evidencePacket.workspace.fingerprint}" fresh="${evidenceFresh}" />`,

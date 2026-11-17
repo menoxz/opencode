@@ -7,6 +7,7 @@ import { createHash } from "node:crypto"
 import { SessionID, MessageID, PartID } from "./schema"
 import { MessageV2 } from "./message-v2"
 import { PromptQueue } from "./prompt-queue"
+import * as Reconcile from "./reconcile"
 import { autoContinueInstructionFor, decideRunDecision, type DeclaredIntent } from "./continuation"
 import { SessionWorkPlan } from "./work-plan"
 import { StallWatch } from "./stall-watch"
@@ -1696,37 +1697,15 @@ export const layer = Layer.effect(
     })
 
     const reconcileStaleAssistants = Effect.fn("SessionPrompt.reconcileStaleAssistants")(function* (sessionID: SessionID) {
-      const messages = yield* sessions.messages({ sessionID }).pipe(Effect.orDie)
-      const stale = PromptQueue.staleAssistantsAtRunStart(messages)
-      if (stale.length === 0) return
-      const end = Date.now()
-      let tools = 0
-      for (const message of stale) {
-        for (const part of message.parts) {
-          if (part.type !== "tool" || (part.state.status !== "pending" && part.state.status !== "running")) continue
-          const metadata = part.state.status === "running" ? part.state.metadata : undefined
-          yield* sessions.updatePart({
-            ...part,
-            state: {
-              status: "error",
-              input: part.state.input,
-              error: "Tool execution interrupted before this runner started",
-              metadata: { ...metadata, interrupted: true },
-              time: {
-                start: part.state.status === "running" ? part.state.time.start : end,
-                end,
-              },
-            },
-          })
-          tools++
-        }
-        yield* sessions.updateMessage({
-          ...message.info,
-          error: new MessageV2.AbortedError({ message: "Interrupted before this runner started" }).toObject(),
-          time: { ...message.info.time, completed: end },
-        })
-      }
-      yield* elog.warn("reconciled stale assistants", { sessionID, assistants: stale.length, tools })
+      // Même passe que celle utilisée par l'outil `task` pour réconcilier une session enfant morte :
+      // une seule implémentation, donc un seul jeu de règles (voir `./reconcile`).
+      const result = yield* Reconcile.session(sessions, sessionID)
+      if (result.assistants === 0) return
+      yield* elog.warn("reconciled stale assistants", {
+        sessionID,
+        assistants: result.assistants,
+        tools: result.tools,
+      })
     })
 
     const runLoop = Effect.fn("SessionPrompt.run")(function* (sessionID: SessionID) {

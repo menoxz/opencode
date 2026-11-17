@@ -5,6 +5,23 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.57] - 2026-11-17
+
+### Fixed
+- **Le parent réconcilie une session enfant morte avant de rapporter son état.** `task action=check|wait|cancel` lit d'abord le job : s'il est absent ou terminal alors que l'enfant garde des tours ouverts, la session enfant est réconciliée (parts d'outil `running`/`pending` → `error` explicite, message porteur clos). C'était le trou laissé par 2.4.56 : **25 des 32 parts d'outil sans état terminal** appartiennent à des messages sans `finish` dans des sessions enfants qui ne tournent plus jamais, et la réconciliation de début de run ne s'exécute que dans **leur** session. Le parent voit désormais un état terminal et peut relancer la tâche.
+- **`task action=wait` ne bloque plus aveuglément sur un sous-agent qui n'écrit plus.** L'attente est découpée en tranches de 60 s ; si l'enfant n'a produit aucun nouveau part pendant **8 minutes**, la main est rendue avec un rapport `partial` et une ligne explicite (`no progress for 8 minutes: … action=check to inspect, action=cancel to stop it`). Mesure : un `task wait` sur un enfant mort depuis 5 h 20 attendait son `timeout_minutes` complet (20 min) sans rendre la main, et le parent restait « en cours » dans le TUI.
+
+### Changed
+- **La réconciliation est extraite dans `session/reconcile.ts`**, seule implémentation partagée par la boucle de prompt et par l'outil `task` : une seule règle (`PromptQueue.staleAssistantsAtRunStart`) au lieu de deux copies.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/session/reconcile.test.ts` : **5 pass / 0 fail** (clôture d'un step `tool-calls`, outil `completed` jamais touché, tour clos intact, session illisible = no-op).
+- `test/session/prompt-queue.test.ts` : **29 pass / 0 fail**.
+
+### Reste ouvert
+- **Réconciliation au démarrage du serveur** pour les sessions enfants qu'aucun parent n'interroge plus : elle demanderait d'injecter `Session.Service` dans le bootstrap d'instance (risque de cycle) et de borner la passe (une base de 4,9 Go ne se balaie pas entièrement à chaque lancement). Non implémenté.
+
 ## [v2.4.56] - 2026-11-17
 
 ### Fixed
