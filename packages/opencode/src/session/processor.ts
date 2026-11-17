@@ -11,6 +11,7 @@ import { Snapshot } from "@/snapshot"
 import * as Session from "./session"
 import { LLM } from "./llm"
 import { MessageV2 } from "./message-v2"
+import { takeCancelCause } from "./cancel-cause"
 import { isOverflow } from "./overflow"
 import { PartID } from "./schema"
 import type { SessionID } from "./schema"
@@ -177,6 +178,7 @@ export const layer = Layer.effect(
         carrier: input.carrier,
       }
       let aborted = false
+      let abortCause: string | undefined
       const slog = log.clone().tag("session.id", input.sessionID).tag("messageID", input.assistantMessage.id)
       let streamEventCounts: Partial<Record<StreamEvent["type"], number>> = {}
 
@@ -184,6 +186,7 @@ export const layer = Layer.effect(
         MessageV2.fromError(e, {
           providerID: input.model.providerID,
           aborted,
+          cause: abortCause,
         })
 
       const duration = (start: number | undefined, end = Date.now()) => (start ? end - start : undefined)
@@ -1041,8 +1044,9 @@ export const layer = Layer.effect(
             Effect.onInterrupt(() =>
               Effect.gen(function* () {
                 aborted = true
+                abortCause = yield* Effect.sync(() => takeCancelCause(input.sessionID))
                 if (!ctx.assistantMessage.error) {
-                  yield* halt(new DOMException("Aborted", "AbortError"))
+                  yield* halt(new DOMException(abortCause ?? "Aborted", "AbortError"))
                 }
               }),
             ),

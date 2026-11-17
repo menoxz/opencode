@@ -5,6 +5,20 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.59] - 2026-11-17
+
+### Fixed
+- **Un sous-agent termine ou annulé réveille enfin son parent.** Le rapport était déposé avec `noReply: true` (« never turn each child completion into another model run ») : le parent closait son tour en disant « j'attends les sous-agents » et le résultat n'arrivait qu'au **prochain message de l'opérateur**. Et une **annulation** n'était notifiée par **aucun** chemin : l'ancien code filtrait `Cause.hasInterruptsOnly` en `Effect.void`. Mesure du 2026-11-17 : 4 sous-agents d'arrière-plan annulés en cascade, zéro notification, travail arrêté sans trace. Le rapport part maintenant comme message réel (mis en file si le parent travaille déjà) et l'interruption produit un rapport `cancelled` avec sa cause.
+- **La cause de l'arrêt est nommée.** Nouveau registre `session/cancel-cause.ts` (TTL 5 min, lecture consommatrice) : `SessionRunState.cancel(sessionID, cause?)` y dépose la raison, la cascade l'écrit pour chaque descendant (`cancelled because its parent session … was stopped`), le processeur la lit au moment de construire l'`AbortedError`, et `fromError` l'utilise comme message. Fini le `"Aborted"` nu : le transcript de l'enfant et le rapport au parent disent pourquoi.
+
+### Changed
+- **Cascade conservée, volontairement** : arrêter un agent arrête ses sous-agents (exigence explicite de l'opérateur). Elle est désormais nommée, pas supprimée.
+- **Aucune limite de temps ni de tours sur les sous-agents.** `withBudget` (budget `budget_minutes`/`OPENCODE_TASK_BUDGET_MINUTES`) est retiré des deux chemins, arrière-plan **et** premier plan ; `maxSteps` est ignoré pour une session enfant (`session.parentID`), donc un `agent.steps` configuré ne coupe plus un sous-agent en plein travail. Le seul plafond reste le parent, qui l'arrête.
+
+### Mesure
+- `bun typecheck` : exit 2 avec uniquement les 2 erreurs préexistantes hors périmètre.
+- `test/session/cancel-cause.test.ts` + `message-v2.test.ts` : **66 pass / 0 fail**, dont « names the abort with the cause » et « a stale cause cannot label a later abort ».
+
 ## [v2.4.58] - 2026-11-17
 
 ### Fixed

@@ -6,10 +6,12 @@ import * as Session from "./session"
 import { MessageV2 } from "./message-v2"
 import { SessionID } from "./schema"
 import { SessionStatus } from "./status"
+import { peekCancelCause, setCancelCause } from "./cancel-cause"
 
 export interface Interface {
   readonly assertNotBusy: (sessionID: SessionID) => Effect.Effect<void, Session.BusyError>
-  readonly cancel: (sessionID: SessionID) => Effect.Effect<void>
+  /** `cause` sert à nommer l'arrêt dans le transcript des sous-agents annulés en cascade. */
+  readonly cancel: (sessionID: SessionID, cause?: string) => Effect.Effect<void>
   readonly ensureRunning: (
     sessionID: SessionID,
     onInterrupt: Effect.Effect<MessageV2.WithParts>,
@@ -86,7 +88,13 @@ export const layer = Layer.effect(
       }
     })
 
-    const cancel = Effect.fn("SessionRunState.cancel")(function* (sessionID: SessionID) {
+    const cancel = Effect.fn("SessionRunState.cancel")(function* (sessionID: SessionID, cause?: string) {
+      // La cause est posée AVANT la cascade : le processeur la lira quand l'abort arrivera, et
+      // chaque enfant annulé pourra nommer son arrêt au lieu d'un « Aborted » nu.
+      yield* Effect.sync(() =>
+        setCancelCause(sessionID, cause ?? peekCancelCause(sessionID) ?? "stopped by the operator"),
+      )
+      // Cascade conservée : arrêter un agent doit arrêter ses sous-agents.
       yield* cancelBackgroundJobs(background, sessionID)
       const data = yield* InstanceState.get(state)
       const existing = data.runners.get(sessionID)
@@ -166,7 +174,14 @@ const cancelBackgroundJobs = Effect.fn("SessionRunState.cancelBackgroundJobs")(f
     yield* Effect.forEach(
       batch,
       (job) =>
-        background.cancel(job.id).pipe(
+        Effect.sync(() => {
+          // Cascade conservée, mais nommée : chaque descendant arrêté sait qu'il l'a été parce que
+          // son parent a été stoppé, au lieu d'un « Aborted » nu dans son transcript.
+          const child = job.metadata?.sessionId
+          if (typeof child === "string" && child !== sessionID)
+            setCancelCause(child, `cancelled because its parent session ${sessionID} was stopped`)
+        }).pipe(
+          Effect.andThen(background.cancel(job.id)),
           Effect.tap(() =>
             Effect.sync(() => {
               cancelled.add(job.id)

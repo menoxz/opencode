@@ -1468,12 +1468,14 @@ function unclassified(e: unknown, ctx: { providerID: ProviderID }) {
 
 export function fromError(
   e: unknown,
-  ctx: { providerID: ProviderID; aborted?: boolean },
+  ctx: { providerID: ProviderID; aborted?: boolean; cause?: string },
 ): NonNullable<Assistant["error"]> {
   switch (true) {
     case e instanceof DOMException && e.name === "AbortError":
       return new AbortedError(
-        { message: e.message },
+        // La cause nomme l'arrêt (« stoppé par l'opérateur », « annulé par le parent ») ; à défaut,
+        // le message brut du DOMException reste la seule information disponible.
+        { message: ctx.cause ?? e.message },
         {
           cause: e,
         },

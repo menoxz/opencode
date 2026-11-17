@@ -1098,7 +1098,7 @@ describe("tool.task", () => {
     }),
   )
 
-  background.instance("background completion persists a non-rearming notification", () =>
+  background.instance("background completion persists a notification that wakes the parent", () =>
     Effect.gen(function* () {
       const { chat, assistant } = yield* seed()
       const tool = yield* TaskTool
@@ -1134,7 +1134,9 @@ describe("tool.task", () => {
 
       yield* (yield* BackgroundJob.Service).wait({ id: result.metadata.sessionId, timeout: 1_000 })
 
-      expect(notification?.noReply).toBe(true)
+      // Réveil : le rapport n'est plus déposé en `noReply` — le parent doit reprendre son travail
+      // quand un sous-agent termine ou est annulé (demande du 2026-11-17).
+      expect(notification?.noReply).toBeUndefined()
       const synthetic = notification?.parts?.find((part) => part.type === "text" && part.synthetic)
       expect(synthetic?.type === "text" ? synthetic.metadata?.background_notification : undefined).toBe(true)
     }),
@@ -1309,6 +1311,8 @@ describe("tool.task", () => {
       const { chat, assistant } = yield* seed()
       const tool = yield* TaskTool
       const def = yield* tool.init()
+      // Le rapport d'annulation doit remonter au parent avec sa cause (2026-11-17).
+      const notifications: SessionPrompt.PromptInput[] = []
 
       const result = yield* def.execute(
         {
@@ -1325,7 +1329,15 @@ describe("tool.task", () => {
           extra: {
             promptOps: {
               ...stubOps(),
-              prompt: () => Effect.never,
+              prompt: (input: SessionPrompt.PromptInput) => {
+                if (
+                  input.parts?.some(
+                    (part) => part.type === "text" && part.metadata?.background_notification === true,
+                  )
+                )
+                  notifications.push(input)
+                return Effect.never
+              },
             } satisfies TaskPromptOps,
           },
           messages: [],
@@ -1338,6 +1350,15 @@ describe("tool.task", () => {
       const waited = yield* jobs.wait({ id: result.metadata.sessionId, timeout: 1_000 })
       expect(waited.timedOut).toBe(false)
       expect(waited.info?.status).toBe("cancelled")
+
+      yield* Effect.sleep(100)
+      const cancelled = notifications
+        .flatMap((input) => input.parts ?? [])
+        .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+        .map((part) => part.text)
+        .find((text) => text.includes('state="cancelled"'))
+      expect(cancelled).toBeDefined()
+      expect(cancelled).toContain("cancelled because its parent session")
     }),
   )
 

@@ -331,7 +331,7 @@ function isOrphanedInterruptedTool(part: MessageV2.ToolPart) {
 }
 
 export interface Interface {
-  readonly cancel: (sessionID: SessionID) => Effect.Effect<void>
+  readonly cancel: (sessionID: SessionID, cause?: string) => Effect.Effect<void>
   readonly prompt: (input: PromptInput) => Effect.Effect<MessageV2.WithParts, Image.Error>
   readonly loop: (input: LoopInput) => Effect.Effect<MessageV2.WithParts>
   readonly shell: (input: ShellInput) => Effect.Effect<MessageV2.WithParts, Session.BusyError>
@@ -386,7 +386,7 @@ export const layer = Layer.effect(
 
     const ops = Effect.fn("SessionPrompt.ops")(function* () {
       return {
-        cancel: (sessionID: SessionID) => cancel(sessionID),
+        cancel: (sessionID: SessionID, cause?: string) => cancel(sessionID, cause),
         resolvePromptParts: (template: string) => resolvePromptParts(template),
         prompt: (input: PromptInput) => prompt(input).pipe(Effect.catch(Effect.die)),
       } satisfies TaskPromptOps
@@ -592,9 +592,9 @@ export const layer = Layer.effect(
       return next
     })
 
-    const cancel = Effect.fn("SessionPrompt.cancel")(function* (sessionID: SessionID) {
-      yield* elog.info("cancel", { sessionID })
-      yield* state.cancel(sessionID)
+    const cancel = Effect.fn("SessionPrompt.cancel")(function* (sessionID: SessionID, cause?: string) {
+      yield* elog.info("cancel", { sessionID, cause })
+      yield* state.cancel(sessionID, cause)
     })
 
     const resolvePromptParts = Effect.fn("SessionPrompt.resolvePromptParts")(function* (template: string) {
@@ -1806,7 +1806,7 @@ export const layer = Layer.effect(
             onStall: Effect.gen(function* () {
               yield* slog.warn("step stalled before provider; releasing session", { step })
               yield* status.set(sessionID, { type: "idle" })
-              yield* Effect.forkDetach(state.cancel(sessionID))
+              yield* Effect.forkDetach(state.cancel(sessionID, "the step stalled before reaching the provider"))
             }),
           })
 
@@ -2196,7 +2196,9 @@ export const layer = Layer.effect(
           })
           contextSummary.add("goal", "ensure task contract state", goalState, Date.now() - goalStateStart)
 
-          const maxSteps = agent.steps
+          // Aucune limite de tours sur les sous-agents : un plafond les coupait en plein travail,
+          // leur seul budget légitime étant la supervision du parent (demande du 2026-11-17).
+          const maxSteps = session.parentID ? undefined : agent.steps
           const isLastStep = reachedStepLimit(step, maxSteps)
           const remindersStart = Date.now()
           msgs = yield* SessionReminders.apply({ messages: msgs, agent, session }).pipe(

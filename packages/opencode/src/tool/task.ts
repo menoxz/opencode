@@ -8,7 +8,7 @@ import { Agent } from "../agent/agent"
 import { deriveSubagentSessionPermission } from "../agent/subagent-permissions"
 import type { SessionPrompt } from "../session/prompt"
 import { Config } from "@/config/config"
-import { Cause, Duration, Effect, Exit, Option, Schema, Scope, Semaphore } from "effect"
+import { Cause, Effect, Exit, Option, Schema, Scope, Semaphore } from "effect"
 import { EffectBridge } from "@/effect/bridge"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { subagentResultPolicy } from "./subagent-summary"
@@ -22,10 +22,11 @@ import {
 } from "@/session/task-evidence"
 import { mergeGoalFindings } from "@/session/goal-evidence"
 import { Snapshot } from "@/snapshot"
+import { peekCancelCause } from "@/session/cancel-cause"
 import * as Reconcile from "@/session/reconcile"
 
 export interface TaskPromptOps {
-  cancel(sessionID: SessionID): Effect.Effect<void>
+  cancel(sessionID: SessionID, cause?: string): Effect.Effect<void>
   resolvePromptParts(template: string): Effect.Effect<SessionPrompt.PromptInput["parts"]>
   prompt(input: SessionPrompt.PromptInput): Effect.Effect<MessageV2.WithParts>
 }
@@ -117,35 +118,6 @@ function output(sessionID: SessionID, text: string, packet?: TaskEvidencePacket)
  * and be notified on completion — so a long subagent is no longer a stall and
  * needs no ceiling. Set OPENCODE_TASK_BUDGET_MINUTES to reinstate one.
  */
-function taskBudgetMinutes() {
-  const raw = Number(process.env["OPENCODE_TASK_BUDGET_MINUTES"])
-  return Number.isFinite(raw) && raw > 0 ? raw : undefined
-}
-
-function withBudget<A, E, R>(effect: Effect.Effect<A, E, R>, minutes: number | undefined) {
-  return minutes === undefined
-    ? effect.pipe(Effect.map(Option.some))
-    : effect.pipe(Effect.timeoutOption(Duration.minutes(minutes)))
-}
-
-function budgetOutput(sessionID: SessionID, minutes: number, partial: string) {
-  return [
-    `<task id="${sessionID}" state="budget_exceeded">`,
-    `<summary>Subagent cancelled after its ${minutes}-minute time budget.</summary>`,
-    "<task_result>",
-    partial.length > 0
-      ? escapeTaskMarkup(partial)
-      : "The subagent produced no text output before the budget was reached.",
-    "</task_result>",
-    "<guidance>",
-    "This subagent was stopped, not completed — treat the result above as partial and unverified.",
-    "Do not simply relaunch the same task: it will hit the same ceiling. Either split it into a smaller, sharper task, or do the remaining work directly.",
-    `Its full transcript is preserved in session ${sessionID}.`,
-    "</guidance>",
-    "</task>",
-  ].join("\n")
-}
-
 function stepLimitOutput(sessionID: SessionID, partial: string) {
   return [
     `<task id="${sessionID}" state="budget_exceeded">`,
@@ -223,27 +195,28 @@ function backgroundOutput(sessionID: SessionID) {
 function backgroundMessage(input: {
   sessionID: SessionID
   description: string
-  state: "completed" | "error" | "budget_exceeded"
+  state: "completed" | "error" | "cancelled"
   text: string
+  cause?: string
 }) {
-  const tag = input.state === "completed" ? "task_result" : input.state === "error" ? "task_error" : "task_partial"
+  const tag = input.state === "completed" ? "task_result" : input.state === "error" ? "task_error" : "task_cancelled"
   const title =
     input.state === "completed"
       ? `Background task completed: ${input.description}`
       : input.state === "error"
         ? `Background task failed: ${input.description}`
-        : `Background task stopped at its time budget: ${input.description}`
+        : `Background task cancelled: ${input.description}`
   return [
     `<task id="${input.sessionID}" state="${input.state}">`,
     `<summary>${escapeTaskMarkup(title)}</summary>`,
     `<${tag}>`,
     escapeTaskMarkup(input.text),
     `</${tag}>`,
-    ...(input.state === "budget_exceeded"
+    ...(input.state === "cancelled"
       ? [
           "<guidance>",
-          "This subagent was stopped, not completed — the result above is partial and unverified.",
-          "Do not relaunch the same task unchanged: it will hit the same ceiling.",
+          "This subagent was stopped before finishing — the result above is partial and unverified.",
+          ...(input.cause ? [escapeTaskMarkup(`Cause: ${input.cause}`)] : []),
           "</guidance>",
         ]
       : []),
@@ -644,9 +617,10 @@ export const TaskTool = Tool.define(
       const partialText = () => childText(sessions, nextSession.id)
 
       const inject = Effect.fn("TaskTool.injectBackgroundResult")(function* (
-        state: "completed" | "error" | "budget_exceeded",
+        state: "completed" | "error" | "cancelled",
         text: string,
         packet?: TaskEvidencePacket,
+        cause?: string,
       ) {
         const notificationKey = taskResultNotificationKey(taskCallID, evidenceRevision)
         const parentMessages = yield* sessions.messages({ sessionID: ctx.sessionID })
@@ -656,9 +630,10 @@ export const TaskTool = Tool.define(
           .prompt({
             sessionID: ctx.sessionID,
             agent: currentParent.agent ?? ctx.agent,
-            // Persist the report and expose it to the current/next real turn,
-            // but never turn each child completion into another model run.
-            noReply: true,
+            // Réveil du parent : le rapport est déposé comme message réel (plus de `noReply`), donc
+            // le parent reprend son travail quand un sous-agent termine **ou** est annulé — c'est ce
+            // qu'il attendait explicitement. Le prompt est mis en file si le parent travaille déjà,
+            // ce qui évite un run supplémentaire dans ce cas.
             parts: [
               {
                 type: "text",
@@ -669,6 +644,7 @@ export const TaskTool = Tool.define(
                   description: params.description,
                   state,
                   text,
+                  cause,
                 }),
               },
             ],
@@ -682,7 +658,6 @@ export const TaskTool = Tool.define(
             const existing = yield* background.get(nextSession.id)
             if (existing?.status === "running")
               return yield* Effect.fail(new Error(`Task ${nextSession.id} is already running.`))
-            const minutes = next.budgetMinutes ?? taskBudgetMinutes()
             const info = yield* background.start({
               id: nextSession.id,
               type: id,
@@ -694,53 +669,49 @@ export const TaskTool = Tool.define(
               onCancel: ops.cancel(nextSession.id),
               // A background subagent cannot stall the parent, but it can still burn
               // tokens forever unattended. Same ceiling as the foreground path.
-              run: withBudget(runTask(), minutes).pipe(
-                Effect.flatMap((result) => {
-                  if (Option.isSome(result)) {
-                    const value = result.value
-                    return value.state === "completed"
-                      ? inject("completed", value.text, value.packet).pipe(
-                          Effect.ignore,
-                          Effect.as({
-                            status: "completed",
-                            output: value.text,
-                            metadata: { evidencePacket: value.packet },
-                          } as BackgroundJob.TerminalResult),
-                        )
-                      : inject("budget_exceeded", value.text, value.packet).pipe(
-                          Effect.ignore,
-                          Effect.as({
-                            status: "partial",
-                            output: value.text,
-                            reason: value.reason ?? "steps",
-                            metadata: { evidencePacket: value.packet },
-                          } as BackgroundJob.TerminalResult),
-                        )
-                  }
-                  return ops.cancel(nextSession.id).pipe(
-                    Effect.ignore,
-                    Effect.andThen(partialText()),
-                    Effect.flatMap((partial) =>
-                      persistEvidence("partial", partial).pipe(
-                        Effect.tap((packet) => inject("budget_exceeded", partial, packet).pipe(Effect.ignore)),
-                        Effect.map(
-                          (packet) =>
-                            ({
-                              status: "partial",
-                              output: partial,
-                              reason: "wall_clock",
-                              metadata: { evidencePacket: packet },
-                            }) as BackgroundJob.TerminalResult,
-                        ),
+              // Aucune limite de temps sur un sous-agent : il travaille jusqu'à rendre son résultat,
+              // être annulé ou échouer (demande du 2026-11-17). Le seul plafond est le parent, qui
+              // l'arrête — et cette cascade reste voulue.
+              run: runTask().pipe(
+                Effect.flatMap((value) =>
+                  value.state === "completed"
+                    ? inject("completed", value.text, value.packet).pipe(
+                        Effect.ignore,
+                        Effect.as({
+                          status: "completed",
+                          output: value.text,
+                          metadata: { evidencePacket: value.packet },
+                        } as BackgroundJob.TerminalResult),
+                      )
+                    : inject("cancelled", value.text, value.packet, "stopped at its configured step budget").pipe(
+                        Effect.ignore,
+                        Effect.as({
+                          status: "partial",
+                          output: value.text,
+                          reason: value.reason ?? "steps",
+                          metadata: { evidencePacket: value.packet },
+                        } as BackgroundJob.TerminalResult),
                       ),
-                    ),
-                  )
-                }),
+                ),
+                Effect.onInterrupt(() =>
+                  // `catchCause` ne voit pas les interruptions : c'est ici, et nulle part ailleurs,
+                  // qu'un sous-agent annulé peut rendre la main. L'ancien code n'y faisait rien
+                  // (`Cause.hasInterruptsOnly → Effect.void`), donc le parent n'apprenait jamais
+                  // l'arrêt (mesure du 2026-11-17 : 4 annulations, zéro notification).
+                  Effect.gen(function* () {
+                    const partial = yield* partialText()
+                    yield* inject(
+                      "cancelled",
+                      partial,
+                      undefined,
+                      peekCancelCause(nextSession.id) ?? "cancelled",
+                    ).pipe(Effect.ignore)
+                  }).pipe(Effect.uninterruptible),
+                ),
                 Effect.catchCause((cause) =>
-                  (Cause.hasInterruptsOnly(cause)
-                    ? Effect.void
-                    : inject("error", errorText(Cause.squash(cause))).pipe(Effect.ignore)
-                  ).pipe(Effect.andThen(Effect.failCause(cause))),
+                  inject("error", errorText(Cause.squash(cause)))
+                    .pipe(Effect.ignore)
+                    .pipe(Effect.andThen(Effect.failCause(cause))),
                 ),
               ),
             })
@@ -778,38 +749,26 @@ export const TaskTool = Tool.define(
         }),
         () =>
           Effect.gen(function* () {
-            const minutes = next.budgetMinutes ?? taskBudgetMinutes()
-            const result = yield* withBudget(runTask(), minutes)
+            // Aucune limite de temps sur un sous-agent, premier plan compris (demande du
+            // 2026-11-17) : il travaille jusqu'à rendre son résultat, être annulé ou échouer.
+            const result = yield* runTask()
 
-            // Budget exceeded: cancel the child, then salvage whatever it wrote.
-            // The transcript is already persisted, so the work is not lost.
-            if (Option.isNone(result)) {
-              yield* cancel.pipe(Effect.ignore)
-              const partial = yield* partialText()
-              const packet = yield* persistEvidence("partial", partial)
-              return {
-                title: params.description,
-                metadata: { ...metadata, outcome: "partial", reason: "wall_clock", evidencePacket: packet },
-                output: budgetOutput(nextSession.id, minutes ?? 0, partial),
-              }
-            }
-
-            if (result.value.state === "partial") {
+            if (result.state === "partial") {
               return {
                 title: params.description,
                 metadata: {
                   ...metadata,
                   outcome: "partial",
-                  reason: result.value.reason,
-                  evidencePacket: result.value.packet,
+                  reason: result.reason,
+                  evidencePacket: result.packet,
                 },
-                output: stepLimitOutput(nextSession.id, result.value.text),
+                output: stepLimitOutput(nextSession.id, result.text),
               }
             }
             return {
               title: params.description,
-              metadata: { ...metadata, evidencePacket: result.value.packet },
-              output: output(nextSession.id, result.value.text, result.value.packet),
+              metadata: { ...metadata, evidencePacket: result.packet },
+              output: output(nextSession.id, result.text, result.packet),
             }
           }),
         (_, exit) =>

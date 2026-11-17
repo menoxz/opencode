@@ -2527,3 +2527,24 @@ describe("session.message-v2.latest", () => {
     expect(state.tasks[0]).toMatchObject({ type: "compaction", auto: true })
   })
 })
+
+describe("session.message-v2.fromError abort cause", () => {
+  const abort = () => new DOMException("Aborted", "AbortError")
+
+  test("names the abort with the cause recorded by the cancel path", () => {
+    const error = MessageV2.fromError(abort(), {
+      providerID: "test" as never,
+      aborted: true,
+      cause: "cancelled because its parent session ses_parent was stopped",
+    })
+    expect(error.name).toBe("MessageAbortedError")
+    expect((error as { data?: { message?: string } }).data?.message).toBe(
+      "cancelled because its parent session ses_parent was stopped",
+    )
+  })
+
+  test("falls back to the raw DOMException message without a cause", () => {
+    const error = MessageV2.fromError(abort(), { providerID: "test" as never, aborted: true })
+    expect((error as { data?: { message?: string } }).data?.message).toBe("Aborted")
+  })
+})
