@@ -28,7 +28,7 @@ import * as OtelTracer from "@effect/opentelemetry/Tracer"
 import { type DeepMutable } from "@opencode-ai/core/schema"
 import * as fs from "node:fs"
 import { EffectBridge } from "@/effect/bridge"
-import { isAgentFile, isConfigFile } from "@/hotreload"
+import { owner } from "@/hotreload/owner"
 
 export const Info = Schema.Struct({
   name: Schema.String,
@@ -445,32 +445,27 @@ export const layer = Layer.effect(
       if (!bridge) bridge = yield* EffectBridge.make().pipe(Effect.catchCause(() => Effect.succeed(null as any)))
       if (!bridge) return
       if (watcherCleanup) { watcherCleanup(); watcherCleanup = null }
-      const watchers: fs.FSWatcher[] = []
-      const timers = new Map<string, ReturnType<typeof setTimeout>>()
-      const DEBOUNCE_MS = 300
       const cfgDirs = yield* config.directories()
-      const allDirs = [...new Set([...cfgDirs, Global.Path.config, path.join(Global.Path.config, "agents")])]
-      for (const dir of allDirs) {
-        if (!fs.existsSync(dir)) continue
-        try {
-          const w = fs.watch(dir, { recursive: true }, (eventType, filename) => {
-            if (!filename) return
-            const fp = path.join(dir, filename.toString())
-            // Only react to agent definition or config files.
-            if (!isAgentFile(fp) && !isConfigFile(fp)) return
-            clearTimeout(timers.get(fp))
-            timers.set(fp, setTimeout(() => {
-              timers.delete(fp)
-              bridge!.promise(reload()).catch((err) => console.error("agent reload error", err))
-            }, DEBOUNCE_MS))
-          })
-          watchers.push(w)
-        } catch { /* skip unwatchable dirs */ }
-      }
+      const allDirs = [
+        ...new Set([
+          ...cfgDirs,
+          Global.Path.config,
+          path.join(Global.Path.config, "agent"),
+          path.join(Global.Path.config, "agents"),
+        ]),
+      ]
+      // Plus de `fs.watch` ici : le propriétaire du rechargement (`hotreload/owner.ts`) est le seul à
+      // observer les fichiers, à regrouper les rafales et à étouffer les ré-émissions. Ce registre
+      // s'abonne. L'observation n'est pas récursive (une modification profonde n'arrive que sous son
+      // premier niveau) : les sous-dossiers utiles sont donc listés explicitement.
+      const hot = owner()
+      const trigger = () => bridge!.promise(reload()).catch((err) => console.error("agent reload error", err))
+      const offAgent = hot.subscribe("agent", trigger)
+      const offConfig = hot.subscribe("config", trigger)
+      hot.watch(allDirs)
       watcherCleanup = () => {
-        for (const w of watchers) w.close()
-        for (const t of timers.values()) clearTimeout(t)
-        timers.clear()
+        offAgent()
+        offConfig()
       }
     })
 

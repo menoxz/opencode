@@ -34,6 +34,7 @@ import { Global } from "@opencode-ai/core/global"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { isConfigFile } from "@/hotreload"
+import { owner } from "@/hotreload/owner"
 import * as fs from "fs"
 import path from "path"
 import { createHash } from "crypto"
@@ -1120,10 +1121,7 @@ export const layer = Layer.effect(
       if (mcpWatcherCleanup) { mcpWatcherCleanup(); mcpWatcherCleanup = null }
       mcpWatcherRoots = []
 
-      const watchers: fs.FSWatcher[] = []
-      const timers = new Map<string, ReturnType<typeof setTimeout>>()
       const bridge = yield* EffectBridge.make()
-      const DEBOUNCE_MS = 300
 
       const handleChange = (fp: string) => {
         if (isConfigFile(fp)) {
@@ -1132,36 +1130,19 @@ export const layer = Layer.effect(
         }
       }
 
-      for (const dir of allDirs) {
-        if (!fs.existsSync(dir)) continue
-        try {
-          const w = fs.watch(dir, { recursive: false }, (eventType, filename) => {
-            if (!filename) return
-            const fp = path.join(dir, filename.toString())
-            clearTimeout(timers.get(fp))
-            timers.set(
-              fp,
-              setTimeout(() => {
-                timers.delete(fp)
-                handleChange(fp)
-              }, DEBOUNCE_MS),
-            )
-          })
-          watchers.push(w)
-        } catch (err) {
-          log.warn("cannot watch config directory", { dir, err })
-        }
-      }
+      // Plus de `fs.watch` ici : le propriétaire unique (`hotreload/owner.ts`) observe les dossiers,
+      // `hotreload/dispatch.ts` trie le chemin et regroupe les rafales. Ce registre s'abonne.
+      const hot = owner()
+      const off = hot.subscribe("config", (change) => handleChange(change.path))
+      hot.watch(allDirs)
 
       mcpWatcherCleanup = () => {
-        for (const w of watchers) w.close()
-        for (const t of timers.values()) clearTimeout(t)
-        timers.clear()
+        off()
       }
 
-      if (watchers.length > 0) {
+      if (allDirs.length > 0) {
         mcpWatcherRoots = allDirs
-        log.info("MCP config watchers active", { dirs: watchers.length, roots: allDirs })
+        log.info("MCP config watchers active", { roots: allDirs })
       } else {
         log.warn("MCP config watcher armed on no directory", { roots: allDirs })
       }

@@ -17,10 +17,20 @@ import { Discovery } from "./discovery"
 import CUSTOMIZE_OPENCODE_SKILL_BODY from "./prompt/customize-opencode.md" with { type: "text" }
 import { isRecord } from "@/util/record"
 import { isSkillFile, isConfigFile } from "@/hotreload"
+import { owner } from "@/hotreload/owner"
 import { createHash } from "crypto"
 import * as fs from "fs"
 
 const log = Log.create({ service: "skill" })
+
+/**
+ * Le rechargement est déclenché par le propriétaire unique (`hotreload/owner.ts`), pas par un
+ * `fs.watch` local. `setupWatchers` réassigne `skillTrigger` à chaque re-armement (le déclencheur
+ * capture l'état de l'instance), tandis que l'abonnement, lui, est pris **une seule fois** : s'abonner
+ * à chaque rechargement empilerait un abonné par reload et multiplierait les déclenchements.
+ */
+let skillTrigger: ((key: string) => void) | undefined
+let skillSubscribed = false
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
 const EXTERNAL_SKILL_PATTERN = "skills/**/SKILL.md"
@@ -135,7 +145,7 @@ type WatchState = {
    * fermant tout relançait `setupWatchers`, donc un reload, donc un re-armement (boucle mesurée le
    * 2026-10-23 : 313 reloads en 8 min, serveur à 100 % CPU). Le re-armement est donc incrémental.
    */
-  armed: Map<string, { watcher: fs.FSWatcher; container: boolean }>
+  armed: Map<string, { container: boolean }>
   timers: Map<string, ReturnType<typeof setTimeout>>
   revision: number
 }
@@ -441,25 +451,27 @@ export const layer = Layer.effect(
       // puis recréer les watchers à chaque reload émettait un événement sur chaque cible
       // « container », donc un reload, donc un nouveau re-armement — boucle auto-entretenue
       // mesurée le 2026-10-23 (313 reloads en 8 min, serveur à 100 % CPU, TUI à 87 %).
+      const hot = owner()
       for (const [dir, armed] of watch.armed) {
         if (targets.get(dir) === armed.container) continue
-        armed.watcher.close()
-        opened.delete(armed.watcher)
+        hot.unwatch([dir])
         watch.armed.delete(dir)
       }
       for (const [dir, container] of targets) {
         if (watch.armed.has(dir)) continue
         if (!fs.existsSync(dir)) continue
-        try {
-          const watcher = fs.watch(dir, { recursive: false }, (_eventType, filename) => {
-            const key = watchEventKey({ dir, container }, filename)
-            if (key) trigger(key)
-          })
-          watch.armed.set(dir, { watcher, container })
-          opened.add(watcher)
-        } catch (err) {
-          log.warn("cannot watch directory for skills", { dir, err })
-        }
+        hot.watch([dir])
+        watch.armed.set(dir, { container })
+      }
+      // Un seul abonnement pour tout le processus : le propriétaire (`hotreload/owner.ts`) observe les
+      // dossiers, `hotreload/dispatch.ts` trie les chemins et regroupe les rafales, ce registre recharge.
+      // `trigger` est réassigné à chaque re-armement (il capture l'état de `watch`), donc l'abonnement
+      // lit une variable de module au lieu d'une fermeture figée.
+      skillTrigger = trigger
+      if (!skillSubscribed) {
+        skillSubscribed = true
+        hot.subscribe("skill", (change) => skillTrigger?.(change.path))
+        hot.subscribe("config", (change) => skillTrigger?.(change.path))
       }
       if (watch.armed.size > 0) log.info("hot-reload watchers active", { dirs: watch.armed.size })
     })
