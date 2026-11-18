@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { blockingResidualFindings, sessionRunningJobs } from "./goal-contract"
+import { blockingResidualFindings, matchesDodItem, sessionRunningJobs } from "./goal-contract"
 import type { GoalFinding } from "@/session/goal-evidence"
 
 const finding = (over: Partial<GoalFinding> = {}): GoalFinding => ({
@@ -56,5 +56,22 @@ describe("sessionRunningJobs", () => {
     expect(sessionRunningJobs([job()], "ses_other")).toHaveLength(0)
     expect(sessionRunningJobs([job({ status: "completed" })], "ses_parent")).toHaveLength(0)
     expect(sessionRunningJobs([job({ metadata: {} })], "ses_parent")).toHaveLength(0)
+  })
+})
+
+describe("matchesDodItem", () => {
+  const item =
+    "Besoin redéfini, falsifiable, avec critères d'acceptation dérivés des deux décisions utilisateur (session partagée + reprise ; hot reload = config du harnais)"
+
+  test("un livrable cité mot pour mot correspond", () => {
+    expect(matchesDodItem(item, item)).toBe(true)
+  })
+
+  test("une preuve qui reprend le livrable correspond aussi", () => {
+    expect(matchesDodItem(item + " — preuve: 01-BESOIN.md", item)).toBe(true)
+  })
+
+  test("un autre livrable ne correspond pas", () => {
+    expect(matchesDodItem("Rapport final concis", item)).toBe(false)
   })
 })

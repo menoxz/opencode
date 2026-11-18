@@ -121,3 +121,33 @@ describe("derived debt", () => {
     expect(unaccountedFiles([read("/repo/a.ts")], [])).toEqual([])
   })
 })
+
+describe("residual and out_of_scope are terminal", () => {
+  test("a scope decision is recorded with a written justification", () => {
+    const residual = mergeGoalFindings([open], [{ ...open, status: "residual", evidence: ["décision: hors périmètre de cette passe"] }], 10)
+    expect(residual[0]?.status).toBe("residual")
+    const outOfScope = mergeGoalFindings([open], [{ ...open, status: "out_of_scope", evidence: ["portail externe, hors lot"] }], 10)
+    expect(outOfScope[0]?.status).toBe("out_of_scope")
+  })
+
+  test("without a justification the status does not change", () => {
+    expect(mergeGoalFindings([open], [{ ...open, status: "residual", evidence: [] }], 10)[0]?.status).toBe("open")
+    expect(mergeGoalFindings([open], [{ ...open, status: "out_of_scope", evidence: [] }], 10)[0]?.status).toBe("open")
+  })
+})
+
+describe("proof verdict accepts a path with a directory", () => {
+  test("a cited document is re-observable", () => {
+    for (const proof of [
+      "docs/architecture/headless-sessions/01-BESOIN.md",
+      "packages/opencode/src/tool/goal-contract.ts",
+      "voir docs/architecture/headless-sessions/02-ARCHITECTURE.md",
+    ])
+      expect([proof, proofVerdict(proof).ok]).toEqual([proof, true])
+  })
+
+  test("a lone filename inside an approval sentence is still refused", () => {
+    expect(proofVerdict("b.md was verified and everything is fine").ok).toBe(false)
+    expect(proofVerdict("tests pass").ok).toBe(false)
+  })
+})

@@ -488,13 +488,32 @@ const CompleteParameters = Schema.Struct({
   }),
 })
 
-function matchesDodItem(claim: string, item: string): boolean {
+export function matchesDodItem(claim: string, item: string): boolean {
   const normalize = (value: string) =>
     value
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s]/gu, " ")
       .split(/\s+/)
       .filter((word) => word.length > 3)
+  // Comparaison sur le texte normalisé, avant tout comptage de mots : un livrable cité **mot pour
+  // mot** doit correspondre même quand la formulation est longue et que le ratio de mots partagés
+  // tombe sous le seuil (mesuré le 2026-11-18 : un livrable recopié à l'identique était déclaré non
+  // prouvé, et le mode `blocked` réclamait alors un blocage externe pour un livrable livré).
+  const flatten = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+  const claimed = flatten(claim)
+  const wanted = flatten(item)
+  if (!claimed || !wanted) return false
+  if (claimed === wanted) return true
+  if (claimed.includes(wanted) || wanted.includes(claimed)) return true
+  // Même début sur une longueur significative : la paraphrase reprend la tête du livrable.
+  let shared = 0
+  while (shared < claimed.length && shared < wanted.length && claimed[shared] === wanted[shared]) shared++
+  if (shared >= 24) return true
+
   const claimWords = new Set(normalize(claim))
   if (claimWords.size === 0) return false
   const itemWords = normalize(item)
@@ -802,6 +821,21 @@ function completeToolDefinition() {
               // obstacle, otherwise "blocked" becomes the new silent success.
               const undeclared = unproven.filter((item) => !declaredGap(item))
               const shallow = unverified.filter((entry) => entry.reason.trim().length < 12)
+              // Dire **pourquoi** un livrable reste non prouvé, au lieu de réclamer un blocage : quand
+              // une preuve a bien été fournie mais que son ancre a été rejetée, "no blocker declared"
+              // est un message trompeur — le modèle croit avoir prouvé, et boucle (mesuré le
+              // 2026-11-18 : cinq tentatives, preuve valide à ses yeux, refus identique).
+              const undeclaredDetail = undeclared.map((item) => {
+                const supplied = evidence.filter((entry) => matchesDodItem(entry.dod, item))
+                if (supplied.length === 0) return `No evidence and no blocker for DoD item: ${item}`
+                const rejected = supplied.flatMap((entry) => {
+                  const verdict = proofVerdict(entry.proof)
+                  return verdict.ok ? [] : [verdict.reason]
+                })
+                return rejected.length > 0
+                  ? `Proof rejected for DoD item: ${item} → ${rejected[0]}`
+                  : `No blocker declared for DoD item: ${item}`
+              })
               if (undeclared.length > 0 || shallow.length > 0) {
                 return responseResult({
                   status: "error",
@@ -809,7 +843,7 @@ function completeToolDefinition() {
                   updatedFields: [],
                   warnings: [
                     "Blocked outcome refused: every unproven DoD item needs a declared external blocker.",
-                    ...undeclared.map((item) => `No blocker declared for DoD item: ${item}`),
+                    ...undeclaredDetail,
                     ...shallow.map((entry) => `Blocker reason too vague for: ${entry.dod}`),
                     "Pass `unverified: [{ dod, reason }]` naming the obstacle and why it is outside your control, or keep working.",
                   ],

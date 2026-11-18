@@ -28,6 +28,18 @@ const SELF_REFERENCE =
   /\b(?:see (?:my|the) (?:previous|above|earlier)|as (?:i )?(?:said|above|mentioned)|same as (?:before|above)|voir (?:plus haut|ci-dessus)|comme (?:dit|indiqu|mentionn)[ée]? (?:plus haut|ci-dessus)|cf\.\s*(?:plus haut|ci-dessus)|idem)\b/i
 
 /** A slot filled with the name of a slot: `<chemin>`, `n/a`, `cmd`, `exit`. */
+/** A bare path is re-observable: anyone can open it and see the same thing. The contract's own
+ *  refusal advertises "file path and content" as a valid proof, but only `path:line` was accepted —
+ *  so a proof citing a committed document was rejected while the message said it was fine
+ *  (mesuré le 2026-11-18 : un livrable pourtant cité mot pour mot restait « non prouvé », et le
+ *  mode `blocked` réclamait alors un blocage externe pour un livrable livré).
+ *
+ *  Il faut **au moins un dossier** dans le chemin : un simple nom de fichier nu glissé dans une
+ *  phrase d'approbation (« b.md was verified and everything is fine ») n'est pas une ancre, c'est une
+ *  assertion qui nomme un fichier — le test de dette dérivée l'exige, et il a raison. */
+const FILE_PATH =
+  /(?:^|[\s("'`])(?:[A-Za-z]:[\\/]|\.{0,2}[\\/])?(?:[\w.@-]+[\\/])+[\w.@-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|md|mdx|json|jsonc|sql|ya?ml|toml|txt|sh|ps1|py|rs|go|java|css|html|astro|svelte|vue)\b/
+
 const PLACEHOLDER = /^(?:<[^>]*>|[.…]+|n\/?a|todo|tbd|x{3,}|cmd|command|chemin|path|valeur|value|exit|code)$/i
 
 /** `bun test x.ts` → exit 0 : the command is what makes the code meaningful. */
@@ -73,6 +85,7 @@ export function proofVerdict(proof: string): ProofVerdict {
     if (command.length >= 2 && !PLACEHOLDER.test(command)) return { ok: true }
   }
   if (FILE_LINE.test(value)) return { ok: true }
+  if (FILE_PATH.test(value)) return { ok: true }
   if (MEASURED.test(value)) return { ok: true }
   if (HASH.test(value)) return { ok: true }
   if (URL.test(value)) return { ok: true }
@@ -196,7 +209,13 @@ export function mergeGoalFindings(
     else if (item.status === "closed" && incomingEvidence.length > 0) status = "closed"
     else if (
       (item.status === "residual" || item.status === "out_of_scope") &&
-      incomingEvidence.some(proofIsSubstantive)
+      // Une décision de périmètre n'est pas une preuve de fermeture : elle se satisfait d'une
+      // justification écrite, pas d'une ancre ré-observable. Exiger ici une preuve *substantielle*
+      // rendait `residual` et `out_of_scope` impossibles à poser : l'outil ignorait le statut **en
+      // silence** et le constat restait `open` (mesuré le 2026-11-18, quatre tentatives, statut
+      // inchangé, clôture refusée). Le garde-fou contre l'échappatoire reste ailleurs :
+      // `blockingResidualFindings` refuse un `residual` high/critical sur un livrable d'implémentation.
+      incomingEvidence.length > 0
     )
       status = item.status
     else if (item.status === "open" && incomingEvidence.length > 0) status = "open"
