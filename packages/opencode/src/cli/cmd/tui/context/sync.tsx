@@ -629,6 +629,29 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
             })
           })
         })
+        .then(async () => {
+          // CA4 — une permission demandée alors qu'aucun TUI n'écoutait (session lancée en headless)
+          // n'existe plus côté serveur dès que l'instance qui la portait est libérée : le rattachement
+          // ne peut donc pas « retrouver » une demande vivante, il doit lire l'état courant. Sans cette
+          // relecture, le panneau restait vide et la session attendait en silence. Le serveur est
+          // l'autorité : on relit, on regroupe par session, et on n'écrase rien s'il n'y a rien.
+          type PendingPermission = NonNullable<
+            Awaited<ReturnType<typeof sdk.client.permission.list>>["data"]
+          >[number]
+          const pending: PendingPermission[] = await sdk.client.permission
+            .list({ workspace })
+            .then((x) => x.data ?? [])
+            .catch(() => [])
+          if (pending.length > 0) {
+            const grouped: Record<string, PendingPermission[]> = {}
+            for (const request of pending) {
+              const key = String(request.sessionID)
+              grouped[key] = grouped[key] ?? []
+              grouped[key].push(request)
+            }
+            batch(() => setStore("permission", reconcile(grouped)))
+          }
+        })
         .then(() => {
           if (store.status !== "complete") setStore("status", "partial")
           // The bar paints with the launch folder alone; the folders the user added follow in the
