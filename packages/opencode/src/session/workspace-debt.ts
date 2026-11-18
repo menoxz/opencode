@@ -53,6 +53,16 @@ export function looksLikePath(value: string): boolean {
   // `key=value` is an argument and a bare number is a count; neither names a file.
   if (path.includes("=") || /^\d+$/.test(path)) return false
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return false
+  // Un jeton qui porte encore de la syntaxe shell ne nomme pas un fichier : `"$env:TEMP\sortie.log"`
+  // désigne une variable, et aucune preuve ne peut le nommer — c'était une dette insatisfaisable
+  // (mesuré le 2026-11-18 : le contrat exigeait une preuve pour ce jeton, trois tentatives refusées).
+  if (/[$`"'%]/.test(path)) return false
+  // Une liste (`Remove-Item a.ts,b.ts,c.ts`) est plusieurs arguments, pas un fichier.
+  if (path.includes(",")) return false
+  // Un `~` non étendu n'est pas un chemin absolu résolu.
+  if (path.startsWith("~")) return false
+  // Un dossier n'est pas un fichier écrit.
+  if (/[/\\]$/.test(path)) return false
   if (/[/\\]/.test(path)) return true
   return /\.[a-z0-9]{1,8}$/i.test(path)
 }

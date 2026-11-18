@@ -89,3 +89,17 @@ describe("attributeDebt", () => {
     expect(attributeDebt(["316"], [made]).unattributed).toEqual([made])
   })
 })
+
+describe("jetons qui ne sont pas des chemins", () => {
+  test("la syntaxe shell, une liste ou un ~ non étendu ne sont pas des fichiers", () => {
+    expect(looksLikePath('"$env:TEMP\\tc.log"')).toBe(false)
+    expect(looksLikePath("$env:TEMP\\tc.log")).toBe(false)
+    expect(looksLikePath("a.ts,b.ts,c.ts")).toBe(false)
+    expect(looksLikePath("~/.config/x.json")).toBe(false)
+    expect(looksLikePath("src/dossier/")).toBe(false)
+  })
+
+  test("un vrai chemin relatif reste un chemin", () => {
+    expect(looksLikePath("src/tool/shell-writes.ts")).toBe(true)
+  })
+})

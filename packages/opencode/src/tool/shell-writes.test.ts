@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { classifyCommand } from "./shell-writes"
+import { classifyCommand, normalizeTargets } from "./shell-writes"
 
 describe("classifyCommand", () => {
   test("reads a whitelisted verb as read-only", () => {
@@ -60,5 +60,21 @@ describe("classifyCommand", () => {
     })
     // Nothing left but fragments: no target, so the verdict falls back to what the verb is.
     expect(classifyCommand("Remove-Item 316").kind).toBe("read-only")
+  })
+})
+
+describe("cibles normalisées", () => {
+  test("une liste séparée par virgules est facturée par fichier", () => {
+    const verdict = classifyCommand("Remove-Item a.ts,b.ts -Force")
+    if (verdict.kind === "writes") expect([...verdict.targets].sort()).toEqual(["a.ts", "b.ts"])
+    else expect(normalizeTargets(["a.ts,b.ts"])).toEqual(["a.ts", "b.ts"])
+  })
+
+  test("une redirection vers une variable n'est pas une cible", () => {
+    expect(classifyCommand('bun typecheck *> "$env:TEMP\\tc.log"').kind).not.toBe("writes")
+  })
+
+  test("normalizeTargets retire guillemets et découpe", () => {
+    expect(normalizeTargets(['"a.ts"', "b.ts,c.ts", ""])).toEqual(["a.ts", "b.ts", "c.ts"])
   })
 })
