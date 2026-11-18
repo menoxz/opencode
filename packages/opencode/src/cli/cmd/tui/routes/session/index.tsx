@@ -315,19 +315,19 @@ export function Session() {
       .toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   })
   const messages = createMemo(() => sync.data.message[route.sessionID] ?? [])
+  const dimensions = useTerminalDimensions()
   // Fenêtrage du fil : monter les ~2 400 parts d'une longue session coûtait plus d'un cœur de TUI
-  // pendant un stream (mesure du 2026-11-18 : 134 % CPU, deux threads actifs, alors que la session
-  // travaillait en continu). On ne monte que les derniers messages, à hauteur d'un budget de parts ;
-  // un clic sur la ligne d'en-tête élargit la fenêtre. L'historique reste chargé côté client : rien
-  // n'est perdu, seulement non monté.
-  const WINDOW_PARTS = 600
-  const WINDOW_STEP = 400
-  const [windowParts, setWindowParts] = createSignal(WINDOW_PARTS)
+  // pendant un stream (mesure du 2026-11-18 : 134 % CPU avant fenêtrage, 36 % avec un budget fixe
+  // de 600 parts). Le budget est désormais **proportionnel à la hauteur visible** (6 parts par
+  // ligne de terminal, plancher 240) : monter des composants que l'écran ne peut pas afficher ne
+  // sert à rien. Un clic sur l'en-tête élargit la fenêtre pour remonter l'historique.
+  const [extraWindow, setExtraWindow] = createSignal(0)
+  const windowBudget = createMemo(() => Math.max(240, dimensions().height * 6) + extraWindow())
   const renderedMessages = createMemo(() => {
     const all = messages()
     let total = 0
     let start = all.length
-    while (start > 0 && total < windowParts()) {
+    while (start > 0 && total < windowBudget()) {
       start -= 1
       total += (sync.data.part[all[start]!.id] ?? []).length
     }
@@ -356,7 +356,6 @@ export function Session() {
     return messages().findLast((x) => x.role === "assistant")
   })
 
-  const dimensions = useTerminalDimensions()
   const [sidebar, setSidebar] = kv.signal<"auto" | "hide">("sidebar", "auto")
   const [sidebarOpen, setSidebarOpen] = createSignal(false)
   const [conceal, setConceal] = createSignal(true)
@@ -1688,7 +1687,7 @@ export function Session() {
               >
                 <box height={1} />
                 <Show when={hiddenMessages() > 0}>
-                  <box paddingLeft={3} flexShrink={0} onMouseUp={() => setWindowParts((n) => n + WINDOW_STEP)}>
+                  <box paddingLeft={3} flexShrink={0} onMouseUp={() => setExtraWindow((n) => n + 300)}>
                     <text fg={theme.textMuted}>
                       {`… ${hiddenMessages()} message(s) plus anciens masqués — cliquer pour les afficher`}
                     </text>
@@ -2409,6 +2408,10 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
   // (`time.end`), le texte complet est appliqué immédiatement. L'affichage prend au pire 100 ms de
   // retard, le texte final est identique.
   const STREAM_RENDER_MS = 100
+  // Le coût d'un re-parse suit la longueur du texte, pas le delta : au-delà de quelques milliers de
+  // caractères, rafraîchir 10×/s re-parse un pavé entier pour rien. La période s'allonge donc avec
+  // le texte ; la fin du stream (`time.end`) applique toujours le texte complet immédiatement.
+  const streamPeriod = () => (pending.length > 12_000 ? 250 : pending.length > 4_000 ? 150 : STREAM_RENDER_MS)
   const [shown, setShown] = createSignal(props.part.text.trim())
   let pending = shown()
   createEffect(() => {
@@ -2420,10 +2423,18 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
     // et vivait jusqu'au démontage : mesuré le 2026-11-16, une session de 332 blocs gardait 332
     // timers de 100 ms (≈3 300 réveils/s, TUI à 15 % de CPU au repos) pour des textes figés.
     if (!needsStreamRefresh(props.part)) return
-    const timer = setInterval(() => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = () => {
+      if (stopped) return
       if (shown() !== pending) setShown(pending)
-    }, STREAM_RENDER_MS)
-    onCleanup(() => clearInterval(timer))
+      timer = setTimeout(tick, streamPeriod())
+    }
+    timer = setTimeout(tick, streamPeriod())
+    onCleanup(() => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+    })
   })
   return (
     <Show when={shown()}>

@@ -5,6 +5,15 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.67] - 2026-11-18
+
+### Changed — fenêtrage proportionnel à la vue (suite de 2.4.66)
+- **Le budget de parts montées suit la hauteur du terminal** (6 parts par ligne visible, plancher 240) au lieu d'un 600 fixe : monter des composants que l'écran ne peut pas afficher ne sert à rien. Clic sur l'en-tête pour élargir de 300 parts.
+- **Re-parse du markdown adaptatif** : la période de rafraîchissement d'un bloc en stream passe de 100 ms à 150 ms au-delà de 4 000 caractères, 250 ms au-delà de 12 000. Le coût d'un re-parse suit la longueur du texte, pas le delta ; la fin du stream applique toujours le texte complet immédiatement.
+
+### Constat de mesure (2.4.66)
+- TUI pendant un stream : **134 % CPU avant fenêtrage → 36 % avec fenêtrage** ; serveur à 0 % (le rame restant est purement client).
+- `viewportCulling` est **déjà actif par défaut** dans opentui (vérifié dans `ScrollBox` : `viewportCulling = true`) : la peinture des enfants hors viewport était déjà coupée, le coût venait du montage/layout des composants — d'où l'approche par budget de parts plutôt qu'une virtualisation à hauteurs estimées (qui aurait introduit des sauts de scroll).
 ## [v2.4.66] - 2026-11-18
 
 ### Fixed — TUI à plus d'un cœur pendant un stream
