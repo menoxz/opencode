@@ -216,9 +216,36 @@ beforeAll(async () => {
 }, 240_000)
 
 afterAll(async () => {
+  // Windows : tuer le parent `bun run` ne tue PAS le `serve` enfant — sans ce double arrêt la suite
+  // laissait un orphelin par run (31 accumulés sur 8 runs, mesuré le 2026-11-18).
+  const port = url ? Number(new URL(url).port) : 0
+  // `netstat` plutôt que `Get-NetTCPConnection` : ce dernier démarre pwsh (~2 s) et faisait dépasser
+  // le délai des hooks. L'état n'est pas lu : une socket en écoute a une adresse distante `:0`,
+  // ce qui reste vrai quelle que soit la langue de Windows (ici « LISTENING »).
+  const owners = () => {
+    const out = Bun.spawnSync(["netstat", "-ano"], { stdout: "pipe", stderr: "ignore" }).stdout?.toString() ?? ""
+    const pids: number[] = []
+    for (const line of out.split(/\r?\n/)) {
+      const match = /^\s*TCP\s+\S+:(\d+)\s+\S+:(\d+)\s+\S+\s+(\d+)\s*$/.exec(line)
+      if (!match || Number(match[1]) !== port || match[2] !== "0") continue
+      pids.push(Number(match[3]))
+    }
+    return pids
+  }
+
   try {
-    server?.kill()
+    if (server) {
+      Bun.spawnSync(["taskkill", "/PID", String(server.pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
+    }
   } catch {}
+  if (port > 0) {
+    for (let attempt = 0; attempt < 20 && owners().length > 0; attempt++) {
+      for (const pid of owners()) {
+        Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
+      }
+      await Bun.sleep(250)
+    }
+  }
   try {
     proxy?.stop(true)
     stub?.stop(true)
@@ -227,13 +254,16 @@ afterAll(async () => {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       fs.rmSync(root, { recursive: true, force: true })
-      return
+      break
     } catch {
       Bun.gc(true)
       await Bun.sleep(200)
     }
   }
-})
+  // Une fuite n'est pas un détail d'environnement : la laisser passer ferait mentir la preuve.
+  expect(port > 0 ? owners() : [], `serve orphelin resté sur le port ${port}`).toEqual([])
+  expect(fs.existsSync(root), `répertoire de travail non nettoyé : ${root}`).toBe(false)
+}, 120_000)
 
 describe("harnais headless — le serveur détient les sessions", () => {
   test(
