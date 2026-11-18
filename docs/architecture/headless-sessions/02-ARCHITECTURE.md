@@ -387,3 +387,69 @@ Contrôle négatif obligatoire pour CA3 (sinon le test ne prouve rien) : lancer 
 | H4 | `home.tsx` amorce le champ `--prompt` sans l'envoyer (donc pas de double envoi au rattachement) | lire `home.tsx:45-70` et un lancement `--prompt "test"` sur une session existante : aucun message user ne doit apparaître en base |
 | H5 | La commande de régénération du client SDK est disponible après ajout de route | `rg -n "openapi-ts\|sdk/js" packages/opencode/script script` puis lancer la commande trouvée ; le diff doit toucher `packages/sdk/js/src/gen/sdk.gen.ts` |
 | H6 | `GET /session/active` est atteignable via le client v2 sans casse de typage | après régénération, `bun typecheck` dans `packages/opencode` et `packages/sdk/js` |
+
+---
+
+## 11. Révision 2 — corrections exigées par `03-REVUE-RISQUES.md`
+
+Cette section **prévaut** sur toute formulation contradictoire des §1 à §10. Elle a été écrite après vérification directe des quatre bloquants dans le code.
+
+### 11.1 Bloquant B1 — le build casse si `worker.ts` disparaît seul
+
+Vérifié : `packages/opencode/script/build.ts:267` contient `entrypoints: ["./src/index.ts", parserWorker, workerPath, ...]` et `:275` `OPENCODE_WORKER_PATH: workerPath`.
+
+Correction : l'étape 5 retire **trois** choses ensemble — `workerPath` de `entrypoints`, la clé `OPENCODE_WORKER_PATH` de `define`, et la constante `workerPath` elle-même. `parserWorker` reste (il sert le rendu). Preuve de sortie de l'étape 5, en plus du typecheck : `bun run script/build.ts` puis le binaire produit répond `--version`. Sans ces deux preuves, l'étape 5 ne peut pas être déclarée terminée.
+
+### 11.2 Bloquant B2 — CA3 peut passer pour la mauvaise raison
+
+Vérifié : `packages/opencode/src/index.ts:99` réécrit argv **en mémoire** (`args.unshift("attach", url)`), sans `exec` : le processus TUI est le processus CLI, et il est le père du `serve` détaché (`attach.ts:51-58`).
+
+Correction du protocole E2E de CA3 :
+1. relever le PID du `serve` (`Get-CimInstance Win32_Process -Filter "Name='opencode.exe'"` ou le PID écrit par `server-lock`) et le PID du client TUI ;
+2. arrêter **le client seul** : `taskkill /PID <pid_client> /F` — jamais `/T`, jamais sur le groupe ;
+3. assert : PID du `serve` **inchangé**, `GET /global/health` = 200, et la génération atteint son terme (statut `idle` et message final en base) ;
+4. contrôle négatif : refaire le même parcours avec `serve` arrêté avant la fermeture du client ⇒ la génération doit s'arrêter. Si les deux cas donnent le même résultat, le test ne prouve rien.
+
+### 11.3 Bloquant B3 — collision de route
+
+Vérifié : `packages/opencode/src/server/routes/instance/httpapi/groups/session.ts:85` déclare `get: ${root}/:sessionID`. Un `GET /session/active` serait capté par ce paramètre si l'ordre d'enregistrement est défavorable.
+
+Correction : la route de résolution est declarée **avant** `get` dans le groupe, avec un test de route dédié qui prouve les deux branches :
+- `GET /session/active?directory=<d>` → handler de résolution (corps avec `reason`) ;
+- `GET /session/<id-valide>` → handler `get` inchangé ;
+- `GET /session/active` sans `directory` → 400 explicite, jamais une erreur d'identifiant de session.
+Si le routeur ne garantit pas la précédence, la route est déplacée sous un préfixe non ambigu (`/session-resolve/active`) plutôt que de dépendre d'un ordre implicite.
+
+### 11.4 Bloquant B4 — un propriétaire par instance ne peut pas observer au repos
+
+Vérifié : `packages/opencode/src/file/watcher.ts:73` monte l'état dans `InstanceState.make`, et `:76` le désactive sous `Flag.OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER`. Sans instance vivante — serveur au repos, aucun TUI, exactement le cas headless — aucune souscription n'existe.
+
+Correction : le propriétaire du rechargement (`src/hotreload/owner.ts`) **ne dépend pas d'`InstanceState`**. Il démarre au boot du serveur, possède ses propres souscriptions `@parcel/watcher` sur (a) les racines globales (`~/.config/opencodev2`, `~/.config/opencode`) et (b) les racines des projets **connus** (ouvertes à la demande, jamais fermées tant que le serveur vit), et il notifie des abonnés par type d'artefact. Il a son propre drapeau (`OPENCODE_DISABLE_HOTRELOAD`) et ne dépend pas du drapeau du file-watcher d'instance. Test CA6 variante « serveur au repos » : aucun client, aucun TUI, serveur lancé, `SKILL.md` modifié ⇒ journal de rechargement présent et cache invalidé à la requête suivante.
+
+### 11.5 Corrections des défauts majeurs
+
+| Réf. 03 | Correction intégrée |
+|---|---|
+| 5 (D2, limite 100) | La sélection ne passe **pas** par `session.list` (vérifié `session/session.ts:1011` : `limit ?? 100`, tri `time_updated`). Nouvelle lecture dédiée `SessionStore.active(directory)`: `WHERE directory = ? AND parent_id IS NULL ORDER BY time_updated DESC LIMIT 1`, plus une lecture d'état busy. La règle « en cours » est un **recoupement**, pas une page. |
+| 6 (D7, permission) | Vérifié `permission/index.ts:228-243` : le `ruleset` vient de l'**entrée** de `ask`, pas d'un cache global. Donc un rechargement s'applique à l'`ask` **suivant**, jamais à une décision déjà rendue. Le prompt déjà construit reste immuable (lu avant l'appel). |
+| 7 (D9, repli) | Le repli client ne se déclenche que sur **404** de la route de résolution — pas sur timeout ni 500 — et envoie `continue: true` pour rester sur l'ancien comportement. |
+| 11 (TTL verrou) | Le TTL de 30 s n'est pas repris par analogie : il est **mesuré** (démarrage à froid du `serve` depuis les sources) avant d'être gravé, et la valeur retenue est consignée dans le commentaire du module avec sa mesure. |
+| 12 (CA4) | Vérifié `permission/index.ts:214-222` : un finalizer échoue les `pending` à la libération de l'instance. Donc une permission en attente **ne survit pas** à la mort de l'instance : au rattachement, le TUI ne peut pas « retrouver » une permission vivante, il doit la **redemander**. CA4 est reformulé : « rattachement ⇒ la session reprend et, si une demande de permission avait été émise sans client, la demande est ré-émise ou la génération est relancée sans blocage silencieux ». |
+| 9 (positional) | La base de résolution du positional dossier est `Filesystem.resolve(process.env.PWD ?? process.cwd())`, comme `resolveThreadDirectory` aujourd'hui ; un dossier inexistant est une erreur explicite, jamais un `--dir` silencieux. |
+| 10 (verrou) | Le verrou est pris dans un `try` et libéré dans un `finally` **dès que le serveur répond** (pas à la fin de la vie du client). |
+
+### 11.6 Défauts mineurs intégrés
+
+`--new` est déclaré sur `attach` **et** couvert par un test de routage. Les options d'attache deviennent : `-c/--continue`, `-s/--session`, `--fork`, `-m/--model`, `--agent`, `--prompt`, `--new`, `--dir`. `-p` reste le mot de passe serveur (vérifié : `$0` n'expose aujourd'hui que `-m`, `-c`, `-s`). CA8 se mesure contre la référence connue **86 pass / 8 fail sur 94 tests** (`docs/releases/v2.4.0/BASELINE.md:31`).
+
+### 11.7 Hypothèses levées ou reclassées
+
+| # | Statut après vérification |
+|---|---|
+| H5 (génération SDK) | **Levée** : `packages/sdk/js/package.json:9` → `bun ./script/build.ts`, qui fait `bun dev generate` puis `@hey-api/openapi-ts` (`packages/sdk/js/script/build.ts:4-30`). Commande : `cd packages/sdk/js && bun run build`. Prérequis de l'étape 3, pas hypothèse. |
+| H2 (normalisation `directory`) | À mesurer avant l'étape 3 : `SELECT DISTINCT directory FROM session LIMIT 50` sur la base réelle, comparé à `process.cwd()`. Si non normalisé, la sélection compare des chemins normalisés à la lecture, sans migration. |
+| H1, H3, H4, H6 | Restent à lever pendant l'implémentation, avec la commande déjà écrite en annexe A. |
+
+### 11.8 Ordre de migration amendé
+
+L'étape 5 devient : (a) retrait des options de session de `$0` déjà migrées en 1, (b) suppression de `thread.ts`, `worker.ts`, `worker-ready.ts`, `temporary.ts`, (c) retrait de `workerPath`/`OPENCODE_WORKER_PATH` du build, (d) `bun typecheck`, (e) `bun run script/build.ts` + `--version`, (f) E2E CA1/CA2. Aucune autre étape ne change.
