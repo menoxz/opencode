@@ -8,13 +8,13 @@
  * re-déclenche lui-même (313 reloads en 8 min, mesuré le 2026-10-23).
  *
  * Ce module est le **seul** à posséder des `fs.watch`. Les registres ne les créent plus : ils
- * s'abonnent (`subscribe`) et déclarent les dossiers à surveiller (`watch`). Le tri des chemins, le
- * regroupement des rafales et l'étouffement des ré-émissions vivent dans `dispatch.ts`.
+ * s'abonnent (`subscribe`) et déclarent les dossiers à surveiller (`watch`, `watchTree`). Le tri des
+ * chemins, le regroupement des rafales et l'étouffement des ré-émissions vivent dans `dispatch.ts`.
  *
  * Cycle de vie : **indépendant d'`InstanceState`**. C'est la correction du bloquant B4 de la revue :
  * `FileWatcher` monte son état dans `InstanceState`, donc un serveur au repos — aucune instance
  * ouverte, exactement le cas headless — n'observait plus rien. Ici l'unique instance vit au niveau du
- * processus ; `stop()` n'existe que pour les tests et l'arrêt propre.
+ * processus, et `armProcessOwner()` l'arme au démarrage du serveur, sans attendre le premier client.
  */
 import * as fs from "node:fs"
 import * as path from "node:path"
@@ -26,6 +26,16 @@ const log = Log.create({ service: "hotreload.owner" })
 export interface Owner extends Dispatcher {
   /** Surveille des dossiers (idempotent : un dossier déjà surveillé n'est pas ré-ouvert). */
   watch: (dirs: readonly string[]) => void
+  /**
+   * Surveille des dossiers **et leurs sous-dossiers existants**, d'un seul niveau.
+   *
+   * Nécessaire parce qu'un `fs.watch` non récursif ne voit que ses entrées de premier niveau : un
+   * `SKILL.md` vit dans `skill/<nom>/SKILL.md`, donc surveiller `skill/` ne verrait que `<nom>` —
+   * mesuré le 2026-10-18, puis de nouveau le 2026-11-18 sur la preuve CA6 (aucun lot déclenché).
+   * Un sous-dossier créé après coup est armé à son tour, sans jamais recréer un watcher existant :
+   * c'est la recréation qui avait produit 313 reloads en 8 minutes.
+   */
+  watchTree: (dirs: readonly string[]) => void
   /** Arrête la surveillance de dossiers qui ne sont plus pertinents. */
   unwatch: (dirs: readonly string[]) => void
   /** Dossiers effectivement surveillés, triés (inventaire de CA7). */
@@ -39,11 +49,8 @@ export interface OwnerOptions {
   watchFactory?: (dir: string, onEvent: (filename: string | null) => void) => fs.FSWatcher
 }
 
-const DEFAULT_DEBOUNCE_MS = 300
-const DEFAULT_COOLDOWN_MS = 1_000
-
 /**
- * Un `fs.watch` par dossier, **non récursif** par défaut.
+ * Un `fs.watch` par dossier, **non récursif**.
  *
  * La récursivité n'est pas une préférence : quand un dossier est surveillé récursivement, une
  * modification de `<root>/skills/<nom>/SKILL.md` arrive sous la forme du seul premier niveau
@@ -51,13 +58,32 @@ const DEFAULT_COOLDOWN_MS = 1_000
  * rechargeaient jamais. Les appelants ajoutent donc explicitement les sous-dossiers utiles.
  */
 function defaultWatchFactory(dir: string, onEvent: (filename: string | null) => void): fs.FSWatcher {
-  return fs.watch(dir, { recursive: false }, (_event, filename) => onEvent(filename ? filename.toString() : null))
+  return fs.watch(dir, { recursive: false }, (_event, filename) => onEvent(filename ?? null))
+}
+
+/** Sous-dossiers existants d'un dossier, un niveau. Un dossier illisible n'est pas une erreur. */
+function childrenOf(dir: string): string[] {
+  // `node_modules`, `.git` et `dist` sont écartés : surveiller l'arbre de dépendances d'un projet
+  // faisait passer le propriétaire de 17 à 243 `fs.watch` (mesuré le 2026-11-18) pour zéro changement
+  // de harnais — aucun `SKILL.md` ne vit là.
+  const SKIP = new Set(["node_modules", ".git", "dist", ".turbo", ".next"])
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !SKIP.has(entry.name))
+      .map((entry) => path.join(dir, entry.name))
+  } catch {
+    return []
+  }
 }
 
 export function createOwner(options: OwnerOptions = {}): Owner {
   const dispatcher = createDispatcher({
-    debounceMs: options.debounceMs ?? DEFAULT_DEBOUNCE_MS,
-    cooldownMs: options.cooldownMs ?? DEFAULT_COOLDOWN_MS,
+    debounceMs: options.debounceMs,
+    cooldownMs: options.cooldownMs,
+    // Sans ce `log`, le répartiteur reste muet (son défaut est une fonction vide) : aucune preuve
+    // observable d'un rechargement n'existait alors — mesuré le 2026-11-18 (0 lot journalisé).
+    log: (event) => log[event.level](event.message, event.data),
   })
   const factory = options.watchFactory ?? defaultWatchFactory
   const watchers = new Map<string, fs.FSWatcher>()
@@ -69,9 +95,17 @@ export function createOwner(options: OwnerOptions = {}): Owner {
       try {
         const watcher = factory(dir, (filename) => {
           if (!filename) return
-          // Un événement de premier niveau peut désigner un dossier : les chemins de harnais
-          // (`SKILL.md`, `*.md`, `opencode.json`) sont toujours des fichiers, le tri s'en charge.
-          dispatcher.notify(path.join(dir, filename))
+          // Un événement de premier niveau peut désigner un dossier : le tri par motif (`dispatch.ts`)
+          // ignore ce qui n'est pas un fichier de harnais, et `watchTree` arme les nouveaux dossiers.
+          const target = path.join(dir, filename)
+          try {
+            if (fs.statSync(target).isDirectory()) {
+              watch([target])
+            }
+          } catch {
+            // Entrée disparue entre l'événement et la lecture : rien à armer.
+          }
+          dispatcher.notify(target)
         })
         watchers.set(dir, watcher)
       } catch (error) {
@@ -90,12 +124,20 @@ export function createOwner(options: OwnerOptions = {}): Owner {
     }
   }
 
+  const watchTree = (dirs: readonly string[]) => {
+    for (const dir of dirs) {
+      watch([dir])
+      watch(childrenOf(dir))
+    }
+  }
+
   return {
     subscribe: (kind: Kind, handler: Handler) => dispatcher.subscribe(kind, handler),
     notify: dispatcher.notify,
     flush: dispatcher.flush,
     subscribers: dispatcher.subscribers,
     watch,
+    watchTree,
     unwatch,
     watched: () => [...watchers.keys()].sort(),
     stop: () => {
@@ -121,4 +163,30 @@ export function setOwner(next: Owner | undefined): Owner | undefined {
   const previous = current
   current = next
   return previous
+}
+
+/** Les sous-dossiers de harnais d'une racine : c'est là que vivent skills, agents et plugins. */
+const CONTAINERS = ["skill", "skills", "agent", "agents", "plugin", "plugins"]
+
+/**
+ * Arme le propriétaire **au démarrage du serveur**, sans attendre le premier client.
+ *
+ * Sans cet appel, l'observation dépendait du premier usage d'un registre : un serveur headless au
+ * repos, ou un `SKILL.md` déposé avant toute requête, n'étaient jamais vus (mesuré : la preuve CA6
+ * ne déclenchait aucun lot, un seul dossier surveillé). Les racines couvertes sont celles du harnais
+ * global (`~/.config/opencode`) et du projet courant.
+ */
+export function armProcessOwner(input: { directory?: string; configDirectory?: string } = {}): Owner {
+  const hot = owner()
+  const directory = input.directory ?? process.cwd()
+  const roots = [input.configDirectory, path.join(directory, ".opencode")].filter(
+    (value): value is string => typeof value === "string" && value.length > 0,
+  )
+  // Le dossier de projet est surveillé **lui-même, sans ses enfants** : c'est ce qui permet de voir un
+  // `.opencode` créé après le démarrage. Descendre dans ses sous-dossiers (`src`, `test`…) montait à
+  // 238 `fs.watch` pour zéro fichier de harnais (mesuré le 2026-11-18) : les enfants utiles sont les
+  // conteneurs de harnais, listés explicitement sous chaque racine.
+  hot.watch([directory])
+  hot.watchTree(roots.flatMap((root) => [root, ...CONTAINERS.map((name) => path.join(root, name))]))
+  return hot
 }

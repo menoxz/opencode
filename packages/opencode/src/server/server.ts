@@ -15,6 +15,8 @@ import type { CorsOptions } from "./cors"
 import { lazy } from "@/util/lazy"
 import { Flag } from "@opencode-ai/core/flag/flag"
 import { validateNetworkAuthentication } from "@/cli/network"
+import { armProcessOwner } from "@/hotreload/owner"
+import { Global } from "@opencode-ai/core/global"
 
 // @ts-ignore This global is needed to prevent ai-sdk from logging warnings to stdout https://github.com/vercel/ai/blob/2dc67e0ef538307f21368db32d5a12345d98831b/packages/ai/src/logger/log-warnings.ts#L85
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -91,6 +93,11 @@ const listenEffect: (opts: ListenOptions) => Effect.Effect<EffectListener, unkno
     const address = yield* tcpAddress(state)
     const listenerUrl = makeURL(opts.hostname, address.port)
     url = listenerUrl
+
+    // Le propriétaire unique du rechargement de config est armé **au boot du serveur**, pas au premier
+    // usage d'un registre : sans cela un serveur headless au repos — aucune instance ouverte, cas
+    // normal — n'observait rien, et un `SKILL.md` déposé avant toute requête n'était jamais vu.
+    armProcessOwner({ configDirectory: Global.Path.config })
 
     const unpublishMdns = yield* setupMdns(opts, address.port, state.scope)
 

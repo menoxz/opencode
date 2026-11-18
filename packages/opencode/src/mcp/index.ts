@@ -36,7 +36,6 @@ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { isConfigFile } from "@/hotreload"
 import { owner } from "@/hotreload/owner"
 import * as fs from "fs"
-import path from "path"
 import { createHash } from "crypto"
 import { toolCallCapMs } from "./tool-cap"
 
