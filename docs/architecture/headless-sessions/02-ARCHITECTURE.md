@@ -453,3 +453,39 @@ Correction : le propriétaire du rechargement (`src/hotreload/owner.ts`) **ne d�
 ### 11.8 Ordre de migration amendé
 
 L'étape 5 devient : (a) retrait des options de session de `$0` déjà migrées en 1, (b) suppression de `thread.ts`, `worker.ts`, `worker-ready.ts`, `temporary.ts`, (c) retrait de `workerPath`/`OPENCODE_WORKER_PATH` du build, (d) `bun typecheck`, (e) `bun run script/build.ts` + `--version`, (f) E2E CA1/CA2. Aucune autre étape ne change.
+
+---
+
+## 12. Amendement A/B/C — les fermetures de TUI du 2026-11-18
+
+Section ajoutée en cours d'implémentation, sur **décision utilisateur explicite** (« reprend le travail de la session, puis applique A, B, C »). Elle prévaut sur les formulations contraires des §1-§11.
+
+### 12.0 Constat mesuré
+
+| Fait | Preuve |
+|---|---|
+| Deux lancements de la TUI quittent sur un bootstrap en échec | `~/.local/share/opencodev2/log/2026-11-18T170439.log` (17:04:39→17:08:37) et `…T184403.log` (18:44:03→18:46:06) : `4 of 5 requests failed: Unable to connect`, `tui bootstrap failed` ; `sync.tsx:664-671` appelle `exit(e)` quand `fatal` (défaut) |
+| Le `serve` engendré meurt sur le port occupé | `…T184400.log:13` : `ServeError … Failed to start server. Is port 4096 in use?` |
+| Le mode source relançait la TUI, pas le serveur | `index.ts:121-132` ré-exécutait **toute** invocation sous `bun --watch` ; arbre observé : `attach.ts` écrit à 18:45:59 → TUI relancée à 18:46:00 ; le `serve` engendré héritait `OPENCODE_WATCH=1`, donc n'était **pas** surveillé (inversion de l'intention) |
+| Deux canaux se tuaient mutuellement le serveur | serveur source `{"version":"local"}` sur 4096, binaire 2.4.72 : écart de version ⇒ `server-restart.ts` SIGTERM/SIGKILL du titulaire ; la TUI attachée au serveur tué se ferme |
+
+### 12.1 A — le watcher surveille le serveur, jamais le client
+
+- `cli/dev-watch.ts` (pur, testé) : seules `serve` et `daemon` sont supervisées sous `bun --watch` ; `index.ts` applique `watches(args)`.
+- `attach.ts:spawnServer` pose `OPENCODE_WATCH=1` : le serveur engendré par une TUI n'ajoute pas de superviseur — sinon chaque édition des sources couperait le client en pleine session.
+- Rechargement du code serveur en dev : `opencodev2-dev serve` explicite. Mesuré : la chaîne `bun run … serve --port 4118` contient bien `bun --watch … serve --port 4118`.
+
+### 12.2 B — un port par canal, refus explicite au lieu d'un arrêt
+
+- `DevSource.DEFAULT_PORT = 4096` (binaire installé) et `DevSource.DEV_PORT = 4097` (source) ; `defaultServerPort(local)` (`cli/default-command.ts`) choisit le port, `--port` reste prioritaire.
+- `cli/server-startup.ts` (pur, testé) : port tenu par un programme étranger ⇒ `refuse` nommant image + pid + `--port`, **aucun spawn** ; port tenu par notre serveur qui ne répond pas encore ⇒ `wait` (fin du double `serve` qui échouait sur « Is port X in use? »).
+
+### 12.3 C — le client n'arrête jamais un serveur
+
+- `ensureServer` ne contient plus aucun chemin d'arrêt : il s'attache à un serveur de version différente et **rapporte** l'écart (`attachNotice`, avec le PID), conformément à `cmd/tui/server-version.ts`. `server-restart.ts` (décision d'arrêt, `SIGTERM`/`SIGKILL`, `restartLocalServer`) est supprimé ; il ne reste que la lecture du titulaire (`cli/server-port.ts`, aucun signal).
+- Attente de boot portée à 60 s (mesure : 12 473 ms à froid depuis les sources, cf. `server-lock.ts`) au lieu de 15 s.
+- Preuve runtime : un serveur factice répondant `9.9.9` est attaché avec le message d'écart et son PID, et reste vivant ; un port tenu par `python.exe` rend `Port 4122 is held by python.exe (pid …) — set --port or free it.` sans rien engendrer.
+
+### 12.4 Impact sur l'ordre de migration
+
+L'étape 2 (verrou de spawn) est livrée. Les étapes 3 (`/session/active`), 5 (retrait du mode embarqué) et 6 (propriétaire HotReload) restent à faire. Aucun contrat B1-B6 / CA1-CA8 n'est affaibli : A/B/C supprime des fermetures de client, il n'en ajoute pas.
