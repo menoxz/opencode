@@ -19,6 +19,7 @@ import type {
   VcsInfo,
 } from "@opencode-ai/sdk/v2"
 import { createStore, produce, reconcile } from "solid-js/store"
+import { markPerfBreadcrumb } from "../util/perf-breadcrumb"
 import { useProject } from "@tui/context/project"
 import { useEvent } from "@tui/context/event"
 import { useSDK } from "@tui/context/sdk"
@@ -291,6 +292,16 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
     }
 
     event.subscribe((event, { workspace }) => {
+      // Fil d'Ariane : si le thread principal se fige pendant le traitement d'un événement, le
+      // détecteur de stall journalise ce libellé (et la taille de la charge utile des parts).
+      markPerfBreadcrumb(
+        `sse:${event.type}`,
+        event.type === "message.part.updated"
+          ? JSON.stringify(event.properties.part).length
+          : event.type === "message.part.delta"
+            ? event.properties.delta.length
+            : undefined,
+      )
       switch (event.type) {
         case "server.instance.disposed":
           // The instance that answered the last read is gone: `bootstrap` clears the read marks
