@@ -52,6 +52,7 @@ import { ensureProcessMetadata } from "@opencode-ai/core/util/opencode-process"
 import { isRecord } from "@/util/record"
 import { loadExperimentalEnv } from "@/flag/experimental-env"
 import { CliDefaultCommand } from "./cli/default-command"
+import { DevWatch } from "./cli/dev-watch"
 
 const processMetadata = ensureProcessMetadata("main")
 
@@ -91,18 +92,26 @@ const defaultMode = CliDefaultCommand.resolveDefaultMode(args, process.stdin.isT
 if (defaultMode === "serve") args.unshift("serve")
 if (defaultMode === "local") {
   const { ensureServer } = await import("./cli/cmd/tui/attach")
-  const url = CliDefaultCommand.localServerUrl(args)
+  // Le port par défaut dépend du canal : un binaire installé et une session source ne se disputent
+  // jamais le même port (mesuré le 2026-11-18 : chacun arrêtait le serveur de l'autre).
+  const url = CliDefaultCommand.localServerUrl(args, CliDefaultCommand.defaultServerPort(Installation.isLocal()))
   await ensureServer(url, undefined, CliDefaultCommand.listenerArgs(args))
   // La commande d'attache ne connaît pas les options d'écoute — et le CLI est en `strict()`. Elles
   // ont déjà servi à engendrer le serveur : on les retire de la ligne avant de l'attacher.
-  args.splice(0, args.length, ...CliDefaultCommand.attachArgs(args))
+  // Le positional dossier devient `--dir <absolu>` : `attach` n'a pas de positional dossier, et un
+  // chemin relatif doit être résolu depuis le dossier de lancement, pas depuis celui du serveur.
+  args.splice(0, args.length, ...CliDefaultCommand.attachArgs(args, CliDefaultCommand.projectPath))
   args.unshift("attach", url)
 }
 
 /**
- * Dans un **arbre de travail** (mode source), le serveur se relance à chaque modification de ses
- * propres sources : c'est le « hot reload de tout le harnais ». Un binaire installé n'a pas de
- * sources à surveiller, donc rien n'est relancé — d'où la condition sur `isLocal()`.
+ * Dans un **arbre de travail** (mode source), le **serveur** se relance à chaque modification de ses
+ * propres sources : c'est le rechargement du code serveur en développement. Le client, lui, n'est
+ * **jamais** relancé — mesuré le 2026-11-18 : la TUI l'était aussi, donc chaque édition des sources
+ * tuait la session en cours (trace : `attach.ts` écrit à 18:45:59, TUI relancée à 18:46:00). Refermer
+ * la fenêtre de l'utilisateur n'est pas un rechargement. Les commandes surveillées sont décidées par
+ * `cli/dev-watch.ts` (`serve`, `daemon`) — un binaire installé n'a pas de sources à surveiller, d'où
+ * la condition sur `isLocal()`.
  *
  * L'enfant reprend **l'invocation du parent telle quelle** (mêmes arguments, mêmes options de
  * runtime, même dossier) : c'est ce qui garantit qu'il se résout comme lui. Rejouer les options avec
@@ -116,7 +125,7 @@ if (defaultMode === "local") {
  * La garde est un **marqueur d'environnement**, et non la présence de `--watch` dans `execArgv`
  * (dont la forme dépend de Bun) : sans elle, l'enfant se relancerait lui-même sans fin.
  */
-if (Installation.isLocal() && !process.env.OPENCODE_WATCH) {
+if (Installation.isLocal() && !process.env.OPENCODE_WATCH && DevWatch.watches(args)) {
   const { spawn } = await import("node:child_process")
   const child = spawn(process.execPath, ["--watch", ...process.argv.slice(1)], {
     stdio: "inherit",

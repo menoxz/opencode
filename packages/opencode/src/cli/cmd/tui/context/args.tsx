@@ -7,6 +7,8 @@ export interface Args {
   continue?: boolean
   sessionID?: string
   fork?: boolean
+  /** Force une session neuve au lieu de reprendre la session active. */
+  new?: boolean
 }
 
 export const { use: useArgs, provider: ArgsProvider } = createSimpleContext({

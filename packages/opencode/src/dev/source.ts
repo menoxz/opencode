@@ -11,8 +11,15 @@ import path from "node:path"
  */
 export const SOURCE_ENV = "OPENCODE_DEV_SOURCE"
 
-/** Default port of the development background server. Pinned so every client can find it. */
+/** Default port of the installed binary's background server. Pinned so every client can find it. */
 export const DEFAULT_PORT = 4096
+
+/**
+ * Port du canal **source**. Différent de celui du binaire installé pour que les deux canaux cohabitent :
+ * mesuré le 2026-11-18, un binaire et une session source se disputaient le même port, chacun traitant
+ * le serveur de l'autre comme périmé — et la TUI attachée au serveur tué se fermait.
+ */
+export const DEV_PORT = 4097
 
 /** The repository root this process is actually running from, if any. */
 function runningRoot(): string | undefined {
@@ -45,4 +52,4 @@ export function runner(root: string, watch = false): string[] {
   return [process.execPath, ...(watch ? ["--watch"] : []), "--conditions=browser", entry(root)]
 }
 
-export const DevSource = { SOURCE_ENV, DEFAULT_PORT, entry, root, runner }
+export const DevSource = { SOURCE_ENV, DEFAULT_PORT, DEV_PORT, entry, root, runner }

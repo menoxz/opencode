@@ -7,17 +7,12 @@ import { errorMessage } from "@/util/error"
 import { validateSession } from "./validate-session"
 import { ServerAuth } from "@/server/auth"
 import { ensureDaemonStarted } from "@/daemon/autostart"
+import { SERVER_LOCK_TTL_MS, acquireServerLock } from "@/cli/server-lock"
 import { DevSource } from "@/dev/source"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
-import { readServerVersion, versionNotice } from "./server-version"
-import {
-  decideServerRestart,
-  isOwnServerImage,
-  portOccupants,
-  processImage,
-  restartLocalServer,
-  waitFor,
-} from "@/cli/server-restart"
+import { readServerVersion } from "./server-version"
+import { isOwnServerImage, portHolders } from "@/cli/server-port"
+import { attachNotice, planServerStartup, type Holder } from "@/cli/server-startup"
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"])
 
@@ -43,18 +38,22 @@ function serverCommand(): string[] {
   return [binary]
 }
 
-/** Serveurs engendrés par cette session : on ne se tue pas soi-même en croyant nettoyer un ancien. */
-const owned = new Set<number>()
-
+/**
+ * Engendre le serveur détaché.
+ *
+ * `OPENCODE_WATCH` est posé pour que l'enfant ne se relance pas lui-même sous `bun --watch` : en mode
+ * source, le rechargement du code serveur se fait par un `serve` explicite (voir `index.ts`), jamais
+ * par le serveur qu'une TUI engendre pour elle-même — sinon chaque édition des sources couperait le
+ * client en pleine session.
+ */
 function spawnServer(port: number, listener: readonly string[]) {
   const [command, ...prefix] = serverCommand()
-  const child = spawn(command, [...prefix, "serve", "--port", String(port), ...listener], {
+  spawn(command, [...prefix, "serve", "--port", String(port), ...listener], {
     detached: true,
     stdio: "ignore",
     windowsHide: true,
-  })
-  if (child.pid) owned.add(child.pid)
-  child.unref()
+    env: { ...process.env, OPENCODE_WATCH: "1" },
+  }).unref()
 }
 
 function serverReachable(url: string, headers?: RequestInit["headers"]): Promise<boolean> {
@@ -66,11 +65,25 @@ function serverReachable(url: string, headers?: RequestInit["headers"]): Promise
   )
 }
 
+/** Attente maximale d'un boot : 12 473 ms mesurés à froid depuis les sources (voir `server-lock.ts`). */
+const BOOT_WAIT_MS = SERVER_LOCK_TTL_MS
+
+function localHolders(port: number): Promise<Holder[]> {
+  return portHolders(port).then((holders) =>
+    holders.map((holder) => ({ ...holder, own: isOwnServerImage(holder.image) })),
+  )
+}
+
 /**
  * Démarre le serveur local s'il n'écoute pas encore, et attend qu'il réponde.
  *
  * `listener` porte les options d'écoute de l'invocation (`--hostname`, `--mdns`, `--cors`…) : les
  * perdre ferait un serveur qui n'écoute pas là où le client qui vient de le lancer l'appelle.
+ *
+ * Le client **n'arrête jamais** un serveur qu'il trouve : il s'y attache, même s'il sert une autre
+ * version — ce serveur peut détenir une session vivante. Il attend le boot d'un serveur qui tient déjà
+ * le port, refuse en nommant un programme étranger, et n'engendre un `serve` que si le port est libre.
+ * La décision pure est dans `cli/server-startup.ts`.
  */
 export async function ensureServer(
   url: string,
@@ -82,7 +95,7 @@ export async function ensureServer(
 
   const port = Number(parsed.port)
   const waitVersion = async () => {
-    const deadline = Date.now() + 15_000
+    const deadline = Date.now() + BOOT_WAIT_MS
     while (Date.now() < deadline) {
       const version = await readServerVersion({ url, headers })
       if (version !== undefined) return version
@@ -91,56 +104,68 @@ export async function ensureServer(
     return undefined
   }
 
-  if (await serverReachable(url, headers)) {
-    const served = await readServerVersion({ url, headers })
-    const notice = versionNotice(InstallationVersion, served)
-    if (!notice) return
-    // Le serveur qui répond n'est pas celui qu'on vient de déployer : la mise à jour resterait sans
-    // effet, en silence. On applique la recette de remplacement à la place de l'utilisateur —
-    // arrêt ciblé du processus qui tient le port, puis relance depuis le binaire courant.
-    const holder = (await portOccupants(port))[0]
-    const decision = decideServerRestart({
-      mismatch: true,
-      portOccupant: holder,
-      ownServer: holder ? isOwnServerImage(await processImage(holder)) : undefined,
-      children: [...owned],
-    })
-    if (decision.action === "keep") {
-      UI.println(notice)
-      return
-    }
-    UI.println(`Server ${served} ≠ this build (${InstallationVersion}) — restarting it…`)
-    const restarted = await restartLocalServer({
-      pid: decision.pid,
-      spawn: () => spawnServer(port, listener),
-      waitPortFree: () => waitFor(async () => (await portOccupants(port)).length === 0, 10_000),
-      waitVersion,
-    })
-    if (restarted) {
-      UI.println(`Server ready at ${parsed.origin} (${InstallationVersion})`)
-      return
-    }
-    // La bascule a échoué : on ne bloque pas le lancement, on dit l'écart et on laisse l'ancien
-    // serveur maître de ses sessions.
-    UI.println(notice)
-    return
-  }
-
-  if (!port) {
+  const reachable = await serverReachable(url, headers)
+  if (!reachable && !port) {
     throw new Error(
       `Server not reachable at ${url} and port is unknown — specify one, e.g. http://localhost:4096`,
     )
   }
 
-  UI.println(`No server at ${parsed.origin} — starting opencodev2 serve on port ${port}…`)
-  spawnServer(port, listener)
+  const holders = reachable ? [] : await localHolders(port)
+  const plan = planServerStartup({ reachable, holders, port })
 
-  if ((await waitVersion()) !== undefined) {
-    UI.println(`Server ready at ${parsed.origin}`)
+  if (plan.kind === "refuse") throw new Error(plan.reason)
+
+  if (plan.kind === "attach") {
+    const served = await readServerVersion({ url, headers })
+    const notice = attachNotice({ client: InstallationVersion, served })
+    if (notice) {
+      // Un écart de version est rapporté, jamais corrigé par un arrêt : ce serveur peut tenir une session.
+      const holder = (await localHolders(port))[0]
+      UI.println(attachNotice({ client: InstallationVersion, served, holder }) ?? notice)
+    }
     return
   }
+
+  if (plan.kind === "wait") {
+    // Le port est tenu par un serveur opencodev2 : on attend son boot au lieu d'en engendrer un second.
+    UI.println(`Waiting for the opencodev2 server booting on port ${port}…`)
+    const served = await waitVersion()
+    if (served !== undefined) {
+      const notice = attachNotice({ client: InstallationVersion, served, holder: holders[0] })
+      if (notice) UI.println(notice)
+      return
+    }
+    const holder = holders[0]!
+    throw new Error(
+      `The server on ${parsed.origin} does not answer (${holder.image ?? "unknown program"}, pid ${holder.pid}) — stop it or set --port`,
+    )
+  }
+
+  // Un seul lancement engendre le serveur : le second voit le verrou et **attend** au lieu de
+  // démarrer un second `serve` (deux bases d'état, un client attaché au perdant du port).
+  const lock = acquireServerLock(port)
+  try {
+    if (lock.acquired) {
+      UI.println(`No server at ${parsed.origin} — starting opencodev2 serve on port ${port}…`)
+      spawnServer(port, listener)
+    } else {
+      UI.println(`Waiting for the opencodev2 server booting on port ${port}…`)
+    }
+
+    const served = await waitVersion()
+    if (served !== undefined) {
+      if (lock.acquired) UI.println(`Server ready at ${parsed.origin}`)
+      const notice = attachNotice({ client: InstallationVersion, served })
+      if (notice) UI.println(notice)
+      return
+    }
+  } finally {
+    // Libéré dès que le serveur répond (ou a échoué) : le verrou ne couvre que la fenêtre de boot.
+    if (lock.acquired) lock.release()
+  }
   throw new Error(
-    `Timed out waiting for the server at ${parsed.origin} — check that port ${port} is free`,
+    `Timed out after ${Math.round(BOOT_WAIT_MS / 1000)} s waiting for the server at ${parsed.origin} — check that port ${port} is free`,
   )
 }
 
@@ -171,6 +196,24 @@ export const AttachCommand = cmd({
       .option("fork", {
         type: "boolean",
         describe: "fork the session when continuing (use with --continue or --session)",
+      })
+      .option("model", {
+        alias: ["m"],
+        type: "string",
+        describe: "model to use in the format of provider/model",
+      })
+      .option("agent", {
+        type: "string",
+        describe: "agent to use",
+      })
+      .option("prompt", {
+        type: "string",
+        describe: "prompt to send once the session is open",
+      })
+      .option("new", {
+        alias: ["n"],
+        type: "boolean",
+        describe: "start a new session instead of resuming the active one",
       })
       .option("password", {
         alias: ["p"],
@@ -239,6 +282,10 @@ export const AttachCommand = cmd({
           continue: args.continue,
           sessionID: args.session,
           fork: args.fork,
+          model: args.model,
+          agent: args.agent,
+          prompt: args.prompt,
+          new: args.new,
         },
         directory,
         headers,
