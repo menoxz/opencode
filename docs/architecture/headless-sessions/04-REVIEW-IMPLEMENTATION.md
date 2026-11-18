@@ -61,3 +61,18 @@ Trois écarts majeurs, tous du côté du rechargement de config et de la preuve 
 - **Le TTL du verrou est mesuré, pas analogique** (§11.5 D11) : `server-lock.ts:9-11` porte le chiffre (12 473 ms), la commande de mesure et la marge (×5) ; le verrou est libéré dès que le serveur répond (`attach.ts:164-167`), ce qui répond à D10.
 - **`session/active.ts` est vraiment pur** : aucune I/O, aucune dépendance Effect, `toCandidate` isole la forme des routes — donc testable sans base, et le test couvre les cinq branches de §5.2 (sauf le départage par `id`).
 - **Le répartiteur, bien qu'inexploité, est de bonne facture** : temps et minuteries injectés, cooldown motivé par une mesure (313 reloads / 8 min, `dispatch.ts:9-11`), un abonné qui lève n'empêche pas les autres, inventaire `subscribers()` prêt pour l'assertion CA7. Il ne manque que le branchement — le travail de conception est fait, le travail d'intégration ne l'est pas.
+
+---
+
+## Mise à jour post-revue — 2026-11-18 21:05 (HEAD `6dd7ecf91`)
+
+Cette section **actualise** le tableau ci-dessus : deux des trois écarts majeurs ont été livrés après la revue.
+
+| Écart de la revue | Statut | Preuve mesurée |
+|---|---|---|
+| CA7 — « un seul point d'observation », `owner.ts`/`subscribers.ts` absents | **corrigé** | `src/hotreload/owner.ts` possède les seuls `fs.watch` (hors `guard/`), `dispatch.ts` trie/regroupe/étouffe ; `skill`, `agent`, `mcp` ne créent plus de watcher, ils s'abonnent (`skill/index.ts`, `agent/agent.ts`, `mcp/index.ts`). `rg "fs\.watch\(" src --glob '!**/hotreload/**'` → `guard/index.ts:247` uniquement (hors périmètre). |
+| CA6 — « preuve de bout en bout absente » | **prouvé** | Sonde serveur (`packages/opencode`, `serve --print-logs`) : `SKILL.md` et `agent/probe-agent.md` écrits APRÈS le démarrage ⇒ journal `service=hotreload.owner … hot-reload batch` (2 lots, 1 lot après l'écriture du `SKILL.md`), chemins `.opencode\skill\probe\SKILL.md` et `.opencode\agent\probe-agent.md` classés. Aucun redémarrage entre l'écriture et le lot. |
+| Étape 4 du plan de migration — `event-buffer`, `permission.list`/`question.list` au bootstrap bloquant | **ouvert** | `event-buffer.ts` absent ; `sync.tsx` ne charge toujours pas les permissions en attente en bloquant. La branche CA4 « permission en attente ré-émise » n'existe pas. |
+| CA3/CA4 — survie de la génération et reprise au rattachement | **non prouvé** | La règle de reprise est testée unitairement (`test/session/active.test.ts`, 7 cas) et câblée (`attach.ts`) ; la survie d'une génération à la fermeture du TUI n'a pas de preuve observée : le TUI ne s'affiche pas sans terminal et `node-pty` n'est pas installé ici. |
+
+Trois défauts ont été trouvés **par la mesure**, pas par la lecture, et corrigés dans `6dd7ecf91` : propriétaire jamais armé au boot (1 dossier surveillé), journal du répartiteur muet (le `log` par défaut de `createDispatcher` est un no-op ⇒ 0 lot observable), surveillance descendue dans tout l'arbre du projet (238 `fs.watch`).
