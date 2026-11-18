@@ -18,8 +18,10 @@ const PERF_LOG = process.env["OPENCODE_TUI_PERF"]
  */
 export function adaptiveTargetFps(current: number, averageFrameMs: number): number {
   if (!Number.isFinite(averageFrameMs) || averageFrameMs <= 0) return current
-  if (averageFrameMs > 16) return 30
-  if (averageFrameMs < 8) return 60
+  // Seuils larges : un pic transitoire ne doit pas épingler la cadence à 30. Mesuré le
+  // 2026-11-18 : après un gel, avg=10,8 ms maintenait target=30 (retour à 60 exigé sous 8 ms).
+  if (averageFrameMs > 20) return 30
+  if (averageFrameMs < 12) return 60
   return current
 }
 

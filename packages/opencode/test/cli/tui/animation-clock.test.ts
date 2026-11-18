@@ -17,6 +17,7 @@ describe("perf governor", () => {
   test("drops to 30 fps above a 16 ms frame, returns to 60 under 8 ms", () => {
     expect(adaptiveTargetFps(60, 21)).toBe(30)
     expect(adaptiveTargetFps(30, 5)).toBe(60)
+    expect(adaptiveTargetFps(60, 16)).toBe(60)
   })
 
   test("keeps the current cadence inside the hysteresis band and on bad input", () => {
