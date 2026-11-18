@@ -2350,7 +2350,8 @@ function ReasoningPart(props: { last: boolean; part: ReasoningPart; message: Ass
             <code
               filetype="markdown"
               drawUnstyledText={false}
-              streaming={true}
+              // Même règle que le texte : un raisonnement terminé n'a pas besoin du mode streaming.
+              streaming={!isDone()}
               syntaxStyle={syntax()}
               content={summary().body}
               conceal={ctx.conceal()}
@@ -2441,7 +2442,9 @@ function TextPart(props: { last: boolean; part: TextPart; message: AssistantMess
       <box id={"text-" + props.part.id} paddingLeft={3} marginTop={1} flexShrink={0}>
         <markdown
           syntaxStyle={syntax()}
-          streaming={true}
+          // `streaming` seulement pendant le stream : un bloc terminé n'a rien à re-parser à chaque
+          // frame (coût payé sur une fenêtre de 240-600 parts, mesuré le 2026-11-18).
+          streaming={needsStreamRefresh(props.part)}
           internalBlockMode="top-level"
           content={shown()}
           tableOptions={{ style: "grid" }}
