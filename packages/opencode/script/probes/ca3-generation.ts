@@ -87,7 +87,7 @@ while (Date.now() < deadline) {
   await Bun.sleep(1_500)
 }
 
-const report = {
+const report: Record<string, unknown> = {
   serverStarted: (await health()) === 200,
   sessionID,
   clientExited: clientExit !== "timeout",
@@ -113,5 +113,6 @@ const down = await Promise.race([health(), Bun.sleep(6_000).then(() => -1)])
 report["negativeControl"] = { healthAfterKill: down, holderStopExit: holders.exitCode }
 console.log(JSON.stringify(report, null, 2))
 process.exit(0)
+
 
 
