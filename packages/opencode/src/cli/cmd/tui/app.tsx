@@ -1,5 +1,6 @@
 import { render, TimeToFirstDraw, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { startPerfGovernor } from "./util/perf-governor"
+import { attachAnimationRenderer } from "./util/animation-clock"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import * as Clipboard from "@tui/util/clipboard"
 import * as Selection from "@tui/util/selection"
@@ -199,6 +200,9 @@ export function tui(input: {
     // Gouverneur de fluidité : adapte la cadence (60 -> 30 fps si les frames dépassent 16 ms) et
     // journalise fps/temps de frame quand OPENCODE_TUI_PERF=1.
     startPerfGovernor(renderer)
+    // Une frame par tick d'animation : mesuré le 2026-11-18, sans cela la TUI restait à ~14 fps
+    // pendant un stream alors que les frames coûtaient 7-13 ms.
+    attachAnimationRenderer(renderer)
     // Prewarm palette before ThemeProvider mounts so `system` theme avoids a first-paint fallback flash.
     void renderer.getPalette({ size: 16 }).catch(() => undefined)
     const mode = (await renderer.waitForThemeMode(1000)) ?? "dark"

@@ -17,11 +17,27 @@ const FRAME_MS = 16
 const [tick, setTick] = createSignal(0)
 let users = 0
 let timer: ReturnType<typeof setInterval> | undefined
+let target: { requestRender(): void } | undefined
+
+/**
+ * Branche le renderer sur l'horloge : chaque tick demande explicitement une frame.
+ *
+ * Mesure du 2026-11-18 sur la TUI réelle (session busy) : frames à 7-13 ms, donc dans le budget de
+ * 16 ms, mais **0 % d'échantillons ≥ 50 fps** et 14 fps en moyenne. Les mises à jour de signal
+ * n'entraînaient pas de peinture : le renderer attendait ses propres événements. Une frame par tick
+ * (coût mesuré ~10 ms) donne des animations à 60 fps sans saturer.
+ */
+export function attachAnimationRenderer(renderer: { requestRender(): void }) {
+  target = renderer
+}
 
 function retain() {
   users += 1
   if (timer) return
-  timer = setInterval(() => setTick((value) => value + 1), FRAME_MS)
+  timer = setInterval(() => {
+    setTick((value) => value + 1)
+    target?.requestRender()
+  }, FRAME_MS)
 }
 
 function release() {
