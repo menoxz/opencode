@@ -680,7 +680,34 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
             sdk.client.provider.auth({ workspace }).then((x) => setStore("provider_auth", reconcile(x.data ?? {}))),
             sdk.client.vcs.get({ workspace }).then((x) => setStore("vcs", reconcile(x.data))),
             project.workspace.sync(),
-          ]).then(() => {
+          ]).then(async () => {
+            // F7 — un événement SSE émis pendant le bootstrap peut viser un magasin encore vide, donc
+            // être perdu (l'abonnement est actif avant l'hydratation). Un tampon rejouerait ces
+            // événements mais risquerait de doubler ceux déjà appliqués ; on fait donc une **relecture
+            // de rattrapage** des deux tranches volatiles que les événements alimentent : statut des
+            // sessions et permissions en attente. Coût : deux requêtes, une seule fois, à l'ouverture.
+            type CatchUpPermission = NonNullable<
+              Awaited<ReturnType<typeof sdk.client.permission.list>>["data"]
+            >[number]
+            await Promise.allSettled([
+              sdk.client
+                .session
+                .status({ workspace })
+                .then((x) => setStore("session_status", reconcile(x.data ?? {})))
+                .catch(() => undefined),
+              sdk.client.permission
+                .list({ workspace })
+                .then((x) => {
+                  const grouped: Record<string, CatchUpPermission[]> = {}
+                  for (const request of x.data ?? []) {
+                    const key = String(request.sessionID)
+                    grouped[key] = grouped[key] ?? []
+                    grouped[key].push(request)
+                  }
+                  if (Object.keys(grouped).length > 0) setStore("permission", reconcile(grouped))
+                })
+                .catch(() => undefined),
+            ])
             setStore("status", "complete")
           })
         })
