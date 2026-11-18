@@ -9,6 +9,7 @@ import { ServerAuth } from "@/server/auth"
 import { ensureDaemonStarted } from "@/daemon/autostart"
 import { SERVER_LOCK_TTL_MS, acquireServerLock } from "@/cli/server-lock"
 import { DevSource } from "@/dev/source"
+import { selectActive, toCandidate } from "@/session/active"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { readServerVersion } from "./server-version"
 import { isOwnServerImage, portHolders } from "@/cli/server-port"
@@ -169,6 +170,40 @@ export async function ensureServer(
   )
 }
 
+/**
+ * La session que le TUI reprend quand l'utilisateur n'en a nommé aucune.
+ *
+ * Interrogation du **serveur** (qui détient les sessions), restreinte au projet courant : `roots=true`
+ * écarte les sessions enfant (sous-agents), `directory` écarte les autres projets. La règle de choix
+ * vit dans `session/active.ts` (pure, testée). Toute défaillance rend `undefined` : on retombe alors
+ * sur l'ancien comportement (écran d'accueil / `--continue` côté client) plutôt que d'échouer.
+ */
+async function resolveActiveSession(input: {
+  url: string
+  directory?: string
+  headers?: RequestInit["headers"]
+}): Promise<string | undefined> {
+  try {
+    const query = new URLSearchParams({ roots: "true", limit: "5" })
+    if (input.directory) query.set("directory", input.directory)
+    const statusURL = `${input.url}/session/status${
+      input.directory ? `?directory=${encodeURIComponent(input.directory)}` : ""
+    }`
+    const [sessions, status] = await Promise.all([
+      fetch(`${input.url}/session?${query}`, { headers: input.headers, signal: AbortSignal.timeout(3000) }).then(
+        (res) => (res.ok ? (res.json() as Promise<Array<{ id: string; time?: { updated?: number } }>>) : []),
+      ),
+      fetch(statusURL, { headers: input.headers, signal: AbortSignal.timeout(3000) }).then(
+        async (res): Promise<Record<string, { type?: string }>> =>
+          res.ok ? ((await res.json()) as Record<string, { type?: string }>) : {},
+      ),
+    ])
+    return selectActive(sessions.map((info) => toCandidate(info, status[info.id])))?.id
+  } catch {
+    return undefined
+  }
+}
+
 export const AttachCommand = cmd({
   command: "attach <url>",
   describe: "attach to a running opencodev2 server",
@@ -262,10 +297,16 @@ export const AttachCommand = cmd({
 
       await ensureServer(args.url, headers)
 
+      // Sans `-s` et sans `--new`, on reprend la session active du projet : c'est ce qu'on attend d'un
+      // TUI qui se rattache à un serveur détenant déjà les sessions. `-s` garde la priorité absolue.
+      const sessionID =
+        args.session ?? (args.new ? undefined : await resolveActiveSession({ url: args.url, directory, headers }))
+      if (sessionID) UI.println(`Resuming session ${sessionID}`)
+
       try {
         await validateSession({
           url: args.url,
-          sessionID: args.session,
+          sessionID,
           directory,
           headers,
         })
@@ -279,8 +320,10 @@ export const AttachCommand = cmd({
         url: args.url,
         config,
         args: {
-          continue: args.continue,
-          sessionID: args.session,
+          // La reprise est résolue ici : le repli client (`continue`) ne sert plus qu'au cas où la
+          // résolution aurait échoué, pour ne pas dégrader le comportement d'avant.
+          continue: args.continue && sessionID === undefined,
+          sessionID,
           fork: args.fork,
           model: args.model,
           agent: args.agent,
