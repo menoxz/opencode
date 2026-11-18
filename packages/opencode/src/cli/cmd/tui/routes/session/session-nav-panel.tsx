@@ -13,6 +13,7 @@ import { openSessionFolder } from "@tui/component/dialog-directory-select"
 import { folderKey } from "@tui/context/session-scope"
 import { DialogSessionRename } from "@tui/component/dialog-session-rename"
 import { SessionNavBar } from "./session-nav-bar"
+import { useAnimationFrame } from "../../util/animation-clock"
 import {
   filterNavSessions,
   moveSelectionRows,
@@ -58,7 +59,6 @@ export function SessionNavPanel() {
   const [navOverrides, setNavOverrides] = createSignal<Record<string, boolean>>({})
   const [navQuery, setNavQuery] = createSignal("")
   const [navRevealed, setNavRevealed] = createSignal<Record<string, number>>({})
-  const [navFrame, setNavFrame] = createSignal(0)
   const [navSearching, setNavSearching] = createSignal(false)
   const navNewShortcut = useCommandShortcut("session.new")
   const navDeleteShortcut = useCommandShortcut("session.delete")
@@ -100,11 +100,9 @@ export function SessionNavPanel() {
   const navShown = createMemo(() => navVisible(nav(), dimensions().width, navOpen()))
 
   const navWorking = createMemo(() => navSessions().some((item) => item.activity === "busy"))
-  createEffect(() => {
-    if (!navShown() || !navWorking()) return
-    const timer = setInterval(() => setNavFrame((frame) => frame + 1), 120)
-    onCleanup(() => clearInterval(timer))
-  })
+  // Même horloge d'animation commune que la barre de navigation.
+  const navTick = useAnimationFrame(() => navShown() && navWorking())
+  const navFrame = () => Math.floor(navTick() / 8)
 
   const newSession = () => {
     setNavFocused(false)

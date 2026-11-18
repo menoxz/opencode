@@ -58,6 +58,7 @@ import type { TaskTool } from "@/tool/task"
 import type { QuestionTool } from "@/tool/question"
 import type { SkillTool } from "@/tool/skill"
 import { useRenderer, useTerminalDimensions, type JSX } from "@opentui/solid"
+import { useAnimationFrame } from "../../util/animation-clock"
 import { useSDK } from "@tui/context/sdk"
 import { useEditorContext } from "@tui/context/editor"
 import { useDialog } from "../../ui/dialog"
@@ -387,7 +388,6 @@ export function Session() {
   const [navOverrides, setNavOverrides] = createSignal<Record<string, boolean>>({})
   const [navQuery, setNavQuery] = createSignal("")
   const [navRevealed, setNavRevealed] = createSignal<Record<string, number>>({})
-  const [navFrame, setNavFrame] = createSignal(0)
   const [navSearching, setNavSearching] = createSignal(false)
   const navNewShortcut = useCommandShortcut("session.new")
   const navDeleteShortcut = useCommandShortcut("session.delete")
@@ -423,11 +423,10 @@ export function Session() {
   })
   const navShown = createMemo(() => !session()?.parentID && navVisible(nav(), dimensions().width, navOpen()))
   const navWorking = createMemo(() => navSessions().some((item) => item.activity === "busy"))
-  createEffect(() => {
-    if (!navShown() || !navWorking()) return
-    const timer = setInterval(() => setNavFrame((frame) => frame + 1), 120)
-    onCleanup(() => clearInterval(timer))
-  })
+  // Glyphe de navigation piloté par l'horloge d'animation commune (8 frames ≈ 128 ms) : un seul
+  // timer 16 ms pour toute la TUI, et il ne tourne que si la barre est visible et travaille.
+  const navTick = useAnimationFrame(() => navShown() && navWorking())
+  const navFrame = () => Math.floor(navTick() / 8)
   const contentWidth = createMemo(
     () => dimensions().width - (sidebarVisible() ? 42 : 0) - (navShown() ? NAV_WIDTH : 0) - 4,
   )

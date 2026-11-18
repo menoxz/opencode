@@ -1,4 +1,5 @@
 import { render, TimeToFirstDraw, useRenderer, useTerminalDimensions } from "@opentui/solid"
+import { startPerfGovernor } from "./util/perf-governor"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import * as Clipboard from "@tui/util/clipboard"
 import * as Selection from "@tui/util/selection"
@@ -133,7 +134,8 @@ function rendererConfig(_config: TuiConfig.Resolved): CliRendererConfig {
   return {
     externalOutputMode: "passthrough",
     targetFps: 60,
-    gatherStats: false,
+    // Les stats de frame sont le seul moyen objectif de mesurer la fluidité (getStats()).
+    gatherStats: true,
     exitOnCtrlC: false,
     useKittyKeyboard: {},
     autoFocus: false,
@@ -194,6 +196,9 @@ export function tui(input: {
     }
 
     const renderer = await createCliRenderer(rendererConfig(input.config))
+    // Gouverneur de fluidité : adapte la cadence (60 -> 30 fps si les frames dépassent 16 ms) et
+    // journalise fps/temps de frame quand OPENCODE_TUI_PERF=1.
+    startPerfGovernor(renderer)
     // Prewarm palette before ThemeProvider mounts so `system` theme avoids a first-paint fallback flash.
     void renderer.getPalette({ size: 16 }).catch(() => undefined)
     const mode = (await renderer.waitForThemeMode(1000)) ?? "dark"
