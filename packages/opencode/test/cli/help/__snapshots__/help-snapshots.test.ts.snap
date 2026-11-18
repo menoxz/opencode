@@ -61,14 +61,18 @@ Options:
   -c, --continue    continue the last session                                              [boolean]
   -s, --session     session id to continue                                                  [string]
       --fork        fork the session when continuing (use with --continue or --session)    [boolean]
+  -m, --model       model to use in the format of provider/model                            [string]
+      --agent       agent to use                                                            [string]
+      --prompt      prompt to send once the session is open                                 [string]
+  -n, --new         start a new session instead of resuming the active one                 [boolean]
   -p, --password    basic auth password (defaults to OPENCODE_SERVER_PASSWORD)              [string]
   -u, --username    basic auth username (defaults to OPENCODE_SERVER_USERNAME or 'opencode')[string]"
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode run --help 1`] = `
-"opencodev2 run [message..]
+"opencodev2 cli [message..]
 
-run opencodev2 with a message
+run opencodev2 cli with a message
 
 Positionals:
   message  message to send                                                     [array] [default: []]
@@ -115,7 +119,7 @@ Options:
                                       (dangerous!)                        [boolean] [default: false]
       --demo                          enable direct interactive demo slash commands; pass one as the
                                       message to run it immediately       [boolean] [default: false]
-      --headless                      run in headless mode: auto-approve permissions, output
+      --headless                      run in headless mode: reject permission prompts and output
                                       structured JSON result with diff    [boolean] [default: false]"
 `;
 
