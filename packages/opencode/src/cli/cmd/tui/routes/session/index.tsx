@@ -315,6 +315,25 @@ export function Session() {
       .toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   })
   const messages = createMemo(() => sync.data.message[route.sessionID] ?? [])
+  // Fenêtrage du fil : monter les ~2 400 parts d'une longue session coûtait plus d'un cœur de TUI
+  // pendant un stream (mesure du 2026-11-18 : 134 % CPU, deux threads actifs, alors que la session
+  // travaillait en continu). On ne monte que les derniers messages, à hauteur d'un budget de parts ;
+  // un clic sur la ligne d'en-tête élargit la fenêtre. L'historique reste chargé côté client : rien
+  // n'est perdu, seulement non monté.
+  const WINDOW_PARTS = 600
+  const WINDOW_STEP = 400
+  const [windowParts, setWindowParts] = createSignal(WINDOW_PARTS)
+  const renderedMessages = createMemo(() => {
+    const all = messages()
+    let total = 0
+    let start = all.length
+    while (start > 0 && total < windowParts()) {
+      start -= 1
+      total += (sync.data.part[all[start]!.id] ?? []).length
+    }
+    return all.slice(start)
+  })
+  const hiddenMessages = createMemo(() => messages().length - renderedMessages().length)
   const permissions = createMemo(() => {
     if (session()?.parentID) return []
     return children().flatMap((x) => sync.data.permission[x.id] ?? [])
@@ -1668,7 +1687,14 @@ export function Session() {
                 scrollAcceleration={scrollAcceleration()}
               >
                 <box height={1} />
-                <For each={messages()}>
+                <Show when={hiddenMessages() > 0}>
+                  <box paddingLeft={3} flexShrink={0} onMouseUp={() => setWindowParts((n) => n + WINDOW_STEP)}>
+                    <text fg={theme.textMuted}>
+                      {`… ${hiddenMessages()} message(s) plus anciens masqués — cliquer pour les afficher`}
+                    </text>
+                  </box>
+                </Show>
+                <For each={renderedMessages()}>
                   {(message, index) => (
                     <Switch>
                       <Match when={message.id === revert()?.messageID}>

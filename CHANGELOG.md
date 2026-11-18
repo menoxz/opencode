@@ -5,6 +5,14 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [v2.4.66] - 2026-11-18
+
+### Fixed — TUI à plus d'un cœur pendant un stream
+- **Fenêtrage du fil de session.** Mesure sur la session foires (2 267 parts / 95 messages) : la TUI consommait **134 % CPU** en continu (deux threads actifs) pendant que la session travaillait ; elle montait tous les messages, donc tous les composants, et chaque frame (deltas SSE ~1,6/s + animations de spinners ~12,5 fps) parcourait cet arbre entier.
+- Seuls les **derniers messages** sont montés, à hauteur d'un budget de **600 parts** (élargi par paliers de 400). Une ligne d'en-tête `… N message(s) plus anciens masqués — cliquer pour les afficher` permet de charger la suite ; l'historique reste chargé côté client, rien n'est perdu, seulement non monté. Attendus : ~4× moins de composants pour la session mesurée.
+
+### À savoir
+- Immédiatement, sans redémarrage : la palette de commandes propose **« Disable animations »** (`animations_enabled`) — les spinners passent en glyphe statique et suppriment ~12,5 rendus/seconde.
 ## [v2.4.65] - 2026-11-17
 
 ### Changed — ouverture de session dans la TUI
