@@ -28,12 +28,13 @@ import { testProviderConfig } from "../lib/test-provider"
 const opencodeRoot = path.resolve(import.meta.dir, "../../")
 const cliEntry = path.join(opencodeRoot, "src/index.ts")
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "headless-e2e-"))
-const home = path.join(root, "projet")
-const skillDir = path.join(home, ".opencode", "skill", "probe")
-const agentDir = path.join(home, ".opencode", "agent")
-fs.mkdirSync(skillDir, { recursive: true })
-fs.mkdirSync(agentDir, { recursive: true })
+// Le dossier de travail est créé dans `beforeAll`, jamais au chargement du module : le fichier est
+// évalué par d'autres chemins que la suite (diagnostics, typecheck) et un `mkdtempSync` de niveau
+// module y laissait un dossier par évaluation — 9 résidus mesurés le 2026-11-19.
+let root = ""
+let home = ""
+let skillDir = ""
+let agentDir = ""
 
 const journal: string[] = []
 let stub: ReturnType<typeof Bun.serve>
@@ -44,11 +45,23 @@ let proxyUrl = ""
 /** Chaque requête vue par le proxy : méthode, chemin et query. */
 const seen: Array<{ method: string; path: string; query: string }> = []
 
+/** Prompt qui déclenche la réponse lente : la fenêtre où tuer le client. */
+const SLOW_PROMPT = "reponds lentement"
+const SLOW_TEXT = "OK-SLOW-E2E"
+const SLOW_FIRST_CHUNK_MS = 12_000
+/** Instant où le faux modèle a reçu une requête : la génération est engagée côté serveur. */
+let completionReceivedAt: number | undefined
+
 function startStub() {
   return Bun.serve({
     port: 0,
-    fetch(request) {
+    async fetch(request) {
       if (!new URL(request.url).pathname.endsWith("/chat/completions")) return new Response("not found", { status: 404 })
+      const slow = (await request.text()).includes(SLOW_PROMPT)
+      completionReceivedAt = Date.now()
+      // Le flux lent n'existe que pour CA3 : le serveur doit finir une génération que plus personne n'écoute.
+      if (slow) await Bun.sleep(SLOW_FIRST_CHUNK_MS)
+      const content = slow ? SLOW_TEXT : "OK"
       const chunk = (delta: object, finish: string | null) =>
         `data: ${JSON.stringify({
           id: "chatcmpl-e2e",
@@ -57,7 +70,7 @@ function startStub() {
           model: "test-model",
           choices: [{ index: 0, delta, finish_reason: finish }],
         })}\n\n`
-      return new Response([chunk({ role: "assistant", content: "OK" }, null), chunk({}, "stop"), "data: [DONE]\n\n"].join(""), {
+      return new Response([chunk({ role: "assistant", content }, null), chunk({}, "stop"), "data: [DONE]\n\n"].join(""), {
         headers: { "content-type": "text/event-stream" },
       })
     },
@@ -170,6 +183,13 @@ async function attachThroughProxy(directory: string) {
 }
 
 beforeAll(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "headless-e2e-"))
+  home = path.join(root, "projet")
+  skillDir = path.join(home, ".opencode", "skill", "probe")
+  agentDir = path.join(home, ".opencode", "agent")
+  fs.mkdirSync(skillDir, { recursive: true })
+  fs.mkdirSync(agentDir, { recursive: true })
+
   stub = startStub()
   const probe = Bun.serve({ port: 0, fetch: () => new Response("") })
   const port = probe.port
@@ -216,6 +236,8 @@ beforeAll(async () => {
 }, 240_000)
 
 afterAll(async () => {
+  // Si `beforeAll` a échoué avant de créer le dossier, il n'y a rien à démonter.
+  if (!root) return
   // Windows : tuer le parent `bun run` ne tue PAS le `serve` enfant — sans ce double arrêt la suite
   // laissait un orphelin par run (31 accumulés sur 8 runs, mesuré le 2026-11-18).
   const port = url ? Number(new URL(url).port) : 0
@@ -322,32 +344,36 @@ describe("harnais headless — le serveur détient les sessions", () => {
     240_000,
   )
 
-  // CA3 est prouvé par `script/probes/ca3-generation.ts` (client tué → `messages: ["user","assistant"]`
-  // en base). Il est **exclu par défaut** de cette suite : elle fait tourner en plus un serveur, un
-  // faux modèle et un proxy, et un quatrième CLI (~60 s de transpilation chacun) ne parvient plus à
-  // envoyer son prompt dans les 240 s mesurées sur cette machine. `OPENCODE_E2E_HEAVY=1` le réactive
-  // sur une machine au repos — la limite est d'environnement, pas de comportement.
-  test.skipIf(process.env["OPENCODE_E2E_HEAVY"] !== "1")(
-    "CA3 : une génération lancée par un client survit à la mort du client",
+  // CA3 — la génération survit à la mort du client.
+  //
+  // La forme la plus dure est retenue : le prompt part par le chemin qu'emprunte le TUI
+  // (`POST /session/:id/message`, réponse en flux) et la requête est **avortée** pendant que le
+  // modèle travaille encore. Si le message assistant arrive complet en base alors que plus personne
+  // n'écoute, la génération ne dépendait pas du client. Le faux modèle retarde sa réponse de 12 s :
+  // l'abandon tombe donc toujours avant la fin (mesuré : `engaged` puis abandon, sans sommeil fixe).
+  test(
+    "CA3 : une génération survit à l'abandon de la requête cliente",
     async () => {
       const sessionID = await createSession(home, "generation")
+      completionReceivedAt = undefined
 
-      // On tue le client dès que le prompt est parti — jamais avant (démarrage > 60 s ici, et la
-      // machine porte déjà un serveur : la fenêtre est large pour ne pas confondre lenteur et échec).
-      const client = spawnClient(["run", "--session", sessionID, "--model", "test/test-model", "Reponds uniquement par OK."])
-      const sent = await waitFor(
-        async () => {
-          const messages = await readMessages(sessionID)
-          return messages.some((message) => message.info?.role === "user") ? true : undefined
-        },
-        240_000,
-        // Un poll serré affame un serveur qui porte déjà la transpilation d'un CLI : 2 s suffisent.
-        2_000,
-      )
-      expect(sent, "le prompt du client doit être arrivé au serveur").toBe(true)
+      const controller = new AbortController()
+      const pending = fetch(`${url}/session/${sessionID}/message?directory=${encodeURIComponent(home)}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ parts: [{ type: "text", text: SLOW_PROMPT }] }),
+        signal: controller.signal,
+      })
+        // L'abandon est le geste testé : sa remontée n'est pas un échec.
+        .then((response) => response.status)
+        .catch(() => "aborted")
 
-      const killed = await client.kill()
-      expect(killed, "le client doit être mort avant la fin de la génération").toBe(true)
+      const engaged = await waitFor(() => (completionReceivedAt ? true : undefined), 120_000)
+      expect(engaged, "le prompt doit atteindre le modèle avant qu'on tue le client").toBe(true)
+
+      // Le client meurt ici : plus personne n'écoute la réponse.
+      controller.abort()
+      expect(await pending).toBe("aborted")
 
       const text = await waitFor(async () => {
         const messages = await readMessages(sessionID)
@@ -356,11 +382,19 @@ describe("harnais headless — le serveur détient les sessions", () => {
           .filter((part) => part.type === "text")
           .map((part) => part.text ?? "")
           .join(" ")
-        return assistant && value.length > 0 ? value : undefined
-      }, 90_000)
+        return value.includes(SLOW_TEXT) ? value : undefined
+      }, 120_000)
 
-      // Le message est arrivé alors que le client était déjà mort : la génération vivait dans le serveur.
-      expect(text, "un message assistant doit être produit après la mort du client").toBeDefined()
+      // La réponse est arrivée après la mort du client : la génération vivait dans le serveur.
+      expect(
+        text,
+        `assistant attendu : ${JSON.stringify(
+          (await readMessages(sessionID)).map((message) => ({
+            role: message.info?.role,
+            text: (message.parts ?? []).map((part) => part.text ?? "").join(""),
+          })),
+        ).slice(0, 600)}`,
+      ).toContain(SLOW_TEXT)
       expect(await health()).toBe(200)
     },
     240_000,
