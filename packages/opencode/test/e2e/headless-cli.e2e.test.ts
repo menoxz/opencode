@@ -379,7 +379,7 @@ describe("harnais headless — le serveur détient les sessions", () => {
         .then((response) => response.status)
         .catch(() => "aborted")
 
-      const engaged = await waitFor(() => (completionReceivedAt ? true : undefined), 120_000)
+      const engaged = await waitFor(async () => (completionReceivedAt ? true : undefined), 120_000)
       expect(engaged, "le prompt doit atteindre le modèle avant qu'on tue le client").toBe(true)
 
       // Le client meurt ici : plus personne n'écoute la réponse.

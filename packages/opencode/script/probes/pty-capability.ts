@@ -34,7 +34,8 @@ async function attempt(provider: "bun-pty" | "@lydell/node-pty"): Promise<Attemp
     const pty =
       provider === "bun-pty"
         ? await import("bun-pty").then((mod) => ({ spawn: mod.spawn }))
-        : await import("@lydell/node-pty").then((mod) => ({ spawn: mod.spawn }))
+        : // @ts-expect-error - `@lydell/node-pty` ne publie pas de déclaration de types (TS7016)
+          await import("@lydell/node-pty").then((mod) => ({ spawn: mod.spawn }))
     const term = pty.spawn("bun", ["-e", `process.stdout.write(${JSON.stringify(MARKER)})`], {
       name: "xterm-256color",
       cols: 80,
