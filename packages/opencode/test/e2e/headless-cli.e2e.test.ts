@@ -44,6 +44,8 @@ let proxy: ReturnType<typeof Bun.serve>
 let proxyUrl = ""
 /** Chaque requête vue par le proxy : méthode, chemin et query. */
 const seen: Array<{ method: string; path: string; query: string }> = []
+/** Clients CLI lancés : arrêtés dans `afterAll` même si un test a échoué avant de les tuer. */
+const clients: Array<{ pid: number }> = []
 
 /** Prompt qui déclenche la réponse lente : la fenêtre où tuer le client. */
 const SLOW_PROMPT = "reponds lentement"
@@ -130,7 +132,9 @@ function spawnClient(args: string[]) {
   child.exited.then(() => {
     live = false
   })
+  clients.push({ pid: child.pid })
   return {
+    pid: child.pid,
     output: Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
       .then(([out, err]) => (out + err).replace(/\u001b\[[0-9;]*m/g, ""))
       .catch(() => ""),
@@ -238,6 +242,12 @@ beforeAll(async () => {
 afterAll(async () => {
   // Si `beforeAll` a échoué avant de créer le dossier, il n'y a rien à démonter.
   if (!root) return
+  // Un client laissé vivant par un test en échec tiendrait le dossier : on le tue avant de le retirer.
+  for (const client of clients) {
+    try {
+      Bun.spawnSync(["taskkill", "/PID", String(client.pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
+    } catch {}
+  }
   // Windows : tuer le parent `bun run` ne tue PAS le `serve` enfant — sans ce double arrêt la suite
   // laissait un orphelin par run (31 accumulés sur 8 runs, mesuré le 2026-11-18).
   const port = url ? Number(new URL(url).port) : 0
@@ -272,8 +282,9 @@ afterAll(async () => {
     proxy?.stop(true)
     stub?.stop(true)
   } catch {}
-  // Windows garde des handles (SQLite, `fs.watch`) ouverts : on retente, puis on abandonne le résidu.
-  for (let attempt = 0; attempt < 5; attempt++) {
+  // Windows garde des handles (SQLite, `fs.watch`) ouverts : on retente jusqu'à 10 s, puis on
+  // abandonne le résidu. Un test en échec laisse sinon un client vivant qui verrouille le dossier.
+  for (let attempt = 0; attempt < 20; attempt++) {
     try {
       fs.rmSync(root, { recursive: true, force: true })
       break
