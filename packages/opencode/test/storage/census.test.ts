@@ -92,7 +92,15 @@ describe("census measurement", () => {
       { type: "tool", parts: 2, chars: 100 },
       { type: "reasoning", parts: 1, chars: 100 },
     ]
-    const db = { query: (sql: string) => ({ all: () => (sql.includes("FROM part") ? rows : [{ db: 42, free: 7 }]) }) }
+    const db = {
+      query: (sql: string) => ({
+        all: () => {
+          if (sql.includes("FROM part")) return rows
+          if (sql.includes("pragma_page_count")) return [{ db: 42, free: 7 }]
+          return []
+        },
+      }),
+    }
     const result = StorageMaintenance.census(db, 1_700_000_000_000)
     expect(result.byType.tool.chars).toBe(100)
     expect(result.byType.reasoning.chars).toBe(100)
@@ -100,7 +108,7 @@ describe("census measurement", () => {
     expect(result.byType.reasoning.parts).toBe(1)
     expect(result.totalParts).toBe(3)
     expect(result.dbBytes).toBe(42)
-    expect(result.freelistBytes).toBe(7)
+    expect(result.liveBytes).toBe(7)
   })
 
   test("survives a locked handle without propagating", () => {
@@ -115,8 +123,11 @@ describe("census measurement", () => {
     expect(StorageMaintenance.census(db, 1_700_000_000_000)).toEqual({
       totalParts: 0,
       byType: {},
+      oldSessionMessages: { rows: 0, chars: 0 },
+      oldSummaryPayload: { rows: 0, chars: 0 },
+      duplicateTables: [],
       dbBytes: 0,
-      freelistBytes: 0,
+      liveBytes: 0,
     })
   })
 })
@@ -152,8 +163,8 @@ describe("census against a real SQLite database", () => {
     // page_count and page_size are real multiples, not the mock's 42.
     expect(result.dbBytes).toBeGreaterThan(0)
     expect(result.dbBytes % 4096).toBe(0)
-    expect(result.freelistBytes).toBeGreaterThanOrEqual(0)
-    expect(result.freelistBytes).toBeLessThanOrEqual(result.dbBytes)
+    expect(result.liveBytes).toBeGreaterThanOrEqual(0)
+    expect(result.liveBytes).toBeLessThanOrEqual(result.dbBytes)
 
     db.close()
     try {

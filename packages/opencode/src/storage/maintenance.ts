@@ -9,18 +9,32 @@
  * truncates the file: it only copies pages back, leaving the WAL at its high
  * water mark forever.
  *
- * Two operations, deliberately separated by risk:
+ * Three operations, deliberately separated by risk:
  *
  *  - `checkpoint` is lossless. It reclaims the WAL and runs automatically.
- *  - `purgeOldParts` destroys history. It is opt-in through
- *    `OPENCODE_PART_RETENTION_DAYS` and never runs unless asked, because
- *    silently deleting a user's transcripts to save disk is not a trade the
- *    harness gets to make on its own.
- *  - `census` is read-only. It measures what a purge would delete and deletes
- *    nothing, and it is deliberately not wired into `maintain`/`schedule`.
+ *  - The retention sweeps destroy history. They are opt-in through
+ *    `OPENCODE_PART_RETENTION_DAYS` and `OPENCODE_SESSION_MESSAGE_RETENTION_DAYS`
+ *    and never run unless asked, because silently deleting a user's transcripts
+ *    to save disk is not a trade the harness gets to make on its own.
+ *  - `census` and `cleanup` are explicit operator commands. `census` is read-only
+ *    and deletes nothing; `cleanup` only acts with `apply: true`.
+ *
+ * Re-measured on the live install (2026-11-19, before the first cleanup):
+ * `~/.local/share/opencodev2/opencode.db` was 5.08 GB for 1 263 sessions —
+ * `part` 1 464 MB, `message` 1 385 MB (of which 1 361 MB was `$.summary` diff
+ * payload, up to 34.8 MB in one row), `session_message` 880 MB, and an abandoned
+ * `session_message_newer_backup` of 880 MB left by the 2026-10-18 schema repair.
+ * Two causes of structural growth are therefore not covered by a single sweep:
+ *
+ *  - the v2 control-plane log (`session_message`) duplicates the v1 transcript
+ *    (`message` + `part`) — measured at 2.3 GB of the same conversations stored
+ *    twice, which is why it gets its own retention window;
+ *  - the pre-SQLite JSON storage and repair backups are never removed, which is
+ *    what `legacyStorage` / `duplicateTables` measure and `cleanup` reclaims.
  */
 import * as Log from "@opencode-ai/core/util/log"
-import { statSync } from "fs"
+import { existsSync, readdirSync, rmSync, statSync } from "fs"
+import path from "path"
 
 const log = Log.create({ service: "storage.maintenance" })
 
@@ -55,6 +69,23 @@ export function retentionDays(env: Record<string, string | undefined> = process.
   return Number.isFinite(raw) && raw > 0 ? raw : undefined
 }
 
+/**
+ * Retention window in days for the v2 control-plane log, or undefined when it is
+ * disabled.
+ *
+ * A second window rather than reusing `OPENCODE_PART_RETENTION_DAYS` because the
+ * two deletions do not cost the same thing. Purging `part` keeps an old session
+ * readable (text and reasoning stay, only tool output goes). Purging
+ * `session_message` drops whole control-plane rows, so the history survives only
+ * in the v1 transcript (`message` + `part`) and the v2 endpoint stops returning
+ * those sessions — a different trade, for a different reader, so it gets its own
+ * switch.
+ */
+export function sessionRetentionDays(env: Record<string, string | undefined> = process.env): number | undefined {
+  const raw = Number(env["OPENCODE_SESSION_MESSAGE_RETENTION_DAYS"])
+  return Number.isFinite(raw) && raw > 0 ? raw : undefined
+}
+
 export function cutoff(days: number, now = Date.now()): number {
   return now - days * 24 * 60 * 60 * 1000
 }
@@ -73,6 +104,36 @@ export function purgeOldParts(db: Runner, before: number): boolean {
   )
 }
 
+/**
+ * Drop whole `session_message` rows older than the cutoff.
+ *
+ * `session_message` is the v2 control-plane log read by `src/v2/session.ts`; the
+ * v1 projector's `message`/`part` rows are the durable transcript, so this sweep
+ * removes the duplicated v2 copy without touching `part` history.
+ */
+export function purgeOldSessionMessages(db: Runner, before: number): boolean {
+  return attempt(() => execute(db, `DELETE FROM session_message WHERE time_created < ${Math.floor(before)}`))
+}
+
+/**
+ * Strip the `$.summary` diff payload from messages older than the cutoff.
+ *
+ * `SessionSummary.summarize` already stores a lean summary (file, counters,
+ * status — `session/lean-diff.ts`), but databases written before that fix carry
+ * full patches in `message.data.summary`: 1 361 MB measured on this install, up
+ * to 34.8 MB in a single row. Trimming them keeps the message readable (the
+ * whole point of a summary) and no longer ships megabytes to the model on replay.
+ */
+export function trimOldSummaries(db: Runner, before: number): boolean {
+  return attempt(() =>
+    execute(
+      db,
+      `UPDATE message SET data = json_remove(data, '$.summary')` +
+        ` WHERE time_created < ${Math.floor(before)} AND json_extract(data, '$.summary') IS NOT NULL`,
+    ),
+  )
+}
+
 // A failed maintenance pass must never take the process down: the database is
 // still perfectly usable with a large WAL, and SQLITE_BUSY is an expected
 // outcome under concurrent writers rather than a fault.
@@ -86,11 +147,134 @@ function attempt(work: () => unknown): boolean {
   }
 }
 
+/**
+ * Directories of the pre-SQLite JSON store. `storage.ts` migration 2 copies them
+ * into the database and `storage/migration` records the level reached, but the
+ * files were left in place: 1 016 MB over 24 183 files measured 2026-11-19, all
+ * last written on 2026-03-09 while the database was already authoritative.
+ * `session_diff` is deliberately absent — `SessionSummary` still writes it.
+ */
+export const LEGACY_JSON_DIRS = ["message", "part", "project", "session", "todo"] as const
+
+export type LegacyDir = { name: string; files: number; bytes: number }
+
+function walk(dir: string): { files: number; bytes: number } {
+  let files = 0
+  let bytes = 0
+  const stack = [dir]
+  while (stack.length) {
+    const current = stack.pop()
+    if (!current) break
+    let entries
+    try {
+      entries = readdirSync(current, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name)
+      if (entry.isDirectory()) {
+        stack.push(full)
+        continue
+      }
+      if (!entry.isFile()) continue
+      files += 1
+      bytes += statSync(full, { throwIfNoEntry: false })?.size ?? 0
+    }
+  }
+  return { files, bytes }
+}
+
+/** Measure the migrated JSON directories that are still on disk. Read-only. */
+export function legacyStorage(root: string): LegacyDir[] {
+  const out: LegacyDir[] = []
+  for (const name of LEGACY_JSON_DIRS) {
+    const dir = path.join(root, name)
+    if (!existsSync(dir)) continue
+    out.push({ name, ...walk(dir) })
+  }
+  return out
+}
+
+/**
+ * Remove the migrated JSON directories, or only measure them when `apply` is
+ * false. Deletion is opt-in at the call site (`opencode db cleanup --apply`).
+ */
+export function purgeLegacyStorage(root: string, options: { apply?: boolean } = {}): { removed: LegacyDir[]; bytes: number } {
+  const removed = legacyStorage(root)
+  const bytes = removed.reduce((total, item) => total + item.bytes, 0)
+  if (!options.apply) return { removed, bytes }
+  for (const item of removed) {
+    try {
+      rmSync(path.join(root, item.name), { recursive: true, force: true })
+      log.info("removed migrated json storage", { name: item.name, files: item.files, bytes: item.bytes })
+    } catch (error) {
+      log.warn("failed to remove migrated json storage", {
+        name: item.name,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  return { removed, bytes }
+}
+
+export type DuplicateTable = { name: string; rows: number; chars: number }
+
+/**
+ * Tables the 2026-10-18 schema repair left behind (`*_newer_backup`). The repair
+ * renamed the newer-shaped table, recreated the repo shape and copied the rows
+ * back, so the backup is a second copy of the same events: 53 962 rows and
+ * 880 MB measured on this install, frozen on 2026-10-17. Nothing reads it.
+ */
+export function duplicateTables(db: Queryable): DuplicateTable[] {
+  let names: { name: string }[]
+  try {
+    names = query(
+      db,
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%\\_newer\\_backup' ESCAPE '\\'`,
+    ) as { name: string }[]
+  } catch {
+    return []
+  }
+  const out: DuplicateTable[] = []
+  for (const entry of names) {
+    try {
+      const sizes = query(
+        db,
+        `SELECT COUNT(*) AS rows, COALESCE(SUM(LENGTH(data)), 0) AS chars FROM "${entry.name}"`,
+      ) as { rows: number; chars: number }[]
+      out.push({ name: entry.name, rows: sizes[0]?.rows ?? 0, chars: sizes[0]?.chars ?? 0 })
+    } catch {
+      // A backup table without a `data` column is not one of ours: skip it.
+    }
+  }
+  return out
+}
+
+/** Drop the repair backups, or only measure them when `apply` is false. */
+export function dropDuplicateTables(db: Runner & Queryable, options: { apply?: boolean } = {}): DuplicateTable[] {
+  const found = duplicateTables(db)
+  if (!options.apply) return found
+  for (const table of found) {
+    if (attempt(() => execute(db, `DROP TABLE IF EXISTS "${table.name}"`))) {
+      log.info("dropped repair backup table", { table: table.name, rows: table.rows, bytes: table.chars })
+    }
+  }
+  return found
+}
+
 export type Census = {
   totalParts: number
   byType: Record<string, { parts: number; chars: number }>
+  /** `session_message` rows a session retention window would delete. */
+  oldSessionMessages: { rows: number; chars: number }
+  /** `$.summary` payload a summary trim would drop. */
+  oldSummaryPayload: { rows: number; chars: number }
+  /** Repair backups still on disk. */
+  duplicateTables: DuplicateTable[]
   dbBytes: number
-  freelistBytes: number
+  /** Bytes held by non-free pages; the gap with dbBytes is what VACUUM can return. */
+  liveBytes: number
 }
 
 /**
@@ -104,41 +288,86 @@ function query(db: Queryable, sql: string): unknown[] {
   return "all" in db ? db.all(sql) : db.query(sql).all()
 }
 
+function measure<T>(db: Queryable, sql: string, fallback: T): T {
+  try {
+    const rows = query(db, sql) as T[]
+    return rows[0] ?? fallback
+  } catch {
+    return fallback
+  }
+}
+
 /**
  * Measure what a retention window would cover, without deleting a byte.
  *
- * Read-only by construction: the statements emitted are two `SELECT`s and
- * nothing else. The `pragma_*` functions are table-valued *readers* — no
- * mutating `PRAGMA`, no `wal_checkpoint`. `freelist_count` comes from
+ * Read-only by construction: the statements emitted are `SELECT`s and nothing
+ * else. The `pragma_*` functions are table-valued *readers* — no mutating
+ * `PRAGMA`, no `wal_checkpoint`. `freelist_count` comes from
  * `pragma_freelist_count` because `pragma_page_count` exposes no such column.
  *
- * Never propagates: a handle that throws (locked, busy, closed) yields the
- * neutral census, so measuring can never be the reason a command fails.
+ * The `part` section established the neutral value: a handle that throws (locked,
+ * busy, closed) yields zeros, so measuring can never be the reason a command
+ * fails. The newer sections are individually tolerant for the same reason — an
+ * older database has no `session_message` table at all.
  */
 export function census(db: Queryable, before: number): Census {
-  try {
-    const grouped = query(
-      db,
-      `SELECT json_extract(data,'$.type') AS type, count(*) AS parts, COALESCE(sum(length(data)),0) AS chars
-     FROM part WHERE time_created < ${Math.floor(before)}
+  const at = Math.floor(before)
+  const neutral: Census = {
+    totalParts: 0,
+    byType: {},
+    oldSessionMessages: { rows: 0, chars: 0 },
+    oldSummaryPayload: { rows: 0, chars: 0 },
+    duplicateTables: [],
+    dbBytes: 0,
+    liveBytes: 0,
+  }
+
+  const grouped = (() => {
+    try {
+      return query(
+        db,
+        `SELECT json_extract(data,'$.type') AS type, count(*) AS parts, COALESCE(sum(length(data)),0) AS chars
+     FROM part WHERE time_created < ${at}
      GROUP BY type`,
-    ) as { type?: string | null; parts: number; chars: number }[]
-    const sizes = query(
-      db,
-      `SELECT (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size) AS db,
-            ((SELECT page_count FROM pragma_page_count) - (SELECT freelist_count FROM pragma_freelist_count)) * (SELECT page_size FROM pragma_page_size) AS free`,
-    ) as { db: number; free: number }[]
-    const byType: Record<string, { parts: number; chars: number }> = {}
-    let totalParts = 0
-    for (const row of grouped) {
-      const type = row.type ?? "unknown"
-      byType[type] = { parts: row.parts, chars: row.chars }
-      totalParts += row.parts
+      ) as { type?: string | null; parts: number; chars: number }[]
+    } catch {
+      return undefined
     }
-    const size = sizes[0]
-    return { totalParts, byType, dbBytes: size?.db ?? 0, freelistBytes: size?.free ?? 0 }
-  } catch {
-    return { totalParts: 0, byType: {}, dbBytes: 0, freelistBytes: 0 }
+  })()
+  if (!grouped) return neutral
+
+  const byType: Record<string, { parts: number; chars: number }> = {}
+  let totalParts = 0
+  for (const row of grouped) {
+    const type = row.type ?? "unknown"
+    byType[type] = { parts: row.parts, chars: row.chars }
+    totalParts += row.parts
+  }
+
+  const sizes = measure(
+    db,
+    `SELECT (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size) AS db,
+            ((SELECT page_count FROM pragma_page_count) - (SELECT freelist_count FROM pragma_freelist_count)) * (SELECT page_size FROM pragma_page_size) AS free`,
+    { db: 0, free: 0 },
+  )
+
+  return {
+    totalParts,
+    byType,
+    oldSessionMessages: measure(
+      db,
+      `SELECT COUNT(*) AS rows, COALESCE(SUM(LENGTH(data)),0) AS chars FROM session_message WHERE time_created < ${at}`,
+      { rows: 0, chars: 0 },
+    ),
+    oldSummaryPayload: measure(
+      db,
+      `SELECT COUNT(*) AS rows, COALESCE(SUM(LENGTH(json_extract(data,'$.summary'))),0) AS chars
+       FROM message WHERE time_created < ${at} AND json_extract(data,'$.summary') IS NOT NULL`,
+      { rows: 0, chars: 0 },
+    ),
+    duplicateTables: duplicateTables(db),
+    dbBytes: sizes.db ?? 0,
+    liveBytes: sizes.free ?? 0,
   }
 }
 
@@ -148,8 +377,10 @@ export function census(db: Queryable, before: number): Census {
  * cannot weigh what deleting inside it would buy.
  */
 export function logRetentionOff(env: Record<string, string | undefined> = process.env): boolean {
-  if (retentionDays(env) !== undefined) return false
-  log.info("no retention configured — nothing is ever deleted", { census: "run `opencode db census` to measure" })
+  if (retentionDays(env) !== undefined || sessionRetentionDays(env) !== undefined) return false
+  log.info("no retention configured — nothing is ever deleted", {
+    census: "run `opencode db census` to measure",
+  })
   return true
 }
 
@@ -166,12 +397,19 @@ export const PURGE_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 let lastPurge = 0
 
-/** One full maintenance pass. Safe to call on a timer. */
+/**
+ * One full maintenance pass. Safe to call on a timer.
+ *
+ * Both retention windows share the throttle: they are separate switches but the
+ * same write cost, and an operator who enables both means one sweep, not two.
+ */
 export function maintain(db: Runner, env: Record<string, string | undefined> = process.env, now = Date.now()): void {
-  const days = retentionDays(env)
-  if (days !== undefined && now - lastPurge >= PURGE_INTERVAL_MS) {
+  if (now - lastPurge >= PURGE_INTERVAL_MS) {
     lastPurge = now
-    purgeOldParts(db, cutoff(days, now))
+    const partDays = retentionDays(env)
+    if (partDays !== undefined) purgeOldParts(db, cutoff(partDays, now))
+    const sessionDays = sessionRetentionDays(env)
+    if (sessionDays !== undefined) purgeOldSessionMessages(db, cutoff(sessionDays, now))
   }
   checkpoint(db)
 }

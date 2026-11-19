@@ -26,6 +26,7 @@ import { ProjectTable } from "../project/project.sql"
 import { Storage } from "@/storage/storage"
 import * as Log from "@opencode-ai/core/util/log"
 import { MessageV2 } from "./message-v2"
+import { leanSummary } from "./lean-diff"
 import type { InstanceContext } from "../project/instance-context"
 import { InstanceState } from "@/effect/instance-state"
 import { Snapshot } from "@/snapshot"
@@ -520,6 +521,22 @@ export type Patch = Types.DeepMutable<SyncEvent.Event<typeof Event.Updated>["dat
 const db = <T>(fn: (d: Parameters<typeof Database.use>[0] extends (trx: infer D) => any ? D : never) => T) =>
   Effect.sync(() => Database.use(fn))
 
+/**
+ * Plafond du diff attaché à un message, appliqué à toute écriture de message.
+ *
+ * Mesuré le 2026-11-19 sur la base réelle : 1 361 Mo de `message.data.summary` sur 1 263
+ * sessions, jusqu'à 34,8 Mo dans **une seule ligne** — le patch complet d'un diff recopié dans le
+ * message, alors que le visualiseur lit `session_diff` (`src/session/summary.ts:130`) et que le
+ * message n'a besoin que du fichier et des compteurs. `SessionSummary.summarize` écrit déjà la
+ * forme légère ; ce plafond couvre les autres appelants, sur le seul chemin d'écriture.
+ */
+export function capMessageSummary<T extends MessageV2.Info>(info: T): T {
+  if (info.role !== "user") return info
+  const summary = leanSummary(info.summary)
+  if (summary === info.summary) return info
+  return { ...info, summary } as T
+}
+
 export const layer: Layer.Layer<
   Service,
   never,
@@ -630,8 +647,9 @@ export const layer: Layer.Layer<
 
     const updateMessage = <T extends MessageV2.Info>(msg: T): Effect.Effect<T> =>
       Effect.gen(function* () {
-        yield* sync.run(MessageV2.Event.Updated, { sessionID: msg.sessionID, info: msg })
-        return msg
+        const info = capMessageSummary(msg)
+        yield* sync.run(MessageV2.Event.Updated, { sessionID: info.sessionID, info })
+        return info
       }).pipe(Effect.withSpan("Session.updateMessage"))
 
     /**

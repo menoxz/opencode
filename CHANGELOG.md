@@ -5,6 +5,18 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié] - 2026-11-19
+
+### Fixed — la base ne grossit plus sans borne, et on peut enfin la mesurer
+- **`opencode db census`** (lecture seule, rien n'est supprimé) : mesure ce qu'une fenêtre de rétention couvrirait — parts `tool` par type, lignes `session_message`, payload `$.summary`, tables de réparation `*_newer_backup`, stockage JSON déjà migré. Un message de log renvoyait déjà vers `opencode db census` alors que la commande n'existait pas.
+- **`opencode db cleanup`** (dry-run par défaut) : retire le stockage JSON pré-SQLite et les tables `*_newer_backup` ; sur demande (`--summaries-older-than`, `--session-messages-older-than`) le payload `$.summary` des messages anciens et le journal v2 ; `--apply` puis `--vacuum` rendent l'espace au disque.
+- **Rétention v2** : `OPENCODE_SESSION_MESSAGE_RETENTION_DAYS` purge le journal `session_message` — le transcript v1 (`message`/`part`) reste intact. La duplication v1/v2 mesurée (2,3 Go) décroît donc avec la fenêtre choisie au lieu de croître indéfiniment ; rien n'est supprimé sans la variable.
+- **Plafond `message.summary`** : `Session.updateMessage` fait passer tout message par `leanSummary` avant persistance, donc plus aucun appelant ne peut stocker un patch complet dans une ligne de message (mesuré : jusqu'à 34,8 Mo pour une seule ligne).
+
+### Mesuré (2026-11-19, base réelle) — `opencode.db` 5 077,6 Mo → 2 512,2 Mo
+- Drop de la table de réparation `session_message_newer_backup` (**880 Mo**, 53 962 lignes identiques à `session_message`) ; purge des parts `tool` > 30 j (99 959 parts) et du payload `summary` > 30 j (**883 Mo** sur 3 424 messages) ; `VACUUM` en 328 s. `quick_check` et `integrity_check` : `ok`.
+- Stockage JSON mort supprimé : **1 016 Mo** (24 183 fichiers, dernière écriture 2026-03-09) plus `snapshot/` 349 Mo.
+
 ## [v2.4.67] - 2026-11-18
 
 ### Changed — fenêtrage proportionnel à la vue (suite de 2.4.66)

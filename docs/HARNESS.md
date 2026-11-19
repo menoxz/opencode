@@ -1090,3 +1090,42 @@ instructions-injection.ts prompt-queue.ts` est **vide**, et `a9714bf67` porte bi
   aucun test ne couvre `revert.cleanup` avec une cible disparue, le re-armement incrémental des
   watchers de skills, ni le préchauffage MCP par instance. Seul le cache du catalogue d'outils a
   son test (LRU + TTL).
+
+## Base `opencodev2` : 5,08 Go → 2,51 Go, et les trois pièges du nettoyage (mesuré 2026-11-19)
+
+Contexte : `~/.local/share/opencodev2/opencode.db` pesait **5 077,6 Mo** pour 1 263 sessions, dans
+une installation à **9,4 Go** (base 5,08 + `storage/` 3,92 + `snapshot/` 0,35). `VACUUM` seul ne
+rendait rien : `freelist_count = 0`, donc 100 % des pages étaient vivantes. Le poids était :
+
+| Zone | Taille | Nature |
+|---|---|---|
+| `part` | 1 464 Mo | dont 1 009 Mo de sorties d'outils |
+| `message` | 1 385 Mo | dont **1 361 Mo de `$.summary`** = diffs unifiés, jusqu'à 34,8 Mo dans une ligne |
+| `session_message` | 880 Mo | journal v2 ; **duplique** `message`+`part` (même conversation, deux projections) |
+| `session_message_newer_backup` | 880 Mo | résidu de la réparation du 2026-10-18 : 53 962 lignes **toutes identiques** à `session_message`, gelées le 17/10 |
+| `storage/{message,part,project,session,todo}` | 1 016 Mo | JSON pré-SQLite, 24 183 fichiers, dernière écriture **2026-03-09** |
+| `snapshot/` | 349 Mo | objets git des états de fichiers |
+
+Nettoyage appliqué (copie de sûreté `VACUUM INTO` d'abord, 5 055,6 Mo, `quick_check ok`) :
+drop de la table de réparation, purge des parts `tool` > 30 j (99 959), suppression de
+`$.summary` > 30 j (3 424 messages, 883 Mo), puis `VACUUM` (328 s). Résultat :
+**5 077,6 → 2 512,2 Mo**, `quick_check` / `integrity_check` `ok`, `freelist_count = 0`.
+
+Trois pièges mesurés, à ne pas répéter :
+
+1. **`storage/` n'est pas entièrement mort.** `session_diff/` (2,9 Go, 6 118 fichiers) est toujours
+   écrit par `SessionSummary.summarize` — dernière écriture pendant l'opération. Seuls
+   `message/`, `part/`, `project/`, `session/`, `todo/` sont morts (2026-03-09) et supprimables.
+2. **`snapshot/` n'est pas mort non plus.** Il était daté du 19/09, puis un fichier y a été écrit à
+   **17:20:46 pendant le `VACUUM`** (session active) : la supprimer casse le diff/`revert` des
+   sessions dont les arbres git venaient d'y être réécrits. Ne supprimer que sous application
+   arrêtée, et jamais en se fiant à la date du dossier.
+3. **`opencode db path` dépend du canal** : depuis les sources c'est `opencode-local.db`, depuis le
+   binaire publié `opencode.db`. Un census sur une base absente échoue en
+   `unable to open database file` (attendu, pas un bug).
+
+Correctifs durables livrés : `opencode db census` (le log y renvoyait sans que la commande existe),
+`opencode db cleanup` (dry-run par défaut, `--apply` puis `--vacuum`), rétention
+`OPENCODE_SESSION_MESSAGE_RETENTION_DAYS` pour le journal v2, et plafond `leanSummary` sur
+`Session.updateMessage`. Le doublon v1/v2 reste structurel (la TUI lit `message`/`part`, les routes
+`/v2` lisent `session_message`) : la fenêtre de rétention le borne, elle ne le supprime pas.

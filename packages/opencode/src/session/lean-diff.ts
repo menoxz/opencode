@@ -28,6 +28,24 @@ export function leanDiffs<T extends LeanFileDiff & { patch?: string }>(
 export type LeanPatchFileDiff = LeanFileDiff & { patch?: string; truncated?: boolean }
 
 /**
+ * Plafonne le diff attaché à un message **avant persistance**.
+ *
+ * Utilisé sur le chemin d'écriture (`Session.updateMessage`) : `summarize` écrit déjà la forme
+ * légère, mais rien n'empêchait un autre appelant de persister le patch complet — mesuré le
+ * 2026-11-19, 1 361 Mo de `message.data.summary` avec jusqu'à 34,8 Mo dans une seule ligne.
+ * Rend `summary` inchangé (même référence) quand il est déjà léger, pour que réécrire un message
+ * ne coûte rien.
+ */
+export function leanSummary<T extends { diffs?: LeanPatchFileDiff[] }>(summary: T | undefined): T | undefined {
+  if (!summary?.diffs?.length) return summary
+  if (!summary.diffs.some((item) => typeof item.patch === "string")) return summary
+  return {
+    ...summary,
+    diffs: summary.diffs.map(({ file, additions, deletions, status }) => ({ file, additions, deletions, status })),
+  } as T
+}
+
+/**
  * Un diff de SESSION complet n'a pas besoin de partir en entier : le visualiseur lit le patch pour
  * l'afficher, mais 753 fichiers × patch complet = 34 Mo mesurés le 2026-11-17, servis à chaque
  * ouverture de session. La TUI les parse et gonfle (process à 1,5 Go) jusqu'à vider l'écran.

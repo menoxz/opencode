@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { mkdtempSync, rmSync, statSync } from "fs"
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "fs"
 import { tmpdir } from "os"
 import { join } from "path"
 import { StorageMaintenance } from "./maintenance"
@@ -185,6 +185,209 @@ describe("checkpointOnOpen", () => {
     const db = spy()
     StorageMaintenance.checkpointOnOpen(db, "/nonexistent/opencode.db")
     expect(db.queries).toEqual(["PRAGMA wal_checkpoint(PASSIVE)"])
+  })
+})
+
+describe("sessionRetentionDays", () => {
+  // The v2 control-plane log is a second, independent switch: deleting whole
+  // session_message rows costs the v2 API its history, unlike a part purge.
+  test("is disabled by default", () => {
+    expect(StorageMaintenance.sessionRetentionDays({})).toBeUndefined()
+    expect(StorageMaintenance.sessionRetentionDays({ OPENCODE_PART_RETENTION_DAYS: "30" })).toBeUndefined()
+  })
+
+  test("accepts a positive window and ignores nonsense", () => {
+    expect(StorageMaintenance.sessionRetentionDays({ OPENCODE_SESSION_MESSAGE_RETENTION_DAYS: "30" })).toBe(30)
+    expect(StorageMaintenance.sessionRetentionDays({ OPENCODE_SESSION_MESSAGE_RETENTION_DAYS: "0" })).toBeUndefined()
+    expect(StorageMaintenance.sessionRetentionDays({ OPENCODE_SESSION_MESSAGE_RETENTION_DAYS: "nope" })).toBeUndefined()
+  })
+})
+
+describe("purgeOldSessionMessages", () => {
+  test("deletes whole rows older than the cutoff", () => {
+    const db = spy()
+    StorageMaintenance.purgeOldSessionMessages(db, 1_699_000_000_000)
+    expect(db.queries[0]).toContain("DELETE FROM session_message")
+    expect(db.queries[0]).toContain("time_created < 1699000000000")
+    // Whole rows: no `$.type` filter, unlike the part sweep.
+    expect(db.queries[0]).not.toContain("$.type")
+  })
+
+  test("survives a locked database", () => {
+    expect(StorageMaintenance.purgeOldSessionMessages(failing(), 0)).toBe(false)
+  })
+})
+
+describe("trimOldSummaries", () => {
+  test("removes the diff payload without touching the message row", () => {
+    const db = spy()
+    StorageMaintenance.trimOldSummaries(db, 1_699_000_000_000)
+    expect(db.queries[0]).toContain("UPDATE message")
+    expect(db.queries[0]).toContain("json_remove(data, '$.summary')")
+    expect(db.queries[0]).toContain("time_created < 1699000000000")
+  })
+
+  test("survives a locked database", () => {
+    expect(StorageMaintenance.trimOldSummaries(failing(), 0)).toBe(false)
+  })
+})
+
+describe("legacy JSON storage", () => {
+  const probe = () => {
+    const dir = mkdtempSync(join(tmpdir(), "oc-legacy-"))
+    const storage = join(dir, "storage")
+    for (const name of ["message", "part", "session_diff"]) {
+      mkdirSync(join(storage, name), { recursive: true })
+      writeFileSync(join(storage, name, "one.json"), "{}")
+      writeFileSync(join(storage, name, "two.json"), "{}")
+    }
+    return { dir, storage }
+  }
+
+  test("measures only the migrated directories, never session_diff", () => {
+    const { dir, storage } = probe()
+    const measured = StorageMaintenance.legacyStorage(storage)
+    expect(measured.map((item) => item.name).sort()).toEqual(["message", "part"])
+    expect(measured.every((item) => item.files === 2)).toBe(true)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test("dry run deletes nothing", () => {
+    const { dir, storage } = probe()
+    const result = StorageMaintenance.purgeLegacyStorage(storage, { apply: false })
+    expect(result.removed).toHaveLength(2)
+    expect(existsSync(join(storage, "part"))).toBe(true)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test("apply removes the migrated directories and keeps session_diff", () => {
+    const { dir, storage } = probe()
+    StorageMaintenance.purgeLegacyStorage(storage, { apply: true })
+    expect(existsSync(join(storage, "message"))).toBe(false)
+    expect(existsSync(join(storage, "part"))).toBe(false)
+    // session_diff is still written by SessionSummary — deleting it would break the viewer.
+    expect(existsSync(join(storage, "session_diff", "one.json"))).toBe(true)
+    rmSync(dir, { recursive: true, force: true })
+  })
+})
+
+describe("repair backups on a real database", () => {
+  const probe = () => {
+    const db = new Database(":memory:")
+    db.exec("CREATE TABLE session_message (id text primary key, data text)")
+    db.exec("CREATE TABLE session_message_newer_backup (id text primary key, data text)")
+    db.exec("CREATE TABLE unrelated (id text primary key, payload text)")
+    db.exec("INSERT INTO session_message_newer_backup VALUES ('a', '{}'), ('b', '{}')")
+    return db
+  }
+
+  test("finds only *_newer_backup tables", () => {
+    const db = probe()
+    const found = StorageMaintenance.duplicateTables(db)
+    expect(found).toHaveLength(1)
+    expect(found[0]?.name).toBe("session_message_newer_backup")
+    expect(found[0]?.rows).toBe(2)
+    db.close()
+  })
+
+  test("measure-only keeps the table, apply drops it", () => {
+    const db = probe()
+    const runner = { run: (sql: string) => db.exec(sql), query: (sql: string) => db.query(sql) }
+    expect(StorageMaintenance.dropDuplicateTables(runner, { apply: false })).toHaveLength(1)
+    expect(db.query("SELECT COUNT(*) AS n FROM session_message_newer_backup").get()).toEqual({ n: 2 })
+
+    expect(StorageMaintenance.dropDuplicateTables(runner, { apply: true })).toHaveLength(1)
+    expect(
+      db.query("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'session_message_newer_backup'").get(),
+    ).toEqual({ n: 0 })
+    // The live table and unrelated tables are untouched.
+    expect(db.query("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'session_message'").get()).toEqual({ n: 1 })
+    expect(db.query("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'unrelated'").get()).toEqual({ n: 1 })
+    db.close()
+  })
+})
+
+describe("census against a real database", () => {
+  const probe = () => {
+    const db = new Database(":memory:")
+    db.exec("CREATE TABLE part (id text primary key, session_id text, time_created integer, data text)")
+    db.exec("CREATE TABLE message (id text primary key, session_id text, time_created integer, data text)")
+    db.exec("CREATE TABLE session_message (id text primary key, type text, time_created integer, data text)")
+    db.exec("CREATE TABLE session_message_newer_backup (id text primary key, data text)")
+    const old = Date.UTC(2026, 0, 1)
+    const fresh = Date.UTC(2026, 10, 1)
+    const put = db.prepare("INSERT INTO part VALUES (?, 's', ?, ?)")
+    put.run("p1", old, JSON.stringify({ type: "tool", output: "x".repeat(1000) }))
+    put.run("p2", old, JSON.stringify({ type: "text", text: "y".repeat(10) }))
+    put.run("p3", fresh, JSON.stringify({ type: "tool", output: "z".repeat(1000) }))
+    db.prepare("INSERT INTO message VALUES (?, 's', ?, ?)").run(
+      "m1",
+      old,
+      JSON.stringify({ role: "user", summary: { diffs: [{ file: "a", patch: "p".repeat(5000) }] } }),
+    )
+    db.prepare("INSERT INTO session_message VALUES (?, 'assistant', ?, ?)").run("s1", old, JSON.stringify({ text: "a" }))
+    db.prepare("INSERT INTO session_message_newer_backup VALUES (?, ?)").run("b1", JSON.stringify({ text: "a" }))
+    return db
+  }
+
+  test("counts parts by type, v2 rows, summary payload and repair backups", () => {
+    const db = probe()
+    const before = Date.UTC(2026, 5, 1)
+    const result = StorageMaintenance.census(db, before)
+
+    // Only the two old parts are in the window; the fresh one is not.
+    expect(result.totalParts).toBe(2)
+    expect(result.byType.tool).toEqual({ parts: 1, chars: JSON.stringify({ type: "tool", output: "x".repeat(1000) }).length })
+    expect(result.byType.text?.parts).toBe(1)
+    expect(result.oldSessionMessages).toEqual({ rows: 1, chars: JSON.stringify({ text: "a" }).length })
+    expect(result.oldSummaryPayload.rows).toBe(1)
+    expect(result.oldSummaryPayload.chars).toBeGreaterThan(5000)
+    expect(result.duplicateTables.map((item) => item.name)).toEqual(["session_message_newer_backup"])
+    expect(result.dbBytes).toBeGreaterThan(0)
+    db.close()
+  })
+
+  test("is read-only: the rows measured are still there afterwards", () => {
+    const db = probe()
+    StorageMaintenance.census(db, Date.UTC(2026, 5, 1))
+    expect(db.query("SELECT COUNT(*) AS n FROM part").get()).toEqual({ n: 3 })
+    expect(db.query("SELECT COUNT(*) AS n FROM message").get()).toEqual({ n: 1 })
+    expect(db.query("SELECT COUNT(*) AS n FROM session_message").get()).toEqual({ n: 1 })
+    expect(db.query("SELECT COUNT(*) AS n FROM session_message_newer_backup").get()).toEqual({ n: 1 })
+    db.close()
+  })
+
+  test("tolerates a database written before session_message existed", () => {
+    const db = new Database(":memory:")
+    db.exec("CREATE TABLE part (id text primary key, time_created integer, data text)")
+    db.exec("CREATE TABLE message (id text primary key, time_created integer, data text)")
+    const result = StorageMaintenance.census(db, Date.UTC(2026, 5, 1))
+    expect(result.totalParts).toBe(0)
+    expect(result.oldSessionMessages).toEqual({ rows: 0, chars: 0 })
+    db.close()
+  })
+})
+
+describe("maintain with both retention windows", () => {
+  test("purges the part table and the v2 log, then checkpoints", () => {
+    StorageMaintenance.resetPurgeClock()
+    const db = spy()
+    StorageMaintenance.maintain(db, {
+      OPENCODE_PART_RETENTION_DAYS: "90",
+      OPENCODE_SESSION_MESSAGE_RETENTION_DAYS: "30",
+    })
+    expect(db.queries).toHaveLength(3)
+    expect(db.queries[0]).toContain("DELETE FROM part")
+    expect(db.queries[1]).toContain("DELETE FROM session_message")
+    expect(db.queries[2]).toBe("PRAGMA wal_checkpoint(TRUNCATE)")
+  })
+
+  test("a disabled window never sweeps", () => {
+    StorageMaintenance.resetPurgeClock()
+    const db = spy()
+    StorageMaintenance.maintain(db, { OPENCODE_SESSION_MESSAGE_RETENTION_DAYS: "30" })
+    expect(db.queries.filter((q) => q.includes("DELETE FROM part"))).toHaveLength(0)
+    expect(db.queries.filter((q) => q.includes("DELETE FROM session_message"))).toHaveLength(1)
   })
 })
 
