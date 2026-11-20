@@ -1,0 +1,204 @@
+import { getJSON, patchJSON, TransportError } from "./client"
+
+/**
+ * Le **périmètre d'accès** — `config.permission` : le lire, et écrire une valeur pour un outil.
+ *
+ * Surface : `GET /config` → champ `permission`, `PATCH /config` → corps `{ permission: … }`
+ * (`packages/opencode/src/server/routes/instance/httpapi/groups/config.ts:16-29`, `config.update`,
+ * payload `Config.Info`). `/config` est proxifié par `vite.config.ts:16` (`API_PREFIXES`) — sans quoi
+ * Vite rendrait `index.html` avec un **200** et le client lèverait `Expected JSON`.
+ *
+ * Trois choix, chacun contre une erreur possible :
+ *  - **Aucune clé inventée.** Les outils sont ceux que le schéma serveur déclare nommément
+ *    (`packages/opencode/src/config/permission.ts:17-35`). Le schéma tolère aussi une clé libre
+ *    (`Schema.Record(Schema.String, Rule)`, ligne 36) pour les outils de plugin : cette couche
+ *    n'écrit pas hors de la liste, sinon une faute de frappe créerait une règle inerte au lieu
+ *    d'une erreur visible.
+ *  - **Le corps envoyé ne porte que la clé modifiée.** Le serveur fusionne en profondeur avec
+ *    `<dossier>/config.json` (`packages/opencode/src/config/config.ts:991-997`) : renvoyer l'objet
+ *    `permission` entier figerait dans ce fichier les valeurs héritées de la configuration globale.
+ *  - **La réponse du `PATCH` n'est pas la preuve.** On relit `GET /config` et on compare à l'état
+ *    attendu : un serveur qui remplacerait l'objet au lieu de le fusionner répondrait `200` en ayant
+ *    effacé les autres règles, et rien dans le corps de la réponse ne le dirait.
+ *
+ * Une **lecture** qui échoue lève (`TransportError`) : c'est une panne, pas un état d'écran. Une
+ * **écriture** refusée rend un résultat typé : c'est une issue que la feuille de réglages doit
+ * afficher sans casser l'écran — et le message porte toujours la méthode, le chemin et le statut.
+ */
+
+/** `PermissionActionConfig` (`packages/sdk/js/src/v2/gen/types.gen.ts:1025`). */
+export const PERMISSION_ACTIONS = ["ask", "allow", "deny"] as const
+export type PermissionAction = (typeof PERMISSION_ACTIONS)[number]
+
+/**
+ * Les clés que le schéma serveur nomme (`config/permission.ts:17-35`), dans son ordre — un relevé,
+ * pas une liste choisie. `doom_loop` y figure comme les autres.
+ */
+export const PERMISSION_TOOLS = [
+  "read",
+  "edit",
+  "glob",
+  "grep",
+  "list",
+  "bash",
+  "task",
+  "external_directory",
+  "todowrite",
+  "question",
+  "webfetch",
+  "websearch",
+  "repo_clone",
+  "repo_overview",
+  "lsp",
+  "doom_loop",
+  "skill",
+] as const
+export type PermissionTool = (typeof PERMISSION_TOOLS)[number]
+
+/**
+ * Les outils dont la règle est **une action seule** (`Schema.optional(Action)`,
+ * `config/permission.ts:26-34`) et non une table cible→action : un motif (`git *`) n'y a pas de sens.
+ */
+export const PERMISSION_ACTION_ONLY_TOOLS = ["todowrite", "question", "webfetch", "websearch", "doom_loop"] as const
+
+/** `PermissionRuleConfig` (`types.gen.ts:1031`) : une action, ou une table cible→action. */
+export type PermissionRule = PermissionAction | Record<string, PermissionAction>
+/** Les règles telles que le serveur les rend : clé = outil, ou `*` pour « tous ». */
+export type PermissionRules = Record<string, PermissionRule>
+
+export interface PermissionReadOptions {
+  /** Le dossier visé, comme `?directory=` ailleurs (`session.ts:352-360`). Omis : le défaut du serveur. */
+  directory?: string
+  signal?: AbortSignal
+}
+
+export interface PermissionWriteOptions extends PermissionReadOptions {}
+
+export type PermissionWrite =
+  | { ok: true; tool: PermissionTool; action: PermissionAction; rules: PermissionRules }
+  | {
+      ok: false
+      tool: string
+      action: string
+      reason: "invalid-tool" | "invalid-action" | "write-failed" | "not-persisted"
+      message: string
+      status?: number
+    }
+
+export function isPermissionAction(value: unknown): value is PermissionAction {
+  return typeof value === "string" && (PERMISSION_ACTIONS as readonly string[]).includes(value)
+}
+
+export function isPermissionTool(value: unknown): value is PermissionTool {
+  return typeof value === "string" && (PERMISSION_TOOLS as readonly string[]).includes(value)
+}
+
+function ruleOf(value: unknown): PermissionRule | undefined {
+  if (isPermissionAction(value)) return value
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const table: Record<string, PermissionAction> = {}
+  for (const [target, action] of Object.entries(value as Record<string, unknown>)) {
+    if (!isPermissionAction(action)) return undefined
+    table[target] = action
+  }
+  return table
+}
+
+/**
+ * La forme réellement lue. Le schéma accepte le raccourci `permission: "allow"`, que le serveur
+ * normalise en `{ "*": "allow" }` (`config/permission.ts:45-46`) : on applique la même
+ * normalisation, sinon une valeur héritée d'un `*` passerait pour absente.
+ */
+export function parsePermissionRules(value: unknown): PermissionRules {
+  if (isPermissionAction(value)) return { "*": value }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {}
+  const rules: PermissionRules = {}
+  for (const [tool, raw] of Object.entries(value as Record<string, unknown>)) {
+    const rule = ruleOf(raw)
+    if (rule !== undefined) rules[tool] = rule
+  }
+  return rules
+}
+
+/** La règle à écrire, sans toucher aux autres — l'état attendu après un `PATCH` réussi. */
+export function mergePermissionRules(rules: PermissionRules, tool: string, action: PermissionAction): PermissionRules {
+  return { ...rules, [tool]: action }
+}
+
+function sameRule(a: PermissionRule | undefined, b: PermissionRule | undefined): boolean {
+  if (typeof a === "string" || typeof b === "string") return a === b
+  if (a === undefined || b === undefined) return false
+  const left = Object.keys(a)
+  const right = Object.keys(b)
+  return left.length === right.length && left.every((target) => a[target] === b[target])
+}
+
+/** `?directory=` en query : c'est le mécanisme du dépôt pour viser un dossier (`session.ts:352-360`). */
+function configPath(directory?: string): string {
+  return directory ? `/config?directory=${encodeURIComponent(directory)}` : "/config"
+}
+
+/** Les règles en vigueur (`GET /config` → `permission`). Lève si la lecture échoue. */
+export async function readPermission(options: PermissionReadOptions = {}): Promise<PermissionRules> {
+  const raw = (await getJSON<{ permission?: unknown } | null>(configPath(options.directory), options.signal)) ?? {}
+  return parsePermissionRules(raw.permission)
+}
+
+/**
+ * Écrire une action pour un outil, puis **relire** pour prouver que le serveur l'a gardée.
+ *
+ * Aucune requête n'est envoyée si l'outil ou l'action ne sont pas dans le schéma : une valeur
+ * invalide n'écrit rien. Un abandon (`signal`) est relancé tel quel, comme dans `client.ts:70-73` —
+ * ce n'est pas un échec d'écriture à afficher, c'est un appel annulé.
+ */
+export async function writePermission(
+  tool: string,
+  action: string,
+  options: PermissionWriteOptions = {},
+): Promise<PermissionWrite> {
+  if (!isPermissionTool(tool)) {
+    return {
+      ok: false,
+      tool,
+      action,
+      reason: "invalid-tool",
+      message: `${tool} is not a permission key declared by the config schema`,
+    }
+  }
+  if (!isPermissionAction(action)) {
+    return {
+      ok: false,
+      tool,
+      action,
+      reason: "invalid-action",
+      message: `${action} is not one of ${PERMISSION_ACTIONS.join("/")}`,
+    }
+  }
+  try {
+    const before = await readPermission(options)
+    const expected = mergePermissionRules(before, tool, action)
+    await patchJSON(configPath(options.directory), { permission: { [tool]: action } }, options.signal)
+    const after = await readPermission(options)
+    const lost = Object.keys(expected).filter((key) => !sameRule(expected[key], after[key]))
+    if (lost.length > 0) {
+      return {
+        ok: false,
+        tool,
+        action,
+        reason: "not-persisted",
+        message: `writing permission.${tool} did not keep ${lost.join(", ")} — the read-back differs from the expected rules`,
+      }
+    }
+    return { ok: true, tool, action, rules: after }
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    return {
+      ok: false,
+      tool,
+      action,
+      reason: "write-failed",
+      message: error instanceof Error ? error.message : String(error),
+      status: error instanceof TransportError ? error.status : undefined,
+    }
+  }
+}
