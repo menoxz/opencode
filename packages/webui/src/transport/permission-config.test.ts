@@ -126,6 +126,40 @@ describe("writePermission", () => {
     })
   })
 
+  test("un joker `*` en raccourci survit à l'écriture d'un outil", async () => {
+    /**
+     * Le cas mesuré : `permission: "allow"` est lu comme `{ "*": "allow" }`, mais la fusion du serveur
+     * remplace une base qui n'est pas un objet. Envoyer `{ permission: { bash: "deny" } }` effacerait
+     * donc la règle de tous les autres outils — un refus qui devient une autorisation.
+     */
+    const server = fakeConfig({ permission: "allow" })
+    const result = await writePermission("bash", "deny")
+
+    expect(server.patches()).toHaveLength(1)
+    expect(server.patches()[0].body).toEqual({ permission: { "*": "allow", bash: "deny" } })
+    expect(server.stored()).toEqual({ "*": "allow", bash: "deny" })
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.message)
+    expect(result.rules).toEqual({ "*": "allow", bash: "deny" })
+  })
+
+  test("un joker déjà en forme objet est réécrit tel quel, sans perdre les autres clés", async () => {
+    const server = fakeConfig({ permission: { "*": "ask", read: "allow" } })
+    const result = await writePermission("edit", "deny")
+
+    expect(server.patches()[0].body).toEqual({ permission: { "*": "ask", edit: "deny" } })
+    expect(server.stored()).toEqual({ "*": "ask", read: "allow", edit: "deny" })
+    expect(result.ok).toBe(true)
+  })
+
+  test("sans joker, le corps reste la seule clé modifiée — aucune règle inventée", async () => {
+    const server = fakeConfig({ permission: { read: "allow" } })
+    await writePermission("edit", "ask")
+
+    expect(server.patches()[0].body).toEqual({ permission: { edit: "ask" } })
+    expect(Object.keys(server.stored() as Record<string, unknown>)).not.toContain("*")
+  })
+
   test("la relecture rend la valeur écrite, et c'est elle qui fait le succès", async () => {
     const server = fakeConfig({ permission: { bash: "deny" } })
     const result = await writePermission("bash", "allow")

@@ -177,7 +177,21 @@ export async function writePermission(
   try {
     const before = await readPermission(options)
     const expected = mergePermissionRules(before, tool, action)
-    await patchJSON(configPath(options.directory), { permission: { [tool]: action } }, options.signal)
+    /**
+     * Le joker `*` est **réécrit avec l'outil** quand il existe.
+     *
+     * Le serveur fusionne en profondeur (`config.ts:991-997`), mais une base qui n'est pas un objet
+     * n'est pas fusionnée : elle est remplacée. Or une configuration qui porte le raccourci
+     * `permission: "allow"` est lue comme `{"*": "allow"}` (`config/permission.ts:45-46`), et
+     * `{ permission: { bash: "deny" } }` écraserait alors la règle de **tous** les autres outils.
+     * Envoyer la valeur courante du joker avec la clé modifiée garde la forme que la fusion sait
+     * préserver ; la relecture ci-dessous refuse le cas où elle ne l'aurait pas gardée.
+     */
+    const permission: PermissionRules = {}
+    const global = before["*"]
+    if (typeof global === "string") permission["*"] = global
+    permission[tool] = action
+    await patchJSON(configPath(options.directory), { permission }, options.signal)
     const after = await readPermission(options)
     const lost = Object.keys(expected).filter((key) => !sameRule(expected[key], after[key]))
     if (lost.length > 0) {

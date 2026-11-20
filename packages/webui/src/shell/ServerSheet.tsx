@@ -11,9 +11,11 @@ import type { ServerInfo } from "../transport/system"
  * authentification dans ce build — et un « settings » qui n'ouvrait rien. Ici, tout est mesuré :
  * santé, version, chemins, nombre de sessions et de projets, portée courante.
  *
- * Elle est **en lecture seule** et l'assume : les routes d'écriture de configuration existent
- * (`PATCH /config`), mais une feuille de réglages sans validation ni retour arrière serait un piège.
- * Tant qu'elle n'est pas écrite correctement, elle n'est pas offerte.
+ * Elle est **en lecture seule** et l'assume : ce qu'elle affiche est mesuré, jamais déduit. Une seule
+ * écriture existe dans ce voisinage — le **périmètre d'accès** — et elle a sa propre feuille
+ * (`AccessSheet`, `AC-14`) : elle relit après écriture et dit ce qui a échoué. Un fait du serveur et
+ * un réglage ne se mélangent pas dans la même surface, sans quoi on ne sait plus ce qu'on peut
+ * toucher.
  */
 export function ServerSheet(props: {
   open: boolean
@@ -23,6 +25,8 @@ export function ServerSheet(props: {
   projects: number
   scope?: string
   onClearScope: () => void
+  /** Ouvre la feuille du périmètre d'accès : la coque ferme celle-ci pour ne pas en superposer deux. */
+  onOpenAccess: () => void
   onClose: () => void
 }) {
   const rows = () => [
@@ -42,11 +46,16 @@ export function ServerSheet(props: {
       size="sm"
       onClose={() => props.onClose()}
       footer={
-        <Show when={props.scope}>
-          <Button variant="quiet" onClick={() => props.onClearScope()}>
-            Clear folder scope
+        <>
+          <Button variant="primary" onClick={() => props.onOpenAccess()}>
+            Access…
           </Button>
-        </Show>
+          <Show when={props.scope}>
+            <Button variant="quiet" onClick={() => props.onClearScope()}>
+              Clear folder scope
+            </Button>
+          </Show>
+        </>
       }
     >
       <div class="server">
