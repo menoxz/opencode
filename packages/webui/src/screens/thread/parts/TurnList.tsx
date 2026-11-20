@@ -18,7 +18,13 @@ import { Turn } from "./Turn"
  * L'accesseur est indispensable : passer `props.turns[i]` par valeur figerait le contenu au premier
  * rendu. `byId()` est un mémo, donc la lecture est réactive sans recréer la ligne.
  */
-export function TurnList(props: { turns: readonly ThreadTurn[]; now?: () => number; sessionRunning?: boolean }) {
+export function TurnList(props: {
+  turns: readonly ThreadTurn[]
+  now?: () => number
+  sessionRunning?: boolean
+  /** Les tours derrière la frontière d'un retour arrière : marqués, jamais retirés (ADR-017 §H L4b). */
+  reverted?: ReadonlySet<string>
+}) {
   const ids = createMemo(() => props.turns.map((turn) => turn.id))
   const byId = createMemo(() => new Map(props.turns.map((turn) => [turn.id, turn] as const)))
 
@@ -33,6 +39,7 @@ export function TurnList(props: { turns: readonly ThreadTurn[]; now?: () => numb
             now={props.now}
             sessionRunning={props.sessionRunning}
             last={index() === props.turns.length - 1}
+            reverted={props.reverted?.has(id) ?? false}
           />
       }}
     </For>

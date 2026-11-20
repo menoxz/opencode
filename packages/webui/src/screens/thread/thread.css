@@ -1441,3 +1441,56 @@
   color: var(--text-3);
   font-size: var(--fs-meta);
 }
+
+/* ---- frontiere de reprise (ADR-017 §H L4b) ---- */
+
+/* La frontiere se lit **dans** le fil, apres le dernier tour : pas de panneau, pas de cadre. Elle ne
+   porte qu'un filet a gauche, qui dit « ici » sans ajouter une boite de plus dans une colonne de
+   lecture. Sa marge haute la separe de la sortie partielle qu'elle commente. */
+.resume-boundary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  max-width: var(--thread-copy);
+  margin-top: var(--space-4);
+  padding: 0 0 0 var(--space-3);
+  border-left: 1px solid var(--line-2);
+}
+
+.resume-boundary-text,
+.turn-reverted {
+  margin: 0;
+  padding: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-normal);
+}
+
+/* Deux informations differentes cote a cote (ce qui s'est passe, puis les gestes) : la distance est
+   portee par la marge de l'element de droite, jamais par le seul `gap` du parent. */
+.resume-boundary-actions {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-left: var(--space-3);
+  padding: 0;
+}
+
+/* Un tour derriere la frontiere garde son texte : il est marque, pas efface. Le ton seul ne suffit pas
+   (`Reverted` est ecrit au-dessus) ; le filet donne la lecture d'un bloc mis de cote. */
+.turn.is-reverted {
+  opacity: 0.72;
+  border-left: 1px solid var(--line-2);
+  padding-left: var(--space-3);
+  margin-left: calc(-1 * var(--space-3));
+}
+
+.turn.is-reverted.is-user {
+  border-left: 0;
+  padding-left: 0;
+  margin-left: 0;
+}
+
+.turn-reverted {
+  margin-bottom: var(--space-1);
+}

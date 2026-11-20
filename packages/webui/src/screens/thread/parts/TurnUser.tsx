@@ -1,3 +1,4 @@
+import { Show } from "solid-js"
 import { threadCopy } from "../model"
 import { TurnFoot } from "./TurnFoot"
 import { TurnText } from "./TurnText"
@@ -20,9 +21,18 @@ import { TurnText } from "./TurnText"
  *    l'œil à changer de marge à chaque tour. La distinction passe par le fond et le libellé, jamais par
  *    une couleur d'accent (ADR-013).
  */
-export function TurnUser(props: { text: string; at: number }) {
+export function TurnUser(props: {
+  text: string
+  at: number
+  /** Ce prompt est derrière la frontière de reprise : il est **marqué**, jamais retiré du fil. */
+  reverted?: boolean
+}) {
   return (
-    <article class="turn is-user" data-role="user">
+    <article class="turn is-user" data-role="user" classList={{ "is-reverted": props.reverted === true }}>
+      {/* Le mot, pas seulement un ton : une couleur seule ne dit pas ce qui s'est passé. */}
+      <Show when={props.reverted === true}>
+        <p class="turn-reverted">Reverted</p>
+      </Show>
 
       <TurnText text={props.text} role="user" />
 

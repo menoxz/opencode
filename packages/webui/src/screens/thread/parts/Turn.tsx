@@ -27,16 +27,21 @@ export function Turn(props: {
   sessionRunning?: boolean
   /** Ce tour est le dernier du fil : le seul qui puisse encore s'allonger. */
   last?: boolean
+  /** Ce tour est au point de reprise d'un retour arrière, ou après lui (ADR-017 §H L4b). */
+  reverted?: boolean
 }) {
   /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` en fournit un pour que le nœud
    *  survive aux mises à jour, un test ou un usage isolé peut fournir une valeur. */
   const view = (): ThreadTurn => (typeof props.turn === "function" ? props.turn() : props.turn)
 
   // Un tour utilisateur a sa propre identité : trace d'une demande déjà envoyée, en lecture, sans
-  // séquence. Il délègue au lieu de multiplier les `Show` négatifs ici.
-  if (view().role === "user") return <TurnUser text={view().text} at={view().at} />
+  // séquence. Il délègue au lieu de multiplier les `Show` négatifs ici. Le marquage d'un retour arrière
+  // le suit : c'est le prompt lui-même que la reprise vise, pas seulement sa réponse.
+  if (view().role === "user") return <TurnUser text={view().text} at={view().at} reverted={props.reverted} />
 
   const streaming = createMemo(() => view().streaming)
+  /** Marqué comme derrière la frontière d'un retour arrière — sans jamais quitter le fil. */
+  const marked = () => props.reverted === true
 
   /**
    * Un tour de **compaction** ne s'affiche pas : le texte est le résumé que le serveur a substitué au
@@ -51,7 +56,10 @@ export function Turn(props: {
   if (view().compaction) {
     const characters = createMemo(() => view().text.length.toLocaleString("en"))
     return (
-      <article class="turn is-compaction">
+      <article class="turn is-compaction" classList={{ "is-reverted": marked() }}>
+        <Show when={marked()}>
+          <p class="turn-reverted">Reverted</p>
+        </Show>
         <details class="turn-fold">
           <summary class="turn-fold-head">
             <span class="turn-fold-label">Context summarized</span>
@@ -66,7 +74,16 @@ export function Turn(props: {
   }
 
   return (
-    <article class="turn" data-turn-id={view().id} classList={{ "is-live": streaming() }}>
+    <article
+      class="turn"
+      data-turn-id={view().id}
+      classList={{ "is-live": streaming(), "is-reverted": marked() }}
+    >
+      {/* Un tour rétabli garde son texte : le mot dit d'où il vient, rien n'est retiré du fil. */}
+      <Show when={marked()}>
+        <p class="turn-reverted">Reverted</p>
+      </Show>
+
       <Show when={streaming()}>
         <header class="turn-head">
           <span class="turn-live" aria-hidden="true" />

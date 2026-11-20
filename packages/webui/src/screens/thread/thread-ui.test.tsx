@@ -8,11 +8,12 @@ import { PermissionCard } from "./parts/PermissionCard"
 import { TurnText } from "./parts/TurnText"
 import { TurnUser } from "./parts/TurnUser"
 import { Thread } from "./Thread"
-import { applyEvent, emptyChatState, toStreamEvent, type StreamMessage } from "../../domain/stream"
+import { applyEvent, emptyChatState, toStreamEvent, withInterrupted, withRevert, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
 import { PermissionDrawer } from "../../shell/PermissionDrawer"
-import { hydrateChat, patchChat, releaseChat } from "../../shell/live"
-import { listStreamMessages } from "../../transport/session"
+import { chatState, hydrateChat, patchChat, releaseChat } from "../../shell/live"
+import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
+import { revertSession, unrevertSession } from "../../transport/revert"
 
 /**
  * Les appels de `Thread` sont **doublés** : ce qui se vérifie ici est le montage et la bascule de vue,
@@ -25,6 +26,15 @@ vi.mock("../../transport/session", () => ({
   listChildSessions: vi.fn(() => Promise.resolve([])),
   listStreamMessages: vi.fn(() => Promise.resolve([])),
   sendPrompt: vi.fn(() => Promise.resolve()),
+}))
+
+/**
+ * Les deux routes de reprise sont **doublées** comme le reste du transport : ce bloc vérifie la
+ * séquence des gestes (quel appel, dans quel ordre, avec quel identifiant), pas le serveur.
+ */
+vi.mock("../../transport/revert", () => ({
+  revertSession: vi.fn(() => Promise.resolve({})),
+  unrevertSession: vi.fn(() => Promise.resolve({})),
 }))
 
 vi.mock("../../transport/files", () => ({ listFileNodes: vi.fn(() => Promise.resolve([])) }))
@@ -931,5 +941,220 @@ describe("L1 — les identifiants d'audit sont dans le DOM, jamais dans le texte
     expect(root.querySelector(".ui-tip-host")).toBeNull()
 
     dispose()
+  })
+})
+
+/**
+ * L4b — la frontiere de reprise, visible **dans** le fil (ADR-017 §H L4b, `AC-11`, decision D-0003).
+ *
+ * Ce que ce bloc prouve, et que rien d'autre ne prouve : la frontiere existe apres un arret, elle ne
+ * coute aucune ligne au fil, et les trois gestes appellent les bonnes routes **dans le bon ordre**.
+ * L'ordre n'est pas un detail : `unrevert` doit passer avant le prompt de reprise, sinon le prochain
+ * prompt purge les messages que l'utilisateur vient de restaurer (`docs/context/revert-api.md` F41-F42).
+ *
+ * Comme pour L2, jsdom n'a ni `ResizeObserver` ni `Element.scrollTo` : ces deux manques sont dans le
+ * milieu de rendu de `Thread`, pas dans ce qui est mesure ici.
+ */
+const RESUME_SESSION = "ses_l4b_resume"
+
+const seedResume = (options: { interrupted?: string; revert?: { messageID: string }; busy?: boolean } = {}) => {
+  hydrateChat(RESUME_SESSION, [
+    { id: "m1", role: "user", parts: [{ kind: "text", id: "p1", text: "write the report" }] },
+    { id: "m2", role: "assistant", parts: [{ kind: "text", id: "p2", text: "partial answer" }] },
+  ])
+  if (options.interrupted) patchChat(RESUME_SESSION, (state) => withInterrupted(state, options.interrupted))
+  if (options.revert) patchChat(RESUME_SESSION, (state) => withRevert(state, options.revert))
+  if (options.busy) patchChat(RESUME_SESSION, (state) => ({ ...state, status: "busy" as const }))
+}
+
+function mountResume() {
+  const root = document.createElement("div")
+  document.body.appendChild(root)
+  const dispose = render(() => <Thread sessionId={RESUME_SESSION} title="Session" onBack={() => undefined} />, root)
+  return {
+    root,
+    dispose: () => {
+      dispose()
+      root.remove()
+    },
+  }
+}
+
+/** La frontiere, par sa classe — son `data-resume` dit quel message les gestes visent. */
+const boundary = (root: HTMLElement) => root.querySelector(".resume-boundary") as HTMLElement | null
+
+/** Un geste, par son libelle visible — jamais par un index de DOM. */
+const resumeButton = (root: HTMLElement, label: string) =>
+  [...root.querySelectorAll(".resume-boundary button")].find((node) => node.textContent?.trim() === label) as
+    | HTMLButtonElement
+    | undefined
+
+/** Le bouton d'arret du compositeur, qui n'existe que pendant un tour. */
+const stopButton = (root: HTMLElement) => root.querySelector('button.start-send[aria-label="Stop"]') as HTMLButtonElement | null
+
+/** Laisse passer les promesses enchainees d'un geste (appel, reponse, ecriture d'etat). */
+const flush = async () => {
+  await settle()
+  await settle()
+}
+
+describe("L4b — la frontiere de reprise", () => {
+  beforeAll(() => {
+    const scope = globalThis as unknown as { ResizeObserver?: unknown }
+    if (typeof scope.ResizeObserver !== "function") {
+      scope.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+    if (typeof Element.prototype.scrollTo !== "function") {
+      Element.prototype.scrollTo = (() => undefined) as typeof Element.prototype.scrollTo
+    }
+  })
+
+  beforeEach(() => {
+    releaseChat()
+    document.body.innerHTML = ""
+    vi.clearAllMocks()
+    vi.mocked(listStreamMessages).mockResolvedValue([])
+    vi.mocked(sendPrompt).mockResolvedValue(undefined)
+    vi.mocked(abortSession).mockResolvedValue(undefined)
+    vi.mocked(revertSession).mockResolvedValue({} as never)
+    vi.mocked(unrevertSession).mockResolvedValue({} as never)
+  })
+
+  test("au repos, aucune frontiere n est montee", async () => {
+    seedResume()
+    const { root, dispose } = mountResume()
+    await flush()
+
+    expect(boundary(root)).toBeNull()
+    expect(root.querySelectorAll(".turn").length).toBe(2)
+
+    dispose()
+    releaseChat()
+  })
+
+  test("un arret reussi pose la frontiere, garde la sortie partielle et ne marque aucun tour", async () => {
+    seedResume({ busy: true })
+    const { root, dispose } = mountResume()
+    await flush()
+
+    stopButton(root)?.click()
+    await flush()
+
+    expect(vi.mocked(abortSession)).toHaveBeenCalledWith(RESUME_SESSION)
+    // Le point vise le **prompt** : c'est ce que `revertSession` attend quand `partID` est absent.
+    expect(boundary(root)?.getAttribute("data-resume")).toBe("m1")
+    expect(boundary(root)?.getAttribute("role")).toBe("status")
+    // La sortie partielle est toujours la, et aucune ligne n'a ete retiree ni marquee.
+    expect(root.textContent).toContain("partial answer")
+    expect(root.querySelectorAll(".turn").length).toBe(2)
+    expect(root.querySelectorAll(".turn.is-reverted").length).toBe(0)
+
+    dispose()
+    releaseChat()
+  })
+
+  test("Continuer sans retour arriere envoie Continue dans la meme session, puis efface la frontiere", async () => {
+    seedResume({ interrupted: "m2" })
+    const { root, dispose } = mountResume()
+    await flush()
+
+    expect(boundary(root)).not.toBeNull()
+    resumeButton(root, "Continue")?.click()
+    await flush()
+
+    const [sessionId, parts] = vi.mocked(sendPrompt).mock.calls[0]
+    expect(sessionId).toBe(RESUME_SESSION)
+    expect((parts[0] as { text?: string } | undefined)?.text).toBe("Continue")
+    expect(vi.mocked(unrevertSession)).not.toHaveBeenCalled()
+    expect(chatState(RESUME_SESSION).interruptedAt).toBeUndefined()
+    expect(boundary(root)).toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("Continuer avec un retour arriere restaure d abord, puis envoie une seule requete de chaque", async () => {
+    seedResume({ revert: { messageID: "m1" } })
+    const { root, dispose } = mountResume()
+    await flush()
+
+    resumeButton(root, "Continue")?.click()
+    await flush()
+
+    expect(vi.mocked(unrevertSession)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(sendPrompt)).toHaveBeenCalledTimes(1)
+    // L'ordre est le correctif : restaurer avant d'ecrire le prochain prompt.
+    expect(vi.mocked(unrevertSession).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(sendPrompt).mock.invocationCallOrder[0],
+    )
+    expect(chatState(RESUME_SESSION).revert).toBeUndefined()
+    expect(boundary(root)).toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("Undo marque les tours au point de reprise sans en retirer un seul", async () => {
+    seedResume({ interrupted: "m2" })
+    const { root, dispose } = mountResume()
+    await flush()
+
+    const before = root.querySelectorAll(".turn").length
+    resumeButton(root, "Undo")?.click()
+    await flush()
+
+    expect(vi.mocked(revertSession)).toHaveBeenCalledWith(RESUME_SESSION, "m1")
+    // Le fil garde toutes ses lignes : la frontiere marque, elle n'efface pas.
+    expect(root.querySelectorAll(".turn").length).toBe(before)
+    expect(root.querySelectorAll(".turn.is-reverted").length).toBe(2)
+    expect(root.textContent).toContain("partial answer")
+    // La frontiere devient un retour arriere : on peut restaurer, plus revenir en arriere.
+    expect(boundary(root)?.textContent).toContain("Reverted")
+    expect(resumeButton(root, "Restore")).not.toBeUndefined()
+    expect(resumeButton(root, "Undo")).toBeUndefined()
+    expect(root.querySelector('[role="alert"]')).toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("un Undo refuse (409) affiche le message exact, ne marque rien et laisse la frontiere", async () => {
+    vi.mocked(revertSession).mockRejectedValueOnce(new Error("Session is busy"))
+    seedResume({ interrupted: "m2" })
+    const { root, dispose } = mountResume()
+    await flush()
+
+    resumeButton(root, "Undo")?.click()
+    await flush()
+
+    expect(root.querySelector(".thread-error")?.textContent).toContain("Session is busy")
+    expect(root.querySelectorAll(".turn.is-reverted").length).toBe(0)
+    expect(boundary(root)).not.toBeNull()
+    expect(chatState(RESUME_SESSION).revert).toBeUndefined()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("Restore efface les marques et la frontiere", async () => {
+    seedResume({ revert: { messageID: "m1" } })
+    const { root, dispose } = mountResume()
+    await flush()
+
+    expect(root.querySelectorAll(".turn.is-reverted").length).toBe(2)
+    resumeButton(root, "Restore")?.click()
+    await flush()
+
+    expect(vi.mocked(unrevertSession)).toHaveBeenCalledTimes(1)
+    expect(root.querySelectorAll(".turn.is-reverted").length).toBe(0)
+    expect(boundary(root)).toBeNull()
+    expect(root.querySelectorAll(".turn").length).toBe(2)
+
+    dispose()
+    releaseChat()
   })
 })

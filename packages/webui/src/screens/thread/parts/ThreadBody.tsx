@@ -1,7 +1,9 @@
 import { For, Show, createEffect, on } from "solid-js"
 import type { QuestionRequest } from "../../../domain/stream"
 import type { ThreadTurn } from "../../../domain/thread"
+import type { ThreadResume } from "../sending"
 import { QuestionCard } from "./QuestionCard"
+import { ResumeBoundary } from "./ResumeBoundary"
 import { ThreadEmpty } from "./ThreadEmpty"
 import { ThreadLoading } from "./ThreadLoading"
 import { TurnWindow } from "./TurnWindow"
@@ -32,6 +34,11 @@ export function ThreadBody(props: {
   questions: QuestionRequest[]
   onAnswer: (id: string, answers: string[][]) => void
   onDismiss: (id: string) => void
+  /**
+   * La frontière de reprise, avec ses trois gestes (ADR-017 §H L4b). L'écran en est propriétaire : le
+   * corps l'affiche après le dernier tour, il ne décide ni de son existence ni de ce que fait un geste.
+   */
+  resume: ThreadResume
 }) {
   /**
    * Le défilement du fil, gardé ici parce que l'élément est ici.
@@ -84,7 +91,28 @@ export function ThreadBody(props: {
         <ThreadEmpty />
       </Show>
 
-      <TurnWindow turns={props.turns} now={props.now} sessionRunning={props.sessionRunning} body={props.body} />
+      <TurnWindow
+        turns={props.turns}
+        now={props.now}
+        sessionRunning={props.sessionRunning}
+        body={props.body}
+        reverted={props.resume.reverted()}
+      />
+
+      {/* La frontière se lit **après le dernier tour**, là où le regard est déjà : ni panneau, ni badge
+          au repos. Elle n'existe que si une réponse a été arrêtée ou si un retour arrière est posé. */}
+      <Show when={props.resume.boundary()}>
+        {(view) => (
+          <ResumeBoundary
+            messageID={view().messageID}
+            reverted={view().reverted}
+            busy={props.resume.busy()}
+            onContinue={() => void props.resume.resume()}
+            onUndo={() => void props.resume.undo()}
+            onRestore={() => void props.resume.restore()}
+          />
+        )}
+      </Show>
 
       <For each={props.questions}>
         {(request) => <QuestionCard request={request} onReply={props.onAnswer} onReject={props.onDismiss} />}

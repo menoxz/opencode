@@ -27,6 +27,8 @@ export function TurnWindow(props: {
   sessionRunning?: boolean
   /** Le conteneur défilant : c'est lui qui donne le défilement et la hauteur visible. */
   body: () => HTMLElement | undefined
+  /** Les tours derrière la frontière d'un retour arrière — transmis tel quel à la liste. */
+  reverted?: ReadonlySet<string>
 }) {
   const [scrollTop, setScrollTop] = createSignal(0)
   const [viewport, setViewport] = createSignal(0)
@@ -179,7 +181,7 @@ export function TurnWindow(props: {
   return (
     <>
       <div class="turn-gap" style={{ height: `${window().before}px` }} aria-hidden="true" />
-      <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} />
+      <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} reverted={props.reverted} />
       <div class="turn-gap" style={{ height: `${window().after}px` }} aria-hidden="true" />
     </>
   )
