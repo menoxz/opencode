@@ -94,8 +94,18 @@ describe("densité — une part tool, une ligne d'action (AC-1a)", () => {
     expect(verbs.length).toBe(2)
     expect(titles).toEqual(["npm test", "a.ts"])
     // Aucun conteneur intermédiaire ne regroupe les lignes (le repli global a été retiré) : les
-    // `details.step` sont frères dans l'article.
-    expect(root.querySelectorAll(".turn > details.step").length).toBe(2)
+    // `details.step` restent les seules lignes de l'article. Depuis L1, chacun est enveloppé par l'hôte
+    // de son infobulle (`ui/Tooltip`, `display: contents`), qui ne met rien en boîte et ne regroupe rien
+    // — un `summary` déplacé sous un autre parent perdrait son pli natif, mesuré le 2026-11-20. La
+    // garde tient donc sur l'**unique** intermédiaire autorisé.
+    const lines = [...root.querySelectorAll(".turn details.step")]
+    expect(lines.length).toBe(2)
+    expect(
+      lines.every((line) => {
+        const parent = line.parentElement
+        return parent?.classList.contains("turn") === true || parent?.classList.contains("ui-tip-host") === true
+      }),
+    ).toBe(true)
     dispose()
   })
 

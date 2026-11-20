@@ -14,6 +14,15 @@ import type { StepPart, StreamError, StreamMessage } from "./stream"
 export type StepView = StepPart & {
   /** Durée d'un pas terminé, ou temps écoulé d'un pas en cours. */
   elapsedMs?: number
+  /**
+   * Le **message du serveur** qui porte ce pas — la moitié « message » de l'identifiant d'audit
+   * (`screens/thread/audit-id.ts`, `AC-10`a).
+   *
+   * Il n'est pas recopié depuis la partie : le serveur ne le stocke pas dessus, la réduction le reçoit
+   * de l'événement. La projection le rattache donc ici, au moment où elle sait encore de quel message
+   * la partie vient. Absent, la ligne reste rendue — elle n'est simplement pas auditable.
+   */
+  messageID?: string
 }
 
 export type ThreadTurn = {
@@ -83,6 +92,8 @@ export type ReasoningBlock = {
   ms?: number
   /** Ce bloc est encore en cours d'écriture. */
   streaming: boolean
+  /** Le message du serveur qui porte ce bloc — voir `StepView.messageID`. */
+  messageID?: string
 }
 
 /**
@@ -136,7 +147,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
     const entries: TurnEntry[] = []
     for (const part of message.parts) {
       if (part.kind === "step") {
-        entries.push({ kind: "step", step: { ...part, elapsedMs: elapsed(part, now) } })
+        entries.push({ kind: "step", step: { ...part, messageID: message.id, elapsedMs: elapsed(part, now) } })
         continue
       }
       if (part.kind === "reasoning") {
@@ -152,6 +163,7 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
           kind: "reasoning",
           block: {
             id: part.id,
+            messageID: message.id,
             text: part.text,
             ms:
               part.startedAt === undefined

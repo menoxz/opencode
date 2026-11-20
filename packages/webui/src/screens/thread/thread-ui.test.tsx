@@ -756,3 +756,180 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(source).toContain('view() === "logs"')
   })
 })
+
+/**
+ * L1 — les identifiants d'audit sur les lignes du fil (`AC-10`a, ADR-017 §H L1).
+ *
+ * Ce qui se prouve ici et nulle part ailleurs : la ligne **rendue** porte ses identifiants, l'infobulle
+ * les redit, et **aucun** d'eux n'apparaît dans le texte. Un test de projection dirait qu'un objet a des
+ * champs ; il ne dirait pas qu'ils atteignent le DOM sans coûter un caractère visible — c'est pourtant
+ * tout le critère.
+ *
+ * Deux constats de jsdom, assumés plutôt que contournés : il ne calcule aucune mise en page (la bulle a
+ * donc besoin d'un rectangle simulé pour s'ouvrir) et il n'évalue pas `:focus-visible` (le clavier est
+ * donc simulé sur le `summary`, ce que le navigateur confirme par ailleurs : mesuré le 2026-11-20,
+ * `summary.matches(':focus-visible')` vaut `true` et `details` `false`, et un `summary` déplacé hors de
+ * son `details` ne déplie plus la ligne).
+ */
+const AUDIT_MESSAGE = "msg_01J"
+const AUDIT_PART = "prt_01J"
+const AUDIT_CALL = "call_01J"
+
+const auditedStep = () => ({
+  kind: "step" as const,
+  id: AUDIT_PART,
+  callID: AUDIT_CALL,
+  tool: "bash",
+  state: "executed" as const,
+  title: "npm test",
+  startedAt: 1000,
+  endedAt: 1600,
+})
+
+/** Un rectangle non nul : sans lui, `Tooltip` refuse d'ouvrir — jsdom n'a pas de mise en page. */
+function stubRect(): () => void {
+  const original = HTMLElement.prototype.getBoundingClientRect
+  HTMLElement.prototype.getBoundingClientRect = () =>
+    ({ top: 10, left: 10, right: 110, bottom: 30, width: 100, height: 20, x: 10, y: 10, toJSON: () => ({}) }) as DOMRect
+  return () => {
+    HTMLElement.prototype.getBoundingClientRect = original
+  }
+}
+
+/** Ouvre la bulle par le survol, comme le ferait une souris, et rend son texte. */
+function bubble(root: HTMLElement): string | null | undefined {
+  const host = root.querySelector(".ui-tip-host") as HTMLElement | null
+  host?.dispatchEvent(new MouseEvent("mouseenter"))
+  vi.advanceTimersByTime(400)
+  return document.querySelector('[role="tooltip"]')?.textContent
+}
+
+/**
+ * `ui/overlay` fait taire les bulles pendant 500 ms après une **restitution de focus** (fermeture d'un
+ * tiroir). Or le bloc L3 de ce fichier ferme un tiroir juste avant celui-ci : sans avancer l'horloge
+ * simulée, toutes les bulles de ce bloc seraient muettes pour une raison qui n'a rien à voir avec les
+ * identifiants — un faux négatif, pas une règle.
+ */
+function clearFocusRestoreWindow() {
+  vi.setSystemTime(Date.now() + 5_000)
+}
+
+describe("L1 — les identifiants d'audit sont dans le DOM, jamais dans le texte", () => {
+  test("un pas reel expose data-message, data-part et data-call sur details.step", () => {
+    const [turn] = threadTurns([{ id: AUDIT_MESSAGE, role: "assistant", parts: [auditedStep()] }], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    const line = root.querySelector("details.step")
+    expect(line?.getAttribute("data-message")).toBe(AUDIT_MESSAGE)
+    expect(line?.getAttribute("data-part")).toBe(AUDIT_PART)
+    expect(line?.getAttribute("data-call")).toBe(AUDIT_CALL)
+
+    dispose()
+  })
+
+  test("le texte de la ligne ne contient aucun identifiant", () => {
+    const [turn] = threadTurns([{ id: AUDIT_MESSAGE, role: "assistant", parts: [auditedStep()] }], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    const text = root.querySelector("details.step")?.textContent ?? ""
+    // Ce que la ligne dit : le verbe, l'objet, l'état. Rien de plus.
+    expect(text).toContain("npm test")
+    expect(text).toContain("done")
+    expect(text).not.toContain("msg_")
+    expect(text).not.toContain("prt_")
+    expect(text).not.toContain("call_")
+
+    dispose()
+  })
+
+  test("l infobulle d un pas porte l appel et la partie", () => {
+    vi.useFakeTimers()
+    clearFocusRestoreWindow()
+    const restore = stubRect()
+    try {
+      const [turn] = threadTurns([{ id: AUDIT_MESSAGE, role: "assistant", parts: [auditedStep()] }], 2200)
+      const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+      const label = bubble(root)
+      expect(label).toContain(AUDIT_CALL)
+      expect(label).toContain(AUDIT_PART)
+      expect(label).toContain(AUDIT_MESSAGE)
+
+      dispose()
+    } finally {
+      restore()
+      vi.useRealTimers()
+    }
+  })
+
+  test("l infobulle est atteignable au clavier et le summary reste le controle de depliage", () => {
+    vi.useFakeTimers()
+    clearFocusRestoreWindow()
+    const restore = stubRect()
+    try {
+      const [turn] = threadTurns([{ id: AUDIT_MESSAGE, role: "assistant", parts: [auditedStep()] }], 2200)
+      const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+      const details = root.querySelector("details.step") as HTMLDetailsElement
+      const summary = details.firstElementChild as HTMLElement
+      // Le pli natif : le `summary` est **enfant direct** du `details`. C'est ce que l'infobulle ne doit
+      // pas déplacer, sous peine de retirer le dépliage et le focus à la ligne.
+      expect(summary.tagName).toBe("SUMMARY")
+      expect(details.open).toBe(false)
+
+      // jsdom n'évalue pas `:focus-visible` : on répond ce que le navigateur répond sur ce `summary`.
+      summary.matches = () => true
+      summary.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+      vi.advanceTimersByTime(400)
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(AUDIT_CALL)
+
+      dispose()
+    } finally {
+      restore()
+      vi.useRealTimers()
+    }
+  })
+
+  test("un raisonnement expose data-message et data-part, sans data-call", () => {
+    vi.useFakeTimers()
+    clearFocusRestoreWindow()
+    const restore = stubRect()
+    try {
+      const [turn] = threadTurns(
+        [{ id: AUDIT_MESSAGE, role: "assistant", parts: [{ kind: "reasoning", id: AUDIT_PART, text: "je reflechis" }] }],
+        2200,
+      )
+      const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+      const line = root.querySelector("details.turn-reasoning")
+      expect(line?.getAttribute("data-message")).toBe(AUDIT_MESSAGE)
+      expect(line?.getAttribute("data-part")).toBe(AUDIT_PART)
+      expect(line?.hasAttribute("data-call")).toBe(false)
+
+      const label = bubble(root)
+      expect(label).toContain(AUDIT_PART)
+      expect(label).not.toContain("call")
+
+      dispose()
+    } finally {
+      restore()
+      vi.useRealTimers()
+    }
+  })
+
+  test("une partie sans identifiant ne produit aucun attribut, et la ligne reste rendue", () => {
+    // `id` vide : la partie n'est pas rattachable. L'action a bien eu lieu — on ne l'efface pas.
+    const [turn] = threadTurns([{ id: AUDIT_MESSAGE, role: "assistant", parts: [{ ...auditedStep(), id: "" }] }], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    const line = root.querySelector("details.step")
+    expect(line).not.toBeNull()
+    expect(line?.hasAttribute("data-part")).toBe(false)
+    expect(line?.hasAttribute("data-message")).toBe(false)
+    expect(line?.hasAttribute("data-call")).toBe(false)
+    // Sans identifiant, aucune bulle : une infobulle vide serait un bruit de plus.
+    expect(root.querySelector(".ui-tip-host")).toBeNull()
+
+    dispose()
+  })
+})

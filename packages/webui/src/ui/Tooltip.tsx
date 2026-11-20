@@ -42,7 +42,7 @@ export function Tooltip(props: {
     setAnchor()
   }
 
-  const open = (fromFocus = false) => {
+  const open = (fromFocus = false, focused?: Element | null) => {
     if (menuOpen()) return
     /**
      * **Aucune bulle pendant la fenêtre qui suit la fermeture d'un panneau**, quel que soit le chemin —
@@ -60,7 +60,11 @@ export function Tooltip(props: {
     if (!element) return
     // Un focus qui vient d'un clic souris n'ouvre pas de bulle : le survol s'en charge, et le clavier
     // garde `:focus-visible` pour l'obtenir sans souris.
-    if (fromFocus && !element.matches(":focus-visible")) return
+    // Le contrôle qui répond de `:focus-visible` est **celui qui a reçu le focus**, pas forcément le
+    // premier enfant : une enveloppe peut porter un descendant focusable (un `summary` dans un
+    // `details`, cas des lignes du fil). Mesuré le 2026-11-20 : `details.matches(':focus-visible')`
+    // vaut `false` quand c'est son `summary` qui a le focus, et `true` sur le `summary`.
+    if (fromFocus && !(focused ?? element).matches(":focus-visible")) return
     const rect = element.getBoundingClientRect()
     if (rect.width === 0 && rect.height === 0) return
     timer = window.setTimeout(() => {
@@ -82,7 +86,7 @@ export function Tooltip(props: {
       class="ui-tip-host"
       onMouseEnter={() => open(false)}
       onMouseLeave={close}
-      onFocusIn={() => open(true)}
+      onFocusIn={(event) => open(true, event.target instanceof Element ? event.target : null)}
       onFocusOut={close}
       onMouseDown={close}
       onKeyDown={(event) => {

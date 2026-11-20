@@ -4,6 +4,8 @@ import { formatDuration } from "../../../domain/thread"
 import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Icon } from "../../../ui/icons"
 import { Markdown } from "../../../ui/Markdown"
+import { Tooltip } from "../../../ui/Tooltip"
+import { auditId, auditLabel } from "../audit-id"
 import { streamCopy } from "../model"
 import { createStreamingText } from "../streaming-text"
 
@@ -26,6 +28,9 @@ import { createStreamingText } from "../streaming-text"
  *
  * Au repos, le texte n'est **pas** monté : 3 079 raisonnements de plusieurs milliers de caractères
  * feraient payer ce que personne ne relit.
+ *
+ * **Identifiants d'audit** (`AC-10`a, ADR-017 §H L1) : `data-message` et `data-part` sur l'élément de
+ * ligne, repris dans l'infobulle. Pas de `data-call` — un raisonnement n'est pas un appel d'outil.
  */
 export function ReasoningLine(props: { block: ReasoningBlock }) {
   const copy = streamCopy()
@@ -33,6 +38,9 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
   const running = createMemo(() => props.block.streaming)
 
   const [open, setOpen] = createSignal(false)
+
+  /** Les identifiants stables, ou rien : une partie non rattachable n'invente pas d'attribut. */
+  const audit = () => auditId(props.block)
 
   /**
    * Le raisonnement suit la **même** voie de rendu que le texte : tout en Markdown, cadence bornée.
@@ -43,10 +51,12 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
     () => props.block.streaming,
   )
 
-  return (
+  const line = () => (
     <details
       class="turn-reasoning"
       classList={{ "is-running": running() }}
+      data-message={audit()?.messageID}
+      data-part={audit()?.partID}
       open={open()}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
@@ -73,5 +83,12 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
         </div>
       </Show>
     </details>
+  )
+
+  /** Même raison que `StepLine` : l'infobulle enveloppe la ligne, le `summary` reste enfant du pli. */
+  return (
+    <Show when={audit()} fallback={line()}>
+      {(id) => <Tooltip label={auditLabel(id())}>{line()}</Tooltip>}
+    </Show>
   )
 }
