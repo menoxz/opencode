@@ -3,7 +3,9 @@ import type { ChatStatus } from "../../../domain/stream"
 import { Icon } from "../../../ui/icons"
 import { Tooltip } from "../../../ui/Tooltip"
 import { streamCopy, threadCopy } from "../model"
+import type { ThreadView } from "../views"
 import { GoalControl } from "./GoalControl"
+import { ViewSwitch } from "./ViewSwitch"
 
 /**
  * `ThreadHead` — où l'on est, l'état du direct, et les deux gestes de l'écran.
@@ -23,6 +25,9 @@ export function ThreadHead(props: {
   retry?: string
   onBack: () => void
   onRefresh: () => void
+  /** La vue courante du panneau principal, et la bascule. Absentes = aucune vue à choisir. */
+  view?: ThreadView
+  onView?: (view: ThreadView) => void
   /** Le bouton des sous-agents : nombre, état d'ouverture, et la bascule. Absent = aucun sous-agent. */
   agents?: { count: number; open: boolean; onToggle: () => void }
 }) {
@@ -43,6 +48,13 @@ export function ThreadHead(props: {
       </Tooltip>
 
       <GoalControl sessionId={props.sessionId} />
+
+      {/* La porte de vue (ADR-017 §H L2) : elle vit dans l'en-tête parce qu'elle choisit **ce que le
+          panneau principal montre**, pas ce que le fil contient. Deux états visibles, aucun badge : une
+          vue ne s'annonce pas, elle se choisit. */}
+      <Show when={props.view && props.onView}>
+        <ViewSwitch view={props.view as ThreadView} onView={(next) => props.onView?.(next)} />
+      </Show>
 
       {/* Le bouton des sous-agents vit **dans la barre de navigation**, à côté du goal (demande du
           2026-11-08, après un premier placement rejeté entre le fil et le compositeur, où il s'empilait

@@ -18,6 +18,7 @@ import { listFileNodes } from "./transport/files"
 import { listProviders } from "./transport/providers"
 import { messageParts } from "./domain/attachments"
 import { fetchServerInfo } from "./transport/system"
+import { subscribeEventLog, type LoggedEvent } from "./transport/events"
 import { createRailActions } from "./screens/rail/actions"
 
 /**
@@ -64,6 +65,19 @@ export default function App() {
    * laisserait la première vide — une ligne morte par clic.
    */
   const [pendingStart, setPendingStart] = createSignal<{ id: string; directory?: string } | undefined>()
+
+  /**
+   * Le **journal borné** des événements reçus (ADR-017 §H L2), et son seul point de câblage.
+   *
+   * Il appartient à la coque pour la même raison que la connexion (`shell/live.ts`) : c'est un flux, il
+   * traverse les sessions, et aucun écran ne décide ce qui est écouté. Le fil le reçoit en propriété et
+   * le passe à la vue `Logs` ; ni le fil ni la vue ne savent qu'il vient du transport.
+   *
+   * Rien ne s'affiche ici : aucune surface, aucun badge. Une entrée n'existe à l'écran que si
+   * l'utilisateur ouvre `Logs`.
+   */
+  const [events, setEvents] = createSignal<readonly LoggedEvent[]>([])
+  onMount(() => onCleanup(subscribeEventLog(setEvents)))
 
   /**
    * Ajoute **la seule ligne** d'une session créée à l'instant, et la retient comme cible du prochain
@@ -646,6 +660,7 @@ export default function App() {
         <Thread
           sessionId={activeSessionId() as string}
           title={activeTitle()}
+          events={events()}
           onBack={() => go({ name: "home" })}
           onActivity={(active) => setSendingId(active ? activeSessionId() : undefined)}
         />

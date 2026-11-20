@@ -1,0 +1,94 @@
+import { For, Show, createEffect, on } from "solid-js"
+import type { QuestionRequest } from "../../../domain/stream"
+import type { ThreadTurn } from "../../../domain/thread"
+import { QuestionCard } from "./QuestionCard"
+import { ThreadEmpty } from "./ThreadEmpty"
+import { ThreadLoading } from "./ThreadLoading"
+import { TurnWindow } from "./TurnWindow"
+
+/**
+ * `ThreadBody` — le corps de conversation du fil, extrait de `Thread.tsx` pour le lot L2.
+ *
+ * L'extraction n'est pas un rangement : `Thread.tsx` mesurait 246 lignes pour un plafond de 250
+ * (`packages/webui/AGENTS.md`), et poser la bascule de vue dans un fichier déjà plein l'aurait fait
+ * grandir d'un cran de plus. Ce qui reste dans `Thread` est l'**assemblage** : quelles parties monter
+ * et dans quel ordre. Ce qui vit ici est le contenu d'un panneau.
+ *
+ * **Il reste monté en vue `Logs`.** Le fil est masqué, pas démonté : c'est ce qui fait qu'on revient
+ * à la conversation sans rechargement ni saut de défilement. `hidden` est donc une propriété, et
+ * l'écran qui la décide est l'assembleur.
+ */
+export function ThreadBody(props: {
+  /** Vrai quand le journal remplace le fil à l'écran. Le corps reste monté : rien n'est rejoué. */
+  hidden: boolean
+  /** Le corps est le conteneur qui défile : `Thread` en garde une référence pour la largeur et le suivi. */
+  onRef: (element: HTMLDivElement) => void
+  failure?: string
+  ready: boolean
+  turns: ThreadTurn[]
+  now: () => number
+  sessionRunning: boolean
+  body: () => HTMLDivElement | undefined
+  questions: QuestionRequest[]
+  onAnswer: (id: string, answers: string[][]) => void
+  onDismiss: (id: string) => void
+}) {
+  /**
+   * Le défilement du fil, gardé ici parce que l'élément est ici.
+   *
+   * Un conteneur en `display: none` perd sa position : sans cette mémoire, revenir de `Logs` ramènerait
+   * en haut du fil — c'est-à-dire nulle part. L'état, lui, n'est jamais rejoué : rien n'est démonté.
+   */
+  let element: HTMLDivElement | undefined
+  let savedScroll = 0
+  createEffect(
+    on(
+      () => props.hidden,
+      (hidden, previous) => {
+        if (!element) return
+        if (hidden) {
+          savedScroll = element.scrollTop
+          return
+        }
+        if (previous) element.scrollTop = savedScroll
+      },
+    ),
+  )
+
+  return (
+    <div
+      class="thread-body"
+      ref={(node) => {
+        element = node
+        props.onRef(node)
+      }}
+      /**
+       * `display` en ligne plutôt qu'une classe : le masquage appartient au montage, et la feuille de
+       * l'écran (`thread.css`) n'est pas dans le périmètre d'écriture de ce lot. Une règle CSS posée
+       * dans `logs.css` viserait la classe d'un autre écran, ce que la convention interdit.
+       */
+      style={{ display: props.hidden ? "none" : undefined }}
+      aria-hidden={props.hidden ? "true" : undefined}
+    >
+      <Show when={props.failure}>
+        <p class="thread-error">{props.failure}</p>
+      </Show>
+
+      {/* Le chargement se signale même quand du contenu précédent reste affiché : sinon une session
+          froide montrerait les messages de la précédente sans le dire. */}
+      <Show when={!props.ready && !props.failure}>
+        <ThreadLoading />
+      </Show>
+
+      <Show when={props.ready && props.turns.length === 0 && !props.failure}>
+        <ThreadEmpty />
+      </Show>
+
+      <TurnWindow turns={props.turns} now={props.now} sessionRunning={props.sessionRunning} body={props.body} />
+
+      <For each={props.questions}>
+        {(request) => <QuestionCard request={request} onReply={props.onAnswer} onReject={props.onDismiss} />}
+      </For>
+    </div>
+  )
+}

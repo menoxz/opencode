@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from "vitest"
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { render } from "solid-js/web"
@@ -7,10 +7,41 @@ import { QuestionCard } from "./parts/QuestionCard"
 import { PermissionCard } from "./parts/PermissionCard"
 import { TurnText } from "./parts/TurnText"
 import { TurnUser } from "./parts/TurnUser"
+import { Thread } from "./Thread"
 import { applyEvent, emptyChatState, toStreamEvent, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
 import { PermissionDrawer } from "../../shell/PermissionDrawer"
-import { patchChat, releaseChat } from "../../shell/live"
+import { hydrateChat, patchChat, releaseChat } from "../../shell/live"
+import { listStreamMessages } from "../../transport/session"
+
+/**
+ * Les appels de `Thread` sont **doublés** : ce qui se vérifie ici est le montage et la bascule de vue,
+ * pas une route. Sans ces doublures, monter l'écran lancerait un vrai `fetch` sous jsdom et le test
+ * dépendrait du réseau — un test qui dépend du réseau finit par être désactivé.
+ */
+vi.mock("../../transport/session", () => ({
+  abortSession: vi.fn(() => Promise.resolve()),
+  fetchBusySessionIds: vi.fn(() => Promise.resolve(new Set<string>())),
+  listChildSessions: vi.fn(() => Promise.resolve([])),
+  listStreamMessages: vi.fn(() => Promise.resolve([])),
+  sendPrompt: vi.fn(() => Promise.resolve()),
+}))
+
+vi.mock("../../transport/files", () => ({ listFileNodes: vi.fn(() => Promise.resolve([])) }))
+vi.mock("../../transport/agents", () => ({ listAgents: vi.fn(() => Promise.resolve([])) }))
+vi.mock("../../transport/providers", () => ({ listProviders: vi.fn(() => Promise.resolve({ providers: [], fallback: {} })) }))
+vi.mock("../../transport/todos", () => ({ listTodos: vi.fn(() => Promise.resolve([])) }))
+
+vi.mock("../../transport/commands", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../transport/commands")>()),
+  listCommands: vi.fn(() => Promise.resolve([])),
+}))
+
+vi.mock("../../transport/interactions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../transport/interactions")>()),
+  listPermissions: vi.fn(() => Promise.resolve([])),
+  listQuestions: vi.fn(() => Promise.resolve([])),
+}))
 
 /**
  * Le rendu du fil vivant, tenu par le DOM : les **quatre** états d'une étape, le bouton qui devient
@@ -573,5 +604,155 @@ describe("L3 — la décision de permission vit dans le tiroir", () => {
 
     dispose()
     releaseChat()
+  })
+})
+/**
+ * L2 — la vue `Logs` remplace le panneau principal du fil (ADR-017 §H L2, `AC-10`b, `AC-10`c).
+ *
+ * Ce qui est tenu ici, et qui ne peut pas l'être dans `model.test.ts` : **ce qui est monté**. Un test
+ * de projection prouve qu'une ligne se compose ; il ne prouve pas qu'aucun journal n'existe au repos,
+ * ni que revenir à la conversation ne relit pas la session. Les trois assertions de ce bloc sont donc
+ * des assertions de DOM et d'appel :
+ *
+ *  - hors de la vue, aucun `.logs` : le journal n'est pas un panneau permanent ;
+ *  - cliquer `Logs` monte le journal **et masque** les tours, sans les démonter ;
+ *  - revenir ne rejoue **aucune** lecture REST (`listStreamMessages` n'est pas rappelé) : c'est la
+ *    définition d'« on ne recharge pas », et c'est ce qui distingue une vue d'une navigation.
+ */
+const VIEW_SESSION = "ses_l2_view"
+
+const ENTRY = {
+  seq: 2,
+  at: new Date(2026, 10, 20, 9, 5, 3).getTime(),
+  type: "status",
+  event: { type: "status", sessionID: VIEW_SESSION, status: "idle" },
+}
+
+const settle = async () => {
+  await new Promise((ready) => setTimeout(ready, 0))
+  await new Promise((ready) => setTimeout(ready, 0))
+}
+
+function mountThread() {
+  const root = document.createElement("div")
+  document.body.appendChild(root)
+  const dispose = render(
+    () => <Thread sessionId={VIEW_SESSION} title="Session" events={[ENTRY]} onBack={() => undefined} />,
+    root,
+  )
+  return {
+    root,
+    dispose: () => {
+      dispose()
+      root.remove()
+    },
+  }
+}
+
+/** Le bouton de la porte de vue, par son libellé visible — pas par un index de DOM. */
+const viewButton = (root: HTMLElement, label: string) =>
+  [...root.querySelectorAll(".thread-views button")].find((node) => node.textContent?.trim() === label) as
+    | HTMLButtonElement
+    | undefined
+
+describe("L2 — la vue Logs remplace le panneau principal", () => {
+  /**
+   * jsdom n'a ni `ResizeObserver` ni `Element.scrollTo`. Les deux manques sont dans le **milieu de
+   * rendu** de l'écran (largeur réglable, suivi du bas), pas dans ce que ce bloc mesure : on les comble
+   * ici plutôt que d'affaiblir `Thread` pour un environnement de test. Ce sont des no-ops assumés, pas
+   * des simulations.
+   */
+  beforeAll(() => {
+    const scope = globalThis as unknown as { ResizeObserver?: unknown }
+    if (typeof scope.ResizeObserver !== "function") {
+      scope.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+    if (typeof Element.prototype.scrollTo !== "function") {
+      Element.prototype.scrollTo = (() => undefined) as typeof Element.prototype.scrollTo
+    }
+  })
+
+  beforeEach(() => {
+    releaseChat()
+    document.body.innerHTML = ""
+    vi.clearAllMocks()
+    vi.mocked(listStreamMessages).mockResolvedValue([])
+    // Un tour déjà là : c'est ce qui doit rester intact après l'aller-retour.
+    hydrateChat(VIEW_SESSION, [{ id: "m1", role: "user", parts: [{ kind: "text", id: "p1", text: "hello" }] }])
+  })
+
+  test("au repos, aucun journal n est monte et la vue est Conversation", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    expect(root.querySelector(".logs")).toBeNull()
+    expect(viewButton(root, "Conversation")?.getAttribute("aria-pressed")).toBe("true")
+    expect(viewButton(root, "Logs")?.getAttribute("aria-pressed")).toBe("false")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("cliquer Logs monte le journal et masque la conversation sans la demonter", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    viewButton(root, "Logs")?.click()
+    await settle()
+
+    const logs = root.querySelector(".logs")
+    expect(logs).not.toBeNull()
+    expect(viewButton(root, "Logs")?.getAttribute("aria-pressed")).toBe("true")
+
+    // Une entrée reçue apparaît, avec son type et son identifiant stable.
+    expect(logs?.querySelector('[data-event="status"][data-seq="2"]')).not.toBeNull()
+    expect(logs?.textContent).toContain("Session state")
+    expect(logs?.textContent).toContain("Idle")
+
+    // La conversation est **masquée** (`display: none`), pas démontée : son contenu est encore là.
+    const body = root.querySelector(".thread-body") as HTMLElement | null
+    expect(body?.style.display).toBe("none")
+    expect(body?.getAttribute("aria-hidden")).toBe("true")
+    expect(root.querySelector(".turn")).not.toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("revenir a la conversation retire le journal, garde les tours et ne recharge rien", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    viewButton(root, "Logs")?.click()
+    await settle()
+    vi.mocked(listStreamMessages).mockClear()
+
+    viewButton(root, "Conversation")?.click()
+    await settle()
+
+    expect(root.querySelector(".logs")).toBeNull()
+    expect(viewButton(root, "Conversation")?.getAttribute("aria-pressed")).toBe("true")
+    expect((root.querySelector(".thread-body") as HTMLElement | null)?.style.display).toBe("")
+
+    // Les tours n'ont pas bougé : même tour, même texte, et aucune lecture REST supplémentaire.
+    expect(root.querySelectorAll(".turn").length).toBe(1)
+    expect(root.querySelector(".turn")?.textContent).toContain("hello")
+    expect(vi.mocked(listStreamMessages)).not.toHaveBeenCalled()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("la vue est un etat d ecran, pas une route", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/screens/thread/Thread.tsx"), "utf8")
+    // `domain/route.ts` n'est pas touché et aucune route de vue n'existe : la bascule est un signal.
+    expect(source).not.toContain("domain/route")
+    expect(source).toContain("createSignal<ThreadView>")
+    // Le journal n'est monté que sous condition : hors de la vue, aucun panneau.
+    expect(source).toContain('view() === "logs"')
   })
 })

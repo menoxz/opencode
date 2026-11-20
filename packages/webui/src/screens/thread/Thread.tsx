@@ -1,27 +1,27 @@
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
 import type { ChatState } from "../../domain/stream"
-import { abortSession, listStreamMessages, sendPrompt } from "../../transport/session"
+import { listStreamMessages } from "../../transport/session"
 import { listFileNodes } from "../../transport/files"
 import { listAgents, type AgentSummary } from "../../transport/agents"
 import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
-import { messageParts } from "../../domain/attachments"
 import { bindThreadKeys, createThreadClock, createTurns, nearBottomAt, orderedMessages, promptTexts, scrollBodyToEnd } from "./runtime"
 import { trackSession } from "./session"
 import { chatState, hydrateChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
-import { QuestionCard } from "./parts/QuestionCard"
-import { ThreadEmpty } from "./parts/ThreadEmpty"
+import { threadSender } from "./sending"
+import { Logs } from "../logs/Logs"
+import type { LogInput } from "../logs/model"
+import { ThreadBody } from "./parts/ThreadBody"
 import { ThreadHead } from "./parts/ThreadHead"
-import { ThreadLoading } from "./parts/ThreadLoading"
 import { AgentsPanel } from "./parts/AgentsPanel"
-import { TurnWindow } from "./parts/TurnWindow"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
 import { createAgentsState } from "./agents-state"
 import { threadAnswers } from "./answers"
 import { createThreadActivity } from "./activity"
+import { nextView, type ThreadView } from "./views"
 
 /**
  * `Thread` — le fil d'une session, **en direct** (ADR-016).
@@ -41,7 +41,14 @@ import { createThreadActivity } from "./activity"
  *  - **la question de l'agent reste dans le flux**, après le dernier tour : elle n'engage aucun droit,
  *    et se lit là où le regard est déjà.
  */
-export function Thread(props: { sessionId: string; title?: string; onBack: () => void; onActivity?: (active: boolean) => void }) {
+export function Thread(props: {
+  sessionId: string
+  title?: string
+  onBack: () => void
+  onActivity?: (active: boolean) => void
+  /** Le journal borné des événements reçus, possédé par la coque : le fil le passe à `Logs`. */
+  events?: readonly LogInput[]
+}) {
   const [state, setState] = createSignal<ChatState>(chatState(props.sessionId))
   const [agents, setAgents] = createSignal<AgentSummary[]>([])
   // Le compositeur partage avec l accueil charge ses listes : commandes (/), entrees du dossier (@),
@@ -54,6 +61,10 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
   // Faux au montage sauf si le cache porte des messages : « pas encore chargé » ≠ « session vide ».
   const [ready, setReady] = createSignal(state().order.length > 0)
   let body: HTMLDivElement | undefined
+
+  /** La vue du panneau principal (ADR-017 §H L2) : un état d'écran, pas une route. `ThreadBody` garde
+      le défilement du fil, puisque c'est lui qui possède l'élément. */
+  const [view, setView] = createSignal<ThreadView>("conversation")
 
   /**
    * La largeur de lecture : réglable au glissement, bornée à la place disponible, retenue d'une visite à
@@ -131,30 +142,26 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
     onCleanup(bindThreadKeys(() => body))
   })
 
-  /** `mode` : `queue` (le serveur parque l'invite) ou `steer` (dans le tour en cours, `metadata.steer`). */
-  const send = async (payload: StartPayload, mode?: "queue" | "steer"): Promise<void> => {
+  const { activity, busy } = createThreadActivity(() => props.sessionId, () => state().status, props.onActivity)
+
+  /** Écrire et arrêter vivent dans `sending.ts` ; l'écran ne garde que le chemin de l'échec. */
+  const sender = threadSender({
+    sessionId: props.sessionId,
+    fail: setFailure,
+    scrollToEnd,
+    run: (work) => activity.run(work),
+  })
+
+  const send = (payload: StartPayload, mode?: "queue" | "steer"): Promise<void> => {
     setFailure()
-    try {
-    const parts = messageParts(payload.text, payload.attachments, { steer: mode === "steer" })
-    // `run` porte l'état « en cours » de l'envoi : le bouton d'arrêt apparaît au geste, pas au sondage.
-    await activity.run(() =>
-      sendPrompt(props.sessionId, parts, { agent: payload.agent, model: payload.model, variant: payload.variant }),
-    )
-      scrollToEnd()
-    } catch (cause) {
-      setFailure(`Could not send — ${message(cause)}`)
-    }
-  }
-
-
-  const stop = () => {
-    void abortSession(props.sessionId).catch((cause: unknown) => setFailure(`Could not stop — ${message(cause)}`))
+    return sender.send(payload, mode).catch((cause: unknown) => {
+      setFailure(`Could not send — ${sender.reason(cause)}`)
+    })
   }
 
   // Les contrôles du fil (permission, question) sont sortis dans `answers.ts` : ils ne dépendent pas du
   // rendu, et le fichier dépassait le plafond de 250 lignes avec eux.
-  const answers = threadAnswers(props.sessionId, (cause: unknown) => setFailure(message(cause)))
-  const { activity, busy } = createThreadActivity(() => props.sessionId, () => state().status, props.onActivity)
+  const answers = threadAnswers(props.sessionId, (cause: unknown) => setFailure(sender.reason(cause)))
 
   return (
     <div class="thread" classList={{ "is-agents-open": subagents.open() }} style={threadWidth.style()}>
@@ -164,39 +171,38 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         status={state().status}
         retry={state().retry}
         onBack={() => props.onBack()}
+        view={view()}
+        onView={(next) => setView(nextView(view(), next))}
         onRefresh={() => {
           void listStreamMessages(props.sessionId)
             .then((history) => hydrateChat(props.sessionId, history))
-            .catch((cause: unknown) => setFailure(`Could not load this session — ${message(cause)}`))
+            .catch((cause: unknown) => setFailure(`Could not load this session — ${sender.reason(cause)}`))
         }}
         agents={{ count: subagents.count(), open: subagents.open(), onToggle: subagents.toggle }}
       />
 
       <div class="thread-stage">
-        <div class="thread-body" ref={body}>
-        <Show when={failure()}>
-          <p class="thread-error">{failure()}</p>
+        {/* Le corps reste **monté** sous `Logs` : masqué, il garde son état et son défilement. */}
+        <ThreadBody
+          hidden={view() !== "conversation"}
+          onRef={(element) => {
+            body = element
+          }}
+          failure={failure()}
+          ready={ready()}
+          turns={turns()}
+          now={clock}
+          sessionRunning={busy()}
+          body={() => body}
+          questions={state().questions}
+          onAnswer={answers.answer}
+          onDismiss={answers.dismiss}
+        />
+
+        {/* Aucun panneau de journal au repos : la vue n'existe que lorsqu'elle est choisie. */}
+        <Show when={view() === "logs"}>
+          <Logs entries={props.events ?? []} />
         </Show>
-
-        {/* Le chargement se signale même quand du contenu précédent reste affiché : sinon une session
-            froide montrerait les messages de la précédente sans le dire. */}
-        <Show when={!ready() && !failure()}>
-          <ThreadLoading />
-        </Show>
-
-        <Show when={ready() && turns().length === 0 && !failure()}>
-          <ThreadEmpty />
-        </Show>
-
-        <TurnWindow turns={turns()} now={clock} sessionRunning={busy()} body={() => body} />
-
-        <For each={state().questions}>
-          {(request) => (
-            <QuestionCard request={request} onReply={answers.answer} onReject={answers.dismiss} />
-          )}
-        </For>
-
-      </div>
 
       {/* Les poignées vivent **hors** du corps : dans le corps défilant, elles défilaient avec le
           contenu et n'étaient atteignables qu'en haut du fil (`rect.top` mesuré à -3574). */}
@@ -233,14 +239,9 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
         workspaces={[]}
         onScope={() => {}}
         onSend={send}
-        onStop={stop}
+        onStop={sender.stop}
         history={promptTexts(turns())}
       />
     </div>
   )
-}
-
-/** Le texte d'une erreur, quelle que soit sa forme côté transport. */
-function message(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
 }

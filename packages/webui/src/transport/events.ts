@@ -73,6 +73,87 @@ export function parseFrame(data: string): StreamEvent | undefined {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Le journal borné des événements reçus (ADR-017 §H L2)              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * La capacité du journal — **fixe**, et c'est le point.
+ *
+ * Une session de plusieurs centaines d'appels produit des dizaines de milliers de `delta` : un tableau
+ * qui les garde tous est une fuite qui se lit comme une fonctionnalité, jusqu'à l'onglet qui meurt.
+ * 200 entrées suffisent à voir ce qui arrive *maintenant*, et le plus ancien sort en premier.
+ */
+export const EVENT_LOG_CAPACITY = 200
+
+/**
+ * Une entrée du journal : un événement **normalisé** reçu, daté et numéroté.
+ *
+ * `seq` est monotone et jamais réutilisé — c'est l'identifiant stable d'une ligne à l'écran, celui sur
+ * lequel un test peut s'appuyer. `event` est gardé **entier** : la vue le déplie pour inspection, et
+ * projeter ici ce qu'on ne sait pas encore afficher obligerait à revenir dans le transport au premier
+ * changement de la vue.
+ */
+export type LoggedEvent = {
+  seq: number
+  /** Horodatage de réception, ms epoch. Un lot arrivé dans la même frame partage son instant. */
+  at: number
+  /** Le type normalisé (`message`, `part`, `delta`…) — technique, jamais une phrase à l'écran. */
+  type: string
+  event: StreamEvent
+}
+
+/** Le tampon, **le plus ancien en tête** : la lecture inverse, l'écriture pousse. */
+const log: LoggedEvent[] = []
+let logSeq = 0
+const logListeners = new Set<(rows: readonly LoggedEvent[]) => void>()
+
+/**
+ * Enregistre des événements reçus, puis prévient les abonnés.
+ *
+ * `ignored` n'entre pas : c'est le sort des battements de cœur (`server.heartbeat`) et des formes
+ * inconnues. Les conserver remplirait les 200 places de bruit en une demi-heure et évacuerait ce qu'on
+ * venait lire.
+ */
+export function recordEvents(events: readonly StreamEvent[], at: number = Date.now()): boolean {
+  let added = false
+  for (const event of events) {
+    if (event.type === "ignored") continue
+    logSeq += 1
+    log.push({ seq: logSeq, at, type: event.type, event })
+    added = true
+  }
+  if (!added) return false
+  // `splice` et non un deuxième tableau : la borne porte sur le tampon lui-même, aucun doublon de
+  // référence ne vit à côté de ce que la vue lit.
+  if (log.length > EVENT_LOG_CAPACITY) log.splice(0, log.length - EVENT_LOG_CAPACITY)
+  const rows = readEventLog()
+  for (const listener of logListeners) listener(rows)
+  return true
+}
+
+/** Le journal **du plus récent au plus ancien** : l'ordre dans lequel on le lit à l'écran. */
+export function readEventLog(): readonly LoggedEvent[] {
+  return log.slice().reverse()
+}
+
+/** Abonne un lecteur (la coque). Rend le désabonnement ; le premier appel livre l'état courant. */
+export function subscribeEventLog(listener: (rows: readonly LoggedEvent[]) => void): () => void {
+  logListeners.add(listener)
+  listener(readEventLog())
+  return () => {
+    logListeners.delete(listener)
+  }
+}
+
+/** Vide le journal. Réservé aux tests et à la fermeture complète : une session n'efface pas l'autre. */
+export function resetEventLog(): void {
+  log.length = 0
+  logSeq = 0
+  const rows = readEventLog()
+  for (const listener of logListeners) listener(rows)
+}
+
 /** Ouvre le flux et rend la fonction qui le ferme. */
 export function bindStream(options: BindStreamOptions): () => void {
   /**
@@ -121,6 +202,11 @@ export function bindStream(options: BindStreamOptions): () => void {
     if (closed) return
     const parsed = parseFrame(event.data)
     if (!parsed) return
+    /**
+     * Le journal enregistre à la **réception**, pas à la vidange : c'est ce qui est arrivé du serveur
+     * qu'on inspecte. Un lot encore en attente quand la page se ferme a bien été reçu.
+     */
+    recordEvents([parsed])
     pending.push(parsed)
     if (scheduled) return
     scheduled = true

@@ -1,0 +1,125 @@
+/* La vue `Logs` — le journal des événements reçus (ADR-017 §H L2).
+
+   Deux règles, et tout le fichier en découle :
+
+   1. **la rangée fermée est une ligne** : libellé, résumé, heure. Rien qui batte, rien qui compte ;
+   2. **l'ouverture est une surface**, pas une carte : un fond, un retrait, un défilement — pas de
+      bordure de panneau, pas d'ombre.
+
+   Le fichier ne vise aucune classe d'un autre écran (`packages/webui/AGENTS.md`) : il ne définit que
+   `.logs*`, et les jetons viennent de `tokens.css` — aucune valeur littérale de couleur, de rayon ou
+   de taille de police. */
+
+/* Le journal occupe la place du corps de conversation dans `.thread-stage` : même largeur, même
+   hauteur, et c'est lui qui défile. Un `padding` déclaré (règle du 2026-11-07) parce que la liste
+   touche les bords dès qu'une ligne déplie du texte. */
+.logs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3) var(--space-2) var(--space-4);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.logs-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.logs-item {
+  margin: 0;
+  padding: 0;
+}
+
+/* Une rangée = une ligne lisible. Le filet est le seul séparateur : pas de fond alterné, qui
+   transformerait un flux en tableau. */
+.logs-row {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.logs-row-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-2) var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+  list-style: none;
+}
+
+/* Le marqueur natif du `summary` est retiré : il occupe une colonne entière pour dire « ça se
+   déplie », ce que le curseur et la flèche du premier mot disent déjà. Le retrait explicite évite
+   l'indentation par défaut, qui varie d'un moteur à l'autre. */
+.logs-row-head::-webkit-details-marker {
+  display: none;
+}
+
+.logs-row-head::before {
+  content: "▸";
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+
+.logs-row[open] > .logs-row-head::before {
+  content: "▾";
+}
+
+.logs-row-head:hover {
+  background: var(--wash-3);
+}
+
+.logs-row-label {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  color: var(--text-1);
+  font-weight: 500;
+}
+
+.logs-row-summary {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.logs-row-time {
+  flex: 0 0 auto;
+  margin: 0 0 0 var(--space-2);
+  padding: 0;
+  color: var(--text-3);
+}
+
+/* Le payload déplié : une surface par son fond et son retrait. `overflow` borné en hauteur par la
+   projection (20 lignes), pas par le CSS — un plafond CSS couperait sans le dire. */
+.logs-payload {
+  margin: 0 0 var(--space-2) var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--wash-2);
+  border: 0;
+  border-radius: var(--radius-chip);
+}
+
+.logs-empty {
+  margin: 0;
+  padding: var(--space-4) 0;
+  color: var(--text-3);
+  font-size: var(--fs-note);
+}
