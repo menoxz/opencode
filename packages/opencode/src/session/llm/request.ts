@@ -85,6 +85,17 @@ const approxSize = (value: unknown) => JSON.stringify(value)?.length ?? 0
 const clampOutput = (requested: number, remainder: number) =>
   remainder > 0 ? Math.min(requested, remainder) : requested
 
+/**
+ * L'AI SDK Anthropic envoie `max_tokens = maxOutputTokens + thinking.budgetTokens`. Une variante à budget
+ * fixe (`high` = 16 000 sur claude-opus-5-5) poussait donc 128 000 + 16 000 = 144 000, refusé par l'API
+ * (« max_tokens: 144000 > 128000 »). Le budget de réflexion est pris sur la sortie, pas ajouté à elle.
+ */
+export const reserveThinking = (requested: number, limit: number, options: Record<string, any> | undefined) => {
+  const budget = options?.thinking?.budgetTokens
+  if (typeof budget !== "number" || budget <= 0 || limit <= 0) return requested
+  return Math.max(1, Math.min(requested, limit - budget))
+}
+
 const summarizeMessages = (messages: ModelMessage[]) => ({
   count: messages.length,
   approxChars: approxSize(messages),
@@ -203,13 +214,17 @@ export const prepare = Effect.fn("LLMRequestPrep.prepare")(function* (input: Pre
       // `maxOutputTokens=384000` dans le journal alors que le fusible venait d'être relevé à
       // 128 000 — il n'était donc appliqué qu'aux continuations. C'est le cas d'emballement non
       // borné (~31 min, $0,23) que la limite choisie est censée couvrir.
-      maxOutputTokens: clampOutput(
-        ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
-        availableForOutput({
-          model: input.model,
-          outputTokenMax: input.flags.outputTokenMax,
-          promptTokens: input.promptTokens,
-        }),
+      maxOutputTokens: reserveThinking(
+        clampOutput(
+          ProviderTransform.maxOutputTokens(input.model, input.flags.outputTokenMax),
+          availableForOutput({
+            model: input.model,
+            outputTokenMax: input.flags.outputTokenMax,
+            promptTokens: input.promptTokens,
+          }),
+        ),
+        input.model.limit.output,
+        options,
       ),
       options,
     },
