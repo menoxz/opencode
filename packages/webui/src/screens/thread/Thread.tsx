@@ -10,7 +10,6 @@ import { bindThreadKeys, createThreadClock, createTurns, nearBottomAt, orderedMe
 import { trackSession } from "./session"
 import { chatState, hydrateChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
-import { PermissionCard } from "./parts/PermissionCard"
 import { QuestionCard } from "./parts/QuestionCard"
 import { ThreadEmpty } from "./parts/ThreadEmpty"
 import { ThreadHead } from "./parts/ThreadHead"
@@ -36,8 +35,11 @@ import { createThreadActivity } from "./activity"
  *  - **le défilement suit le fil** tant qu'on est en bas ; si l'utilisateur est remonté lire, on ne
  *    l'arrache pas à sa lecture — c'est la règle qu'un fil qui saute en permanence rend impossible ;
  *  - **un échec d'envoi ne vide pas la saisie** (`Composer` ne l'efface qu'après un `true`) ;
- *  - **les contrôles de l'agent sont dans le flux**, après le dernier tour : question et permission
- *    s'affichent là où le regard est déjà, et disparaissent quand le serveur confirme la réponse.
+ *  - **la décision de permission sort du fil** : elle passe au tiroir droit (`shell/PermissionDrawer`),
+ *    qui ne se ferme pas tant qu'elle est en attente (ADR-017 §H L3). Une demande non résolue est un
+ *    blocage : elle ne doit pas pouvoir être escamotée par un `Échap` ni par le défilement du fil.
+ *  - **la question de l'agent reste dans le flux**, après le dernier tour : elle n'engage aucun droit,
+ *    et se lit là où le regard est déjà.
  */
 export function Thread(props: { sessionId: string; title?: string; onBack: () => void; onActivity?: (active: boolean) => void }) {
   const [state, setState] = createSignal<ChatState>(chatState(props.sessionId))
@@ -192,10 +194,6 @@ export function Thread(props: { sessionId: string; title?: string; onBack: () =>
           {(request) => (
             <QuestionCard request={request} onReply={answers.answer} onReject={answers.dismiss} />
           )}
-        </For>
-
-        <For each={state().permissions}>
-          {(request) => <PermissionCard request={request} onReply={answers.resolve} />}
         </For>
 
       </div>

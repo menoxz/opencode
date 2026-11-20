@@ -511,6 +511,7 @@ export default function App() {
       overlay={
         <AppOverlays
           notice={notice()}
+          sessionId={activeSessionId()}
           folder={{
             open: sheet() === "folder",
             start: serverInfo()?.worktree ?? "",

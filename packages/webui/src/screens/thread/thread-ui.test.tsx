@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { render } from "solid-js/web"
 import { Turn } from "./parts/Turn"
 import { QuestionCard } from "./parts/QuestionCard"
@@ -7,6 +9,8 @@ import { TurnText } from "./parts/TurnText"
 import { TurnUser } from "./parts/TurnUser"
 import { applyEvent, emptyChatState, toStreamEvent, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
+import { PermissionDrawer } from "../../shell/PermissionDrawer"
+import { patchChat, releaseChat } from "../../shell/live"
 
 /**
  * Le rendu du fil vivant, tenu par le DOM : les **quatre** états d'une étape, le bouton qui devient
@@ -534,3 +538,40 @@ describe("TurnUser — pied de message", () => {
  * les trajectoires restaient ouvertes indéfiniment (mesuré : 2 ouvertes sur 496, dont une de 966 px
  * hors écran).
  */
+
+/**
+ * ADR-017 §H L3 — la décision de permission **sort du fil**.
+ *
+ * Le contrôle positif (le tiroir porte les trois issues) est vérifié au DOM. Le contrôle négatif est
+ * double : le fil ne monte plus la carte (contrôle de source — `Thread` ne peut pas être monté sous
+ * jsdom sans le flux vivant), et une permission en attente ne produit **aucun** `.control-permission`.
+ */
+describe("L3 — la décision de permission vit dans le tiroir", () => {
+  test("Thread ne monte plus de carte et ne lit plus la liste des permissions", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/screens/thread/Thread.tsx"), "utf8")
+
+    expect(source).not.toContain("PermissionCard")
+    expect(source).not.toContain("state().permissions")
+  })
+
+  test("une permission en attente ne produit aucun .control-permission, le tiroir porte les trois issues", async () => {
+    const session = "ses_l3_thread"
+    patchChat(session, (current) => ({
+      ...current,
+      permissions: [{ id: "p1", sessionID: session, permission: "bash", patterns: ["npm test"], always: [] }],
+    }))
+
+    const { root, dispose } = mount(() => <PermissionDrawer sessionId={session} />)
+    await new Promise((ready) => setTimeout(ready, 0))
+
+    expect(document.querySelectorAll(".control-permission").length).toBe(0)
+
+    const dialog = root.querySelector('[role="dialog"]')
+    expect(dialog).not.toBeNull()
+    const issues = [...(dialog?.querySelectorAll(".ui-drawer-foot .ui-button-label") ?? [])].map((node) => node.textContent)
+    expect(issues).toEqual(["Allow once", "Always allow", "Reject"])
+
+    dispose()
+    releaseChat()
+  })
+})

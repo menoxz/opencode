@@ -2,6 +2,7 @@ import { Show, createEffect, createSignal } from "solid-js"
 import { AccessSheet } from "./AccessSheet"
 import { ArchivedSheet } from "./ArchivedSheet"
 import { FolderSheet } from "./FolderSheet"
+import { PermissionDrawer } from "./PermissionDrawer"
 import { ServerSheet } from "./ServerSheet"
 import type { ServerInfo } from "../transport/system"
 import type { ArchiveRow, ArchiveTotals } from "../domain/archived"
@@ -21,6 +22,11 @@ import type { ArchiveRow, ArchiveTotals } from "../domain/archived"
  */
 export function AppOverlays(props: {
   notice?: string
+  /**
+   * La session affichée. Le tiroir de permission en dépend : une demande n'appartient qu'à une
+   * session, et la décision ne doit apparaître que sur le fil qu'elle bloque (ADR-017 §H L3).
+   */
+  sessionId?: string
   folder: {
     open: boolean
     start: string
@@ -120,6 +126,10 @@ export function AppOverlays(props: {
         onOpenSession={(id) => props.archived.onOpenSession(id)}
         onDestroy={(key, ids) => props.archived.onDestroy(key, ids)}
       />
+
+      {/* Le tiroir de permission est monté **ici**, pas dans le fil : c'est une décision bloquante,
+          elle survit au défilement et ne se ferme pas tant qu'elle attend (ADR-017 §H L3). */}
+      <PermissionDrawer sessionId={props.sessionId} />
     </>
   )
 }
