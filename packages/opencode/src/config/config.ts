@@ -474,6 +474,24 @@ export function globalConfigFile() {
 }
 
 /**
+ * The file `Config.update` must write: the existing config file the loader
+ * actually reads for `dir`, highest merge priority first.
+ *
+ * `ConfigPaths.files` only reads `opencode.jsonc`/`opencode.json`, so a
+ * `config.json` written into a project directory was never read back and
+ * `GET /config` kept rendering the previous value (F-L5-01). `config.json` is
+ * still used when it is the existing file: the global directory reads it at the
+ * lowest priority, and keeping it preserves installs that already have one.
+ */
+function writableConfigFile(dir: string) {
+  for (const name of ["opencode.jsonc", "opencode.json", "config.json"]) {
+    const file = path.join(dir, name)
+    if (existsSync(file)) return file
+  }
+  return path.join(dir, "opencode.json")
+}
+
+/**
  * True when a global config patch only touches keys a live instance picks up by dropping its
  * config cache, without being rebuilt.
  *
@@ -990,11 +1008,12 @@ export const layer = Layer.effect(
 
     const update = Effect.fn("Config.update")(function* (config: Info) {
       const dir = yield* InstanceState.directory
-      const file = path.join(dir, "config.json")
+      const file = writableConfigFile(dir)
       const existing = yield* loadFile(file)
       yield* fs
         .writeFileString(file, JSON.stringify(mergeDeep(writable(existing), writable(config)), null, 2))
         .pipe(Effect.orDie)
+      yield* InstanceState.invalidate(state).pipe(Effect.catchCause(() => Effect.void))
     })
 
     const invalidate = Effect.fn("Config.invalidate")(function* () {

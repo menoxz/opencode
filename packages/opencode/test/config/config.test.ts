@@ -879,8 +879,37 @@ it.instance("updates config and writes to file", () =>
       svc.update(ConfigParse.schema(Config.Info, { model: "updated/model" }, "test:config")),
     )
 
-    const writtenConfig = yield* AppFileSystem.use.readJson(path.join(test.directory, "config.json"))
+    // `update` writes the file the loader reads for this directory; a project
+    // directory has no config file yet, so the project config name is used.
+    const writtenConfig = yield* AppFileSystem.use.readJson(path.join(test.directory, "opencode.json"))
     expect(writtenConfig).toMatchObject({ model: "updated/model" })
+  }),
+)
+
+// F-L5-01 / D-0004: `PATCH /config` persists a patch, `GET /config` must then
+// render it. The read path is `Config.get()`, so the written value has to come
+// back through it: persisting to a file the loader never reads, or reusing the
+// cached instance state, both leave the write invisible to every consumer.
+it.instance("update publishes the written value to the public read path", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    yield* writeConfigEffect(test.directory, {
+      $schema: "https://opencode.ai/config.json",
+      model: "kept/model",
+      permission: { lsp: "allow" },
+    })
+
+    // Warm the instance cache the way a first `GET /config` does.
+    expect((yield* Config.use.get()).permission?.lsp).toBe("allow")
+
+    yield* Config.Service.use((svc) =>
+      svc.update(ConfigParse.schema(Config.Info, { permission: { lsp: "deny" } }, "test:config")),
+    )
+
+    const after = yield* Config.use.get()
+    expect(after.permission?.lsp).toBe("deny")
+    // The patch is merged, not written over the file: existing keys survive.
+    expect(after.model).toBe("kept/model")
   }),
 )
 
