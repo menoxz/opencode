@@ -136,8 +136,23 @@ function stepLimitOutput(sessionID: SessionID, partial: string) {
 /** Complete persisted child text, used for progress reads and post-restart salvage. */
 export function childTranscriptText(messages: MessageV2.WithParts[]) {
   return messages
-    .flatMap((message) => message.parts.filter((part) => part.type === "text").map((part) => part.text))
+    .flatMap((message) =>
+      message.parts.filter(isReplyText).map((part) => part.text),
+    )
     .join("\n\n")
+}
+
+/**
+ * Réponse du sous-agent rendue au parent. Les parts synthétiques (bloc « Guards fired », injections)
+ * sont de la trace pour le fil, pas la réponse : la dernière part texte pouvait être le bloc de gardes,
+ * et l'orchestrateur recevait alors « Guards fired · 2 tir(s) » au lieu du travail du sous-agent.
+ */
+function isReplyText(part: MessageV2.Part): part is MessageV2.TextPart {
+  return part.type === "text" && !part.synthetic && !part.ignored
+}
+
+export function subagentReply(parts: readonly MessageV2.Part[]): string {
+  return parts.findLast(isReplyText)?.text ?? ""
 }
 
 const childText = Effect.fn("TaskTool.childText")(function* (sessions: Session.Interface, sessionID: SessionID) {
@@ -606,7 +621,7 @@ export const TaskTool = Tool.define(
           },
           parts,
         })
-        const text = result.parts.findLast((item) => item.type === "text")?.text ?? ""
+        const text = subagentReply(result.parts)
         const stepLimited = result.info.role === "assistant" && result.info.finish === "step-limit"
         const packet = yield* persistEvidence(stepLimited ? "partial" : "completed", text)
         return { text, state: packet.state, reason: stepLimited ? ("steps" as const) : undefined, packet }
