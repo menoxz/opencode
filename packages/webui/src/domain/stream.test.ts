@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { applyEvent, withHistory, type ChatState } from "./stream"
+import { applyEvent, emptyChatState, withHistory, withInterrupted, withRevert, type ChatState } from "./stream"
 
 /**
  * Les **deltas** du flux, et le défaut qui a coûté une session de diagnostic (2026-11-08).
@@ -81,5 +81,68 @@ describe("putMessage — métadonnées de session", () => {
       agent: "build",
       model: { providerID: "opencode-go", modelID: "deepseek-v4.1-flash", variant: "high" },
     })
+  })
+})
+
+/**
+ * L'état de reprise (ADR-017 §H L4, `AC-11` / `Q1`-b) : deux champs et deux poseurs purs.
+ *
+ * Ce que ces tests tiennent, et pourquoi chacun existe : une valeur vide ne désigne rien (un `"  "`
+ * posé tel quel deviendrait un point de reprise qui n'existe pas), la pose **ne mute pas** l'état
+ * précédent (l'écran lit les deux pendant la transition), et un état vide ne prétend pas porter un
+ * point de reprise — c'est ce qui distingue « rien à reprendre » de « reprise au début du fil ».
+ */
+describe("état de reprise", () => {
+  test("emptyChatState ne porte ni revert ni interruptedAt", () => {
+    const state = emptyChatState("ses_1")
+    expect("revert" in state).toBe(false)
+    expect("interruptedAt" in state).toBe(false)
+    expect(state.revert).toBeUndefined()
+    expect(state.interruptedAt).toBeUndefined()
+  })
+
+  test("withRevert rend un état neuf sans muter l'ancien", () => {
+    const before = emptyChatState("ses_1")
+    const after = withRevert(before, { messageID: "msg_2", partID: "prt_3" })
+
+    expect(after).not.toBe(before)
+    expect(after.revert).toEqual({ messageID: "msg_2", partID: "prt_3" })
+    expect(before.revert).toBeUndefined()
+  })
+
+  test("withRevert d'un point identique rend le même état", () => {
+    const once = withRevert(emptyChatState("ses_1"), { messageID: "msg_2" })
+    expect(withRevert(once, { messageID: "msg_2" })).toBe(once)
+  })
+
+  test("withRevert sans point efface le marqueur", () => {
+    const marked = withRevert(emptyChatState("ses_1"), { messageID: "msg_2" })
+    expect(withRevert(marked).revert).toBeUndefined()
+  })
+
+  test("withRevert ignore un message vide ou fait d'espaces", () => {
+    const state = emptyChatState("ses_1")
+    expect(withRevert(state, { messageID: "   " })).toBe(state)
+    expect(withRevert(state, { messageID: "" }).revert).toBeUndefined()
+  })
+
+  test("withRevert omet un partID vide", () => {
+    const after = withRevert(emptyChatState("ses_1"), { messageID: "msg_2", partID: "  " })
+    expect(after.revert).toEqual({ messageID: "msg_2" })
+  })
+
+  test("withInterrupted pose puis efface le message interrompu", () => {
+    const before = emptyChatState("ses_1")
+    const after = withInterrupted(before, "msg_2")
+
+    expect(after).not.toBe(before)
+    expect(after.interruptedAt).toBe("msg_2")
+    expect(before.interruptedAt).toBeUndefined()
+    expect(withInterrupted(after).interruptedAt).toBeUndefined()
+  })
+
+  test("withInterrupted ignore une valeur vide", () => {
+    const state = emptyChatState("ses_1")
+    expect(withInterrupted(state, "  ")).toBe(state)
   })
 })

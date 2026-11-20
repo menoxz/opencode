@@ -180,6 +180,15 @@ export type QuestionInfo = {
 
 export type QuestionRequest = { id: string; sessionID: string; questions: QuestionInfo[] }
 
+/**
+ * Le point de reprise d'une session, réduit à ce que l'écran manipule.
+ *
+ * Le serveur range plus que ça dans `Session.revert` (`session/session.ts:202` :
+ * `{ messageID, partID?, snapshot?, diff? }`). `snapshot` et `diff` décrivent des **fichiers**, pas un
+ * point dans le fil : ils restent côté serveur, et l'écran n'a rien à en décider.
+ */
+export type RevertPoint = { messageID: string; partID?: string }
+
 export type ChatState = {
   sessionId: string
   order: string[]
@@ -187,6 +196,24 @@ export type ChatState = {
   status: ChatStatus
   /** Message de la reprise automatique du serveur (`status.type === "retry"`). */
   retry?: string
+  /**
+   * Le marqueur de reprise posé par un `revert` réussi (`transport/revert.ts`).
+   *
+   * Il ne supprime rien : le serveur écrit un marqueur et le fil garde ses messages
+   * (`docs/context/revert-api.md` F19–F27). Ce champ dit **où** se situe la frontière, et c'est le
+   * rendu qui décide de la marquer.
+   */
+  revert?: RevertPoint
+  /**
+   * Le **message assistant interrompu**, posé localement après un `abort` réussi.
+   *
+   * Signal local par décision, pas par commodité : le serveur écrit bien `info.error` avec
+   * `aborted: true` (`session/prompt.ts:2204`), mais `streamError` ne conserve pas ce drapeau
+   * (`domain/stream.ts#streamError` ne projette que `name`/`message`/`data.message`). Le relire après
+   * rechargement n'est donc pas établi, et un marqueur d'interruption déduit d'une forme non vérifiée
+   * serait une supposition affichée comme un fait.
+   */
+  interruptedAt?: string
   connected: boolean
   permissions: PermissionRequest[]
   questions: QuestionRequest[]
@@ -202,6 +229,40 @@ export function emptyChatState(sessionId: string): ChatState {
     permissions: [],
     questions: [],
   }
+}
+
+/** Une valeur absente, vide ou faite d'espaces vaut « pas de valeur » : elle ne désigne rien. */
+function identity(value: string | undefined): string | undefined {
+  const clean = value?.trim()
+  return clean && clean.length > 0 ? clean : undefined
+}
+
+function samePoint(a: RevertPoint | undefined, b: RevertPoint | undefined): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.messageID === b.messageID && a.partID === b.partID
+}
+
+/**
+ * Pose (ou efface, sans argument) le marqueur de reprise. Rend un **nouvel** état : l'ancien n'est
+ * jamais muté, et l'état identique est rendu tel quel pour qu'un rendu ne se recalcule pas.
+ */
+export function withRevert(state: ChatState, point?: RevertPoint): ChatState {
+  const messageID = identity(point?.messageID)
+  const partID = identity(point?.partID)
+  const next: RevertPoint | undefined = messageID === undefined ? undefined : partID ? { messageID, partID } : { messageID }
+  if (samePoint(state.revert, next)) return state
+  return { ...state, revert: next }
+}
+
+/**
+ * Pose (ou efface, sans argument) le message assistant interrompu. Même contrat que `withRevert` :
+ * état neuf, jamais de mutation, et une valeur vide ne désigne rien.
+ */
+export function withInterrupted(state: ChatState, messageID?: string): ChatState {
+  const next = identity(messageID)
+  if (state.interruptedAt === next) return state
+  return { ...state, interruptedAt: next }
 }
 
 /* ------------------------------------------------------------------ */
