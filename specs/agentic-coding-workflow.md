@@ -7,11 +7,16 @@ versionnée, plus un rapport court.
 Le workflow n'invente aucune règle : il fixe l'**ordre d'exécution** et le **partage du travail**
 des règles déjà en vigueur dans `~/.config/opencodev2/AGENTS.md` (global) et `AGENTS.md` (workspace).
 
+> **Statut (2026-11-20)** : l'agent `.opencode/agent/coding-orchestrator.md` est supprimé.
+> L'orchestrateur unique est `~/.config/opencodev2/agents/orchestrator.md` (workflow obligatoire en
+> 8 étapes, décision persistée dans `docs/DECISIONS.md`). Ce document reste la référence du pipeline
+> P0 → P9 ; il ne définit plus d'agent.
+
 ## 1. Artefacts
 
 | Fichier | Rôle |
 |---|---|
-| `.opencode/agent/coding-orchestrator.md` | le pipeline P0 → P9, la table de sélection des workers, le contrat de résultat |
+| `~/.config/opencodev2/agents/orchestrator.md` | l'agent orchestrateur unique (les phases P0 → P9 de ce document y sont remplacées par les 8 étapes obligatoires) |
 | `.opencode/command/deliver.md` | point d'entrée (`/deliver <besoin>`) : route le besoin vers l'agent |
 | `specs/agentic-coding-workflow.md` | ce document : phases, seuils, preuves, anti-patterns |
 

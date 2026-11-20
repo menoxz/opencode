@@ -1,16 +1,17 @@
 ---
-description: Livrer le besoin ci-dessous par le workflow de codage agentic (cible → DAG → délégation → preuve → commit)
-agent: coding-orchestrator
+description: Livrer le besoin ci-dessous par l'orchestrateur (besoin → décision persistée → délégation → preuve → commit)
+agent: orchestrator
 ---
 
-Applique le workflow de codage agentic au besoin ci-dessous, dans ce workspace.
+Applique le workflow obligatoire au besoin ci-dessous, dans ce workspace.
 
-Protocole : `.opencode/agent/coding-orchestrator.md` (pipeline P0 → P9) et
-`specs/agentic-coding-workflow.md` (spec). Suis les phases dans l'ordre : pré-vol (4 réponses),
-cible écrite, cartographie bornée, plan/DAG, délégation en micro-tâches avec contrat de résultat,
-intégration, vérification par preuve (commande + exit code), commit, puis rapport court.
+Protocole : `~/.config/opencodev2/agents/orchestrator.md` (workflow en 8 étapes) et sa skill
+préchargée `orchestrator`. Lis d'abord `docs/NEED.md`, `docs/DECISIONS.md`, `docs/GLOSSARY.md` et
+`docs/EXPERTS.md` ; lève l'ambiguïté par `specifier` si un mot n'est pas décidable, récolte les
+faits par `explorer`, écris la décision `D-NNNN` **avant** de déléguer, puis vérifie la preuve
+(commande + exit code) avant de clore sur trois lignes.
 
-Rappel : les règles de fond restent `AGENTS.md` (global + workspace) — ce workflow n'en fixe que
+Rappel : les règles de fond restent `AGENTS.md` (global + workspace) — le workflow n'en fixe que
 l'ordre d'exécution et ce qui se délègue.
 
 Besoin : $ARGUMENTS
