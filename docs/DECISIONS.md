@@ -1,0 +1,110 @@
+# Décisions
+
+Registre append-only. Une décision se remplace, ne se réécrit pas.
+Statuts : `proposée` | `décidée` | `exécutée` | `non prouvée` | `remplacée par D-NNNN`.
+
+Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
+
+## D-0001 · 2026-11-20 · Fonder l'UX agentique sur un besoin mesuré
+
+- **Statut**: exécutée
+- **Question**: Comment intégrer la barre de qualités UX agentiques au chantier webui en cours sans ajouter d'écrans ou de contrôles non vérifiables ?
+- **Décision**: Avant toute modification d'interface, produire deux artefacts : (1) un besoin falsifiable dans `docs/NEED.md` (`B-NNNN`, critères `AC-n` observables au navigateur ou par test) et (2) un relevé d'écart daté dans `docs/context/webui-agentic-ux-gap.md`, citant `chemin:ligne` pour chaque dimension et pour la capacité serveur/SDK correspondante. Aucun lot d'implémentation UX ne s'ouvre avant que ces deux artefacts soient relus.
+- **Critère**: une dimension n'entre dans le backlog que si elle a un `AC-n` qu'une observation peut contredire et un fait d'état actuel cité ; une dimension déjà couverte par l'écran ou impossible avec la surface serveur actuelle est écartée avec sa preuve, pas par préférence.
+- **Alternatives écartées**: A — implémenter directement les patterns du texte source (termes non falsifiables : « transparent », « sans surcharge », « confiance calibrée ») · B — demander une priorisation utilisateur sans faits (choix à l'aveugle, coût et écart inconnus) · C — audit seul sans besoin formalisé (constat sans critère d'acceptation, donc non closeable).
+- **Réfutation**: si le relevé montre qu'une dimension est déjà couverte par un écran ou un test existant et qu'aucun écart observable ne subsiste, elle sort du périmètre sans lot.
+- **Périmètre**: `docs/NEED.md` · `docs/GLOSSARY.md` · `docs/context/webui-agentic-ux-gap.md` · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: `docs/NEED.md` contient un bloc `B-NNNN` avec statut `prêt à décider` et des `AC-1..n` chacun associé à une observation contradictoire ; la note d'écart donne un verdict `présent|partiel|absent` et au moins un `chemin:ligne` par dimension ; les deux fichiers relus après écriture.
+- **Exécution**: agent=`specifier` + `explorer` · mission=`webui-agentic-need` + `webui-agentic-gap` · état=`rendue`
+- **Résultat**: `docs/NEED.md#B-0001` (statut `prêt à décider: oui`, 14 `AC-n`, 3 questions `Q1`-`Q3`) · `docs/GLOSSARY.md` (26 termes, conflits `K-1`..`K-4`) · `docs/context/webui-agentic-ux-gap.md` (9 dimensions : 8 `partiel`, 1 `absent` ; 65 faits, 29 absences). Limite : relevé statique, aucune observation navigateur ; `revert`/`unrevert` existent côté serveur (`groups/session.ts:103-104`) et ne sont pas consommés par la webui.
+
+## D-0002 · 2026-11-20 · Comparer trois surfaces de supervision avant tout lot
+
+- **Statut**: exécutée
+- **Question**: Quelle surface de supervision retenir pour satisfaire `B-0001` sans ajouter de chrome permanent : conversation unique + tiroirs (A), panneau de supervision persistant (B), ou deux surfaces commutables conversation / espace de tâche (C) ?
+- **Décision**: Faire produire un ADR comparatif A/B/C avant toute implémentation. L'option A (conversation unique + tiroirs contextuels) est l'hypothèse par défaut, à réfuter si B ou C couvre davantage d'`AC-n` à coût de migration comparable. L'ADR doit recommander une option et fournir le plan de migration par lots avec les fichiers exacts.
+- **Critère**: couverture de `AC-1`..`AC-14` et des dimensions `Q1`-`Q3` ; respect de « un fait, un endroit » et « zéro chrome au repos » (`ADR-013`) ; coût de migration en fichiers et écrans ; réversibilité. Une option qui ajoute un élément permanent au repos doit couvrir un AC qu'aucune autre ne couvre.
+- **Alternatives écartées**: décider A immédiatement (aucune comparaison chiffrée des coûts B/C) · décider B ou C sans preuve de supériorité (chrome ajouté sans justification) · demander à l'utilisateur de choisir sans coûts (préférence à l'aveugle).
+- **Réfutation**: si l'ADR montre que A ne peut pas satisfaire `AC-9`, `AC-10` ou `AC-11` sans panneau permanent, ou que C couvre plus d'AC à coût comparable, A est abandonnée et `D-0003` tranche sur l'ADR.
+- **Périmètre**: `docs/adr/ADR-017-agentic-supervision-surface.md` · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: ADR avec 3 options, tableau de couverture AC par option, tableau de trade-offs, recommandation unique, plan de migration listant des fichiers existants vérifiés et les nouveaux fichiers ; chaque fait d'état cite `docs/context/webui-agentic-ux-gap.md` ou `chemin:ligne`.
+- **Exécution**: agent=`architect` · mission=`agentic-supervision-architecture` · état=`rendue`
+- **Résultat**: `docs/adr/ADR-017-agentic-supervision-surface.md` — 563 lignes, commit `127422cd6` ; recommandation A (14/14 `AC`) contre B (9/14, réfutée par `AC-10`c) et C (13/14, +1 écran, 0 `AC` de plus) ; plan `L0`-`L7` avec fichiers vérifiés. Aucune exécution navigateur.
+
+## D-0003 · 2026-11-20 · Retenir la conversation unique augmentée
+
+- **Statut**: exécutée
+- **Question**: Quelle surface de supervision retenir, et que répondre à `Q1` (undo), `Q2` (cadran d'autonomie) et `Q3` (espace de tâche) ?
+- **Décision**: Retenir l'option A de l'ADR-017 — conversation unique, trois portes conditionnelles : tiroir de permission, vue `Logs`, frontière de reprise/undo dans le fil. Adopter `Q1-b` (undo via `revert`/`unrevert`), `Q2-a` (pas de cadran : politique de permission + `AC-14`), `Q3-a` (pas d'espace de tâche ; `CIBLE.md:9` maintenu). L'arbitrage utilisateur du 2026-11-20 confirme A et `Q2-a`. Autoriser les lots `L0` à `L7` dans l'ordre de l'ADR, en commençant par `L0` et `L5`.
+- **Critère**: A est la seule option à 14/14 `AC` sans concession ; B est réfutée par `AC-10`c (panneau d'audit permanent interdit) ; C n'ajoute aucun `AC` et coûte un écran, une route et une révision de `CIBLE.md:9`. `Q1-b` parce que `revert`/`unrevert` existent côté serveur ; `Q2-a` parce qu'aucune source serveur de niveau n'existe (un cadran serait inerte) ; `Q3-a` parce que C n'ajoute aucun `AC` et contredit la cible mesurée.
+- **Alternatives écartées**: B (9/14, `AC-10`c violé) · C (13/14, +1 écran, aucun `AC` de plus) · `Q1-a` (renonce à un recours que le serveur permet) · `Q2-b` (cadran sans vérité serveur, donc inerte) · `Q3-b` (second écran sans critère gagné).
+- **Réfutation**: les cinq conditions de l'ADR §G. En particulier : si `revert` détruit la sortie partielle, `Q1-b` tombe et `AC-11` est repris ; si le tiroir de permission ne peut pas être non refermable sans violer le contrat de `Sheet`, A devient « permission en feuille » et `CIBLE.md:26` est révisé ; si la vue `Logs` exige un état visible au repos, `AC-4` et `AC-10` se contredisent et c'est la cible qui change.
+- **Périmètre**: `docs/adr/ADR-017-agentic-supervision-surface.md` · `packages/webui/src/**` (lots L0-L7) · `docs/web-ui/PROGRESS.md` (preuves) · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: ADR-017 relu (563 lignes, commit `127422cd6`) : 3 options, couverture `AC` 14/14 vs 9/14 vs 13/14, recommandation A, plan L0-L7 avec fichiers vérifiés. Arbitrage utilisateur du 2026-11-20 : A + `Q2-a`. L'en-tête de l'ADR reste `Proposé` jusqu'au premier lot d'architecture qui le passera à `Accepté`.
+- **Exécution**: agent=`general` · mission=`webui-agentic-L0` + `L5a` + `L5b` + `L3` + `L2` + `L1` + `L4a` + `L4b` + `L6` + `L7` · état=`rendues` ; QA navigateur L1-L7 rendue ; résidus `M-3`, `L4-5`/`L4-8`.
+- **Résultat**: `L0` `0956ec022` (52/539+2) · `L5a` `b858ec23f` (53/553+2) · `L5b` `c388b4879` (55/569+2) · `L5` acceptée via `D-0004` (`9cc96c381`, QA `2acac9e80`) · `L3` `b6f37b356` (58/594+2) · `L2` `7ad155622` (60/622+2) · `L1` `50f33980d` (61/637+2) · `L4a` `60259f46e`+`25612dea5` (63/671+2) · `L4b` `7bd31f1ee` (63/678+2) · `L6` `d6ca73a14` (63/685+1) · `L7` `751cf3c36` (64/710+1) ; typecheck 0 à chaque lot. QA `0f8e24464` : L1 PASS (4/4 attributs, tooltip clavier), L6 PASS (0 `.step-blocks` au repos, 31 nœuds, `Analysis`), L2 partiel (défilement remis à 0, QA-2), L7 4/5 (`Working…` jamais rendu, QA-1), `Reasoning` visible dans le compositeur (QA-3) ; correctifs `ba74b4f5a`, QA `baf29ac5d` : QA-1/2/3 CLOSED. L3 `d57d1f0` : tiroir `role=dialog`/`aria-modal`, phrase `Read a file: ..\doc-gen-workflow\.env`, issues `Allow once`/`Always allow`/`Reject`, Échap/voile sans effet, `Reject` ferme ; `permission.bash` réparé (D-0006, QA `c78c4e317`) ; `Reject` = appel refusé, pas fichier (D-0008). L4 `566e720e4` : frontière « Output kept — continue, or undo to this point. », `Undo` → « Reverted to this point. » + `Restore` + `Reverted`×2 sans `alert`, `Restore` nettoie ; résidus L4-5/L4-8. Résidus : backend canonique 4096 non redémarré (binaire antérieur) ; preuves navigateur L1-L7 rendues ; M-3 (`config.json`), L4-5/L4-8 ; `revert`/`interruptedAt` non persistants après reload ; EOL LF/CRLF (L4a/L4b) ; `PermissionCard.tsx`/`answers.resolve` sans appelant ; buffer `Logs` global ; typecheck paquet 2 préexistant ; `GET /session*` 400 en boucle.
+
+## D-0004 · 2026-11-20 · Invalider le cache après écriture de config
+
+- **Statut**: exécutée
+- **Question**: Faut-il corriger le cache serveur (`Config.update` écrit `config.json` sans invalider l'instance) ou contourner côté webui pour rendre `AC-14` prouvable ?
+- **Décision**: Corriger côté serveur : après l'écriture de `config.json`, `Config.update` doit invalider le cache d'instance (ou publier la configuration écrite) pour que `GET /config` rende la nouvelle valeur. Ne pas modifier `writePermission` pour lire le disque : le contrat de l'UI reste `GET /config`.
+- **Critère**: `AC-14` exige une persistance **relue par l'interface** ; deux écritures réelles (`lsp`, `webfetch`) ont écrit le fichier mais `GET /config` a rendu l'ancienne valeur, donc la relecture de `writePermission` échoue. Le correctif au bon layer est serveur ; un contournement webui masquerait le défaut pour tous les autres consommateurs de configuration.
+- **Alternatives écartées**: A — lire `config.json` depuis le transport (contourne le cache, duplique la source de vérité) · B — retirer la relecture de `writePermission` (rend l'échec invisible, contraire à `AC-14`) · C — laisser L5 non prouvée (bloque `AC-14` alors que la cause est identifiée et localisée).
+- **Réfutation**: si `Config.update` invalide déjà le cache et que le défaut vient d'ailleurs (par exemple `GET /config` lit un autre fichier), le correctif ne changera rien ; le test rouge→vert doit le montrer, sinon la cause est à rouvrir.
+- **Périmètre**: `packages/opencode/src/config/config.ts` · le test du paquet qui couvre `Config.update` · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: test serveur qui écrit une valeur de permission, relit par le chemin public et obtient la nouvelle valeur (rouge avant le patch, vert après) ; puis QA réel : Access → changer `lsp` → « Saved » → recharger → valeur persistée → restaurer l'original.
+- **Exécution**: agent=`general` (relais debugger) · mission=`config-cache-invalidation` · état=`rendue` ; preuve navigateur=`qa` · état=`rendue`.
+- **Résultat**: `9cc96c381` — `writableConfigFile` (écrit `opencode.json`/`opencode.jsonc` au lieu de `config.json`) + `InstanceState.invalidate` après écriture ; test rouge→vert `deny vs allow`, 94/94 config. QA source 4097/5181, commit `2acac9e80` : `lsp allow→ask` → « Saved », `GET /config` = `ask`, reload persistant, restauration, `opencode.json` supprimé, `config.json` absent. Résidus : backend canonique 4096 non redémarré (binaire du 18/11) ; typecheck paquet exit 2 préexistant (`injection-format.test.ts` → `webui/src/injections`) ; effectivité outil non testée ; stash utilisateur signalé intact, non revérifiable (`git stash list` refusé).
+
+## D-0005 · 2026-11-21 · Corriger les trois écarts de la QA navigateur
+
+- **Statut**: exécutée
+- **Question**: Corriger `QA-1` (en-tête muet), `QA-2` (défilement remis à 0) et `QA-3` (`Reasoning` visible) ou les accepter ?
+- **Décision**: Corriger les trois dans un lot unique. `QA-1` : `ThreadHead` reçoit l'état « travaille » qui pilote déjà le compositeur (`busy()`, qui inclut `activity.running()` et `status !== "idle"`), tout en conservant `Retrying…` pour `retry`. `QA-2` : mémoriser `scrollTop` **avant** que le corps passe en `display:none`, puis le restaurer au retour ; ne pas le lire dans un effet qui s'exécute après le masquage. `QA-3` : renommer la variante par défaut `Reasoning` en `Analysis` et l'`aria-label` `Reasoning effort` en `Analysis effort`, avec les tests.
+- **Critère**: `QA-1` contredit `AC-2`/`AC-7` (l'état de session doit être nommé quand elle travaille) ; `QA-2` contredit l'acceptation de `L2` (le défilement est conservé au retour) ; `QA-3` contredit `AC-8` (`Reasoning` est le nom du type de part). Chaque correctif est borné à des fichiers existants et a une observation reproductible.
+- **Alternatives écartées**: accepter `QA-1` (l'en-tête ment sur l'état) · accepter `QA-2` (régression de navigation) · laisser `QA-3` (violation d'`AC-8`) · refactor global de `Thread.tsx` (hors périmètre).
+- **Réfutation**: si `state().status` vaut déjà `busy` et que l'en-tête reste muet, la cause est dans la projection SSE, pas dans le câblage ; `QA-1` est rouvert. Si la restauration du défilement exige de démonter le corps, `QA-2` est rouvert. Si `Reasoning` est un terme produit explicitement exempté, `QA-3` est écarté — `AC-8` ne l'exempte pas.
+- **Périmètre**: `packages/webui/src/screens/thread/parts/ThreadHead.tsx` · `Thread.tsx` · `parts/ThreadBody.tsx` · `packages/webui/src/ui/composer/variants.ts` · `VariantPicker.tsx` · `variants.test.ts` · `thread-ui.test.tsx` · `copy-guard.test.ts` · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: tests : en-tête `Working…` quand la session travaille, restauration de `scrollTop` au retour de `Logs`, aucun `Reasoning` visible dans le compositeur ; suite entière + typecheck exit 0 ; puis QA ciblée navigateur (capture de l'en-tête en `busy`, mesure `scrollTop` avant/après, capture du compositeur), consignée dans `PROGRESS.md`.
+- **Exécution**: agent=`general` · mission=`qa-l7-l2-l3-fixes` · état=`rendue` ; QA=`baf29ac5d`.
+- **Résultat**: `ba74b4f5a` (8 fichiers, 185+/30−) : `Working…` sur `busy()` sans perdre `Retrying…`, capture/restitution `scrollTop` avant/après `display:none`, variante par défaut `Analysis` ; tests 64/714+1, typecheck 0. QA `baf29ac5d` : QA-1 `Working…` présent en busy, absent au repos ; QA-2 `scrollTop` 492→492, `.turn`/steps inchangés ; QA-3 pastille `Analysis effort`, 0/61 `aria-label` avec `reasoning`. Résidus : `Retrying…` non exercé, backend 4096 non redémarré, 400 `/session/status` dû à `~/.config/opencode/opencode.json` (hors dépôt).
+
+## D-0006 · 2026-11-21 · Réparer l'écriture de permission.bash
+
+- **Statut**: exécutée
+- **Question**: Réparer `Access…` pour `bash` (lecture, écriture, relecture) ou documenter la limitation ?
+- **Décision**: Réparer côté webui. `readPermission`/`writePermission` doivent comparer la forme **normalisée** rendue par le serveur (`bash` scalaire vs règles `{ "*": action }`), et `access-model` doit afficher la valeur effective de `bash` (scalaire ou table `{ "*": … }`) au lieu de la traiter comme une table de motifs sans valeur courante. Ne pas changer le schéma serveur ; ne pas retirer la relecture.
+- **Critère**: `AC-14` exige que l'utilisateur puisse régler et relire le périmètre. L'écriture `bash` échoue en relecture (QA L3-9 : « writing permission.bash did not keep bash — the read-back differs from the expected rules », fichier inchangé) et la valeur courante n'est pas affichée (L3-2) ; le correctif est borné au transport et au modèle d'écran.
+- **Alternatives écartées**: retirer la relecture (rend l'échec invisible) · écrire `config.json` directement (contourne le serveur) · documenter sans corriger (`AC-14` reste faux) · changer le schéma serveur (plus large, risque de régression).
+- **Réfutation**: si le serveur rejette l'écriture (`400`/`409`) et pas seulement la relecture, la cause est serveur et la décision se déplace ; le test rouge doit montrer la forme exacte.
+- **Périmètre**: `packages/webui/src/transport/permission-config.ts` · `permission-config.test.ts` · `packages/webui/src/shell/access-model.ts` · `access-model.test.ts` · `AccessSheet.tsx` (si le rendu l'exige) · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: test qui rend une lecture `bash: "allow"` et une relecture `{ "*": "ask" }` (ou la forme réelle constatée) → `writePermission` réussit et la valeur affichée est `Ask` ; suite webui + typecheck exit 0 ; QA réel `Access → bash Ask → saved → reload` puis restauration.
+- **Exécution**: agent=`general` · mission=`permission-bash-readback` · état=`rendue` ; QA=`c78c4e317`.
+- **Résultat**: `3a88155ff` (4 fichiers, 200+/23−) : `normalizeRule`, comparaison scalaire/`{ "*": action }`, `ruleSummary` affiche `Allow · N patterns` ; tests 64/722+1, typecheck 0. QA `c78c4e317` : `Run commands` = `Allow` marqué → `Ask` → `saved — Ask` → reload `Ask` → `Allow` restauré → reload `Allow` ; alerte `did not keep bash` absente. Résidus : `permission-config.ts` 258 l. (M-2), `config.json` projet masque la garde `bash` globale (M-3), 400 `/session/status` préexistant.
+
+## D-0007 · 2026-11-21 · Extraire la normalisation de règle
+
+- **Statut**: exécutée
+- **Question**: Extraire `NormalizedRule`, `normalizeRule` et `sameRule` dans `transport/permission-rule.ts`, ou laisser `permission-config.ts` à 258 lignes ?
+- **Décision**: Extraire dans `transport/permission-rule.ts`, avec `permission-rule.test.ts`. `permission-config.ts` garde `parsePermissionRules`, `mergePermissionRules`, `readPermission` et `writePermission` ; `access-model.ts` importe `normalizeRule` depuis le nouveau module. Aucun changement de comportement, aucune signature modifiée.
+- **Critère**: le plafond de 250 lignes du dépôt (`packages/webui/AGENTS.md`) est une règle vérifiable, et `permission-config.ts` le dépasse de 8 lignes ; l'extraction est mécanique, couverte par les tests existants, et réduit le fichier sans déplacer de logique métier.
+- **Alternatives écartées**: laisser à 258 lignes (viole la règle) · découper `writePermission` (risque de comportement) · déplacer `normalizeRule` dans `access-model` (mauvais layer, `transport` ne doit pas dépendre de `shell`).
+- **Réfutation**: si l'extraction oblige à modifier la sémantique de `writePermission`, ou si un test de `permission-config` échoue sans changement de comportement attendu, on arrête et on restaure le fichier.
+- **Périmètre**: `packages/webui/src/transport/permission-rule.ts` (créer) · `permission-rule.test.ts` (créer) · `packages/webui/src/transport/permission-config.ts` · `permission-config.test.ts` (imports) · `packages/webui/src/shell/access-model.ts` · `access-model.test.ts` (imports)
+- **Preuve d'acceptation**: `permission-config.ts` ≤ 250 lignes et `permission-rule.ts` ≤ 250 ; suite `packages/webui` 64 fichiers / 722 tests + 1 todo ; typecheck exit 0 ; aucun test de comportement modifié.
+- **Exécution**: agent=`general` · mission=`permission-rule-extract` · état=`rendue`.
+- **Résultat**: `1546588db` — `permission-config.ts` 258→223 l., `permission-rule.ts` 40 l., `permission-rule.test.ts` 58 l. ; suite 65 fichiers / 731 tests + 1 todo, typecheck 0 ; `access-model.ts` importe `normalizeRule` du nouveau module ; aucun test existant modifié. Résidu : aucune capture visuelle (refactor mécanique, rendu inchangé).
+
+## D-0008 · 2026-11-21 · L3-7 est une conséquence du modèle par outil
+
+- **Statut**: décidée
+- **Question**: Après un `Reject` sur `read`, l'agent relit le fichier via `runs` : défaut du tiroir ou conséquence du modèle de permission par outil ?
+- **Décision**: Conséquence du modèle. `read` et `bash` sont deux permissions distinctes ; `Reject` refuse **l'appel** `read`, pas le fichier ; `runs` s'est exécuté parce que `bash` était `allow`. Depuis `D-0006`, `bash` est réglable : l'utilisateur qui veut fermer la voie de repli met `bash: Ask`. Le tiroir n'est pas modifié. La formulation « Reject this call » est notée comme amélioration de copie possible, sans lot.
+- **Critère**: le schéma serveur expose `read` et `bash` séparément (`config/permission.ts`) et la feuille les affiche séparément ; un refus de `read` ne peut pas geler `bash` sans changer le modèle. La QA a observé `runs` avec `bash: allow` (`d57d1f0`) ; aucune preuve que `runs` contourne `bash: Ask`.
+- **Alternatives écartées**: bloquer `bash` quand `read` est refusé (modèle incohérent, changement serveur) · retirer `Reject` (pire) · changer le libellé en « Reject this call » immédiatement (copie, à faire si la confusion persiste).
+- **Réfutation**: si un test montre que `runs` s'exécute alors que `bash: Ask` (le tiroir ne s'ouvre pas), `L3-7` est un défaut serveur et cette décision est remplacée.
+- **Périmètre**: `docs/DECISIONS.md` · `docs/web-ui/PROGRESS.md` (note)
+- **Preuve d'acceptation**: QA L3 `d57d1f0` (le tiroir refuse l'appel `read`) + `D-0006` (`bash` réglable, QA `c78c4e317`) ; aucune capture supplémentaire.
+- **Exécution**: aucune mission ; décision de politique.
+- **Résultat**: —
