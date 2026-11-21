@@ -2,11 +2,11 @@ import {
   PERMISSION_ACTIONS,
   PERMISSION_ACTION_ONLY_TOOLS,
   PERMISSION_TOOLS,
-  normalizeRule,
   type PermissionAction,
   type PermissionRules,
   type PermissionTool,
 } from "../transport/permission-config"
+import { normalizeRule } from "../transport/permission-rule"
 
 /**
  * Le **modèle** de la feuille du périmètre d'accès — pur : aucune réactivité, aucun DOM, aucune requête.
