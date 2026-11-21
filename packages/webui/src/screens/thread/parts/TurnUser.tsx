@@ -22,6 +22,13 @@ import { TurnText } from "./TurnText"
  *    une couleur d'accent (ADR-013).
  */
 export function TurnUser(props: {
+  /**
+   * L'identifiant du tour — il porte `data-turn-id` comme un tour d'assistant (D-0011).
+   *
+   * La fenêtre mesure les hauteurs par cet attribut : sans lui, tous les prompts valaient l'estimation
+   * de repli, et la fenêtre calculée sur des hauteurs fausses envoyait le collage au fond d'un espaceur.
+   */
+  id: string
   text: string
   at: number
   /** Ce prompt est derrière la frontière de reprise : il est **marqué**, jamais retiré du fil. */
@@ -38,6 +45,7 @@ export function TurnUser(props: {
     <article
       class="turn is-user"
       data-role="user"
+      data-turn-id={props.id}
       classList={{ "is-reverted": props.reverted === true, "is-fresh": props.fresh === true }}
     >
       {/* Le mot, pas seulement un ton : une couleur seule ne dit pas ce qui s'est passé. */}

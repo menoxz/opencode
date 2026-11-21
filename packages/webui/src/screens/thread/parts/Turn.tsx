@@ -72,7 +72,7 @@ export function Turn(props: {
   // séquence. Il délègue au lieu de multiplier les `Show` négatifs ici. Le marquage d'un retour arrière
   // le suit : c'est le prompt lui-même que la reprise vise, pas seulement sa réponse.
   if (view().role === "user")
-    return <TurnUser text={view().text} at={view().at} reverted={props.reverted} fresh={firstSeen} />
+    return <TurnUser id={view().id} text={view().text} at={view().at} reverted={props.reverted} fresh={firstSeen} />
 
   const streaming = createMemo(() => view().streaming)
   /** Marqué comme derrière la frontière d'un retour arrière — sans jamais quitter le fil. */

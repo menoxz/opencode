@@ -8,6 +8,7 @@ import { PermissionCard } from "./parts/PermissionCard"
 import { TurnText } from "./parts/TurnText"
 import { TurnUser } from "./parts/TurnUser"
 import { liveKey } from "./liveness"
+import { FALLBACK_HEIGHT } from "./window"
 import { Thread } from "./Thread"
 import { applyEvent, emptyChatState, toStreamEvent, withInterrupted, withRevert, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
@@ -99,7 +100,7 @@ describe("TurnText", () => {
 
 describe("TurnUser", () => {
   test("porte le role par le DOM, pas seulement par la classe", () => {
-    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={0} />)
+    const { root, dispose } = mount(() => <TurnUser id="u1" text="bonjour" at={0} />)
     const article = root.querySelector(".turn")
     expect(article?.classList.contains("is-user")).toBe(true)
     expect(article?.getAttribute("data-role")).toBe("user")
@@ -107,7 +108,7 @@ describe("TurnUser", () => {
   })
 
   test("n affiche ni etapes ni raisonnement : un prompt est complet a l envoi", () => {
-    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={0} />)
+    const { root, dispose } = mount(() => <TurnUser id="u1" text="bonjour" at={0} />)
     expect(root.querySelector(".turn-steps")).toBeNull()
     expect(root.querySelector(".turn-reasoning")).toBeNull()
     dispose()
@@ -116,7 +117,7 @@ describe("TurnUser", () => {
   test("copie le texte EXACT du tour, pas le rendu markdown", async () => {
     const written: string[] = []
     Object.assign(navigator, { clipboard: { writeText: (value: string) => { written.push(value); return Promise.resolve() } } })
-    const { root, dispose } = mount(() => <TurnUser text={"**gras** et `code`"} at={0} />)
+    const { root, dispose } = mount(() => <TurnUser id="u2" text={"**gras** et `code`"} at={0} />)
     const button = root.querySelector(".turn-action") as HTMLButtonElement
     expect(button).not.toBeNull()
     button.click()
@@ -571,7 +572,7 @@ describe("contrôles de l'agent", () => {
 describe("TurnUser — pied de message", () => {
   test("l heure d envoi et la copie sont dans le pied, pas a cote du role", () => {
     const at = new Date("2026-11-07T09:30:00Z").getTime()
-    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={at} />)
+    const { root, dispose } = mount(() => <TurnUser id="u3" text="bonjour" at={at} />)
     const foot = root.querySelector(".turn-foot")
     expect(foot).not.toBeNull()
     expect(foot?.querySelector(".turn-time")?.textContent?.trim()).toMatch(/\d{1,2}[:h]\d{2}/)
@@ -581,7 +582,7 @@ describe("TurnUser — pied de message", () => {
   })
 
   test("sans horodatage serveur, aucune heure inventee", () => {
-    const { root, dispose } = mount(() => <TurnUser text="bonjour" at={0} />)
+    const { root, dispose } = mount(() => <TurnUser id="u1" text="bonjour" at={0} />)
     expect(root.querySelector(".turn-time")).toBeNull()
     dispose()
   })
@@ -1473,5 +1474,105 @@ describe("L7 — une durée ne s affiche que si elle existe", () => {
     expect(root.querySelector(".turn-reasoning svg")).not.toBeNull()
 
     dispose()
+  })
+})
+
+/**
+ * `D-0011` — au fond d'un fil long, un message envoyé entre dans le fil sans reload.
+ *
+ * Ce que ce bloc peut tenir ici, et ce qu'il ne peut pas : jsdom ne calcule aucune mise en page, donc
+ * `scrollHeight` reste `0`, `nearBottomAt` est toujours vrai et le corps rend tout le fil au montage.
+ * L'intervalle ne se referme jamais (D-0010) : ce montage ne peut donc pas reproduire la **fenêtre
+ * partielle** du défaut — c'est `density.test.tsx` qui la démontre, corps déjà au fond avant le premier
+ * rendu. Ce qui est mesuré ici est le trajet complet : le tour envoyé arrive par le flux, porte son
+ * identifiant de mesure (un prompt n'en avait aucun) et n'entraîne aucune relecture REST.
+ */
+const LONG_EXCHANGE = 30
+
+function longExchange(count: number): StreamMessage[] {
+  return Array.from({ length: count }, (_, index) => [
+    { id: `u${index}`, role: "user" as const, parts: [{ kind: "text" as const, id: `q${index}`, text: "demande" }] },
+    { id: `m${index}`, role: "assistant" as const, parts: [{ kind: "text" as const, id: `t${index}`, text: "réponse" }] },
+  ]).flat()
+}
+
+describe("D-0011 — un message envoyé au fond d un fil long entre dans le fil", () => {
+  beforeAll(() => {
+    const scope = globalThis as unknown as { ResizeObserver?: unknown }
+    if (typeof scope.ResizeObserver !== "function") {
+      scope.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+    if (typeof Element.prototype.scrollTo !== "function") {
+      Element.prototype.scrollTo = (() => undefined) as typeof Element.prototype.scrollTo
+    }
+  })
+
+  beforeEach(() => {
+    releaseChat()
+    document.body.innerHTML = ""
+    vi.clearAllMocks()
+    vi.mocked(listStreamMessages).mockResolvedValue([])
+    vi.mocked(sendPrompt).mockResolvedValue(undefined)
+  })
+
+  test("le prompt envoyé porte son identifiant de tour, et rien n est relu", async () => {
+    hydrateChat(LIVE_SESSION, longExchange(LONG_EXCHANGE))
+    const { root, dispose } = mountLive()
+    await settle()
+
+    const body = root.querySelector(".thread-body") as HTMLElement
+    /**
+     * Une position **au fond** d'un fil de 60 tours : la condition du geste. Les accesseurs sont posés
+     * après le montage parce que jsdom n'en fournit aucun — le fil est déjà entièrement rendu, et il le
+     * reste (c'est la propriété de D-0010, pas un contournement).
+     */
+    let scroll = LONG_EXCHANGE * 2 * FALLBACK_HEIGHT - 400
+    Object.defineProperty(body, "clientHeight", { configurable: true, get: () => 400 })
+    Object.defineProperty(body, "scrollHeight", {
+      configurable: true,
+      get: () => LONG_EXCHANGE * 2 * FALLBACK_HEIGHT,
+    })
+    Object.defineProperty(body, "scrollTop", {
+      configurable: true,
+      get: () => scroll,
+      set: (value: number) => {
+        scroll = value
+      },
+    })
+    body.dispatchEvent(new Event("scroll"))
+
+    vi.mocked(listStreamMessages).mockClear()
+
+    const field = root.querySelector(".start-input") as HTMLElement
+    field.textContent = "encore une demande"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    await settle()
+    expect(vi.mocked(sendPrompt)).toHaveBeenCalled()
+
+    // Le serveur renvoie le message envoyé : c'est lui qui fait apparaître le tour, pas l'écran.
+    patchChat(LIVE_SESSION, (state) => ({
+      ...state,
+      order: [...state.order, "u30"],
+      messages: {
+        ...state.messages,
+        u30: { id: "u30", role: "user", parts: [{ kind: "text", id: "q30", text: "encore une demande" }] },
+      },
+    }))
+    await settle()
+
+    const prompt = root.querySelector('[data-turn-id="u30"]')
+    expect(prompt).not.toBeNull()
+    expect(prompt?.getAttribute("data-role")).toBe("user")
+    expect(prompt?.textContent ?? "").toContain("encore une demande")
+    // Aucun rechargement : le tour vient du flux, et la position de lecture n'a pas demandé de relecture.
+    expect(vi.mocked(listStreamMessages)).not.toHaveBeenCalled()
+
+    dispose()
+    releaseChat()
   })
 })

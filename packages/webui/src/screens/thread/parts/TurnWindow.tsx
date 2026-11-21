@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { nearBottomAt } from "../runtime"
-import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, stickyRange, turnOffsets, turnWindow } from "../window"
+import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, tailRange, turnOffsets, turnWindow } from "../window"
 import { freshnessContext, type Freshness } from "./Turn"
 import { TurnList } from "./TurnList"
 
@@ -28,10 +28,8 @@ export function freshIds(seen: Set<string>, ids: readonly string[]): ReadonlySet
  * disparaissait en défilant (réfutation du 2026-11-21). L'intervalle rendu est l'**union** des fenêtres
  * vues — il s'élargit avec l'exploration et ne recule jamais ; le premier rendu reste fenêtré.
  *
- * Les hauteurs sont mesurées après la frame, l'estimation de repli figée à la première mesure. Aucune
- * compensation de défilement : `overflow-anchor` ancre le contenu, et l'aller-retour 4000 → 0 de
- * `density.test.tsx` laisse `scrollTop` à 0. Une compensation manuelle créerait le saut qu'elle prétend
- * corriger.
+ * Hauteurs mesurées après la frame, estimation de repli figée une fois, aucune compensation de
+ * défilement : `overflow-anchor` ancre le contenu (aller-retour 4000 → 0 : `scrollTop` reste à 0).
  */
 export function TurnWindow(props: {
   turns: readonly ThreadTurn[]
@@ -44,27 +42,35 @@ export function TurnWindow(props: {
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
 }) {
-  const [scrollTop, setScrollTop] = createSignal(0)
-  const [viewport, setViewport] = createSignal(0)
+  /**
+   * La position **réelle** du corps dès sa construction (D-0011) : à `0`, la fenêtre partait du haut, la
+   * lecture du fond en faisait l'union `0 .. fond`, et le tour envoyé tombait hors de `window().end`.
+   */
+  const start = props.body()
+  const [scrollTop, setScrollTop] = createSignal(start?.scrollTop ?? 0)
+  const [viewport, setViewport] = createSignal(start?.clientHeight ?? 0)
   /** Version des hauteurs : une mesure qui change doit relancer le calcul de la fenêtre. */
   const [revision, setRevision] = createSignal(0)
 
   const heights = new Map<string, number>()
 
   /**
-   * Collé au bas du fil, décidé **après** la mesure : au montage `scrollTo(scrollHeight)` s'exécute sur
-   * une hauteur estimée et laisse le fil au début de la tranche (mesuré : 134 270 pour 898 836). Le
-   * collage se relâche dès que l'utilisateur remonte, sinon on lui arrache sa position à chaque token.
+   * Collé au bas, décidé **après** la mesure : au montage `scrollTo(scrollHeight)` s'exécute sur une
+   * hauteur estimée et laisse le fil au début de la tranche (mesuré : 134 270 pour 898 836). Un
+   * **signal** (D-0011), car collé il fixe la fin de l'intervalle rendu — et sa valeur initiale suit la
+   * position connue : supposer « en bas » rendait tout le fil sur un corps ouvert en haut.
    */
-  let sticky = true
+  const [sticky, setSticky] = createSignal(start === undefined || nearBottomAt(start))
+  /** L'intervalle **rendu** : l'union des fenêtres vues (D-0010). `window()` reste la fenêtre visible ;
+   *  l'intervalle, lui, ne se referme jamais — donc plus de démontage sous le défilement. */
+  let kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+  /** Sans corps à la construction, la première lecture est la première position : elle refait l'origine. */
+  let ready = props.body() !== undefined
   /**
-   * Dernière position posée par le programme.
-   *
-   * Elle existe pour distinguer une **remontée de l'utilisateur** d'une **hausse du contenu** : quand
-   * `scrollHeight` grandit, `scrollTop` peut rester en arrière et ressembler à un éloignement du bas.
-   * Confondre les deux relâchait le collage au premier token (mesuré : le fil s'ouvrait à 4 444 px du
-   * bas et n'y revenait pas). Seule une position franchement **inférieure** à celle qu'on a posée est un
-   * geste.
+   * Dernière position posée par le programme : elle distingue une **remontée de l'utilisateur** d'une
+   * **hausse du contenu** (`scrollHeight` grandit, `scrollTop` reste en arrière). Les confondre relâchait
+   * le collage au premier token (mesuré : fil ouvert à 4 444 px du bas, sans retour). Seule une position
+   * franchement **inférieure** à celle qu'on a posée est un geste.
    */
   let anchoredAt = 0
 
@@ -74,23 +80,27 @@ export function TurnWindow(props: {
       (body) => {
         if (!body) return
         const read = () => {
+          /** Une seule fois (D-0011) : un intervalle calculé sans position réelle ne survit pas à la
+           *  première position connue — sinon le premier rendu reste l'union `0 .. fond`. */
+          if (!ready) {
+            ready = true
+            kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+            setRevision((value) => value + 1)
+          }
           setScrollTop(body.scrollTop)
           setViewport(body.clientHeight)
-          if (body.scrollTop < anchoredAt - 40) sticky = false
-          else if (nearBottomAt(body)) sticky = true
+          if (body.scrollTop < anchoredAt - 40) setSticky(false)
+          // Sinon c'est la position qui décide — pas un état supposé : un fil ouvert en haut n'est pas
+          // « au fond », et depuis D-0011 c'est le collage qui fixe la fin de l'intervalle rendu.
+          else setSticky(nearBottomAt(body))
         }
         /**
-         * L'intention de l'utilisateur, captée **avant** que le défilement n'ait lieu.
-         *
-         * Blocage signalé le 2026-11-11 : « impossible de scroller avec ma souris comme si le thread
-         * était bloqué ». La seule source de relâchement était l'événement `scroll`, or l'effet de
-         * collage écrit `scrollTop` dans la même image — il repassait donc avant le relâchement, et
-         * chaque tentative de remontée était annulée (mesuré : position posée à `max − 3000`, revenue
-         * au fond 900 ms plus tard). `wheel`, `touchmove` et les touches de défilement ne viennent que
-         * de l'utilisateur : les écouter donne la priorité au geste sans deviner qui a bougé.
+         * Le geste, capté **avant** le défilement : « impossible de scroller avec ma souris »
+         * (2026-11-11). Le collage écrit `scrollTop` dans la même image, donc `scroll` repassait avant le
+         * relâchement. `wheel`, `touchmove` et les touches ne viennent que de l'utilisateur.
          */
         const release = () => {
-          sticky = false
+          setSticky(false)
         }
         /** `is-fresh` n'est qu'un **état d'animation** : depuis D-0010 le nœud ne meurt plus, la classe
          *  serait donc posée pour toujours. Retirée à la fin du fondu, sur l'élément qui la porte. */
@@ -144,11 +154,9 @@ export function TurnWindow(props: {
     return turnWindow(ids(), heights, scrollTop(), viewport() || 800, OVERSCAN, fallbackHeight())
   })
 
-  /** L'intervalle **rendu** : l'union des fenêtres vues (D-0010). `window()` reste la fenêtre visible ;
-   *  l'intervalle, lui, ne se referme jamais — donc plus de démontage sous le défilement. */
-  let kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+  /** L'intervalle rendu : la fenêtre vue, **queue comprise** quand on est collé au bas (D-0011). */
   const range = createMemo(() => {
-    kept = stickyRange(kept, window(), props.turns.length)
+    kept = tailRange(kept, window(), props.turns.length, sticky())
     return kept
   })
 
@@ -171,14 +179,9 @@ export function TurnWindow(props: {
   const shown = createMemo(() => props.turns.slice(range().start, range().end))
 
   /**
-   * Les identifiants déjà rendus — tours et parts — **pour la vie de cette fenêtre**.
-   *
-   * L'ensemble vit ici, au-dessus de `TurnList` et de `TraceList`, et pas dans le composant qui rend la
-   * ligne : un tour qui remonte remonte aussi toutes ses parts, donc un ensemble local à `TraceList`
-   * aurait rendu chaque ligne neuve à chaque remontage — c'est exactement le défaut à corriger.
-   *
-   * Il est interrogé **une fois par nœud**, à sa création (`Turn` pour le tour, `TraceList` pour ses
-   * parts) : la réponse est figée pour la vie du nœud, sinon la classe disparaîtrait au milieu du fondu.
+   * Les identifiants déjà rendus — tours et parts — **pour la vie de cette fenêtre**. L'ensemble vit
+   * au-dessus de `TurnList` : un tour qui remonte remonte ses parts, donc un ensemble local aurait rendu
+   * chaque ligne neuve. Interrogé **une fois par nœud**, réponse figée (sinon la classe s'efface en fondu).
    */
   const seenTurns = new Set<string>()
   const seenParts = new Set<string>()
@@ -187,8 +190,8 @@ export function TurnWindow(props: {
     part: (key) => freshIds(seenParts, [key]).size > 0,
   }
 
-  // Mesure après la frame : au moment où l'effet tourne, la mise en page du nouveau contenu n'est pas
-  // encore faite et `getBoundingClientRect` rendrait la hauteur de la veille.
+  // Mesure après la frame : sinon `getBoundingClientRect` rend la hauteur de la veille. Les prompts
+  // portent `data-turn-id` depuis D-0011 : sans lui, vingt et un tours n'avaient aucune hauteur.
   createEffect(() => {
     shown()
     const body = props.body()
@@ -211,27 +214,24 @@ export function TurnWindow(props: {
   })
 
   /**
-   * Collage au bas, **après** la mise en page.
+   * Collage au bas, **après** la mise en page : deux déclencheurs, un contenu qui grandit (le stream) et
+   * une mesure qui change la hauteur réservée par les espaceurs — dans les deux cas la hauteur réelle
+   * n'existe qu'après la frame, d'où le `requestAnimationFrame` de `scrollBodyToEnd`.
    *
-   * Deux déclencheurs : un contenu qui grandit (le stream) et une mesure qui vient de changer la hauteur
-   * réservée par les espaceurs. Dans les deux cas, la hauteur réelle n'existe qu'après la frame — d'où le
-   * `requestAnimationFrame`, sur le modèle de `scrollBodyToEnd`.
-   *
-   * Le collage se relâche de lui-même : si l'utilisateur a remonté, `sticky` est faux et on ne touche
-   * plus à sa position. Le relire ici et non le forcer évite de lui arracher le fil pendant une lecture.
+   * Il se relâche de lui-même : `sticky` faux, on ne touche plus à la position de lecture.
    */
   createEffect(() => {
     shown()
     revision()
     const body = props.body()
-    if (!body || !sticky) return
+    if (!body || !sticky()) return
     requestAnimationFrame(() => {
-      if (!sticky) return
+      if (!sticky()) return
       body.scrollTop = body.scrollHeight
       /**
        * On retient le défilement **réellement atteint**, pas la hauteur du contenu : `scrollHeight` est
-       * une hauteur, `scrollTop` un défilement. Les confondre rendait la comparaison de `read()`
-       * toujours vraie, donc le collage se relâchait au premier scroll programmé (2026-11-11).
+       * une hauteur, `scrollTop` un défilement. Les confondre rendait la comparaison de `read()` toujours
+       * vraie, donc le collage se relâchait au premier scroll programmé (2026-11-11).
        */
       anchoredAt = body.scrollTop
     })

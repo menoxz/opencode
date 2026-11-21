@@ -9,7 +9,7 @@ import { threadTurns, type ThreadTurn } from "../../domain/thread"
 import { Turn, freshnessContext } from "./parts/Turn"
 import { TurnWindow, freshIds } from "./parts/TurnWindow"
 import { toolFamily } from "./step-identity"
-import { FALLBACK_HEIGHT, stickyRange, turnOffsets } from "./window"
+import { FALLBACK_HEIGHT, stickyRange, tailRange, turnOffsets } from "./window"
 
 /**
  * L0 — garde de **densité** du fil (`ADR-017` §H, `AC-1`a, `AC-4`, `AC-12`).
@@ -376,10 +376,13 @@ const VIEWPORT = 400
 /**
  * Un fil de `count` tours, un par message : la fenêtre ne dépend que des hauteurs et du défilement.
  *
- * `clientHeight` est défini, sinon la fenêtre s'ouvrirait en grand (800 px) et le tour de tête ne
- * sortirait jamais. `scrollHeight` reste à 0 — comme dans le navigateur avant la première mesure —, ce
- * qui rend `nearBottomAt` toujours vrai : d'où l'ordre de `scrollTo`, `scroll` puis `wheel`, le geste
- * étant la seule chose qui décolle le collage du bas avant la frame.
+ * `clientHeight` et `scrollHeight` sont définis : sans eux la fenêtre s'ouvrirait en grand (800 px), et
+ * un `scrollHeight` à `0` rendait `nearBottomAt` toujours vrai — donc un corps posé à `0` passait pour
+ * « collé au bas » alors qu'il est **en haut** du fil. Depuis D-0011 le collage décide de l'intervalle
+ * rendu, cette confusion rendrait tout le fil : la hauteur du fil est donc réelle.
+ *
+ * Aucune hauteur n'est mesurée ici (`getBoundingClientRect` vaut `0` en jsdom), donc chaque tour vaut
+ * exactement `FALLBACK_HEIGHT` : c'est ce qui rend la géométrie calculable d'avance.
  */
 const mountWindow = (turns: ThreadTurn[]) => {
   const body = document.createElement("div")
@@ -396,6 +399,10 @@ const mountWindow = (turns: ThreadTurn[]) => {
     },
   })
   Object.defineProperty(body, "clientHeight", { configurable: true, get: () => VIEWPORT })
+  Object.defineProperty(body, "scrollHeight", {
+    configurable: true,
+    get: () => turns.length * FALLBACK_HEIGHT,
+  })
 
   const dispose = render(() => <TurnWindow turns={turns} body={() => body} />, root)
   return {
@@ -767,5 +774,147 @@ describe("D-0009 M3 — les durées passent par des jetons de mouvement", () => 
     expect(thread).not.toMatch(/animation:\s*word-in\s+220ms/)
     // Les quatre blocs `prefers-reduced-motion` restent en place : aucun jeton ne les remplace.
     expect((thread.match(/@media \(prefers-reduced-motion/g) ?? []).length).toBe(4)
+  })
+})
+
+/**
+ * `D-0011` — la fenêtre part de la **position réelle** et suit la **queue** du fil quand on est au fond.
+ *
+ * Le défaut mesuré : `TurnWindow` initialisait `scrollTop` et `viewport` à `0`. La première fenêtre
+ * partait donc du haut du fil, la lecture du fond en faisait l'union `0 .. fond`, et le message envoyé
+ * ensuite tombait hors de `window().end`. Son reste devenait un espaceur (`after` 4 433 px pour 20 373
+ * de fil), le collage posait `scrollTop` au fond de cet espaceur : bas **vide**, aucun tour visible,
+ * seul un reload réparait. Le défilement restait par ailleurs « collé » au fond sans que rien ne
+ * recalcule l'intervalle — d'où le signal `sticky`.
+ */
+describe("D-0011 — la fenêtre part de la position réelle et suit la queue", () => {
+  beforeAll(() => {
+    const scope = globalThis as unknown as { ResizeObserver?: unknown }
+    if (typeof scope.ResizeObserver !== "function") {
+      scope.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+  })
+
+  /**
+   * Un corps **déjà au fond avant le premier rendu** — la condition du défaut — et un fil que le test
+   * peut allonger : c'est `props.turns` d'un fil vivant, pas une liste figée.
+   *
+   * Chaque tour vaut `FALLBACK_HEIGHT` (aucune mesure en jsdom), donc la géométrie est connue d'avance :
+   * `scrollHeight` suit le fil, et le collage écrit `scrollTop = scrollHeight` quand il tourne.
+   */
+  const mountAt = (initial: readonly ThreadTurn[], position: number) => {
+    const [turns, setTurns] = createSignal<readonly ThreadTurn[]>(initial)
+    const body = document.createElement("div")
+    document.body.appendChild(body)
+    const root = document.createElement("div")
+    body.appendChild(root)
+
+    let scroll = position
+    Object.defineProperty(body, "scrollTop", {
+      configurable: true,
+      get: () => scroll,
+      set: (value: number) => {
+        scroll = value
+      },
+    })
+    Object.defineProperty(body, "clientHeight", { configurable: true, get: () => VIEWPORT })
+    Object.defineProperty(body, "scrollHeight", {
+      configurable: true,
+      get: () => turns().length * FALLBACK_HEIGHT,
+    })
+
+    const dispose = render(() => <TurnWindow turns={turns()} body={() => body} />, root)
+    return {
+      root,
+      get scrollTop() {
+        return scroll
+      },
+      /** Un **geste** : le collage se relâche (`wheel`), comme une remontée de l'utilisateur. */
+      leave: (value: number) => {
+        scroll = value
+        body.dispatchEvent(new Event("scroll"))
+        body.dispatchEvent(new Event("wheel"))
+      },
+      /** Un défilement sans geste : seule la position décide, donc le collage peut se rétablir. */
+      scrollTo: (value: number) => {
+        scroll = value
+        body.dispatchEvent(new Event("scroll"))
+      },
+      setTurns,
+      dispose: () => {
+        dispose()
+        body.remove()
+      },
+    }
+  }
+
+  const renderedIds = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>(".turn")].map((node) => node.dataset.turnId ?? "")
+
+  test("au fond dès l'ouverture, un message ajouté est rendu, sans espaceur dessous", async () => {
+    const turns = manyTurns(40) // 80 tours : une demande et sa réponse par échange
+    const bottom = turns.length * FALLBACK_HEIGHT - VIEWPORT
+    const view = mountAt(turns, bottom)
+    await frame()
+
+    const initial = renderedIds(view.root)
+    // La fenêtre part de la position réelle : au fond, elle ne remonte pas jusqu'au premier tour. C'est
+    // l'union `0 .. fond` qui rendait tout le fil et faisait tomber le message envoyé hors de la fenêtre.
+    expect(initial.length).toBeGreaterThan(0)
+    expect(initial.length).toBeLessThan(turns.length)
+    expect(initial).not.toContain("u0")
+
+    // Le message part du fond : cinq échanges (1 600 px) arrivent en queue — plus que la marge d'overscan.
+    view.setTurns(manyTurns(45))
+    await frame()
+
+    // Le prompt porte `data-turn-id` depuis D-0011 : sans lui il n'était même pas mesuré.
+    const prompt = view.root.querySelector<HTMLElement>('[data-turn-id="u44"]')
+    expect(prompt).not.toBeNull()
+    expect(prompt?.getAttribute("data-role")).toBe("user")
+    expect(view.root.querySelector('[data-turn-id="m44"]')).not.toBeNull()
+
+    // `after` vaut 0 : le bas du fil est le dernier tour, pas du vide.
+    const last = [...view.root.children].at(-1) as HTMLElement
+    expect(last.classList.contains("turn-gap")).toBe(true)
+    expect(Number.parseFloat(last.style.height) || 0).toBe(0)
+
+    // Et rien de ce qui était rendu n'a été démonté (D-0010).
+    for (const id of initial) expect(view.root.querySelector(`[data-turn-id="${id}"]`)).not.toBeNull()
+
+    // Remonter puis redescendre : le compte ne diminue jamais.
+    view.leave(0)
+    await frame()
+    const atTop = renderedIds(view.root).length
+    expect(atTop).toBeGreaterThanOrEqual(initial.length)
+    view.scrollTo(90 * FALLBACK_HEIGHT - VIEWPORT)
+    await frame()
+    expect(renderedIds(view.root).length).toBeGreaterThanOrEqual(atTop)
+
+    view.dispose()
+  })
+
+  test("contrôle négatif — sans extension de queue, le tour ajouté reste derrière un espaceur", () => {
+    const ids = Array.from({ length: 82 }, (_, index) => `t${index}`)
+    const { tops, total } = turnOffsets(ids, new Map(), FALLBACK_HEIGHT)
+    // L'intervalle atteint avant l'envoi, calculé depuis le fond : il s'arrête près de la fin, jamais à
+    // elle — c'est exactement l'état d'où part le défaut.
+    const kept = { start: 46, end: 57 }
+    const seen = { start: 46, end: 57 }
+
+    const without = stickyRange(kept, seen, ids.length)
+    expect(without.end).toBe(57) // le tour neuf n'est pas rendu…
+    expect(total - tops[without.end]).toBeGreaterThan(0) // … et son reste devient un espaceur
+
+    const withTail = tailRange(kept, seen, ids.length, true)
+    expect(withTail).toEqual({ start: 46, end: ids.length })
+    expect(withTail.end).toBe(ids.length) // donc `after` vaut 0
+
+    // Non collé, rien n'est ajouté sous les yeux d'un lecteur au milieu du fil.
+    expect(tailRange(kept, seen, ids.length, false)).toEqual(kept)
   })
 })

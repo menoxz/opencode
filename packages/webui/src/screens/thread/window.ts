@@ -84,6 +84,21 @@ export function stickyRange(kept: TurnRange, next: TurnRange, count: number): Tu
   return { start, end }
 }
 
+/**
+ * L'intervalle retenu, **queue comprise quand on est collé au bas** (D-0011).
+ *
+ * Le défaut : à l'envoi d'un message depuis le bas d'un fil long, `window().end` ne couvrait pas le tour
+ * neuf ; le reste devenait un espaceur (`after` mesuré à 4 433 px pour 20 373), et le collage posait
+ * `scrollTop` au fond de cet espaceur — bas entièrement vide, aucun tour visible, seul un reload
+ * réparait. Être collé au bas veut dire « je lis la fin » : la fin, c'est le fil jusqu'à son dernier tour.
+ *
+ * Non collé, la fenêtre seule décide : l'utilisateur lit au milieu, on ne lui ajoute rien sous les yeux.
+ */
+export function tailRange(kept: TurnRange, next: TurnRange, count: number, sticky: boolean): TurnRange {
+  const reached = sticky ? { start: next.start, end: Math.max(next.end, count) } : next
+  return stickyRange(kept, reached, count)
+}
+
 export type TurnWindow = {
   /** Premier tour rendu (inclus). */
   start: number
