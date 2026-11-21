@@ -35,22 +35,58 @@ function deepMerge(base: unknown, patch: unknown): unknown {
   return merged
 }
 
-function fakeConfig(options: { permission?: unknown; status?: number; mode?: "merge" | "replace" } = {}) {
+function fakeConfig(
+  options: {
+    permission?: unknown
+    status?: number
+    mode?: "merge" | "replace" | "keep-patterns"
+    /** Le serveur rend chaque scalaire sous la forme normalisée `{ "*": action }`. */
+    readForm?: "star"
+    /** Le `PATCH` répond `200` sans rien garder : la relecture doit refuser un succès. */
+    dropWrites?: boolean
+  } = {},
+) {
   let permission = options.permission
   const calls: Call[] = []
+  const stored = () =>
+    options.readForm === "star" && typeof permission === "object" && permission !== null
+      ? Object.fromEntries(
+          Object.entries(permission as Record<string, unknown>).map(([tool, rule]) => [
+            tool,
+            typeof rule === "string" ? { "*": rule } : rule,
+          ]),
+        )
+      : permission
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? "GET"
     const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined
     calls.push({ method, url, body })
     // Le refus porte sur l'**écriture** : un `GET` en 400 serait une autre panne, testée à part.
     if (options.status && method === "PATCH") return reply({}, { status: options.status })
-    if (method !== "PATCH") return reply({ model: "opencode-go/deepseek-v4.1-flash", permission })
+    if (method !== "PATCH") return reply({ model: "opencode-go/deepseek-v4.1-flash", permission: stored() })
     const patch = (body as { permission?: Record<string, unknown> }).permission ?? {}
-    permission = options.mode === "replace" ? patch : deepMerge(permission, patch)
+    if (options.dropWrites) return reply({ permission })
+    if (options.mode === "replace") permission = patch
+    else if (options.mode === "keep-patterns") {
+      /**
+       * La fusion qui garde les motifs nommés et pose l'action écrite sur le `*` : c'est la forme que
+       * le schéma serveur décrit (`config/permission.ts:45-46`) et celle qui doit passer pour un
+       * succès, puisque `{ "*": "deny", "git *": "ask" }` et `"deny"` disent la même chose des cibles
+       * non nommées.
+       */
+      const base = typeof permission === "object" && permission !== null ? (permission as Record<string, unknown>) : {}
+      const next: Record<string, unknown> = { ...base }
+      for (const [tool, value] of Object.entries(patch)) {
+        const current = base[tool]
+        const plain = typeof current === "object" && current !== null && !Array.isArray(current)
+        next[tool] = typeof value === "string" && plain ? { ...(current as object), "*": value } : deepMerge(current, value)
+      }
+      permission = next
+    } else permission = deepMerge(permission, patch)
     return reply({ permission })
   })
   vi.stubGlobal("fetch", fetchMock)
-  return { calls, fetchMock, patches: () => calls.filter((call) => call.method === "PATCH"), stored: () => permission }
+  return { calls, fetchMock, patches: () => calls.filter((call) => call.method === "PATCH"), stored }
 }
 
 afterEach(() => {
@@ -168,6 +204,53 @@ describe("writePermission", () => {
     expect(result.rules.bash).toBe("allow")
     expect(server.stored()).toEqual({ bash: "allow" })
     expect(server.calls.map((call) => call.method)).toEqual(["GET", "PATCH", "GET"])
+  })
+
+  test("une relecture en `{ \"*\": action }` est la même règle que le raccourci scalaire", async () => {
+    /**
+     * Le cas mesuré sur le serveur : `GET /config` rend `bash: "ask"` pour un outil écrit ici, et
+     * `bash: { "*": "allow", … }` quand la règle vient d'un fichier — les deux formes disent la même
+     * chose des cibles non nommées. Comparer les formes brutes rendait `not-persisted` sur une
+     * écriture pourtant gardée (L3-9).
+     */
+    const server = fakeConfig({ permission: { bash: "allow" }, readForm: "star" })
+    const result = await writePermission("bash", "ask")
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.message)
+    expect(result.rules.bash).toEqual({ "*": "ask" })
+    expect(server.patches()[0].body).toEqual({ permission: { bash: "ask" } })
+  })
+
+  test("une relecture qui n'a pas gardé l'action reste un échec visible", async () => {
+    const server = fakeConfig({ permission: { bash: "allow" }, dropWrites: true })
+    const result = await writePermission("bash", "ask")
+
+    expect(result.ok).toBe(false)
+    if (result.ok) throw new Error("une écriture perdue ne doit pas produire de succès")
+    expect(result.reason).toBe("not-persisted")
+    expect(result.message).toMatch(/permission\.bash/)
+    expect(result.message).toMatch(/read-back/)
+    expect(server.stored()).toEqual({ bash: "allow" })
+  })
+
+  test("une table dont le `*` porte l'action écrite est un succès, même avec d'autres motifs", async () => {
+    const server = fakeConfig({ permission: { bash: { "*": "deny", "git *": "ask" } }, mode: "keep-patterns" })
+    const result = await writePermission("bash", "allow")
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error(result.message)
+    expect(result.rules.bash).toEqual({ "*": "allow", "git *": "ask" })
+    expect(server.stored()).toEqual({ bash: { "*": "allow", "git *": "ask" } })
+  })
+
+  test("une table sans `*` ne vaut pas l'action écrite : l'échec reste visible", async () => {
+    fakeConfig({ permission: { bash: { "git *": "ask" } }, dropWrites: true })
+    const result = await writePermission("bash", "allow")
+
+    expect(result.ok).toBe(false)
+    if (result.ok) throw new Error("une table sans joker n'a pas d'action effective")
+    expect(result.reason).toBe("not-persisted")
   })
 
   test("un serveur qui remplace l'objet au lieu de le fusionner n'est pas un succès", async () => {

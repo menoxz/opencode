@@ -76,6 +76,49 @@ describe("accessRows", () => {
   })
 })
 
+describe("une table dont le `*` porte une action", () => {
+  test("`{ \"*\": \"ask\" }` donne la valeur effective de l'outil", () => {
+    const [bash] = accessRows({ bash: { "*": "ask" } }).filter((row) => row.tool === "bash")
+    expect(bash.action).toBe("ask")
+    expect(bash.patterns).toBe(0)
+    expect(bash.isPatternTable).toBe(false)
+    expect(ruleSummary(bash)).toBe("Ask")
+    expect(isCurrent(bash, "ask")).toBe(true)
+    expect(patternNote(bash)).toBeUndefined()
+  })
+
+  test("un scalaire et son `{ \"*\": action }` se lisent pareil", () => {
+    const [scalar] = accessRows({ bash: "allow" }).filter((row) => row.tool === "bash")
+    const [table] = accessRows({ bash: { "*": "allow" } }).filter((row) => row.tool === "bash")
+    expect(scalar.action).toBe("allow")
+    expect(table.action).toBe("allow")
+    expect(ruleSummary(scalar)).toBe("Allow")
+    expect(ruleSummary(table)).toBe("Allow")
+  })
+
+  test("un joker et des motifs nommés s'affichent tous les deux", () => {
+    const [read] = accessRows({ read: { "*": "allow", "*.env": "ask" } }).filter((row) => row.tool === "read")
+    expect(read.action).toBe("allow")
+    expect(read.patterns).toBe(1)
+    expect(read.isPatternTable).toBe(true)
+    expect(ruleSummary(read)).toBe("Allow · 1 pattern")
+    expect(patternNote(read)).toMatch(/replaces/)
+  })
+
+  test("une table sans `*` n'invente pas d'action globale", () => {
+    const [bash] = accessRows({ bash: { "git *": "deny" } }).filter((row) => row.tool === "bash")
+    const [read] = accessRows({ read: { "*.env": "ask" } }).filter((row) => row.tool === "read")
+    for (const row of [bash, read]) {
+      expect(row.action).toBeUndefined()
+      expect(row.patterns).toBe(1)
+      expect(row.isPatternTable).toBe(true)
+      expect(ruleSummary(row)).toBe("1 pattern")
+      expect(isCurrent(row, "deny")).toBe(false)
+      expect(isCurrent(row, "ask")).toBe(false)
+    }
+  })
+})
+
 describe("accessGroups", () => {
   test("sépare les outils à motifs des outils à action seule, sans perdre de ligne", () => {
     const groups = accessGroups({ bash: "allow" })
