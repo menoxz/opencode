@@ -510,6 +510,29 @@ export function hotReloadablePatch(patch: unknown): boolean {
   return keys.length > 0 && keys.every((key) => key === "jev")
 }
 
+/**
+ * Keys whose owning service is built once per instance and holds live resources (MCP clients,
+ * plugin modules, LSP servers, formatter processes). A patch that touches one of them still needs
+ * the historical instance disposal; every other key is re-derived in place by `Agent.reload()`
+ * (config cache dropped, agent definitions — and therefore permission rules — rebuilt from it).
+ */
+const REBUILD_KEYS = new Set(["mcp", "plugin", "lsp", "formatter"])
+
+/**
+ * True when an instance `PATCH /config` patch can only be applied by rebuilding the instance.
+ *
+ * Measured 2026-11-21 on `ses_e064df5beffeeOQaGae7g6qPFe`: the QA subagent saved a `bash`
+ * permission from the settings drawer, the handler disposed the instance, and disposing tore down
+ * the instance scope — which interrupted the two runs in flight (parent orchestrator + QA child)
+ * and left `MessageAbortedError: Aborted` in both transcripts. A permission patch is pure state:
+ * `Agent.reload()` makes it apply to the running session, so it must not cost the run.
+ */
+export function patchNeedsInstanceRebuild(patch: unknown): boolean {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return true
+  const keys = Object.keys(patch).filter((key) => key !== "$schema" && key !== "plugin_origins")
+  return keys.some((key) => REBUILD_KEYS.has(key))
+}
+
 function patchJsonc(input: string, patch: unknown, path: string[] = []): string {
   if (!isRecord(patch)) {
     const edits = modify(input, path, patch, {
