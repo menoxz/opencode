@@ -354,6 +354,7 @@ type ToolArgs = {
   cooldown?: string
   agent?: string
   model?: string
+  variant?: string
   sessionID?: string
   freshSession?: boolean
   maxRuns?: number
@@ -407,6 +408,7 @@ async function runAction(
         cooldown: args.cooldown,
         agent: args.agent ?? state.options.defaultAgent,
         model: args.model,
+        variant: args.variant,
         sessionID: args.sessionID ?? context.sessionID,
         freshSession: args.freshSession,
         maxRuns: args.maxRuns,
@@ -517,8 +519,9 @@ function buildTool(state: State) {
       on: tool.schema.string().optional().describe("bus event, e.g. session.idle / file.edited / message.updated"),
       where: tool.schema.any().optional().describe("event filter: properties must contain this subset"),
       cooldown: tool.schema.string().optional().describe("minimum delay between event fires, e.g. 10m"),
-      agent: tool.schema.string().optional().describe("agent used when firing"),
-      model: tool.schema.string().optional().describe('model "providerID/modelID" used when firing'),
+      agent: tool.schema.string().optional().describe("agent used when firing (default: the session's current agent)"),
+      model: tool.schema.string().optional().describe(`model "providerID/modelID" used when firing (default: the session's current model)`),
+      variant: tool.schema.string().optional().describe("model variant used when firing (default: the session's current variant)"),
       sessionID: tool.schema.string().optional().describe("target session (default: the session calling create)"),
       freshSession: tool.schema.boolean().optional().describe("send each fire to a brand-new session"),
       maxRuns: tool.schema.number().int().positive().optional().describe("stop after N runs"),

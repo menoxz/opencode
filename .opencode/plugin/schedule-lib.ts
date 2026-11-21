@@ -53,6 +53,8 @@ export type Schedule = {
   prompt: string
   agent?: string
   model?: string
+  /** Model variant (e.g. "max"); inherited from the target session when unset. */
+  variant?: string
   sessionID?: string
   freshSession?: boolean
   maxRuns?: number
@@ -505,37 +507,105 @@ export function ownerDecision(
 // lib stays import-free and tests can inject a stub.
 export type WakeClient = {
   session: {
-    create: (opts: { body?: { title?: string; parentID?: string } }) => Promise<any>
+    create: (opts: { body?: SessionConfig & { title?: string; parentID?: string } }) => Promise<any>
     prompt: (opts: { path: { id: string }; body: Record<string, unknown> }) => Promise<any>
+    /** Optional: read the target session so a wake inherits its live agent/model/variant. */
+    get?: (opts: { path: { id: string } }) => Promise<any>
   }
+}
+
+/** The part of a session's configuration a wake must reproduce exactly. */
+export type SessionConfig = {
+  agent?: string
+  model?: { id?: string; providerID?: string; variant?: string }
+  permission?: unknown
 }
 
 function isErrorResult(result: any): boolean {
   return result !== null && typeof result === "object" && "error" in result && result.error
 }
 
-export function buildWakeBody(sched: Schedule): Record<string, unknown> {
-  const body: Record<string, unknown> = { parts: [{ type: "text", text: sched.prompt }] }
-  if (sched.agent) body.agent = sched.agent
-  if (sched.model) {
-    const slash = sched.model.indexOf("/")
-    if (slash > 0) body.model = { providerID: sched.model.slice(0, slash), modelID: sched.model.slice(slash + 1) }
+function unwrap(result: any): any {
+  return result && typeof result === "object" && "data" in result ? result.data : result
+}
+
+/**
+ * Reads the configuration a wake has to copy: the session's own agent, model and variant.
+ *
+ * A schedule fires into an existing session (or a fresh one templated on it). Prompting that
+ * session without `agent`/`model`/`variant` made the server fall back to its default agent
+ * (`build`) and default model, so a scheduled task ran with a different config than the session
+ * it belongs to. The session is the authority: it changes when the operator switches agent or
+ * variant, and every fire follows.
+ */
+export function sessionConfig(session: any): SessionConfig | undefined {
+  if (!session || typeof session !== "object") return undefined
+  const model = session.model && typeof session.model === "object" ? session.model : undefined
+  const id = typeof model?.id === "string" ? model.id : typeof model?.modelID === "string" ? model.modelID : undefined
+  const providerID = typeof model?.providerID === "string" ? model.providerID : undefined
+  const config: SessionConfig = {
+    ...(typeof session.agent === "string" ? { agent: session.agent } : {}),
+    ...(providerID && id ? { model: { id, providerID, ...(typeof model?.variant === "string" ? { variant: model.variant } : {}) } } : {}),
+    ...(session.permission ? { permission: session.permission } : {}),
   }
+  return Object.keys(config).length > 0 ? config : undefined
+}
+
+async function readSessionConfig(client: WakeClient, sessionID?: string): Promise<SessionConfig | undefined> {
+  if (!sessionID || !client.session.get) return undefined
+  try {
+    return sessionConfig(unwrap(await client.session.get({ path: { id: sessionID } })))
+  } catch {
+    // An unreadable session must not cancel the wake: the schedule's own values still apply.
+    return undefined
+  }
+}
+
+/**
+ * Body of the waking prompt. Precedence: what the schedule states explicitly, then the target
+ * session's live config, then nothing (server defaults).
+ */
+export function buildWakeBody(sched: Schedule, inherited?: SessionConfig): Record<string, unknown> {
+  const body: Record<string, unknown> = { parts: [{ type: "text", text: sched.prompt }] }
+  const agent = sched.agent ?? inherited?.agent
+  if (agent) body.agent = agent
+  const explicit = sched.model ? splitModel(sched.model) : undefined
+  const model = explicit ?? (inherited?.model?.providerID && inherited.model.id
+    ? { providerID: inherited.model.providerID, modelID: inherited.model.id }
+    : undefined)
+  if (model) body.model = model
+  const variant = sched.variant ?? inherited?.model?.variant
+  if (variant) body.variant = variant
   return body
+}
+
+function splitModel(value: string): { providerID: string; modelID: string } | undefined {
+  const slash = value.indexOf("/")
+  if (slash <= 0) return undefined
+  return { providerID: value.slice(0, slash), modelID: value.slice(slash + 1) }
 }
 
 export async function wake(client: WakeClient, sched: Schedule): Promise<{ sessionID: string; created: boolean }> {
   let sessionID = sched.freshSession ? undefined : sched.sessionID
   let created = false
+  // The bound session is the template even when the schedule asks for a fresh session per run.
+  const inherited = await readSessionConfig(client, sched.sessionID)
   if (!sessionID) {
-    const result = await client.session.create({ body: { title: `schedule: ${sched.name || sched.id}` } })
+    const result = await client.session.create({
+      body: {
+        title: `schedule: ${sched.name || sched.id}`,
+        ...(inherited?.agent ? { agent: inherited.agent } : {}),
+        ...(inherited?.model ? { model: inherited.model } : {}),
+        ...(inherited?.permission ? { permission: inherited.permission } : {}),
+      },
+    })
     if (isErrorResult(result)) throw new Error(errorText(result.error))
-    const id = result?.data?.id ?? result?.id
+    const id = unwrap(result)?.id
     if (typeof id !== "string" || !id) throw new Error("session.create returned no id")
     sessionID = id
     created = true
   }
-  const sent = await client.session.prompt({ path: { id: sessionID }, body: buildWakeBody(sched) })
+  const sent = await client.session.prompt({ path: { id: sessionID }, body: buildWakeBody(sched, inherited) })
   if (isErrorResult(sent)) throw new Error(errorText(sent.error))
   return { sessionID, created }
 }
@@ -554,6 +624,7 @@ export type CreateInput = {
   cooldown?: string
   agent?: string
   model?: string
+  variant?: string
   sessionID?: string
   freshSession?: boolean
   maxRuns?: number
@@ -614,6 +685,7 @@ export function createSchedule(store: StoreShape, input: CreateInput, now = Date
   }
   if (input.agent) schedule.agent = input.agent
   if (input.model) schedule.model = input.model
+  if (input.variant) schedule.variant = input.variant
   if (input.sessionID) schedule.sessionID = input.sessionID
   if (input.freshSession !== undefined) schedule.freshSession = input.freshSession
   if (input.maxRuns !== undefined) {

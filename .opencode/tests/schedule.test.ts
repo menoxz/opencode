@@ -30,6 +30,7 @@ import {
   refreshLock,
   releaseLock,
   saveStore,
+  sessionConfig,
   tailRuns,
   wake,
   type Schedule,
@@ -283,6 +284,106 @@ describe("réveil", () => {
     }
     await expect(wake(broken as any, sched({ trigger: { type: "once", at: 0 } }))).rejects.toThrow("nope")
   })
+  // A wake must reproduce the session's own config: without it the server falls back to the
+  // default agent ("build") and default model, so a scheduled task ran with a different config
+  // than the session it belongs to.
+  const sessionRow = (over: Record<string, unknown> = {}) => ({
+    id: "ses_keep",
+    agent: "orchestrator",
+    model: { id: "deepseek-v4.1-flash", providerID: "opencode-go", variant: "max" },
+    permission: [{ permission: "bash", pattern: "*", action: "allow" }],
+    ...over,
+  })
+
+  test("sessionConfig maps a session row", () => {
+    expect(sessionConfig(sessionRow({ permission: undefined }))).toEqual({
+      agent: "orchestrator",
+      model: { id: "deepseek-v4.1-flash", providerID: "opencode-go", variant: "max" },
+    })
+    expect(sessionConfig({})).toBeUndefined()
+    expect(sessionConfig(null)).toBeUndefined()
+  })
+
+  test("buildWakeBody falls back to the session config", () => {
+    const body = buildWakeBody(sched({ trigger: { type: "once", at: 0 }, prompt: "p" }), {
+      agent: "orchestrator",
+      model: { id: "m", providerID: "prov", variant: "max" },
+    })
+    expect(body).toEqual({
+      parts: [{ type: "text", text: "p" }],
+      agent: "orchestrator",
+      model: { providerID: "prov", modelID: "m" },
+      variant: "max",
+    })
+  })
+
+  test("values stated by the schedule win over the session", () => {
+    const body = buildWakeBody(
+      sched({ trigger: { type: "once", at: 0 }, prompt: "p", agent: "qa", model: "other/thing", variant: "min" }),
+      { agent: "orchestrator", model: { id: "m", providerID: "prov", variant: "max" } },
+    )
+    expect(body.agent).toBe("qa")
+    expect(body.model).toEqual({ providerID: "other", modelID: "thing" })
+    expect(body.variant).toBe("min")
+  })
+
+  test("wake reads the target session's agent, model and variant", async () => {
+    const prompts: any[] = []
+    const client = {
+      session: {
+        create: async () => ({ data: { id: "ses_new" } }),
+        get: async (opts: any) => ({ data: sessionRow({ id: opts.path.id }) }),
+        prompt: async (opts: any) => {
+          prompts.push(opts)
+          return { data: {} }
+        },
+      },
+    }
+    await wake(client as any, sched({ trigger: { type: "once", at: 0 }, sessionID: "ses_keep" }))
+    expect(prompts[0].path.id).toBe("ses_keep")
+    expect(prompts[0].body.agent).toBe("orchestrator")
+    expect(prompts[0].body.model).toEqual({ providerID: "opencode-go", modelID: "deepseek-v4.1-flash" })
+    expect(prompts[0].body.variant).toBe("max")
+  })
+
+  test("a fresh session is created with the template session's config", async () => {
+    const created: any[] = []
+    const client = {
+      session: {
+        create: async (opts: any) => {
+          created.push(opts)
+          return { data: { id: "ses_new" } }
+        },
+        get: async () => ({ data: sessionRow() }),
+        prompt: async () => ({ data: {} }),
+      },
+    }
+    await wake(client as any, sched({ trigger: { type: "once", at: 0 }, sessionID: "ses_keep", freshSession: true }))
+    expect(created[0].body.agent).toBe("orchestrator")
+    expect(created[0].body.model).toEqual({ id: "deepseek-v4.1-flash", providerID: "opencode-go", variant: "max" })
+    expect(created[0].body.permission).toEqual([{ permission: "bash", pattern: "*", action: "allow" }])
+  })
+
+  test("an unreadable session still fires with the schedule's values", async () => {
+    const prompts: any[] = []
+    const client = {
+      session: {
+        create: async () => ({ data: { id: "ses_new" } }),
+        get: async () => {
+          throw new Error("gone")
+        },
+        prompt: async (opts: any) => {
+          prompts.push(opts)
+          return { data: {} }
+        },
+      },
+    }
+    await wake(client as any, sched({ trigger: { type: "once", at: 0 }, sessionID: "ses_keep", agent: "qa" }))
+    expect(prompts[0].body.agent).toBe("qa")
+    expect(prompts[0].body.model).toBeUndefined()
+    expect(prompts[0].body.variant).toBeUndefined()
+  })
+
   test("buildWakeBody maps sessionless defaults", () => {
     expect(buildWakeBody(sched({ trigger: { type: "once", at: 0 }, prompt: "p" }))).toEqual({
       parts: [{ type: "text", text: "p" }],

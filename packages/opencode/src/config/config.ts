@@ -801,6 +801,14 @@ export const layer = Layer.effect(
         }
 
         if (!Flag.OPENCODE_DISABLE_PROJECT_CONFIG) {
+          // F-L5-01: `PATCH /config` writes `<directory>/config.json` (see `writableConfigFile`), so
+          // that exact file has to be read back from the same directory or the write stays inert for
+          // the instance (GET /config and the running session kept the previous value).
+          // Merged first, at the lowest priority of its own level: `opencode.json`/`opencode.jsonc`
+          // keep the last word, and `config.json` is never looked up in a parent directory — the walk
+          // would pick up files that belong to other tools.
+          const readback = path.join(ctx.directory, "config.json")
+          yield* merge(readback, yield* loadFile(readback, authEnv), "local")
           for (const file of yield* ConfigPaths.files("opencode", ctx.directory, ctx.worktree).pipe(Effect.orDie)) {
             yield* merge(file, yield* loadFile(file, authEnv), "local")
           }

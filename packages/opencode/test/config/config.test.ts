@@ -354,6 +354,42 @@ it.instance("updates config and preserves empty shell sentinel", () =>
   }),
 )
 
+// F-L5-01: `PATCH /config` writes `<directory>/config.json`. Before this, the project loader only
+// read `opencode.json`/`opencode.jsonc`, so the write was inert: GET /config and the running
+// session kept the previous value, and the permission drawer could never show "saved".
+it.instance("reads back the config.json written by Config.update", () =>
+  Effect.gen(function* () {
+    yield* Config.Service.use((svc) =>
+      svc.update(ConfigParse.schema(Config.Info, { model: "test/from-config-json" }, "test:config")),
+    )
+
+    const config = yield* Config.use.get()
+    expect(config.model).toBe("test/from-config-json")
+  }),
+)
+
+it.instance("opencode.json keeps the last word over config.json in the same directory", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    yield* writeConfigEffect(test.directory, { $schema: "https://opencode.ai/config.json", model: "test/config-json" }, "config.json")
+    yield* writeConfigEffect(test.directory, { $schema: "https://opencode.ai/config.json", model: "test/opencode-json" }, "opencode.json")
+
+    const config = yield* Config.use.get()
+    expect(config.model).toBe("test/opencode-json")
+  }),
+)
+
+it.instance("only the session directory's config.json is read, never a parent's", () =>
+  Effect.gen(function* () {
+    const test = yield* TestInstance
+    const outer = path.dirname(test.directory)
+    yield* writeConfigEffect(outer, { $schema: "https://opencode.ai/config.json", username: "parent-value" }, "config.json")
+
+    const config = yield* Config.use.get()
+    expect(config.username).not.toBe("parent-value")
+  }),
+)
+
 it.effect("updates global config and omits empty shell key in json", () =>
   withGlobalConfig({ config: { shell: "bash" } }, ({ dir }) =>
     Effect.gen(function* () {
