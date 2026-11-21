@@ -90,6 +90,94 @@
   background: var(--wash-3);
 }
 
+/* ---- barre de navigation du fil (D-0012) ----
+
+   Une seule barre pour toutes les commandes : sortir, régler l'objectif, changer de vue. Le fond et le
+   filet la séparent du titre sans accentuer ; le padding intérieur donne aux items leur rayon sans les
+   coller au bord. `flex: 0 1 auto` + `min-width: 0` : elle rétrécit avec la fenêtre au lieu de pousser
+   le titre hors de l'écran. */
+.thread-nav {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-1);
+  background: var(--bg-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-chip);
+}
+
+/* L'item de barre : même hauteur pour tous (mot, icône + mot, icône + compte), couleur discrète au
+   repos, survol qui ne change pas la géométrie. Les marges sont remises à zéro : `.goal-trigger` en
+   porte pour son ancien emplacement dans la ligne d'en-tête, et une marge résiduelle décalerait l'item
+   dans la barre (les overrides passent après `.goal-trigger` à dessein). */
+.thread-nav-item {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
+  margin: 0;
+  padding: 0 var(--space-3);
+  color: var(--text-3);
+  font-size: var(--fs-note);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.thread-nav-item:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+/* L'état courant se lit au fond, pas à la couleur du texte seul : deux items voisins doivent rester
+   comparables, et un accent chromatique est réservé à l'erreur. */
+.thread-nav-item[aria-pressed="true"],
+.thread-nav-item.is-current {
+  color: var(--text-1);
+  background: var(--wash-5);
+}
+
+/* Le geste sans mot (rafraîchir) : un carré de la hauteur des items, donc aligné sur leur ligne. */
+.thread-nav-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.thread-nav-icon:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+/* ---- état du travail (D-0012) ----
+
+   La ligne est **toujours montée** : sa hauteur est réservée, sinon l'apparition de « Working… »
+   pousserait le compositeur sous le curseur. Au repos elle est vide et silencieuse. */
+.thread-live {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  min-height: var(--space-6);
+  padding: 0 var(--space-6);
+  color: var(--text-3);
+  font-size: var(--fs-note);
+}
+
 /* `flex: 0 1 auto` et non `1 1 auto` : le titre ne s'étire plus sur toute la ligne d'en-tête. Il le
    faisait, et rejetait à l'extrémité droite tout ce qui le suit — le bouton du goal atterrissait collé
    au rafraîchissement au lieu de se lire après le nom de la session (mesuré le 2026-11-07 : 1747 px
@@ -1228,20 +1316,11 @@
   padding-right: var(--agents-width);
 }
 
-/* Bouton de la barre de navigation : un **libelle**, pas seulement un compte. Un point suivi de « 27 »
-   ne dit pas ou il mene ; le mot « Sub-agents » le dit, et le compte reste la mesure. */
+/* Bouton de la barre de navigation : un **libelle**, pas seulement un compte. Le mot « Sub-agents »
+   dit ou l'entree mene ; le compte reste la mesure. Depuis D-0012 il porte aussi l'icone `bot`, qui
+   remplace l'ancien point : le pictogramme dit de quoi il s'agit, la couleur d'ouverture le dit aussi. */
 .thread-agent-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
   min-height: var(--space-7);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text-3);
-  font-size: var(--fs-note);
-  cursor: pointer;
 }
 
 .thread-agent-toggle:hover,
@@ -1250,15 +1329,8 @@
   color: var(--text-2);
 }
 
-.thread-agent-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--text-3);
-}
-
-.thread-agent-toggle.is-open .thread-agent-dot {
-  background: var(--ok);
+.thread-agent-toggle.is-open .ui-icon {
+  color: var(--ok);
 }
 
 .thread-agent-count {

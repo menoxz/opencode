@@ -55,6 +55,7 @@ import RefreshCw from "lucide-solid/icons/refresh-cw"
 import Search from "lucide-solid/icons/search"
 import Settings from "lucide-solid/icons/settings"
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal"
+import Sparkles from "lucide-solid/icons/sparkles"
 import Square from "lucide-solid/icons/square"
 import Trash from "lucide-solid/icons/trash"
 import Undo2 from "lucide-solid/icons/undo-2"
@@ -62,6 +63,7 @@ import { Dynamic } from "solid-js/web"
 
 export type IconName =
   | "brain"
+  | "sparkles"
   | "new-session"
   | "puzzle"
   | "clock"
@@ -197,6 +199,12 @@ const GLYPHS: Record<IconName, LucideIcon> = {
    * La forme « cerveau câblé » dit mieux « le modèle réfléchit » qu'un cerveau nu.
    */
   brain: BrainCircuit,
+  /**
+   * Le raisonnement **au repos** (D-0012) : trois étincelles disent « le modèle a réfléchi » sans
+   * dessiner un cerveau câblé, dont la forme se lisait comme un organe plutôt que comme une étape.
+   * `brain` reste servi — la famille d'outils et les usages existants n'ont pas à changer.
+   */
+  sparkles: Sparkles,
   list: ListTodo,
   shield: Shield,
   // Une image jointe ou listée se reconnaît à son pictogramme, pas à son extension : dans une liste qui
@@ -219,6 +227,9 @@ export function Icon(props: { name: IconName; size?: number }) {
       size={size()}
       strokeWidth={STROKE}
       aria-hidden="true"
+      // Le nom du **produit**, pas le dessin : un test ou une capture peut nommer le pictogramme rendu
+      // sans dépendre du fournisseur (D-0012).
+      data-icon={props.name}
     />
   )
 }

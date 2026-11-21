@@ -10,6 +10,8 @@ import { TurnUser } from "./parts/TurnUser"
 import { liveKey } from "./liveness"
 import { FALLBACK_HEIGHT } from "./window"
 import { Thread } from "./Thread"
+import { ReasoningLine } from "./parts/ReasoningLine"
+import { ThreadLive } from "./parts/ThreadLive"
 import { applyEvent, emptyChatState, toStreamEvent, withInterrupted, withRevert, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
 import { PermissionDrawer } from "../../shell/PermissionDrawer"
@@ -826,6 +828,42 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     // Le journal n'est monté que sous condition : hors de la vue, aucun panneau.
     expect(source).toContain('view() === "logs"')
   })
+
+  test("la barre de navigation porte Home, Goal et les deux vues (D-0012)", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    const nav = root.querySelector(".thread-nav")
+    expect(nav).not.toBeNull()
+    expect(nav?.getAttribute("aria-label")).toBe("Thread navigation")
+    // L'ordre suit l'usage : sortir, régler l'objectif, changer de vue.
+    const items = [...(nav?.querySelectorAll(".thread-nav-item") ?? [])].map((node) => node.textContent?.trim())
+    expect(items).toEqual(["Home", "Goal", "Conversation", "Logs"])
+    // Le nom accessible du goal reste explicite : « Goal » seul ne dit pas qu'une feuille s'ouvre.
+    expect(nav?.querySelector('.goal-trigger[aria-label="Goal definition"]')).not.toBeNull()
+    // Le titre reste un repère hors de la barre : elle ne contient que des commandes.
+    expect(nav?.querySelector(".thread-title")).toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("cliquer Logs dans la barre bascule la vue et monte le journal", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    const navLogs = [...root.querySelectorAll(".thread-nav button")].find(
+      (node) => node.textContent?.trim() === "Logs",
+    ) as HTMLButtonElement | undefined
+    navLogs?.click()
+    await settle()
+
+    expect(navLogs?.getAttribute("aria-pressed")).toBe("true")
+    expect(root.querySelector(".logs")).not.toBeNull()
+
+    dispose()
+    releaseChat()
+  })
 })
 
 /**
@@ -1328,10 +1366,12 @@ describe("L7 — la vivacité est bornée", () => {
     await settle()
 
     expect(indicators(root)).toBe(1)
-    const head = root.querySelector(".thread-head")?.textContent ?? ""
-    expect(head).toContain("Retrying…")
-    // Priorité de l'état le plus précis : un retry travaille, mais l'en-tête ne dit pas les deux.
-    expect(head).not.toContain("Working…")
+    const live = root.querySelector(".thread-live")?.textContent ?? ""
+    expect(live).toContain("Retrying…")
+    // Priorité de l'état le plus précis : un retry travaille, mais la ligne ne dit pas les deux.
+    expect(live).not.toContain("Working…")
+    // L'en-tête est une barre de navigation depuis D-0012 : il ne porte plus l'état du travail.
+    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Retrying…")
 
     dispose()
     releaseChat()
@@ -1356,7 +1396,9 @@ describe("L7 — la vivacité est bornée", () => {
     const { root, dispose } = mountLive()
     await settle()
 
-    expect(root.querySelector(".thread-head")?.textContent).toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").toContain("Working…")
+    // D-0012 : le mot a quitté l'en-tête pour la ligne entre le fil et la saisie.
+    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working…")
     // « Un fait, un endroit » : le compositeur porte l'action, pas le libellé d'état.
     expect(root.querySelector(".start")?.textContent ?? "").not.toContain("Working…")
 
@@ -1373,7 +1415,7 @@ describe("L7 — la vivacité est bornée", () => {
     const { root, dispose } = mountLive()
     await settle()
 
-    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working…")
 
     const field = root.querySelector(".start-input") as HTMLElement
     field.textContent = "go"
@@ -1383,8 +1425,8 @@ describe("L7 — la vivacité est bornée", () => {
 
     // Le flux n'a rien dit : le statut est toujours `idle`, et c'est bien le geste qui décide.
     expect(chatState(LIVE_SESSION).status).toBe("idle")
-    expect(root.querySelector(".thread-head")?.textContent ?? "").toContain("Working…")
-    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Retrying…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Retrying…")
 
     dispose()
     releaseChat()
@@ -1395,10 +1437,10 @@ describe("L7 — la vivacité est bornée", () => {
     const { root, dispose } = mountLive()
     await settle()
 
-    const head = root.querySelector(".thread-head")?.textContent ?? ""
-    expect(head).not.toContain("Working…")
+    const live = root.querySelector(".thread-live")?.textContent ?? ""
+    expect(live).not.toContain("Working…")
     // Aucun des deux libellés : le repos ne s'annonce pas.
-    expect(head).not.toContain("Retrying…")
+    expect(live).not.toContain("Retrying…")
     // L'arrêt n'existe que si le tour travaille : au repos, seule l'action d'envoi est rendue.
     expect(root.querySelector('button.start-send[aria-label="Stop"]')).toBeNull()
     expect(root.querySelector('button.start-send[aria-label="Send"]')).not.toBeNull()
@@ -1421,10 +1463,48 @@ describe("L7 — la vivacité est bornée", () => {
 
     expect(root.querySelectorAll(".turn").length).toBe(before)
     expect(indicators(root)).toBe(0)
-    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working…")
 
     dispose()
     releaseChat()
+  })
+})
+
+/**
+ * D-0012 — l'état du travail a quitté l'en-tête, et le raisonnement porte les étincelles.
+ *
+ * Deux preuves que le DOM seul peut donner : la ligne d'état est **montée** même au repos (sa hauteur
+ * est réservée, sinon le compositeur saute), et le pictogramme du raisonnement est bien celui du
+ * produit — `data-icon` nomme le dessin sans dépendre du fournisseur.
+ */
+describe("D-0012 — état du travail et pictogramme du raisonnement", () => {
+  test("ThreadLive nomme le travail, la reprise, et se tait au repos sans se démonter", () => {
+    const busy = mount(() => <ThreadLive live={{ status: "busy", working: true }} />)
+    expect(busy.root.querySelector(".thread-live")?.textContent).toBe("Working…")
+    busy.dispose()
+
+    const retry = mount(() => <ThreadLive live={{ status: "retry", working: true, retry: "rate limited" }} />)
+    expect(retry.root.querySelector(".thread-live")?.textContent).toBe("Retrying…")
+    retry.dispose()
+
+    const idle = mount(() => <ThreadLive live={{ status: "idle", working: false }} />)
+    expect(idle.root.querySelector(".thread-live")).not.toBeNull()
+    expect(idle.root.querySelector(".thread-live")?.textContent).toBe("")
+    // Une région vivante polie : le changement s'annonce sans voler le focus.
+    expect(idle.root.querySelector('.thread-live[role="status"]')?.getAttribute("aria-live")).toBe("polite")
+    idle.dispose()
+  })
+
+  test("le raisonnement au repos porte les étincelles, pas le cerveau", () => {
+    const { root, dispose } = mount(() => (
+      <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: false }} />
+    ))
+
+    expect(root.querySelector(".turn-reasoning summary svg")).not.toBeNull()
+    expect(root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
+    expect(root.querySelector('[data-icon="brain"]')).toBeNull()
+
+    dispose()
   })
 })
 

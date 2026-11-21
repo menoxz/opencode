@@ -9,17 +9,21 @@ import { THREAD_VIEWS, nextView, viewCopy, type ThreadView } from "../views"
  * `role="tablist"` aurait imposé les flèches et un ordre de tabulation à réécrire ; un contrôle de
  * choix (`ui/Select`) aurait caché le choix derrière un clic de plus.
  *
- * Les libellés sont **visibles** : un pictogramme seul obligerait à deviner, et l'en-tête porte déjà un
- * bouton sans texte.
+ * Les libellés sont **visibles** : un pictogramme seul obligerait à deviner.
  *
- * **Pourquoi les classes `.ui-button` et non un `.thread-view`.** Ce composant est le seul du lot à
- * vivre dans l'en-tête, et `thread.css` n'est pas dans le périmètre d'écriture de L2 : réutiliser la
- * primitive (filet, rayon, hauteur, focus) ne crée aucune valeur nue et n'invente pas une seconde
- * apparence de bouton. La seule chose que le groupe doit dire, c'est qu'il est une rangée — d'où les
- * deux propriétés en ligne, sur des jetons.
+ * **Deux apparences, un seul contrôle** (D-0012). Dans la barre de navigation (`nav`), l'item prend la
+ * classe `.thread-nav-item` : même hauteur et même survol que `Home` et `Goal`, sinon la barre se lit
+ * comme trois objets différents. Hors de la barre, la primitive `.ui-button` reste utilisée — aucune
+ * seconde apparence de bouton n'est inventée.
  */
-export function ViewSwitch(props: { view: ThreadView; onView: (view: ThreadView) => void }) {
+export function ViewSwitch(props: {
+  view: ThreadView
+  onView: (view: ThreadView) => void
+  /** Dans la barre de navigation unifiée : les items suivent le style de la barre (D-0012). */
+  nav?: boolean
+}) {
   const copy = viewCopy()
+  const inNav = () => props.nav === true
 
   const label = (view: ThreadView) => (view === "logs" ? copy.logs : copy.conversation)
 
@@ -34,8 +38,12 @@ export function ViewSwitch(props: { view: ThreadView; onView: (view: ThreadView)
         {(view) => (
           <button
             type="button"
-            class="ui-button"
-            classList={{ "is-primary": props.view === view, "is-quiet": props.view !== view }}
+            class={inNav() ? "thread-nav-item" : "ui-button"}
+            classList={
+              inNav()
+                ? { "is-current": props.view === view }
+                : { "is-primary": props.view === view, "is-quiet": props.view !== view }
+            }
             aria-pressed={props.view === view}
             onClick={() => props.onView(nextView(props.view, view))}
           >

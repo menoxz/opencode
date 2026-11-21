@@ -81,10 +81,11 @@ export function ReasoningLine(props: {
     >
       <summary class="turn-reasoning-head">
         {/* Une seule chose à la fois au début de la ligne (demande du 2026-11-08) : pendant le stream,
-            le repère d'activité **remplace** le pictogramme du cerveau, il ne s'y ajoute pas. Deux
-            marques côte à côte se lisaient comme un doublon ; le cerveau revient quand le raisonnement
-            est terminé, et il dit alors ce que la ligne *est* plutôt que ce qu'elle fait. */}
-        <Show when={spinner()} fallback={<Icon name="brain" size={16} />}>
+            le repère d'activité **remplace** le pictogramme, il ne s'y ajoute pas. Deux marques côte à
+            côte se lisaient comme un doublon ; les étincelles reviennent quand le raisonnement est
+            terminé, et elles disent alors que le modèle a réfléchi (D-0012) plutôt que de dessiner un
+            organe. */}
+        <Show when={spinner()} fallback={<Icon name="sparkles" size={16} />}>
           <GlyphSpinner class="turn-trace-live" />
         </Show>
         <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : copy.reasoningThought}</span>

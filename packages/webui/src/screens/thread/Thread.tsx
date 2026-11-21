@@ -14,6 +14,7 @@ import { Logs } from "../logs/Logs"
 import type { LogInput } from "../logs/model"
 import { ThreadBody } from "./parts/ThreadBody"
 import { ThreadHead } from "./parts/ThreadHead"
+import { ThreadLive } from "./parts/ThreadLive"
 import { AgentsPanel } from "./parts/AgentsPanel"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
@@ -168,7 +169,6 @@ export function Thread(props: {
       <ThreadHead
         sessionId={props.sessionId}
         title={props.title}
-        live={{ status: state().status, working: busy(), retry: state().retry }}
         onBack={() => props.onBack()}
         view={view()}
         onView={(next) => setView(nextView(view(), next))}
@@ -224,8 +224,8 @@ export function Thread(props: {
       </div>
 
       <AgentsPanel state={subagents} />
-
       <TodoStrip sessionId={props.sessionId} />
+      <ThreadLive live={{ status: state().status, working: busy(), retry: state().retry }} />
 
       <Composer
         variant="chat"

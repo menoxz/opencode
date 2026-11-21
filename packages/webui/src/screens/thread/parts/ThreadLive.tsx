@@ -1,0 +1,40 @@
+import { Show } from "solid-js"
+import type { ChatStatus } from "../../../domain/stream"
+import { Tooltip } from "../../../ui/Tooltip"
+import { streamCopy } from "../model"
+
+/**
+ * `ThreadLive` — la ligne qui nomme l'état du travail, **entre le fil et le compositeur** (D-0012).
+ *
+ * **Pourquoi elle a quitté l'en-tête.** L'en-tête est devenu une barre de navigation : y garder
+ * « Working… » mêlait une commande et un état sur la même ligne, et le mot apparaissait loin du fil
+ * qu'il décrit. Ici il est à la frontière : ce qui vient de se passer au-dessus, ce qu'on peut écrire
+ * en dessous.
+ *
+ * **Le conteneur est permanent, seul le texte change.** Une ligne qui apparaît et disparaît déplace le
+ * compositeur sous le curseur ; la hauteur est donc réservée au repos, et `role="status"` +
+ * `aria-live="polite"` font annoncer le changement sans voler le focus.
+ *
+ * La source reste celle de `Thread` : `working` couvre un envoi parti avant tout statut serveur, et
+ * `retry` est plus précis que « ça travaille » — il passe donc en premier.
+ */
+export function ThreadLive(props: { live: { status: ChatStatus; working: boolean; retry?: string } }) {
+  const copy = streamCopy()
+
+  return (
+    <div class="thread-live" role="status" aria-live="polite">
+      <Show
+        when={props.live.status === "retry"}
+        fallback={
+          <Show when={props.live.working}>
+            <span class="thread-live-text">Working…</span>
+          </Show>
+        }
+      >
+        <Tooltip label={props.live.retry ?? ""} side="bottom">
+          <span class="thread-live-text">{copy.retrying}</span>
+        </Tooltip>
+      </Show>
+    </div>
+  )
+}

@@ -15,7 +15,15 @@ import { GoalSheet } from "./GoalSheet"
  * `/goal-edit` et l'outil `goal-contract` — mesuré le 2026-11-07. Aucun contournement : si la route
  * manquait, le composant devrait le dire, pas simuler un enregistrement local.
  */
-export function GoalControl(props: { sessionId: string }) {
+export function GoalControl(props: {
+  sessionId: string
+  /**
+   * Dans la barre de navigation unifiée (D-0012) : le bouton devient un **item** de la barre, avec le
+   * libellé court `Goal`. Le nom accessible reste « Goal definition » — le mot seul ne dit pas qu'une
+   * feuille s'ouvre.
+   */
+  nav?: boolean
+}) {
   const [open, setOpen] = createSignal(false)
   const [saving, setSaving] = createSignal(false)
   const [failure, setFailure] = createSignal<string>()
@@ -46,13 +54,14 @@ export function GoalControl(props: { sessionId: string }) {
           prend sa propre classe, dimensionnée par son contenu. */}
       <button
         class="goal-trigger"
+        classList={{ "thread-nav-item": props.nav === true }}
         type="button"
         aria-label="Goal definition"
         title={failure() ?? "Goal definition"}
         onClick={() => setOpen(true)}
       >
         <Icon name="shield" size={16} />
-        <span>Goal definition</span>
+        <span>{props.nav ? "Goal" : "Goal definition"}</span>
       </button>
 
       <GoalSheet
