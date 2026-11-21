@@ -98,7 +98,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0008 · 2026-11-21 · L3-7 est une conséquence du modèle par outil
 
-- **Statut**: décidée
+- **Statut**: exécutée
 - **Question**: Après un `Reject` sur `read`, l'agent relit le fichier via `runs` : défaut du tiroir ou conséquence du modèle de permission par outil ?
 - **Décision**: Conséquence du modèle. `read` et `bash` sont deux permissions distinctes ; `Reject` refuse **l'appel** `read`, pas le fichier ; `runs` s'est exécuté parce que `bash` était `allow`. Depuis `D-0006`, `bash` est réglable : l'utilisateur qui veut fermer la voie de repli met `bash: Ask`. Le tiroir n'est pas modifié. La formulation « Reject this call » est notée comme amélioration de copie possible, sans lot.
 - **Critère**: le schéma serveur expose `read` et `bash` séparément (`config/permission.ts`) et la feuille les affiche séparément ; un refus de `read` ne peut pas geler `bash` sans changer le modèle. La QA a observé `runs` avec `bash: allow` (`d57d1f0`) ; aucune preuve que `runs` contourne `bash: Ask`.
@@ -106,5 +106,5 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Réfutation**: si un test montre que `runs` s'exécute alors que `bash: Ask` (le tiroir ne s'ouvre pas), `L3-7` est un défaut serveur et cette décision est remplacée.
 - **Périmètre**: `docs/DECISIONS.md` · `docs/web-ui/PROGRESS.md` (note)
 - **Preuve d'acceptation**: QA L3 `d57d1f0` (le tiroir refuse l'appel `read`) + `D-0006` (`bash` réglable, QA `c78c4e317`) ; aucune capture supplémentaire.
-- **Exécution**: aucune mission ; décision de politique.
-- **Résultat**: —
+- **Exécution**: agent=`qa` · mission=`QA D-0008` · état=`rendue` ; preuves=`aa3f2f01b` + `2301069a7`.
+- **Résultat**: `runs` passe par le tiroir (`Run a command: git push --dry-run 2>&1 and 1 more`), trois issues, `Reject` → `failed 37s`, commande non exécutée, dépôt/HEAD inchangés ; source HEAD sur 4106, binaire 4096. Résidus : QA-D0008-2 (dossier par défaut différent entre `GET /config` et `?directory=`), QA-D0008-6 (4096 sert le binaire, pas les sources).
