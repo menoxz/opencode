@@ -401,7 +401,7 @@ describe("Turn — les états d'exécution", () => {
     const head = root.querySelector(".turn-reasoning-head")
     expect(head?.querySelector("svg")).not.toBeNull()
     expect(root.querySelector(".turn-reasoning.is-running")).toBeNull()
-    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("processed")
+    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
     expect(root.querySelector(".turn-reasoning-time")?.textContent).toBe("3s")
     expect(root.querySelector(".turn-reasoning-size")?.textContent).toBe("31 characters")
     dispose()
@@ -419,7 +419,7 @@ describe("Turn — les états d'exécution", () => {
     )
     const { root, dispose } = mount(() => <Turn turn={turn} />)
     expect(root.querySelector(".turn-reasoning")?.className).toContain("is-running")
-    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("processing")
+    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
     // Le temps écoulé se mesure même sans borne de fin : c'est `now` qui ferme le calcul.
     expect(root.querySelector(".turn-reasoning-time")?.textContent).toBe("3s")
     dispose()
@@ -462,8 +462,7 @@ describe("Turn — les états d'exécution", () => {
     expect(details.open).toBe(false)
     // La ligne porte désormais trois informations distinctes ; comparer le `summary` en bloc
     // reviendrait à figer leur ordre de concaténation, qui n'est pas un contrat.
-    expect(details.querySelector(".turn-reasoning-label")?.textContent).toBe("Analysis")
-    expect(details.querySelector(".turn-reasoning-state")?.textContent).toBe("processed")
+    expect(details.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
     expect(details.querySelector(".turn-reasoning-size")?.textContent).toBe("31 characters")
     // Le contenu n'est **pas monté** tant que c'est fermé : c'est ce qui permet de garder les 3 079
     // raisonnements d'une session réelle sans payer leur DOM au repos.
@@ -1470,7 +1469,7 @@ describe("L7 — une durée ne s affiche que si elle existe", () => {
     expect(root.querySelectorAll(".ui-spinner").length).toBe(0)
     // L'état reste dit par le mot : rien n'est caché, seule l'animation disparaît.
     expect(root.querySelector(".step-state")?.textContent).toBe("running")
-    expect(root.querySelector(".turn-reasoning .turn-reasoning-state")?.textContent).toBe("processing")
+    expect(root.querySelector(".turn-reasoning .turn-reasoning-label")?.textContent).toBe("Thinking")
     expect(root.querySelector(".turn-reasoning svg")).not.toBeNull()
 
     dispose()

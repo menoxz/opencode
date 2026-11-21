@@ -130,6 +130,11 @@ aborted turn therefore shows a **duration** (or nothing), never a spinner.
   only animated thing in the rail.
 - **Rule 6 (one animation per session) is a constraint on future work**, not just this change:
   any new indicator must replace, not add.
+- **D-0009 (2026-11-21) — rule 6 is narrowed for tool lines.** It no longer applies to `running`
+  tool lines: each one carries its own indicator, because a queue of parallel calls is several
+  activities, and electing a single live line made the waiting ones read as finished. The rail and
+  the composer keep exactly one animation each; the transcript no longer has to elect one live line
+  among its tools.
 
 ### What does not change
 

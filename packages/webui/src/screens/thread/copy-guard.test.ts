@@ -21,11 +21,12 @@ import { Turn } from "./parts/Turn"
  *    `read` nomment ce que l'outil fait. La liste vise `tool`, le **nom de type de part** — pas les
  *    valeurs de l'outil. Le scan porte donc sur des **mots entiers**, jamais sur des sous-chaînes :
  *    `\btool\b` ne mord pas sur `toolbar`, et l'assertion ne dépend pas de la casse.
- *  - **`thinking` / `thought` ne sont pas testés ici.** Ils appartiennent à `AC-13` / L6 ; les
- *    inclure mélangerait deux lots et ferait échouer ce garde pour une décision qui n'est pas la
- *    sienne. Le libellé `Reasoning` relève, lui, du lot de copie : sa présence est **enregistrée**
- *    ci-dessous en `todo` avec la valeur observée, pas convertie en échec — la règle d'exécution du
- *    lot L0 est que ce fichier sorte en `exit 0` sur HEAD.
+ *  - **`thinking` / `thought` sont autorisés dans la ligne de raisonnement, et seulement là** (D-0009,
+ *    arbitrage `Q1-a`) : le garde n'est pas retiré, il scanne le tour **privé** de cette ligne, et il
+ *    mord toujours sur une prose qui décrirait la génération ailleurs. Le libellé `Reasoning` relève,
+ *    lui, de la liste L0 : sa présence est **enregistrée** ci-dessous en `todo` avec la valeur
+ *    observée, pas convertie en échec — la règle d'exécution du lot L0 est que ce fichier sorte en
+ *    `exit 0` sur HEAD.
  *
  * Le fichier est un `.ts` (exigence de l'ADR) : le rendu passe par `createComponent`, sans JSX.
  * L'échantillon est rendu par le **vrai** `Turn` — pas par une copie des chaînes de `model.ts` : ce
@@ -160,36 +161,73 @@ describe("copie — libellés du fil", () => {
 })
 
 /**
- * L6 — le libellé de raisonnement était le **nom du type de part** (`Reasoning`), c'est-à-dire
- * exactement ce que `AC-8` refuse. Le `todo` de L0 enregistrait la valeur observée ; le lot de copie
- * est passé, donc l'assertion est bloquante : un retour en arrière fait rougir la suite.
+ * L6 / D-0009 — la ligne de raisonnement a été intitulée du **nom du type de part** (`Reasoning`),
+ * puis d'un mot d'atelier (`Analysis`). D-0009 tranche : `Thinking` pendant l'écriture, `Thought`
+ * après (arbitrage `Q1-a`).
+ *
+ * `COGNITION` reste le garde, et il reste **mordant** : les deux mots sont permis dans la ligne de
+ * raisonnement et nulle part ailleurs. Le scan porte donc sur le texte du tour **privé** de cette
+ * ligne — sinon il ne mesurerait plus rien — et un contrôle négatif rend une prose qui dirait
+ * « thinking » ailleurs.
  */
 const COGNITION = /\b(?:thinking|thought|thinks|understands?)\b/i
 
-describe("copie — le raisonnement n'est pas nommé par son type de part (AC-8, AC-13)", () => {
-  const reasoningTurn = () =>
+/** Le texte du tour, la ligne de raisonnement retirée : ce que la règle interdit **ailleurs**. */
+const textOutsideReasoning = (root: HTMLElement): string => {
+  const clone = root.cloneNode(true) as HTMLElement
+  for (const line of [...clone.querySelectorAll(".turn-reasoning")]) line.remove()
+  return (clone.textContent ?? "").replace(/\s+/g, " ").trim()
+}
+
+describe("copie — le raisonnement dit Thinking puis Thought, et ces mots ne sortent pas de sa ligne (AC-8, AC-13, D-0009)", () => {
+  const reasoningTurn = (streaming = false): ThreadTurn =>
     turnOf([
-      { kind: "reasoning", id: "r1", text: "je lis le fichier", startedAt: 1000, endedAt: 2000 },
+      {
+        kind: "reasoning",
+        id: "r1",
+        text: "je lis le fichier",
+        startedAt: 1000,
+        ...(streaming ? {} : { endedAt: 2000 }),
+      },
       { kind: "text", id: "t1", text: "Voilà." },
     ])
 
-  test("la ligne de raisonnement s'intitule Analysis, jamais Reasoning", () => {
+  test("en cours, la ligne de raisonnement dit Thinking — jamais Analysis", () => {
+    const view = renderedText(reasoningTurn(true))
+    expect(view.html.querySelector(".turn-reasoning")?.className).toContain("is-running")
+    expect(view.html.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
+    expect(view.text).not.toMatch(/\banalysis\b/i)
+    view.dispose()
+  })
+
+  test("terminée, elle dit Thought, et le fil ne dit Analysis nulle part", () => {
     const view = renderedText(reasoningTurn())
-    expect(view.html.querySelector(".turn-reasoning-label")?.textContent).toBe("Analysis")
+    expect(view.html.querySelector(".turn-reasoning")?.className).not.toContain("is-running")
+    expect(view.html.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
+    expect(view.text).not.toMatch(/\banalysis\b/i)
     expect(view.text).not.toMatch(/\breasoning\b/i)
     expect(hits(view.text)).toEqual([])
     view.dispose()
   })
 
-  test("aucun libellé ne décrit une génération par « pense » / « comprend » (AC-13)", () => {
+  test("hors de la ligne, aucun libellé ne décrit une génération par « pense » (AC-13)", () => {
     const view = renderedText(reasoningTurn())
-    expect(view.text).not.toMatch(COGNITION)
-    // Contrôle négatif : le scan mord là où il doit mordre, sinon il ne garde rien.
-    expect(COGNITION.test("the model is thinking")).toBe(true)
-    expect(COGNITION.test("thought for 3s")).toBe(true)
-    expect(COGNITION.test("it understands the file")).toBe(true)
-    // Et il ne mord pas sur ce que l'écran dit réellement.
-    expect(COGNITION.test("Analysis processed 17 characters")).toBe(false)
+    expect(textOutsideReasoning(view.html)).toBe("Voilà.")
+    expect(textOutsideReasoning(view.html)).not.toMatch(COGNITION)
+
+    // Contrôles négatifs : une prose qui décrirait la génération fait rougir le garde.
+    const prose = (text: string): string => {
+      const rendered = renderedText(turnOf([{ kind: "text", id: "t1", text }]))
+      const outside = textOutsideReasoning(rendered.html)
+      rendered.dispose()
+      return outside
+    }
+    expect(prose("the model is thinking")).toMatch(COGNITION)
+    expect(prose("thought for 3s")).toMatch(COGNITION)
+    expect(prose("it understands the file")).toMatch(COGNITION)
+    // Et il ne mord pas sur le libellé que l'écran affiche dans sa propre ligne.
+    expect(COGNITION.test("Thinking")).toBe(true)
+    expect(textOutsideReasoning(view.html)).not.toMatch(/\bfile\b/i)
     view.dispose()
   })
 })

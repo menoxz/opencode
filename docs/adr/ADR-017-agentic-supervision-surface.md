@@ -432,6 +432,13 @@ Deux contrats de fermeture opposés ne sont pas deux tailles du même composant.
 | Dépendance serveur | aucune — `session.status`, `session.idle`, `time.end` déjà reçus |
 | Dépend de | L6 (même CSS et même `model.ts`) |
 
+> **D-0009 (2026-11-21) — `AC-7` se lit désormais par surface.** « Une animation par session » ne
+> s'applique plus aux lignes d'outil `running` : chacune porte son indicateur, parce que des appels
+> parallèles sont plusieurs activités, et un indicateur unique élu faisait lire les autres comme
+> terminées. Le rail et le compositeur restent à une animation. Conséquence sur le test annoncé
+> ci-dessus : « au plus un élément avec `animation-name` actif par session » se borne au rail et au
+> compositeur pour un tour d'outils.
+
 ### Séquence
 
 ```

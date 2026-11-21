@@ -20,8 +20,9 @@ import { createStreamingText } from "../streaming-text"
  * **Fermé par défaut, animé pendant l'appel** (demande du 2026-11-08). Le bloc ne s'ouvre pas de
  * lui-même quand le texte arrive : ouvrir d'office poussait la réponse vers le bas à chaque appel, et un
  * raisonnement de plusieurs milliers de caractères prenait l'écran sans qu'on l'ait demandé. Ce qui
- * reste : l'arc qui tourne dans l'en-tête et le mot `thinking` — l'état se lit sans déplier. Ouvre qui
- * veut, d'un clic, et cet état lui appartient.
+ * reste : l'arc qui tourne dans l'en-tête et le mot `Thinking` — l'état se lit sans déplier. Ouvre qui
+ * veut, d'un clic, et cet état lui appartient. Le mot passe au passé (`Thought`) quand l'appel est fini
+ * (D-0009) : un seul endroit, un seul mot, et il change de temps avec l'état.
  *
  * Le texte est écrit **au fil de l'eau** : le préfixe terminé passe en Markdown, la queue en cours est
  * rendue en texte brut. Un mot de plus s'affiche donc au delta suivant, sans attendre la fin du
@@ -86,10 +87,7 @@ export function ReasoningLine(props: {
         <Show when={spinner()} fallback={<Icon name="brain" size={16} />}>
           <GlyphSpinner class="turn-trace-live" />
         </Show>
-        <span class="turn-reasoning-label">{copy.reasoningLabel}</span>
-        <span class="turn-reasoning-state">
-          {running() ? copy.reasoningThinking : copy.reasoningThought}
-        </span>
+        <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : copy.reasoningThought}</span>
         <Show when={props.block.ms !== undefined}>
           <span class="turn-reasoning-time">{formatDuration(props.block.ms as number)}</span>
         </Show>
