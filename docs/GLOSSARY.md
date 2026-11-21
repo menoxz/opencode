@@ -40,10 +40,17 @@ Date d'ouverture : 2026-11-20. Bloc d'origine : `docs/NEED.md#B-0001`.
 | **langage centré sur la tâche** | L'agent « génère des réponses » ; il ne « pense » ni ne « ressent ». « Traiter », « analyser » plutôt que « comprendre », « penser ». | texte source 2026-11-20 ; recoupe `ADR-013:35-37` | 2026-11-20 |
 | **tiroir** vs **zone** vs **feuille** | Une **zone** est permanente ; un **tiroir** est conditionnel (le tiroir droit n'existe que sur une permission en attente) ; une **feuille** s'ouvre par-dessus la conversation et se referme par Échap, bouton ou voile. | `CIBLE.md:13-27` | 2026-11-20 |
 | **écart** (`présent`/`partiel`/`absent`) | Verdict daté, par dimension, appuyé sur au moins un `chemin:ligne` ; produit par l'explorateur, pas par le besoin. | `docs/DECISIONS.md:13`, `:17` | 2026-11-20 |
+| **scroll stable** | Le fil ne se recharge ni ne se remasque pendant le défilement : `scrollTop` ne bouge que si l'utilisateur est **déjà en bas** ; un delta reçu plus haut laisse la position **et** la ligne de tête du viewport identiques. Aucun `.turn` visible ne porte `display:none` / `content-visibility` non `visible`. | `CIBLE.md:127-134` (« c'est ce qui fait sauter le défilement et clignoter le texte ») ; précédent mesuré `492 → 492` (`docs/DECISIONS.md:71`, `D-0005` QA-2) ; `docs/NEED.md#B-0002` AC-1/AC-2 | 2026-11-21 |
+| **sélecteur d'agent** | Contrôle du compositeur qui choisit l'agent du prochain message (neuf agents exposés côté serveur). Ouvert, il montre sa liste **entière** dans le viewport ou dans un panneau qui défile seul, **sans déplacer le fil**, et s'ouvre **au-dessus** quand l'espace manque dessous. | `docs/context/webui-agentic-ux-gap.md:162` (F35 : `ui/composer/AgentPicker.tsx:14`) ; `CIBLE.md:870-883` ; convention de liste `CIBLE.md:892-895` | 2026-11-21 |
+| **animation d'apparition** | Entrée d'une ligne d'outil à son insertion : durée **bornée** (≤ 240 ms ; bande 120–240 ms = hypothèse `H-1` de `B-0002`), jouée **une fois**, sans rejeu sur mise à jour de la même part, sans décalage de mise en page. | arbitrage utilisateur 2026-11-21 ; `docs/NEED.md#B-0002` AC-4 ; mesure `getComputedStyle().animationDuration` | 2026-11-21 |
+| **animation d'activité** | Indicateur de mouvement **propre à chaque** ligne d'outil à l'état `running`, simultané et indépendant ; aucune sur une ligne terminée ; aucune hors `busy`. Déroge à « une animation par session » pour les lignes d'outil — voir `R-1` et `K-6`. | arbitrage utilisateur 2026-11-21 ; `ADR-013:24-28`, `:38-39` (bornes conservées) ; `ADR-017:430` (assertion remplacée) ; `docs/NEED.md#B-0002` AC-5 | 2026-11-21 |
+| **préférence de mouvement réduit** (`prefers-reduced-motion`) | Réglage système demandant de **supprimer, réduire ou remplacer** les animations non essentielles. Lu ici comme : aucune animation ne tourne dans le fil, mais le signal d'état est **remplacé** par une marque statique — jamais supprimé. | `https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion` (consulté 2026-11-21) ; `ADR-013:157-158` ; `ADR-017:552` (non vérifié) | 2026-11-21 |
+| **décalage de mise en page (CLS)** | Déplacement d'un élément visible entre deux frames, rapporté par la **Layout Instability API** (`layout-shift`) ; l'entrée porte `hadRecentInput` quand elle suit une saisie discrète. Lu ici comme : aucune entrée non `hadRecentInput` ne cite un nœud du fil pendant le stream ; animer par `transform`/`opacity`, pas par `height`/`top`. | `https://web.dev/articles/cls` (consulté 2026-11-21 : Layout Instability API, `hadRecentInput`, seuil « bon » 0,1) ; `CIBLE.md:127-128` | 2026-11-21 |
+| **Thinking** | Libellé de la ligne de raisonnement **dans le fil**, pendant le stream. Réservé au fil : le compositeur garde `Analysis` comme réglage de variante. `thinking` en minuscule (ancien libellé `model.ts:106-107`) n'est plus admis. Conflit `K-5`. | arbitrage utilisateur 2026-11-21 ; `docs/context/webui-agentic-ux-gap.md:254` (F51) ; test de copie `docs/web-ui/PROGRESS.md:4428` ; `docs/NEED.md#B-0002` AC-6/AC-10 | 2026-11-21 |
 
 ## 2. Conflits résolus (le texte source et le dépôt ne disent pas la même chose)
 
-Ces quatre points ne sont pas des nuances : si on les laisse implicites, un lot implémentera
+Ces points (K-1 à K-4 au 2026-11-20 ; K-5 et K-6 ajoutés le 2026-11-21) ne sont pas des nuances : si on les laisse implicites, un lot implémentera
 l'inverse de la cible. La convention du dépôt l'emporte, parce qu'elle est datée, mesurée et
 outillée ; le désaccord est enregistré ici plutôt que dissous.
 
@@ -66,7 +73,31 @@ outillée ; le désaccord est enregistré ici plutôt que dissous.
   `question.asked`, et place `permission.asked` hors du fil, dans le tiroir droit
   (`CIBLE.md:51-59`, `:163-171`). → **Retenu : approbation seulement sur permission en attente** ;
   mesuré par `AC-9`. Une approbation de plan généralisée exigerait de réviser `CIBLE.md`.
+- **K-5 · « Thinking » vs « langage centré sur la tâche »** — Le 2026-11-20, `B-0001` `AC-13` et la
+  définition « langage centré sur la tâche » (l. 40 : l'agent « génère des réponses », il ne
+  « pense » pas) interdisaient de décrire une génération par « pense » ; le relevé l'a classé en
+  défaut (`gap:264`, A24 : « `thinking` est une affirmation de cognition affichée telle quelle »),
+  et `D-0005` QA-3 a renommé `Reasoning` en `Analysis` dans **tout** l'écran. Le 2026-11-21,
+  l'utilisateur arbitre « **Thinking** » **dans le fil**. → **Retenu : `Thinking` dans le fil,
+  `Analysis` dans le compositeur** ; le reste de la règle tient (pas d'impératif avec l'agent comme
+  sujet, pas de « comprend » / « ressent »). Le test de copie qui mesurait `thinking` = 0
+  (`PROGRESS.md:4428`) est **adapté**, pas supprimé — mesuré par `docs/NEED.md#B-0002` AC-6 et AC-10.
+- **K-6 · « une animation par session » vs « une animation par outil »** — `ADR-013` règle 6
+  (`:40-42`), son §E.5 (`:147-148`), `B-0001` `AC-7` et le test de `L7` (`ADR-017:430`) exigent **au
+  plus un** élément animé par session ; le 2026-11-21, l'utilisateur demande une animation **par
+  outil en cours** et accepte la dérogation. → **Retenu : dérogation limitée aux lignes d'outil
+  `running`** ; le rail et le compositeur restent à une animation ; « rien n'anime au repos » et
+  « l'animation meurt avec son état » (`ADR-013:24-28`, `:38-39`) sont **conservées**. Mesuré par
+  `docs/NEED.md#B-0002` AC-5 et AC-9.
 
 ## 3. Remplacements
 
 Aucun. Le lexique est neuf au 2026-11-20.
+
+- **R-1 · 2026-11-21 · `mouvement borné` (définition du 2026-11-20, § 1) → restreint** — La
+  composante « au plus **un** élément animé par session » **ne s'applique plus aux lignes d'outil** ;
+  elle reste vraie pour le rail et le compositeur. Les deux autres composantes de la définition
+  (« une animation ne court que pendant un état qui doit finir », « rien n'anime au repos ») sont
+  **inchangées**. Pour les lignes d'outil, la définition applicable est **animation d'activité**
+  (§ 1, 2026-11-21). Origine : arbitrage utilisateur `A-2`, conflit `K-6`,
+  `docs/NEED.md#B-0002` AC-5.
