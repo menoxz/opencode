@@ -111,7 +111,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0009 · 2026-11-21 · Corriger le chat : scroll, picker, animations, libellé
 
-- **Statut**: exécutée
+- **Statut**: non prouvée
 - **Question**: Comment traiter les quatre objets de `B-0002` sans casser `L7`/`AC-13`, et que répondre à `Q1`/`Q2` ?
 - **Décision**:
   - **Scroll** : garder `turnWindow` ; n'animer que les tours et parts **nouveaux** (`fresh set`), jamais les remontages dus au défilement. `ThreadBody` garde sa capture `scrollTop` en `createRenderEffect` et sa restitution ; aucun `content-visibility`/`contain` ajouté sans mesure. Test : un tour sorti puis remonté par le fenêtrage ne rejoue pas `turn-in`/`line-in`, le compte de `.turn` et `scrollTop` sont stables.
@@ -125,4 +125,43 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Périmètre**: `packages/webui/src/screens/thread/parts/{TurnWindow,Turn,TraceList,StepLine,ReasoningLine}.tsx` · `screens/thread/{thread.css,thread-steps.css,model.ts,liveness.ts}` · `ui/composer/AgentPicker.tsx` · `screens/home/home.css` · `tokens.css` · tests `thread-ui`, `density`, `liveness`, `copy-guard`, `AgentPicker` · `docs/adr/ADR-013`, `ADR-017` · `docs/DECISIONS.md`
 - **Preuve d'acceptation**: suite `packages/webui` + typecheck exit 0 ; tests : remontage sans rejeu, picker au-dessus sans scroll, deux outils `running` = deux indicateurs, zéro au repos, `Thinking`/`Thought` dans le fil, `Analysis` au compositeur, garde de copie encore mordante ; QA navigateur (scroll, picker, deux outils, libellé) avec captures.
 - **Exécution**: `M1` `7783aee2d` + `M2` `bef3ba401` + `M3` `18f7cb823`/`217e8febc` + `M4` `d38fa0fbc` + `M5` `1e6bb2d80` · état=`rendues`.
-- **Résultat**: `M1` `7783aee2d` (scroll sans rejeu, 66/744+1) · `M2` `bef3ba401` (picker up, 9 tests) · `M3` `18f7cb823`/`217e8febc` (spinner par outil, jetons, 66/753+1) · `M4` `d38fa0fbc` (Thinking/Thought, ADR, 66/754+1) · QA `1e6bb2d80` : scroll 3→6→3 tours, gaps 674/1022 px, aucun fondu rejoué ; picker `start-picker-up`, liste 537/260, `scrollTop` 2223→2223 ; 1 spinner pendant / 0 après ; `Thinking`→`Thought`, `Analysis` au compositeur, 0 `Analysis` dans le fil. Résidus : pastille `high` = variante de session (pas un défaut), deux outils simultanés non mesurés, capture `Thinking` manquante.
+- **Résultat**: `M1` `7783aee2d` (scroll sans rejeu, 66/744+1) · `M2` `bef3ba401` (picker up, 9 tests) · `M3` `18f7cb823`/`217e8febc` (spinner par outil, jetons, 66/753+1) · `M4` `d38fa0fbc` (Thinking/Thought, ADR, 66/754+1) · QA `1e6bb2d80` : scroll 3→6→3 tours, gaps 674/1022 px, aucun fondu rejoué ; picker `start-picker-up`, liste 537/260, `scrollTop` 2223→2223 ; 1 spinner pendant / 0 après ; `Thinking`→`Thought`, `Analysis` au compositeur, 0 `Analysis` dans le fil. Résidus : pastille `high` = variante de session (pas un défaut), deux outils simultanés non mesurés, capture `Thinking` manquante. **Scroll réfuté par l'utilisateur le 2026-11-21** : le contenu disparaît toujours au défilement ; `M1` n'a traité que le rejeu d'animation, pas le démontage par `turnWindow` → `D-0010`.
+
+## D-0010 · 2026-11-21 · Garder les tours déjà affichés dans le DOM
+
+- **Statut**: non prouvée
+- **Question**: Comment empêcher le contenu déjà affiché de disparaître au défilement sans rendre les 828 tours d'un fil long d'un coup ?
+- **Décision**: Rendre l'intervalle rendu **collant** : `TurnWindow` calcule toujours la fenêtre visible, mais l'intervalle réellement rendu est l'union de toutes les fenêtres déjà vues (`min(start)` et `max(end)` ne reculent jamais). Un tour déjà monté n'est plus démonté ; les espaceurs sont recalculés sur cet intervalle élargi. Aucune animation n'est rejouée puisqu'il n'y a plus de remontage.
+- **Critère**: l'utilisateur voit le contenu rester stable quand il s'éloigne puis revient ; le `scrollTop` est conservé ; le DOM ne contient aucun trou entre le premier et le dernier tour rendu. Le coût mémoire croît avec l'exploration, pas avec le chargement ; acceptable pour les fils usuels, à plafonner plus tard si un fil de 828 tours est parcouru en entier.
+- **Alternatives écartées**: supprimer le fenêtrage (rend les 828 tours d'un coup, 180k nœuds mesurés) · `content-visibility: auto` (garde le DOM mais ne empêche pas le démontage actuel) · augmenter seulement l'overscan (le contenu reste démonté au-delà).
+- **Réfutation**: si l'expansion de l'intervalle décale `scrollTop` (contenu ajouté au-dessus), il faut compenser explicitement (`scrollTop += deltaBefore`) ; si le décalage persiste, `D-0010` est rouverte.
+- **Périmètre**: `packages/webui/src/screens/thread/parts/TurnWindow.tsx` · `window.ts` · `density.test.tsx` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: test : 9 tours, on descend puis remonte, le nombre de `.turn` ne diminue pas et les tours revus ne sont pas `fresh` ; aucun gap entre le premier et le dernier rendu ; QA navigateur : défilement aller-retour sans disparition, `scrollTop` stable.
+- **Exécution**: `general` · mission=`sticky-turn-window` · état=`rendue` ; code=`ec9671159`.
+- **Résultat**: `ec9671159` (3 fichiers, 760+1, typecheck 0) ; QA `e34338e0f` : 9/9 rendus, fenêtrage non exercé ; QA fil long : `rendus==total` (30/30, 39/39), puis envoi au fond → `after` 4433/20373 px, **0 tour visible**, seul reload répare → `D-0011`.
+
+## D-0011 · 2026-11-21 · Faire suivre la queue à la fenêtre collante
+
+- **Statut**: décidée
+- **Question**: Pourquoi le bas du fil devient-il vide quand un message est envoyé, et comment le corriger sans rendre tout le fil ?
+- **Décision**: (1) Initialiser `scrollTop`/`viewport` depuis le corps réel et réinitialiser l'intervalle collant au premier `read()` : le rendu initial part de la position réelle, pas de 0. (2) Quand `sticky` est vrai (utilisateur en bas), étendre `end` à `props.turns.length` : le tour qui vient d'être ajouté est rendu, `after` tombe à 0. (3) Mesurer les tours utilisateur : passer `data-turn-id` à `TurnUser` et le mesurer comme les autres.
+- **Critère**: QA-D0010-L1 (bas vide, gap 4433/20373, 0 visible) ; après envoi au fond, le nouveau tour est visible, `after=0`, `scrollTop` en bas, aucun reload nécessaire. Le premier rendu d'un fil long reste partiel (`rendus < total`) grâce à l'initialisation réelle.
+- **Alternatives écartées**: rendre tout le fil (coût 180k nœuds) · supprimer le sticky (revient au démontage) · ne corriger que le gap (le tour reste non rendu).
+- **Réfutation**: si le tour ajouté n'est pas dans `props.turns` au moment du rendu, la cause est la projection, pas la fenêtre ; si `rendus==total` persiste au premier rendu, l'initialisation n'a pas pris.
+- **Périmètre**: `TurnWindow.tsx` · `TurnUser.tsx` · `Turn.tsx` · `density.test.tsx` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: test : append d'un tour avec `sticky` → il est dans le DOM, `after=0` ; premier rendu d'un fil long → `rendus < total` ; QA navigateur : envoi au fond → nouveau tour visible, pas de reload.
+- **Exécution**: `general` · mission=`sticky-tail-window` · état=`à lancer`
+- **Résultat**: —
+
+## D-0012 · 2026-11-21 · Unifier la barre de navigation du fil
+
+- **Statut**: exécutée
+- **Question**: Comment donner une identité unique à `Home`, `Goal`, `Conversation`, `Logs`, remplacer le pictogramme du raisonnement par `sparkles`, et sortir `Working…` de l'en-tête ?
+- **Décision**: Une seule `nav.thread-nav` avec quatre `.thread-nav-item` de même géométrie : `Home` (icône + texte, retour), `Goal` (icône + texte, ouvre la feuille), `Conversation` et `Logs` (deux items de vue, état actif par `aria-pressed`/`aria-current`). Le raisonnement utilise `Sparkles` (`Icon name="sparkles"`) au lieu de `BrainCircuit`. `Working…` et `Retrying…` quittent `ThreadHead` pour `ThreadLive`, rendu entre le fil et le compositeur. Les actions secondaires (`Sub-agents`, `Refresh`) gardent une aire identique mais un style discret `.thread-nav-icon`.
+- **Critère**: la barre ne mélange plus boutons bordés et icônes nues ; les quatre entrées partagent la même classe et la même hauteur ; un seul endroit nomme l'état de session ; le raisonnement affiche `sparkles`.
+- **Alternatives écartées**: menu déroulant unique (deux clics) · onglets + actions séparées (deux familles visuelles) · garder `Working…` dans l'en-tête (mauvais emplacement) · garder `brain` (préférence utilisateur).
+- **Réfutation**: si `role="menubar"` impose des flèches clavier non implémentées, garder une `nav` sans `role="menubar"` (boutons avec `aria-pressed`/`aria-current`) ; si `ThreadLive` crée un décalage de mise en page, le rendre dans un conteneur de hauteur réservée ou le masquer au repos.
+- **Périmètre**: `ui/icons.tsx` · `screens/thread/parts/ReasoningLine.tsx` · `ThreadHead.tsx` · `Thread.tsx` · `parts/ThreadNav.tsx` (créer) · `parts/ThreadLive.tsx` (créer) · `parts/GoalControl.tsx` · `parts/ViewSwitch.tsx` · `thread.css` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: `.thread-nav` contient les quatre entrées, `.thread-nav-item` sur chacune, `Logs` bascule, `.thread-live` porte `Working…`/`Retrying…`, `.thread-head` ne les porte plus, `Icon name="sparkles"` rendu ; suite + typecheck ; capture navigateur (barre unifiée, sparkles, Working au-dessus de la saisie).
+- **Exécution**: `general` · mission=`thread-nav-live` · état=`rendue` ; code=`5dbc55387` + `babcf5d01` ; QA=`f4cc1cf1d`.
+- **Résultat**: `5dbc55387` (10 fichiers, 337+/112−) + `babcf5d01` (4 fichiers, 60+/43−), suite 66/768+1, typecheck 0 ; QA `f4cc1cf1d` : `Home`/`Goal`/`Conversation`/`Logs` 40 px à `y=19`, `Working…` dans `.thread-live` et absent de `.thread-head`, `data-icon="sparkles"` pendant `Thinking` et après. Résidus : capture durable `Thinking` (label ~0,7-2 s), une lecture `outerHTML` hors protocole, `Sub-agents` non mesuré.
