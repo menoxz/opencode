@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, on } from "solid-js"
+import { For, Show, createEffect, createMemo, createRenderEffect, on } from "solid-js"
 import type { ChatStatus, QuestionRequest } from "../../../domain/stream"
 import type { ThreadTurn } from "../../../domain/thread"
 import type { ThreadResume } from "../sending"
@@ -48,6 +48,14 @@ export function ThreadBody(props: {
    *
    * Un conteneur en `display: none` perd sa position : sans cette mémoire, revenir de `Logs` ramènerait
    * en haut du fil — c'est-à-dire nulle part. L'état, lui, n'est jamais rejoué : rien n'est démonté.
+   *
+   * **Deux phases, et c'est le correctif de QA-2** : un élément masqué répond `scrollTop = 0` et ignore
+   * une écriture. Il faut donc lire *avant* le masquage et écrire *après* le retour à l'écran. Un seul
+   * `createEffect` lisait après coup (un effet utilisateur passe après la mise à jour du style) : la
+   * position retenue valait toujours 0, mesuré le 2026-11-21 (`512 → 0`). D'où deux abonnements au même
+   * signal :
+   *  - la **capture** est un effet de rendu — il s'exécute avant que le `style` ne soit appliqué ;
+   *  - la **restitution** est un effet utilisateur — il s'exécute après, quand l'élément est mesurable.
    */
   let element: HTMLDivElement | undefined
   let savedScroll = 0
@@ -64,16 +72,22 @@ export function ThreadBody(props: {
     return live ? liveKey(live) : ""
   })
 
+  /** Capture : effet de rendu, donc **avant** que le `style` du même cycle ne masque l'élément. */
+  createRenderEffect(
+    on(
+      () => props.hidden,
+      (hidden) => {
+        if (hidden && element) savedScroll = element.scrollTop
+      },
+    ),
+  )
+
+  /** Restitution : effet utilisateur, donc **après** le retour à `display` normal. */
   createEffect(
     on(
       () => props.hidden,
       (hidden, previous) => {
-        if (!element) return
-        if (hidden) {
-          savedScroll = element.scrollTop
-          return
-        }
-        if (previous) element.scrollTop = savedScroll
+        if (!hidden && previous && element) element.scrollTop = savedScroll
       },
     ),
   )

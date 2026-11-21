@@ -14,9 +14,9 @@ import type { ModelChoice } from "../../transport/config"
  */
 export const DEFAULT_VARIANT = "default"
 
-/** Le libellé d'une variante : `default` se dit « Reasoning » sur la pastille, jamais « défaut ». */
+/** Le libellé d'une variante : `default` se dit « Analysis » sur la pastille, jamais « défaut ». */
 export function variantLabel(variant: string): string {
-  return variant === DEFAULT_VARIANT ? "Reasoning" : variant
+  return variant === DEFAULT_VARIANT ? "Analysis" : variant
 }
 
 /**

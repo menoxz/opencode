@@ -168,8 +168,7 @@ export function Thread(props: {
       <ThreadHead
         sessionId={props.sessionId}
         title={props.title}
-        status={state().status}
-        retry={state().retry}
+        live={{ status: state().status, working: busy(), retry: state().retry }}
         onBack={() => props.onBack()}
         view={view()}
         onView={(next) => setView(nextView(view(), next))}

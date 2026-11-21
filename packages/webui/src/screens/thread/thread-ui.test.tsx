@@ -774,6 +774,50 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     releaseChat()
   })
 
+  test("le defilement du fil survit a l aller-retour Logs (QA-2)", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    const body = root.querySelector(".thread-body") as HTMLElement
+    expect(body).not.toBeNull()
+
+    /**
+     * jsdom ne calcule aucune mise en page : `scrollTop` y vaut toujours 0 et l'écriture est ignorée.
+     * On simule donc ce que fait un navigateur — une position réelle quand l'élément est rendu, `0`
+     * en lecture **et aucune écriture** quand il est en `display: none` — sans quoi le test passerait
+     * sur la version fautive (`ThreadBody` lisait `scrollTop` après le masquage et retenait 0).
+     */
+    let scroll = 0
+    Object.defineProperty(body, "scrollTop", {
+      configurable: true,
+      get: () => (body.style.display === "none" ? 0 : scroll),
+      set: (value: number) => {
+        if (body.style.display !== "none") scroll = value
+      },
+    })
+    body.scrollTop = 512
+    expect(body.scrollTop).toBe(512)
+
+    viewButton(root, "Logs")?.click()
+    await settle()
+    expect(body.style.display).toBe("none")
+    expect(body.scrollTop).toBe(0)
+    // La mesure porte sur le **retour** : ce qui s'est passé avant n'est pas ce qu'on juge ici.
+    vi.mocked(listStreamMessages).mockClear()
+
+    viewButton(root, "Conversation")?.click()
+    await settle()
+
+    expect(body.style.display).toBe("")
+    expect(body.scrollTop).toBe(512)
+    // Le corps n'a pas été démonté : même tour, même nombre, aucune relecture REST.
+    expect(root.querySelectorAll(".turn").length).toBe(1)
+    expect(vi.mocked(listStreamMessages)).not.toHaveBeenCalled()
+
+    dispose()
+    releaseChat()
+  })
+
   test("la vue est un etat d ecran, pas une route", () => {
     const source = readFileSync(resolve(process.cwd(), "src/screens/thread/Thread.tsx"), "utf8")
     // `domain/route.ts` n'est pas touché et aucune route de vue n'existe : la bascule est un signal.
@@ -1281,7 +1325,10 @@ describe("L7 — la vivacité est bornée", () => {
     await settle()
 
     expect(indicators(root)).toBe(1)
-    expect(root.querySelector(".thread-head")?.textContent).toContain("Retrying…")
+    const head = root.querySelector(".thread-head")?.textContent ?? ""
+    expect(head).toContain("Retrying…")
+    // Priorité de l'état le plus précis : un retry travaille, mais l'en-tête ne dit pas les deux.
+    expect(head).not.toContain("Working…")
 
     dispose()
     releaseChat()
@@ -1314,12 +1361,41 @@ describe("L7 — la vivacité est bornée", () => {
     releaseChat()
   })
 
-  test("au repos, l en-tête est muet et l action primaire est l envoi", async () => {
+  test("un envoi parti avant tout statut serveur montre Working… (QA-1)", async () => {
+    // Le défaut : `ThreadHead` lisait `state().status` seul. Un envoi dont le flux n'a pas encore dit
+    // `busy` laissait donc l'en-tête muet alors que le compositeur, lui, savait (bouton Stop visible).
+    // `sendPrompt` ne résout jamais : `activity.run` reste ouvert, exactement comme pendant un tour.
+    vi.mocked(sendPrompt).mockImplementationOnce(() => new Promise<void>(() => undefined))
     seedLive("idle", [liveStepPart("a")])
     const { root, dispose } = mountLive()
     await settle()
 
     expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working…")
+
+    const field = root.querySelector(".start-input") as HTMLElement
+    field.textContent = "go"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    await settle()
+
+    // Le flux n'a rien dit : le statut est toujours `idle`, et c'est bien le geste qui décide.
+    expect(chatState(LIVE_SESSION).status).toBe("idle")
+    expect(root.querySelector(".thread-head")?.textContent ?? "").toContain("Working…")
+    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Retrying…")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("au repos, l en-tête est muet et l action primaire est l envoi", async () => {
+    seedLive("idle", [liveStepPart("a")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    const head = root.querySelector(".thread-head")?.textContent ?? ""
+    expect(head).not.toContain("Working…")
+    // Aucun des deux libellés : le repos ne s'annonce pas.
+    expect(head).not.toContain("Retrying…")
     // L'arrêt n'existe que si le tour travaille : au repos, seule l'action d'envoi est rendue.
     expect(root.querySelector('button.start-send[aria-label="Stop"]')).toBeNull()
     expect(root.querySelector('button.start-send[aria-label="Send"]')).not.toBeNull()

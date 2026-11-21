@@ -12,9 +12,10 @@ import { DEFAULT_VARIANT, variantLabel } from "./variants"
  * c'est ce que veut dire « à n'importe quel moment ».
  *
  * Deux décisions :
- *  - **La pastille affiche « Reasoning » quand rien n'est choisi**, pas « défaut » : `default` n'est pas
+ *  - **La pastille affiche « Analysis » quand rien n'est choisi**, pas « défaut » : `default` n'est pas
  *    une variante offerte par le fournisseur, c'est l'absence de choix, et le mot « défaut » à l'écran
- *    se lit comme un réglage subi.
+ *    se lit comme un réglage subi. Le mot « reasoning » appartient au vocabulaire du harnais
+ *    (`AC-8`) : il ne doit apparaître nulle part à l'écran, compositeur compris.
  *  - **Un modèle sans variante garde la pastille, désactivée.** Elle dit qu'il n'y a rien à régler au
  *    lieu de disparaître : un contrôle qui s'évapore laisse croire qu'on l'a perdu.
  */
@@ -38,7 +39,7 @@ export function VariantPicker(props: {
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open() ? "true" : "false"}
-        aria-label="Reasoning effort"
+        aria-label="Analysis effort"
         onClick={() => setOpen((current) => !current)}
       >
         <span class="start-chip-label">{variantLabel(props.value)}</span>
@@ -46,8 +47,8 @@ export function VariantPicker(props: {
       </button>
 
       <Show when={open()}>
-        <div class="start-menu start-menu-variant" role="dialog" aria-label="Choose a reasoning variant">
-          <div class="start-list" role="listbox" aria-label="Reasoning variants">
+        <div class="start-menu start-menu-variant" role="dialog" aria-label="Choose an analysis variant">
+          <div class="start-list" role="listbox" aria-label="Analysis variants">
             <For each={props.options}>
               {(option) => (
                 <button
@@ -68,7 +69,7 @@ export function VariantPicker(props: {
                 mode de raisonnement ne doit pas être grisé ») et le dit ici, plutôt que de laisser
                 deviner pourquoi la liste est vide. */}
             <Show when={props.options.length <= 1}>
-              <p class="start-empty">This model declares no reasoning variants.</p>
+              <p class="start-empty">This model declares no analysis variants.</p>
             </Show>
           </div>
         </div>

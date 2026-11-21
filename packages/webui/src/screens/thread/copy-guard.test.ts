@@ -4,6 +4,8 @@ import { render } from "solid-js/web"
 import type { StreamMessage, ThreadPart } from "../../domain/stream"
 import { toPart } from "../../domain/stream"
 import { threadTurns, type ThreadTurn } from "../../domain/thread"
+import { DEFAULT_VARIANT, variantLabel } from "../../ui/composer/variants"
+import { VariantPicker } from "../../ui/composer/VariantPicker"
 import { Turn } from "./parts/Turn"
 
 /**
@@ -189,6 +191,51 @@ describe("copie — le raisonnement n'est pas nommé par son type de part (AC-8,
     // Et il ne mord pas sur ce que l'écran dit réellement.
     expect(COGNITION.test("Analysis processed 17 characters")).toBe(false)
     view.dispose()
+  })
+})
+
+/**
+ * QA-3 — **le compositeur aussi** porte de la copie (`AC-8`).
+ *
+ * Le garde L0 ne mesurait que le fil ; la pastille de variante affichait `Reasoning` au repos, sur
+ * l'accueil comme dans le fil, et deux `aria-label` le répétaient. Un `aria-label` n'est pas du texte :
+ * il faut donc scanner les **attributs** en plus du `textContent`, sinon le contrôle passerait en
+ * laissant le mot dans l'arbre d'accessibilité.
+ */
+describe("copie — le compositeur ne nomme pas le raisonnement par son type (AC-8, QA-3)", () => {
+  const jargon = /\breasoning\b/i
+
+  test("la pastille s'intitule Analysis et aucun libellé du sélecteur ne dit « Reasoning »", () => {
+    const root = document.createElement("div")
+    document.body.appendChild(root)
+    const dispose = render(
+      () =>
+        createComponent(VariantPicker, {
+          options: [DEFAULT_VARIANT, "high"],
+          value: DEFAULT_VARIANT,
+          onVariant: () => undefined,
+        }),
+      root,
+    )
+
+    // Le contrôle positif : la pastille est bien rendue, avec le libellé attendu.
+    const chip = root.querySelector(".start-chip-label")
+    expect(chip?.textContent).toBe("Analysis")
+    expect(root.textContent).not.toMatch(jargon)
+
+    // Le menu est fermé au repos : on l'ouvre pour mesurer ses deux `aria-label`.
+    ;(root.querySelector(".start-chip") as HTMLButtonElement).click()
+    const labels = [...root.querySelectorAll("[aria-label]")].map((node) => node.getAttribute("aria-label") ?? "")
+    expect(labels).toContain("Analysis effort")
+    expect(labels).toContain("Analysis variants")
+    for (const label of labels) expect(label).not.toMatch(jargon)
+
+    // Contrôle négatif : le scan mord là où il doit mordre, et pas sur ce qui est rendu.
+    expect(jargon.test("Reasoning variants")).toBe(true)
+    expect(jargon.test(variantLabel(DEFAULT_VARIANT))).toBe(false)
+
+    dispose()
+    root.remove()
   })
 })
 

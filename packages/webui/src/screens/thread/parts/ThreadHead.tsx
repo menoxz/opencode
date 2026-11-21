@@ -21,8 +21,12 @@ import { ViewSwitch } from "./ViewSwitch"
 export function ThreadHead(props: {
   sessionId: string
   title?: string
-  status: ChatStatus
-  retry?: string
+  /**
+   * L'état de session que l'en-tête nomme, en **une** valeur : le statut du flux, le travail réel
+   * (`busy()`, qui inclut un envoi parti avant tout statut), et le motif de reprise. Trois props
+   * coûtaient une ligne de plus à `Thread.tsx`, déjà à son plafond (ADR-014).
+   */
+  live: { status: ChatStatus; working: boolean; retry?: string }
   onBack: () => void
   onRefresh: () => void
   /** La vue courante du panneau principal, et la bascule. Absentes = aucune vue à choisir. */
@@ -32,7 +36,7 @@ export function ThreadHead(props: {
   agents?: { count: number; open: boolean; onToggle: () => void }
 }) {
   const copy = threadCopy()
-  const live = streamCopy()
+  const stream = streamCopy()
 
   return (
     <header class="thread-head">
@@ -84,16 +88,19 @@ export function ThreadHead(props: {
           (ADR-017 §H L7, `AC-7`) : le fil montrait des animations sans jamais dire ce qu'elles
           signifiaient, et le compositeur portait l'action d'arrêt sans le mot. L'en-tête est la seule
           zone qui survit au défilement, donc la seule qui puisse porter un état de session.
+          La source est `working`, **pas** le statut seul : un envoi parti avant que le flux n'ait dit
+          `busy` laissait l'en-tête muet (QA-1 du 2026-11-21). `Retrying…` reste prioritaire — c'est un
+          état plus précis que « ça travaille ».
           Le libellé est local : `model.ts` est à son plafond de 250 lignes (ADR-014), et un lot de
           liveness ne justifie pas de le découper. */}
-      <Show when={props.status === "busy"}>
-        <span class="thread-live-text">Working…</span>
+      <Show when={props.live.status === "retry"}>
+        <Tooltip label={props.live.retry ?? ""} side="bottom">
+          <span class="thread-live-text">{stream.retrying}</span>
+        </Tooltip>
       </Show>
 
-      <Show when={props.status === "retry"}>
-        <Tooltip label={props.retry ?? ""} side="bottom">
-          <span class="thread-live-text">{live.retrying}</span>
-        </Tooltip>
+      <Show when={props.live.working && props.live.status !== "retry"}>
+        <span class="thread-live-text">Working…</span>
       </Show>
 
       <Tooltip label={copy.refresh} side="bottom">

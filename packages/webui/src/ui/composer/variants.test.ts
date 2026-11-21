@@ -70,8 +70,19 @@ describe("variantRequest", () => {
 })
 
 describe("variantLabel", () => {
-  test("nomme `default` « Reasoning » au lieu de « défaut »", () => {
-    expect(variantLabel(DEFAULT_VARIANT)).toBe("Reasoning")
+  test("nomme `default` « Analysis » au lieu de « défaut »", () => {
+    expect(variantLabel(DEFAULT_VARIANT)).toBe("Analysis")
     expect(variantLabel("high")).toBe("high")
+  })
+
+  test("aucun libellé de variante ne contient « Reasoning » (QA-3)", () => {
+    // `reasoning` est du vocabulaire de harnais (`AC-8`) : il ne doit atteindre aucune pastille.
+    const jargon = /\breasoning\b/i
+    const labels = [DEFAULT_VARIANT, "low", "high", "max"].map(variantLabel)
+    expect(labels).toEqual(["Analysis", "low", "high", "max"])
+    for (const label of labels) expect(label).not.toMatch(jargon)
+    // Contrôle négatif : le scan mord là où il doit mordre, et pas sur le libellé retenu.
+    expect(jargon.test("Reasoning effort")).toBe(true)
+    expect(jargon.test(variantLabel(DEFAULT_VARIANT))).toBe(false)
   })
 })
