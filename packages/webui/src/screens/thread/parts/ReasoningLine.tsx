@@ -1,12 +1,10 @@
 import { Show, createMemo, createSignal } from "solid-js"
 import type { ReasoningBlock } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
-import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Icon } from "../../../ui/icons"
 import { Markdown } from "../../../ui/Markdown"
 import { Tooltip } from "../../../ui/Tooltip"
 import { auditId, auditLabel } from "../audit-id"
-import { liveKey } from "../liveness"
 import { streamCopy } from "../model"
 import { createStreamingText } from "../streaming-text"
 
@@ -17,10 +15,10 @@ import { createStreamingText } from "../streaming-text"
  * message reste l'unité de conversation, le raisonnement est sa granularité réelle, et l'ordre du
  * serveur est conservé (réfléchir → agir → relire → réfléchir).
  *
- * **Fermé par défaut, animé pendant l'appel** (demande du 2026-11-08). Le bloc ne s'ouvre pas de
+ * **Fermé par défaut, état dit pendant l'appel** (demande du 2026-11-08). Le bloc ne s'ouvre pas de
  * lui-même quand le texte arrive : ouvrir d'office poussait la réponse vers le bas à chaque appel, et un
  * raisonnement de plusieurs milliers de caractères prenait l'écran sans qu'on l'ait demandé. Ce qui
- * reste : l'arc qui tourne dans l'en-tête et le mot `Thinking` — l'état se lit sans déplier. Ouvre qui
+ * reste : les étincelles dans l'en-tête et le mot `Thinking` — l'état se lit sans déplier. Ouvre qui
  * veut, d'un clic, et cet état lui appartient. Le mot passe au passé (`Thought`) quand l'appel est fini
  * (D-0009) : un seul endroit, un seul mot, et il change de temps avec l'état.
  *
@@ -36,7 +34,11 @@ import { createStreamingText } from "../streaming-text"
  */
 export function ReasoningLine(props: {
   block: ReasoningBlock
-  /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
+  /**
+   * Conservé dans le contrat d'appel (`TraceList` le passe) mais **plus lu** : la ligne ne s'élit plus
+   * comme indicateur vivant, ses étincelles sont statiques (D-0012). Voir `StepLine.liveId` pour le
+   * contrat d'origine.
+   */
   liveId?: string
   /** Le bloc apparaît pour la **première** fois dans le fil — voir `Turn.freshnessContext`. */
   fresh?: boolean
@@ -44,17 +46,6 @@ export function ReasoningLine(props: {
   const copy = streamCopy()
   /** Mémo de **booléen** : l'effet ne doit se déclencher que sur la transition, pas à chaque delta. */
   const running = createMemo(() => props.block.streaming)
-  /**
-   * Un raisonnement en cours n'anime que s'il est **l'indicateur de la session** (ADR-017 §H L7) :
-   * l'étape d'outil qui suit ouvre le sien, et deux glyphes à 80 ms pour un seul travail se lisaient
-   * comme deux activités. Non élu, le bloc garde son pictogramme et son mot `processing` — l'état reste
-   * dit, l'animation reste unique.
-   */
-  const spinner = () => {
-    if (!running()) return false
-    if (props.liveId === undefined) return true
-    return props.liveId === liveKey({ kind: "reasoning", id: props.block.id })
-  }
 
   const [open, setOpen] = createSignal(false)
 
@@ -80,14 +71,13 @@ export function ReasoningLine(props: {
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary class="turn-reasoning-head">
-        {/* Une seule chose à la fois au début de la ligne (demande du 2026-11-08) : pendant le stream,
-            le repère d'activité **remplace** le pictogramme, il ne s'y ajoute pas. Deux marques côte à
-            côte se lisaient comme un doublon ; les étincelles reviennent quand le raisonnement est
-            terminé, et elles disent alors que le modèle a réfléchi (D-0012) plutôt que de dessiner un
-            organe. */}
-        <Show when={spinner()} fallback={<Icon name="sparkles" size={16} />}>
-          <GlyphSpinner class="turn-trace-live" />
-        </Show>
+        {/* Les étincelles **restent** pendant l'appel (D-0012, mesuré : le spinner les remplaçait et
+            elles n'apparaissaient qu'après le stream, si bien que la ligne changeait de dessin en cours
+            de route). Le pictogramme dit ce que la ligne **est** ; l'état, lui, est porté par le mot
+            `Thinking` / `Thought` et par `.is-running`. L'animation unique de la session reste aux
+            étapes d'outil (`StepLine`) : un raisonnement qui n'appelle aucun outil n'affiche donc
+            aucune animation. */}
+        <Icon name="sparkles" size={16} />
         <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : copy.reasoningThought}</span>
         <Show when={props.block.ms !== undefined}>
           <span class="turn-reasoning-time">{formatDuration(props.block.ms as number)}</span>

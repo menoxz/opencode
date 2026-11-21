@@ -1333,6 +1333,18 @@
   color: var(--ok);
 }
 
+/* D-0012, mesuré : `Goal` sortait à 24 px (`min-height: var(--space-6)`) alors que `Home`,
+   `Conversation` et `Logs` faisaient 40 px, et `Sub-agents` 32 px (`--space-7`). Les deux entrées
+   portent `.thread-nav-item` **et** leur propre classe, à spécificité égale : la règle la plus basse
+   l'emportait. Cet override est posé après les deux et vise la paire de classes (0,2,0), donc il gagne
+   par ordre **et** par spécificité. La marge du goal reste celle de `.thread-nav-item` (`margin: 0`),
+   sinon l'item se décale dans la barre. */
+.thread-nav-item.goal-trigger,
+.thread-nav-item.thread-agent-toggle {
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+}
+
 .thread-agent-count {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;

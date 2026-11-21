@@ -1495,16 +1495,25 @@ describe("D-0012 — état du travail et pictogramme du raisonnement", () => {
     idle.dispose()
   })
 
-  test("le raisonnement au repos porte les étincelles, pas le cerveau", () => {
-    const { root, dispose } = mount(() => (
-      <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: false }} />
-    ))
+  test("le raisonnement porte les étincelles en cours comme au repos, pas le cerveau", () => {
+    // D-0012 : la ligne en cours expose **déjà** le pictogramme du produit ; son état se lit au mot,
+    // jamais à un dessin qui changerait en cours de route.
+    const live = mount(() => <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: true }} />)
 
-    expect(root.querySelector(".turn-reasoning summary svg")).not.toBeNull()
-    expect(root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
-    expect(root.querySelector('[data-icon="brain"]')).toBeNull()
+    expect(live.root.querySelector(".turn-reasoning summary svg")).not.toBeNull()
+    expect(live.root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
+    expect(live.root.querySelector('[data-icon="brain"]')).toBeNull()
+    expect(live.root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
+    // La vivacité ne passe pas par le raisonnement : l'animation reste aux étapes d'outil.
+    expect(live.root.querySelector(".turn-reasoning .turn-trace-live")).toBeNull()
 
-    dispose()
+    live.dispose()
+
+    const done = mount(() => <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: false }} />)
+    expect(done.root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
+    expect(done.root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
+
+    done.dispose()
   })
 })
 

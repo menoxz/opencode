@@ -56,13 +56,15 @@ const turn = (streaming: boolean, entries: ThreadTurn["entries"]): ThreadTurn =>
   }) as unknown as ThreadTurn
 
 describe("rendu en direct", () => {
-  test("le raisonnement reste ferme pendant l appel, avec l arc et Thinking", () => {
+  test("le raisonnement reste ferme pendant l appel, avec les etincelles et Thinking", () => {
     const block = { id: "r1", text: "je réfléchis\n\nencore", streaming: true }
     const { root, dispose } = mount(() => <ReasoningLine block={block} />)
     const details = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
     expect(details.open).toBe(false)
     expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
-    expect(root.querySelector(".turn-trace-live")).not.toBeNull()
+    // D-0012 : le pictogramme ne cède plus sa place à un spinner pendant l'appel.
+    expect(root.querySelector('.turn-reasoning-head [data-icon="sparkles"]')).not.toBeNull()
+    expect(root.querySelector(".turn-trace-live")).toBeNull()
     expect(root.querySelector(".turn-reasoning-body")).toBeNull()
     dispose()
   })
@@ -146,25 +148,29 @@ describe("rendu en direct", () => {
   })
 
   /**
-   * Demande du 2026-11-08 : « l'icône par défaut ne doit pas être visible pendant le stream, elle
-   * réapparaît seulement après ». Pendant l'exécution, le repère d'activité tient la place du
-   * pictogramme ; ensuite le pictogramme revient dire ce que la ligne **est**.
+   * D-0012 (mesuré) : l'icône ne doit **pas** changer de dessin en cours de route. L'ancienne demande
+   * du 2026-11-08 (« l'icône par défaut ne doit pas être visible pendant le stream ») faisait tourner un
+   * glyphe d'activité à sa place ; l'utilisateur ne voyait donc `sparkles` qu'après la fin du stream. Le
+   * pictogramme est maintenant le même avant, pendant et après ; c'est le mot (`Thinking`/`Thought`) et
+   * `.is-running` qui portent l'état.
    */
-  test("le raisonnement cache son icone pendant le stream et la retrouve apres", () => {
+  test("le raisonnement garde son icone pendant le stream et apres", () => {
     const [streaming, setStreaming] = createSignal(true)
     const { root, dispose } = mount(() => (
       <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: streaming() }} />
     ))
     const head = () => root.querySelector(".turn-reasoning-head")
 
-    // Pendant le stream : glyphe d'activité, pas d'icône.
-    expect(head()!.querySelector("svg")).toBeNull()
-    expect(root.querySelector(".turn-trace-live")).not.toBeNull()
+    // Pendant le stream : le pictogramme du produit, pas d'animation à sa place.
+    expect(head()!.querySelector('[data-icon="sparkles"]')).not.toBeNull()
+    expect(root.querySelector(".turn-trace-live")).toBeNull()
+    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
 
     setStreaming(false)
-    // Après le stream : l'icône revient, le glyphe disparaît.
-    expect(head()!.querySelector("svg")).not.toBeNull()
+    // Après le stream : même pictogramme, le mot passe au passé.
+    expect(head()!.querySelector('[data-icon="sparkles"]')).not.toBeNull()
     expect(root.querySelector(".turn-trace-live")).toBeNull()
+    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
     dispose()
   })
 })
