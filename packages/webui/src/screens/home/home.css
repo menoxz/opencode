@@ -453,6 +453,11 @@
 
 .start-picker {
   position: relative;
+  /* Valeur de repos : « aucune mesure », donc le panneau garde sa hauteur naturelle. `AgentPicker` la
+     remplace en ligne sur le panneau à chaque ouverture (espace réel restant du côté choisi). Déclarée
+     ici et pas dans `tokens.css` : c'est une mesure d'exécution propre à ce composant, pas un jeton de
+     thème — et le contrat (`styles.contract.test.ts`) exige qu'un `var()` référencé soit défini. */
+  --start-menu-max: none;
 }
 
 .start-menu {
@@ -472,6 +477,18 @@
   border: 1px solid var(--line-2);
   border-radius: var(--radius-panel);
   box-shadow: 0 var(--space-2) var(--space-6) var(--shadow-2);
+  /* Hauteur transmise par `AgentPicker` à l'ouverture : l'espace réel restant du côté choisi. C'est le
+     **panneau** qu'on plafonne, pas seulement la liste — la recherche et le rembourrage comptent aussi,
+     et c'est le panneau entier qui dépassait le viewport. `none` = aucune mesure (autres menus). */
+  max-height: var(--start-menu-max, none);
+}
+
+/* Le panneau se place **au-dessus** quand l'espace sous le déclencheur ne tient pas la liste. La décision
+   vient de `AgentPicker:menuPlacement` (mesure à l'ouverture), pas du CSS : un `flip` ne connaît pas
+   l'espace restant. Le fil ne bouge pas — seule cette ancre change, donc rien à re-défiler. */
+.start-picker-up .start-menu {
+  top: auto;
+  bottom: calc(100% + var(--space-2));
 }
 
 /* Le modèle vit dans la barre du cadre : son panneau s'ouvre vers le haut et se cale à droite. */
@@ -505,6 +522,8 @@
    ne se lisait pas comme un champ de recherche). */
 .start-field {
   display: flex;
+  /* La recherche ne rétrécit pas quand le panneau est plafonné : c'est la liste qui absorbe la place. */
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -548,8 +567,13 @@
 }
 .start-list {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: var(--space-1);
+  /* La liste défile **dans son panneau** : elle garde son plafond historique, et `flex: 1 1 auto` +
+     `min-height: 0` la laissent rétrécir quand le panneau est plus court (sinon un enfant flex refuse de
+     descendre sous son contenu et pousse le panneau hors du viewport). */
+  min-height: 0;
   max-height: 260px;
   margin: 0;
   padding: 0;
