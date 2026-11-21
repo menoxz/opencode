@@ -2,7 +2,26 @@ import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { nearBottomAt } from "../runtime"
 import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, turnWindow } from "../window"
+import { freshnessContext, type Freshness } from "./Turn"
 import { TurnList } from "./TurnList"
+
+/**
+ * `freshIds` — les identifiants **jamais vus**, et ils le restent.
+ *
+ * La fenêtre démonte les tours hors écran et les remonte au retour ; une animation posée sur la classe
+ * du tour rejouait donc à chaque aller-retour, et le fil semblait disparaître puis réapparaître pendant
+ * le défilement (D-0009, M1). La seule question qui vaille est « cet identifiant a-t-il déjà été
+ * rendu ? » : elle s'écrit ici, pure et sans DOM, donc elle se démontre seule (`density.test.tsx`).
+ */
+export function freshIds(seen: Set<string>, ids: readonly string[]): ReadonlySet<string> {
+  const fresh = new Set<string>()
+  for (const id of ids) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    fresh.add(id)
+  }
+  return fresh
+}
 
 /**
  * `TurnWindow` — ne monte que les tours qui touchent la zone visible.
@@ -130,6 +149,23 @@ export function TurnWindow(props: {
 
   const shown = createMemo(() => props.turns.slice(window().start, window().end))
 
+  /**
+   * Les identifiants déjà rendus — tours et parts — **pour la vie de cette fenêtre**.
+   *
+   * L'ensemble vit ici, au-dessus de `TurnList` et de `TraceList`, et pas dans le composant qui rend la
+   * ligne : un tour qui remonte remonte aussi toutes ses parts, donc un ensemble local à `TraceList`
+   * aurait rendu chaque ligne neuve à chaque remontage — c'est exactement le défaut à corriger.
+   *
+   * Il est interrogé **une fois par nœud**, à sa création (`Turn` pour le tour, `TraceList` pour ses
+   * parts) : la réponse est figée pour la vie du nœud, sinon la classe disparaîtrait au milieu du fondu.
+   */
+  const seenTurns = new Set<string>()
+  const seenParts = new Set<string>()
+  const freshness: Freshness = {
+    turn: (id) => freshIds(seenTurns, [id]).size > 0,
+    part: (key) => freshIds(seenParts, [key]).size > 0,
+  }
+
   // Mesure après la frame : au moment où l'effet tourne, la mise en page du nouveau contenu n'est pas
   // encore faite et `getBoundingClientRect` rendrait la hauteur de la veille.
   createEffect(() => {
@@ -181,10 +217,10 @@ export function TurnWindow(props: {
   })
 
   return (
-    <>
+    <freshnessContext.Provider value={freshness}>
       <div class="turn-gap" style={{ height: `${window().before}px` }} aria-hidden="true" />
       <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} reverted={props.reverted} liveId={props.liveId} />
       <div class="turn-gap" style={{ height: `${window().after}px` }} aria-hidden="true" />
-    </>
+    </freshnessContext.Provider>
   )
 }

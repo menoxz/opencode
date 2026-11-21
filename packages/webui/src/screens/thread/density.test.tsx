@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js"
-import { beforeEach, describe, expect, test } from "vitest"
+import { beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { render } from "solid-js/web"
@@ -7,6 +7,7 @@ import type { StreamMessage, ThreadPart } from "../../domain/stream"
 import { toPart } from "../../domain/stream"
 import { threadTurns, type ThreadTurn } from "../../domain/thread"
 import { Turn } from "./parts/Turn"
+import { TurnWindow, freshIds } from "./parts/TurnWindow"
 import { toolFamily } from "./step-identity"
 
 /**
@@ -321,5 +322,190 @@ describe("densité — typographie : le processus plus petit que le résultat (A
     for (const selector of [".step-head", ".step-verb", ".step-title"]) {
       expect(rule(steps, selector)).toContain("font-size: var(--fs-note)")
     }
+  })
+
+  /**
+   * `D-0009` M1, côté feuille : l'animation ne vise plus la classe qui existe toujours, mais celle que
+   * seule une **première** apparition porte. Sans cette relecture, remettre `animation: turn-in` sur
+   * `.turn` ne casserait aucun test de comportement — et le défaut reviendrait en silence, puisque
+   * jsdom n'applique pas les feuilles.
+   */
+  test("les fondus d entrée sont conditionnés à .is-fresh (D-0009 M1)", () => {
+    const css = source("thread.css")
+    expect(css).toContain(".turn.is-fresh {")
+    for (const selector of [".step.is-fresh", ".turn-reasoning.is-fresh", ".turn.is-fresh:not(.is-live) .turn-text"]) {
+      expect(css).toContain(selector)
+    }
+    // Aucune règle ne rend l'animation inconditionnelle : c'est le rejeu au remontage qui est interdit.
+    expect(css).not.toMatch(/\n {2}\.turn \{\n {4}animation: turn-in/)
+    expect(css).not.toMatch(/\n {2}\.step,\n/)
+  })
+})
+
+/**
+ * `D-0009` M1 — la fenêtre remonte, elle ne rejoue pas.
+ *
+ * Le défaut : `turnWindow` démonte les tours hors écran et les remonte au retour, et `turn-in`/`line-in`
+ * étaient posées sur la classe du tour et de la ligne. Chaque aller-retour dans le fil rejouait donc le
+ * fondu d'entrée : le contenu semblait disparaître puis réapparaître pendant le défilement.
+ *
+ * Ce que jsdom peut en observer : il n'applique pas les feuilles, donc jamais l'animation. Ce qui se
+ * contrôle ici est la **classe** `is-fresh` — celle que le CSS cible — et le fait qu'elle ne soit posée
+ * qu'à la première apparition d'un identifiant.
+ */
+describe("fraîcheur — un identifiant déjà vu n'est jamais frais (D-0009 M1)", () => {
+  test("freshIds ne rend chaque identifiant qu'une fois", () => {
+    const seen = new Set<string>(["a"])
+    expect([...freshIds(seen, ["a", "b", "c"])]).toEqual(["b", "c"])
+    // Deuxième passage sur les mêmes identifiants : plus rien n'est neuf.
+    expect([...freshIds(seen, ["a", "b", "c"])]).toEqual([])
+    // L'ensemble retient ce qu'il a servi : c'est lui qui distingue « remonté » de « neuf ».
+    expect([...seen].sort()).toEqual(["a", "b", "c"])
+  })
+})
+
+/** Laisse passer deux frames : mesures et collage sont planifiés en `requestAnimationFrame`. */
+const frame = async () => {
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+}
+
+const VIEWPORT = 400
+
+/**
+ * Un fil de `count` tours, un par message : la fenêtre ne dépend que des hauteurs et du défilement.
+ *
+ * `clientHeight` est défini, sinon la fenêtre s'ouvrirait en grand (800 px) et le tour de tête ne
+ * sortirait jamais. `scrollHeight` reste à 0 — comme dans le navigateur avant la première mesure —, ce
+ * qui rend `nearBottomAt` toujours vrai : d'où l'ordre de `scrollTo`, `scroll` puis `wheel`, le geste
+ * étant la seule chose qui décolle le collage du bas avant la frame.
+ */
+const mountWindow = (turns: ThreadTurn[]) => {
+  const body = document.createElement("div")
+  document.body.appendChild(body)
+  const root = document.createElement("div")
+  body.appendChild(root)
+
+  let scroll = 0
+  Object.defineProperty(body, "scrollTop", {
+    configurable: true,
+    get: () => scroll,
+    set: (value: number) => {
+      scroll = value
+    },
+  })
+  Object.defineProperty(body, "clientHeight", { configurable: true, get: () => VIEWPORT })
+
+  const dispose = render(() => <TurnWindow turns={turns} body={() => body} />, root)
+  return {
+    root,
+    get scrollTop() {
+      return scroll
+    },
+    scrollTo: (value: number) => {
+      scroll = value
+      body.dispatchEvent(new Event("scroll"))
+      body.dispatchEvent(new Event("wheel"))
+    },
+    dispose: () => {
+      dispose()
+      body.remove()
+    },
+  }
+}
+
+/**
+ * Un fil de `count` échanges — une demande, une réponse — parce que la projection **fusionne** les
+ * messages d'assistant consécutifs dans un seul tour : `count` réponses d'affilée ne feraient qu'un tour,
+ * et la fenêtre n'aurait rien à démonter.
+ */
+const manyTurns = (count: number): ThreadTurn[] =>
+  threadTurns(
+    Array.from({ length: count }, (_, index) => [
+      { id: `u${index}`, role: "user" as const, parts: [{ kind: "text" as const, id: `q${index}`, text: "demande" }] },
+      message([{ kind: "text", id: `t${index}`, text: "ligne" }], `m${index}`),
+    ]).flat(),
+    3000,
+  )
+
+/** Un fil dont chaque tour porte une étape d'outil, pour observer la fraîcheur d'une **part**. */
+const manyStepTurns = (count: number): ThreadTurn[] =>
+  threadTurns(
+    Array.from({ length: count }, (_, index) => [
+      { id: `u${index}`, role: "user" as const, parts: [{ kind: "text" as const, id: `q${index}`, text: "demande" }] },
+      message([toolPart(`a${index}`)], `m${index}`),
+    ]).flat(),
+    3000,
+  )
+
+describe("fraîcheur — un remontage de fenêtre ne rejoue pas l'entrée (D-0009 M1)", () => {
+  /**
+   * jsdom n'a pas `ResizeObserver` : `TurnWindow` l'installe pour suivre la hauteur du corps. Un
+   * observateur inerte suffit — ces tests ne mesurent aucun redimensionnement, ils déplacent le
+   * défilement à la main.
+   */
+  beforeAll(() => {
+    const scope = globalThis as unknown as { ResizeObserver?: unknown }
+    if (typeof scope.ResizeObserver !== "function") {
+      scope.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+  })
+
+  test("le tour est frais à sa première apparition, plus après un aller-retour de défilement", async () => {
+    const turns = manyTurns(40)
+    const view = mountWindow(turns)
+    await frame()
+
+    const first = view.root.querySelector('[data-turn-id="m0"]')
+    expect(first).not.toBeNull()
+    expect(first?.classList.contains("is-fresh")).toBe(true)
+    const initial = view.root.querySelectorAll(".turn").length
+    // La fenêtre rend une tranche : sans ça, le test ne prouverait rien du fenêtrage.
+    expect(initial).toBeGreaterThan(0)
+    expect(initial).toBeLessThan(turns.length)
+
+    // Bas du fil : m0 sort de la fenêtre, son nœud est détruit.
+    view.scrollTo(4000)
+    await frame()
+    expect(view.root.querySelector('[data-turn-id="m0"]')).toBeNull()
+
+    // Retour en haut : m0 est remonté — et il n'est plus neuf.
+    view.scrollTo(0)
+    await frame()
+
+    const back = view.root.querySelector('[data-turn-id="m0"]')
+    expect(back).not.toBeNull()
+    expect(back?.classList.contains("is-fresh")).toBe(false)
+    // Même tranche, même position : la fenêtre et le défilement n'ont pas bougé d'un pixel.
+    expect(view.root.querySelectorAll(".turn").length).toBe(initial)
+    expect(view.scrollTop).toBe(0)
+
+    view.dispose()
+  })
+
+  test("une part neuve est fraîche, et ne l'est plus quand son tour remonte", async () => {
+    const view = mountWindow(manyStepTurns(40))
+    await frame()
+
+    const line = view.root.querySelector('[data-turn-id="m0"] details.step')
+    expect(line).not.toBeNull()
+    expect(line?.classList.contains("is-fresh")).toBe(true)
+
+    view.scrollTo(4000)
+    await frame()
+    expect(view.root.querySelector('[data-turn-id="m0"]')).toBeNull()
+
+    view.scrollTo(0)
+    await frame()
+
+    const back = view.root.querySelector('[data-turn-id="m0"] details.step')
+    expect(back).not.toBeNull()
+    expect(back?.classList.contains("is-fresh")).toBe(false)
+
+    view.dispose()
   })
 })

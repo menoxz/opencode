@@ -460,9 +460,14 @@
 
 /* Une seule animation dans cet écran : l'arrivée d'un tour. Elle est liée à un état qui finit
    (le message est ajouté), elle dure 160 ms, et elle disparaît si l'utilisateur a demandé moins de
-   mouvement. Rien d'autre ne bouge au repos (ADR-013 §1). */
+   mouvement. Rien d'autre ne bouge au repos (ADR-013 §1).
+
+   **`is-fresh` seulement** (D-0009, M1) : la fenêtre démonte les tours hors écran et les remonte au
+   retour. Posée sur `.turn`, l'animation rejouait à chaque aller-retour et le contenu du fil semblait
+   disparaître puis réapparaître en défilant. La classe n'est posée qu'à la **première** apparition de
+   l'identifiant (`parts/TurnWindow.tsx`) : remonté n'est pas neuf. */
 @media (prefers-reduced-motion: no-preference) {
-  .turn {
+  .turn.is-fresh {
     animation: turn-in 160ms ease-out both;
   }
 }
@@ -488,11 +493,15 @@
     - les lignes de trace gardent leur nœud (listes indexées par clé), donc leur fondu ne se joue
       qu'une fois, à l'apparition.
 
-   Sous `prefers-reduced-motion: no-preference` uniquement : sans mouvement demandé, rien ne bouge. */
+   Sous `prefers-reduced-motion: no-preference` uniquement : sans mouvement demandé, rien ne bouge.
+
+   **`is-fresh` seulement** (D-0009, M1), pour la même raison que le tour : ces lignes remontent avec
+   leur tour quand la fenêtre les ramène, et leur fondu rejouait à chaque défilement. Une part neuve —
+   une étape qui vient d'arriver, un raisonnement qui s'ouvre — garde son entrée en fondu. */
 @media (prefers-reduced-motion: no-preference) {
-  .step,
-  .turn-reasoning,
-  .turn:not(.is-live) .turn-text {
+  .step.is-fresh,
+  .turn-reasoning.is-fresh,
+  .turn.is-fresh:not(.is-live) .turn-text {
     animation: line-in 160ms ease-out both;
   }
 }

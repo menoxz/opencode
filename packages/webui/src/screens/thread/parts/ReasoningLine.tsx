@@ -37,6 +37,8 @@ export function ReasoningLine(props: {
   block: ReasoningBlock
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
+  /** Le bloc apparaît pour la **première** fois dans le fil — voir `Turn.freshnessContext`. */
+  fresh?: boolean
 }) {
   const copy = streamCopy()
   /** Mémo de **booléen** : l'effet ne doit se déclencher que sur la transition, pas à chaque delta. */
@@ -70,7 +72,7 @@ export function ReasoningLine(props: {
   const line = () => (
     <details
       class="turn-reasoning"
-      classList={{ "is-running": running() }}
+      classList={{ "is-running": running(), "is-fresh": props.fresh === true }}
       data-message={audit()?.messageID}
       data-part={audit()?.partID}
       open={open()}

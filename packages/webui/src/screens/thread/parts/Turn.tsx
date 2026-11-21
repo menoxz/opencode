@@ -1,9 +1,32 @@
-import { Show, createMemo } from "solid-js"
+import { Show, createContext, createMemo, useContext } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { threadCopy } from "../model"
 import { TraceList } from "./TraceList"
 import { TurnFoot } from "./TurnFoot"
 import { TurnUser } from "./TurnUser"
+
+/**
+ * La **fraîcheur** d'un nœud : a-t-il déjà été montré dans ce fil ?
+ *
+ * La fenêtre (`TurnWindow`) démonte les tours hors écran et les remonte au retour ; une animation posée
+ * sur la classe du tour rejouait donc à chaque remontage, et le contenu du fil semblait disparaître puis
+ * réapparaître pendant le défilement (D-0009, M1). La réponse n'est pas un état de rendu mais une
+ * question — « cet identifiant a-t-il déjà été vu ? » —, **consommée une fois**, à la création du nœud :
+ * relue à chaque rendu, elle retirerait la classe au milieu du fondu.
+ *
+ * Elle passe par un contexte et non par une prop : l'intermédiaire (`TurnList`) est hors du périmètre
+ * d'écriture de ce correctif. Le fournisseur est `TurnWindow`, qui possède les ensembles. Sans
+ * fournisseur — montage isolé d'un test ou d'un aperçu —, tout est frais : un nœud monté à la main est
+ * neuf par définition, et c'est le comportement d'avant.
+ */
+export type Freshness = {
+  /** Vrai la **première** fois qu'un tour entre dans la fenêtre, faux à chaque remontage. */
+  turn: (id: string) => boolean
+  /** Vrai la **première** fois qu'une part est rendue, faux quand son tour la remonte. */
+  part: (key: string) => boolean
+}
+
+export const freshnessContext = createContext<Freshness>({ turn: () => true, part: () => true })
 
 /**
  * `Turn` — un message du fil, rendu **à plat** dans l'ordre du serveur.
@@ -36,6 +59,15 @@ export function Turn(props: {
    *  survive aux mises à jour, un test ou un usage isolé peut fournir une valeur. */
   const view = (): ThreadTurn => (typeof props.turn === "function" ? props.turn() : props.turn)
 
+  /**
+   * Consommée **au montage**, une seule fois : c'est le montage qui distingue un tour neuf d'un tour
+   * remonté par la fenêtre, pas un rendu. La valeur est donc figée pour la vie de ce nœud.
+   */
+  const freshness = useContext(freshnessContext)
+  const firstSeen = freshness.turn(view().id)
+  /** Une part est neuve si elle n'a jamais été rendue : la question est posée à `TraceList`, par clé. */
+  const freshPart = (key: string) => freshness.part(key)
+
   // Un tour utilisateur a sa propre identité : trace d'une demande déjà envoyée, en lecture, sans
   // séquence. Il délègue au lieu de multiplier les `Show` négatifs ici. Le marquage d'un retour arrière
   // le suit : c'est le prompt lui-même que la reprise vise, pas seulement sa réponse.
@@ -58,7 +90,7 @@ export function Turn(props: {
   if (view().compaction) {
     const characters = createMemo(() => view().text.length.toLocaleString("en"))
     return (
-      <article class="turn is-compaction" classList={{ "is-reverted": marked() }}>
+      <article class="turn is-compaction" classList={{ "is-reverted": marked(), "is-fresh": firstSeen }}>
         <Show when={marked()}>
           <p class="turn-reverted">Reverted</p>
         </Show>
@@ -68,7 +100,7 @@ export function Turn(props: {
             <span class="turn-fold-count">{characters()} characters</span>
           </summary>
           <div class="turn-fold-body">
-            <TraceList entries={view().entries} now={props.now} streaming={false} liveId={props.liveId} />
+            <TraceList entries={view().entries} now={props.now} streaming={false} liveId={props.liveId} fresh={freshPart} />
           </div>
         </details>
       </article>
@@ -79,7 +111,7 @@ export function Turn(props: {
     <article
       class="turn"
       data-turn-id={view().id}
-      classList={{ "is-live": streaming(), "is-reverted": marked() }}
+      classList={{ "is-live": streaming(), "is-reverted": marked(), "is-fresh": firstSeen }}
     >
       {/* Un tour rétabli garde son texte : le mot dit d'où il vient, rien n'est retiré du fil. */}
       <Show when={marked()}>
@@ -96,7 +128,7 @@ export function Turn(props: {
         {(failure) => <p class="thread-error">{failure()}</p>}
       </Show>
 
-      <TraceList entries={view().entries} now={props.now} streaming={streaming()} liveId={props.liveId} />
+      <TraceList entries={view().entries} now={props.now} streaming={streaming()} liveId={props.liveId} fresh={freshPart} />
 
       {/* Le pied n'apparaît que sur une session **au repos** (correctif du 2026-11-11, deuxième mesure).
           `done` ne suffit pas et ne suffira pas : le serveur date la fin d'un message même quand la

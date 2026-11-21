@@ -51,6 +51,13 @@ export function StepLine(props: {
    * (test, aperçu). Elle garde alors son propre repère, puisqu'il n'y a rien à arbitrer.
    */
   liveId?: string
+  /**
+   * La ligne apparaît pour la **première** fois dans le fil — voir `Turn.freshnessContext`.
+   *
+   * Constant pour la vie du nœud : c'est ce qui fait que le fondu d'arrivée ne rejoue pas quand la
+   * fenêtre remonte un tour déjà vu (`D-0009`, M1).
+   */
+  fresh?: boolean
 }) {
   const copy = streamCopy()
   const output = () => stepOutput(props.step)
@@ -97,7 +104,7 @@ export function StepLine(props: {
   const line = () => (
     <details
       class="step"
-      classList={{ [`is-${props.step.state}`]: true }}
+      classList={{ [`is-${props.step.state}`]: true, "is-fresh": props.fresh === true }}
       data-message={audit()?.messageID}
       data-part={audit()?.partID}
       data-call={audit()?.callID}

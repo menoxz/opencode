@@ -36,6 +36,14 @@ export function TraceList(props: {
   streaming?: boolean
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
+  /**
+   * Consomme la fraîcheur d'une part : vrai **une seule fois** dans la vie du fil (D-0009, M1).
+   *
+   * L'ensemble des parts déjà vues vit **au-dessus** de ce composant (`TurnWindow`). Le garder ici
+   * aurait défait le correctif : un tour remonté remonte toutes ses lignes, et le remontage de
+   * `TraceList` les aurait toutes déclarées neuves — leur fondu aurait rejoué à chaque défilement.
+   */
+  fresh?: (key: string) => boolean
 }) {
   const keys = createMemo(() => props.entries.map(keyOf))
   const byKey = createMemo(() => new Map(props.entries.map((entry, index) => [keyOf(entry, index), entry] as const)))
@@ -43,6 +51,13 @@ export function TraceList(props: {
   return (
     <For each={keys()}>
       {(key) => {
+        /**
+         * Interrogé **à la création du nœud**, jamais dans le JSX : une lecture réactive rappellerait la
+         * fonction à chaque rendu, la réponse passerait à `false` et le fondu s'interromprait.
+         *
+         * Le texte n'a pas de fraîcheur propre : son fondu est celui du tour (`.turn.is-fresh`, CSS).
+         */
+        const fresh = key.startsWith("text:") ? false : props.fresh?.(key) === true
         const entry = createMemo(() => byKey().get(key))
         const narrow = <K extends TurnEntry["kind"]>(kind: K) => {
           const value = entry()
@@ -53,8 +68,8 @@ export function TraceList(props: {
         const text = createMemo((): TextEntry | undefined => narrow("text"))
         return (
           <Switch>
-            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} liveId={props.liveId} />}</Match>
-            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} liveId={props.liveId} />}</Match>
+            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} liveId={props.liveId} fresh={fresh} />}</Match>
+            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} liveId={props.liveId} fresh={fresh} />}</Match>
             <Match when={text()}>
               {(value) => (
                 <TurnText text={value().text} role="assistant" streaming={props.streaming} />
