@@ -126,6 +126,19 @@
   --radius-panel: 12px;
   --radius-pill: 999px;
   --radius: var(--radius-panel);
+
+  /* ---- Mouvement (D-0009, M3) ----
+     Deux durées et une courbe, et c'est tout. Écrites ici parce qu'une durée en littéral dans une
+     feuille d'écran est une valeur qu'on ne peut ni comparer ni changer d'un coup : `160ms` et `220ms`
+     vivaient dans `thread.css`, chacune à côté de son animation.
+       - `--motion-fast` : une ligne qui arrive, un tour qui se pose — le mouvement se remarque sans
+         retarder la lecture ;
+       - `--motion-slow` : un mot mis en valeur, où l'œil a le temps de suivre ;
+       - `--ease-out` : la décélération, courbe unique du produit. Deux courbes différentes dans le même
+         écran se lisent comme deux produits. */
+  --motion-fast: 160ms;
+  --motion-slow: 220ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {

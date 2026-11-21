@@ -6,7 +6,7 @@ import { render } from "solid-js/web"
 import type { StreamMessage, ThreadPart } from "../../domain/stream"
 import { toPart } from "../../domain/stream"
 import { threadTurns, type ThreadTurn } from "../../domain/thread"
-import { Turn } from "./parts/Turn"
+import { Turn, freshnessContext } from "./parts/Turn"
 import { TurnWindow, freshIds } from "./parts/TurnWindow"
 import { toolFamily } from "./step-identity"
 
@@ -50,10 +50,10 @@ const turnOf = (parts: StreamMessage["parts"], now = 3000): ThreadTurn => {
   return turn
 }
 
-const mount = (turn: ThreadTurn | (() => ThreadTurn)) => {
+const mount = (turn: ThreadTurn | (() => ThreadTurn), liveId?: string) => {
   const root = document.createElement("div")
   document.body.appendChild(root)
-  const dispose = render(() => <Turn turn={turn} />, root)
+  const dispose = render(() => <Turn turn={turn} liveId={liveId} />, root)
   return {
     root,
     dispose: () => {
@@ -507,5 +507,119 @@ describe("fraîcheur — un remontage de fenêtre ne rejoue pas l'entrée (D-000
     expect(back?.classList.contains("is-fresh")).toBe(false)
 
     view.dispose()
+  })
+})
+
+/**
+ * `D-0009` M3 — l'animation est **par pas**, plus par session.
+ *
+ * Le défaut : `StepLine` comparait la clé de session à sa propre clé, si bien qu'un seul outil animait
+ * quand deux tournaient. Trois invariants sont tenus ici, chacun réfutable : chaque pas `running` porte
+ * son `.step-live` **sous une clé partagée** (la condition du défaut), un pas terminé n'en porte aucun,
+ * et une session au repos n'anime rien même sur une partie restée `running`.
+ */
+describe("D-0009 M3 — chaque pas en cours porte son indicateur", () => {
+  test("deux pas running et une session vivante : deux .step-live", () => {
+    const parts = [
+      toolPart("a", { state: "running", endedAt: undefined }),
+      toolPart("b", { state: "running", endedAt: undefined }),
+    ]
+    const { root, dispose } = mount(turnOf(parts), "step:b")
+
+    expect(root.querySelectorAll("details.step").length).toBe(2)
+    const lines = [...root.querySelectorAll("details.step")]
+    expect(lines[0].querySelector(".step-live")).not.toBeNull()
+    expect(lines[1].querySelector(".step-live")).not.toBeNull()
+    expect(root.querySelectorAll(".step-live").length).toBe(2)
+    dispose()
+  })
+
+  test("un pas executed ne porte aucun indicateur", () => {
+    const { root, dispose } = mount(turnOf([toolPart("a")]), "step:a")
+    expect(root.querySelectorAll("details.step").length).toBe(1)
+    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    dispose()
+  })
+
+  test("session au repos : aucun indicateur, même sur un pas resté running", () => {
+    const { root, dispose } = mount(
+      turnOf([toolPart("a", { state: "running", endedAt: undefined })]),
+      "",
+    )
+    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    dispose()
+  })
+})
+
+/** Un tour utilisateur tel que la projection le produit : une demande, déjà envoyée. */
+const userTurn = (): ThreadTurn => {
+  const [turn] = threadTurns(
+    [{ id: "u1", role: "user", parts: [{ kind: "text", id: "q1", text: "demande" }] }],
+    3000,
+  )
+  if (!turn) throw new Error("fixture invalide : la projection a écarté le prompt")
+  return turn
+}
+
+/**
+ * `D-0009` M3, deuxième moitié : le prompt utilisateur retrouve son fondu d'entrée.
+ *
+ * La branche utilisateur de `Turn` ne consommait pas la fraîcheur : un prompt envoyé n'avait plus
+ * `is-fresh`, donc plus `turn-in` depuis M1. Le contrôle négatif (contexte qui répond « déjà vu ») est
+ * ce qui distingue « la classe est posée » de « la classe est posée à tort ».
+ */
+describe("D-0009 M3 — le prompt utilisateur est frais à sa première apparition", () => {
+  test("un prompt neuf porte is-fresh", () => {
+    const { root, dispose } = mount(userTurn())
+    const prompt = root.querySelector("article.turn.is-user")
+    expect(prompt).not.toBeNull()
+    expect(prompt?.classList.contains("is-fresh")).toBe(true)
+    dispose()
+  })
+
+  test("contrôle négatif — un prompt déjà vu ne porte pas is-fresh", () => {
+    const root = document.createElement("div")
+    document.body.appendChild(root)
+    const dispose = render(
+      () => (
+        <freshnessContext.Provider value={{ turn: () => false, part: () => false }}>
+          <Turn turn={userTurn()} />
+        </freshnessContext.Provider>
+      ),
+      root,
+    )
+    const prompt = root.querySelector("article.turn.is-user")
+    expect(prompt).not.toBeNull()
+    expect(prompt?.classList.contains("is-fresh")).toBe(false)
+    dispose()
+    root.remove()
+  })
+})
+
+/**
+ * `D-0009` M3, troisième exigence : les durées passent par des **jetons de mouvement**.
+ *
+ * Une durée littérale dans une feuille d'écran ne se relit nulle part : elle ne se compare pas, ne se
+ * change pas d'un coup, et `prefers-reduced-motion` peut la laisser passer. Le test relit les deux
+ * feuilles, parce que jsdom n'applique aucune des deux.
+ */
+describe("D-0009 M3 — les durées passent par des jetons de mouvement", () => {
+  const tokens = readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8")
+  const thread = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+
+  test("tokens.css définit les trois jetons, une seule fois", () => {
+    expect(tokens).toContain("--motion-fast: 160ms;")
+    expect(tokens).toContain("--motion-slow: 220ms;")
+    expect(tokens).toContain("--ease-out: cubic-bezier(0.22, 1, 0.36, 1);")
+  })
+
+  test("turn-in, line-in et word-in lisent les jetons, sans durée littérale", () => {
+    expect(thread).toContain("animation: turn-in var(--motion-fast) var(--ease-out) both;")
+    expect(thread).toContain("animation: line-in var(--motion-fast) var(--ease-out) both;")
+    expect(thread).toContain("animation: word-in var(--motion-slow) var(--ease-out) both;")
+    expect(thread).not.toMatch(/animation:\s*(turn|line)-in\s+160ms/)
+    expect(thread).not.toMatch(/animation:\s*word-in\s+220ms/)
+    // Les quatre blocs `prefers-reduced-motion` restent en place : aucun jeton ne les remplace.
+    expect((thread.match(/@media \(prefers-reduced-motion/g) ?? []).length).toBe(4)
   })
 })

@@ -26,9 +26,20 @@ export function TurnUser(props: {
   at: number
   /** Ce prompt est derrière la frontière de reprise : il est **marqué**, jamais retiré du fil. */
   reverted?: boolean
+  /**
+   * Le prompt apparaît pour la **première** fois dans le fil — voir `Turn.freshnessContext`.
+   *
+   * Sans lui, le fondu d'entrée (`.turn.is-fresh`) ne se jouait plus sur un prompt envoyé : la branche
+   * utilisateur de `Turn` était la seule à ne pas consommer la fraîcheur (`D-0009`, M3).
+   */
+  fresh?: boolean
 }) {
   return (
-    <article class="turn is-user" data-role="user" classList={{ "is-reverted": props.reverted === true }}>
+    <article
+      class="turn is-user"
+      data-role="user"
+      classList={{ "is-reverted": props.reverted === true, "is-fresh": props.fresh === true }}
+    >
       {/* Le mot, pas seulement un ton : une couleur seule ne dit pas ce qui s'est passé. */}
       <Show when={props.reverted === true}>
         <p class="turn-reverted">Reverted</p>

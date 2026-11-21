@@ -1,6 +1,9 @@
+import { createComponent } from "solid-js"
+import { render } from "solid-js/web"
 import { describe, expect, test } from "vitest"
 import type { StepView, ThreadTurn, TurnEntry } from "../../domain/thread"
 import { activeLive, isLive, liveKey, stepDuration } from "./liveness"
+import { TraceList } from "./parts/TraceList"
 
 /**
  * L7 — la vivacité bornée, sans DOM (ADR-017 §H L7).
@@ -44,20 +47,22 @@ describe("isLive", () => {
   })
 })
 
-describe("activeLive — au plus un indicateur", () => {
+describe("activeLive — l'en-tête choisit un indicateur", () => {
   test("au repos, aucun indicateur, même si une étape est restée running", () => {
     const turns = [turn("t1", [stepEntry(stepView({ id: "a", state: "running" }))])]
     expect(activeLive(turns, "idle")).toBeUndefined()
     expect(activeLive(turns, undefined)).toBeUndefined()
   })
 
-  test("deux étapes en cours : une seule, la dernière", () => {
+  test("deux étapes en cours : l'en-tête retient la dernière", () => {
     const turns = [
       turn("t1", [
         stepEntry(stepView({ id: "a", state: "running" })),
         stepEntry(stepView({ id: "b", state: "running" })),
       ]),
     ]
+    // C'est le **libellé d'en-tête** qui est unique, pas l'animation des lignes : depuis `D-0009` M3,
+    // deux pas en cours portent chacun le leur (voir le bloc « indicateur par pas » plus bas).
     expect(activeLive(turns, "busy")).toEqual({ kind: "step", id: "b" })
   })
 
@@ -94,6 +99,40 @@ describe("activeLive — au plus un indicateur", () => {
   test("une partie sans identifiant n'est jamais sélectionnée", () => {
     const turns = [turn("t1", [stepEntry(stepView({ id: "", state: "running" }))])]
     expect(activeLive(turns, "busy")).toBeUndefined()
+  })
+})
+
+/**
+ * `D-0009` M3 — le contrat est **par pas**, plus par session.
+ *
+ * Le défaut mesuré : `StepLine` comparait `liveId` à sa propre clé, donc deux outils lancés ensemble
+ * n'affichaient qu'une animation — le second semblait immobile alors qu'il travaillait. Les deux lignes
+ * sont montées avec une **seule** clé partagée, exactement la condition qui produisait le défaut : un
+ * retour de la comparaison ferait compter 1 au lieu de 2.
+ */
+const renderSteps = (liveId?: string): number => {
+  const root = document.createElement("div")
+  document.body.appendChild(root)
+  const entries: TurnEntry[] = [
+    stepEntry(stepView({ id: "a", state: "running" })),
+    stepEntry(stepView({ id: "b", state: "running" })),
+  ]
+  const dispose = render(() => createComponent(TraceList, { entries, liveId }), root)
+  const count = root.querySelectorAll(".step-live").length
+  dispose()
+  root.remove()
+  return count
+}
+
+describe("indicateur par pas — chaque pas en cours porte le sien (D-0009 M3)", () => {
+  test("deux pas running et une session vivante : deux .step-live", () => {
+    expect(renderSteps("step:b")).toBe(2)
+    // Montage isolé (aucune session) : l'état du pas suffit à décider.
+    expect(renderSteps(undefined)).toBe(2)
+  })
+
+  test("session au repos : aucun indicateur, même sur un pas resté running", () => {
+    expect(renderSteps("")).toBe(0)
   })
 })
 

@@ -1227,7 +1227,8 @@ describe("L4b — la frontiere de reprise", () => {
  * DOM**. `activeLive` peut rendre un indicateur unique sans qu'aucune ligne ne le lise — le fil
  * afficherait alors deux animations avec une règle pure parfaitement correcte. On compte donc les
  * indicateurs réellement montés (`.ui-spinner`, la primitive qui porte le glyphe braille), on vérifie
- * quelle ligne le porte, et on contrôle que rien n'est retiré du fil entre deux états.
+ * qu'il y en a un par pas en cours (`D-0009` M3) et aucun au repos, et on contrôle que rien n'est
+ * retiré du fil entre deux états.
  *
  * Le compteur ne dépend d'aucun texte : le glyphe braille change de caractère toutes les 80 ms, un
  * test qui lirait son contenu serait un test qui dépend de l'instant où il tourne.
@@ -1299,18 +1300,20 @@ describe("L7 — la vivacité est bornée", () => {
     vi.mocked(listStreamMessages).mockResolvedValue([])
   })
 
-  test("session busy avec deux étapes et un raisonnement : un seul indicateur, sur le dernier step", async () => {
+  test("session busy avec deux étapes et un raisonnement : chaque étape anime, le raisonnement non", async () => {
     seedLive("busy", [liveStepPart("a"), liveStepPart("b"), liveReasoningPart("r1")])
     const { root, dispose } = mountLive()
     await settle()
 
-    expect(indicators(root)).toBe(1)
+    // `D-0009` M3 : deux outils simultanés sont **deux** travaux. La vivacité est celle de la session ;
+    // ce qui anime se lit ensuite sur l'état de chaque pas.
+    expect(indicators(root)).toBe(2)
 
     const lines = [...root.querySelectorAll(".thread-body details.step")]
     expect(lines.length).toBe(2)
-    expect(lines[0].querySelector(".ui-spinner")).toBeNull()
-    expect(lines[1].querySelector(".ui-spinner")).not.toBeNull()
-    // Le raisonnement est resté ouvert : il ne double pas l'animation de l'outil.
+    expect(lines[0].querySelector(".step-live")).not.toBeNull()
+    expect(lines[1].querySelector(".step-live")).not.toBeNull()
+    // Le raisonnement ne double pas l'animation de l'outil : `activeLive` garde la priorité pour lui.
     expect(root.querySelector(".turn-reasoning .ui-spinner")).toBeNull()
     // L'action d'arrêt accompagne le travail ; elle n'est pas un second état de session.
     expect(root.querySelector('button.start-send[aria-label="Stop"]')).not.toBeNull()
@@ -1445,19 +1448,19 @@ describe("L7 — une durée ne s affiche que si elle existe", () => {
     dispose()
   })
 
-  test("deux étapes en cours : une seule anime, celle que la session désigne", () => {
+  test("deux étapes en cours : chacune anime, l'indicateur d'en-tête n'élit plus une ligne", () => {
     const [turn] = threadTurns([message([step("a", "running"), step("b", "running")])], 2200)
     const { root, dispose } = mount(() => <Turn turn={turn} liveId={liveKey({ kind: "step", id: "b" })} />)
 
     const lines = [...root.querySelectorAll("details.step")]
-    expect(lines[0].querySelector(".ui-spinner")).toBeNull()
-    expect(lines[1].querySelector(".ui-spinner")).not.toBeNull()
-    expect(root.querySelectorAll(".ui-spinner").length).toBe(1)
+    expect(lines[0].querySelector(".step-live")).not.toBeNull()
+    expect(lines[1].querySelector(".step-live")).not.toBeNull()
+    expect(root.querySelectorAll(".step-live").length).toBe(2)
 
     dispose()
   })
 
-  test("aucun indicateur désigné : aucune animation, et l icône statique reprend sa place", () => {
+  test("session au repos : aucune animation, et l icône statique reprend sa place", () => {
     const [turn] = threadTurns(
       [message([step("a", "running"), { kind: "reasoning", id: "r1", text: "je réfléchis", startedAt: 1000 }])],
       2200,

@@ -6,10 +6,11 @@ import type { StepView, ThreadTurn } from "../../domain/thread"
  *
  * Trois règles, et chacune corrige un défaut mesurable :
  *
- *  - **au plus un indicateur par session** (`activeLive`). Une étape d'outil en cours et un
- *    raisonnement en cours montaient chacun leur `GlyphSpinner` : deux animations simultanées pour un
- *    seul travail, et deux minuteurs de 80 ms qui tournaient côte à côte. La session n'a qu'une
- *    activité à la fois du point de vue de qui la regarde — l'indicateur la nomme une fois.
+ *  - **un indicateur d'en-tête par session** (`activeLive`). L'en-tête ne dit l'activité qu'une fois : une
+ *    étape d'outil et un raisonnement en cours ne produisent pas deux libellés d'état. Ce choix ne
+ *    gouverne **plus** l'animation des lignes : depuis `D-0009` M3, chaque pas `running`/`pending` porte
+ *    son propre indicateur, parce que deux outils simultanés sont deux travaux distincts. `activeLive`
+ *    reste la réponse à « quelle activité nommer en tête ? », pas à « quelle ligne anime ? ».
  *  - **aucune animation quand la session est au repos** (`isLive`). `idle` est la seule lecture qui
  *    autorise le silence complet, y compris si une partie est restée `running` côté serveur : un état
  *    incohérent ne doit pas produire une animation qui ne veut rien dire.

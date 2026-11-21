@@ -468,7 +468,7 @@
    l'identifiant (`parts/TurnWindow.tsx`) : remonté n'est pas neuf. */
 @media (prefers-reduced-motion: no-preference) {
   .turn.is-fresh {
-    animation: turn-in 160ms ease-out both;
+    animation: turn-in var(--motion-fast) var(--ease-out) both;
   }
 }
 
@@ -502,7 +502,7 @@
   .step.is-fresh,
   .turn-reasoning.is-fresh,
   .turn.is-fresh:not(.is-live) .turn-text {
-    animation: line-in 160ms ease-out both;
+    animation: line-in var(--motion-fast) var(--ease-out) both;
   }
 }
 
@@ -689,7 +689,7 @@
    scintillerait au lieu de s'écrire. */
 @media (prefers-reduced-motion: no-preference) {
   .turn-text-tail .word {
-    animation: word-in 220ms ease-out both;
+    animation: word-in var(--motion-slow) var(--ease-out) both;
   }
 }
 

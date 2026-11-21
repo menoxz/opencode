@@ -5,7 +5,7 @@ import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Icon } from "../../../ui/icons"
 import { Tooltip } from "../../../ui/Tooltip"
 import { auditId, auditLabel } from "../audit-id"
-import { liveKey, stepDuration } from "../liveness"
+import { stepDuration } from "../liveness"
 import { streamCopy } from "../model"
 import { stepDiff } from "../step-diff"
 import {
@@ -45,10 +45,14 @@ export function StepLine(props: {
   step: StepView
   now?: () => number
   /**
-   * La clé du **seul** indicateur vivant de la session (`liveness.ts`), ou `""` quand il n'y en a aucun.
+   * Le **signal de vivacité** de la session (`liveness.ts`), pas un élu.
    *
-   * `undefined` veut dire autre chose : la ligne n'appartient à aucune session — cas d'un montage isolé
-   * (test, aperçu). Elle garde alors son propre repère, puisqu'il n'y a rien à arbitrer.
+   * Trois valeurs, trois sens :
+   *  - une clé non vide (`step:…`, `reasoning:…`) : la session travaille, donc chaque pas en cours porte
+   *    son propre indicateur — deux outils peuvent tourner en même temps (`D-0009`, M3) ;
+   *  - `""` : la session est au repos, rien n'anime, y compris une partie restée `running` côté serveur ;
+   *  - `undefined` : la ligne n'appartient à aucune session — montage isolé (test, aperçu). Elle suit
+   *    alors son seul état, puisqu'il n'y a pas de session pour la démentir.
    */
   liveId?: string
   /**
@@ -87,18 +91,19 @@ export function StepLine(props: {
   const duration = () => stepDuration(props.step, props.now?.())
 
   /**
-   * La ligne anime-t-elle ? Seulement si la session la désigne comme **son** indicateur.
+   * La ligne anime-t-elle ? Oui dès qu'elle **travaille** et que la session travaille.
    *
-   * Avant L7, l'état suffisait : deux étapes en cours, ou une étape et un raisonnement, montaient deux
-   * glyphes à 80 ms — deux animations pour un travail. L'arbitrage appartient désormais à
-   * `activeLive` : ici on ne fait que constater qu'on est l'élu, et l'icône statique de la famille
-   * reprend sa place sinon — la ligne dit toujours ce qu'elle fait par son mot d'état.
+   * `D-0009` M3 a retiré l'arbitrage par `activeLive` : deux outils qui tournent en même temps sont deux
+   * travaux différents, et une seule animation pour les deux faisait passer le second pour immobile. Le
+   * contrat est donc par ligne — état `running`/`pending` ⇒ son propre glyphe —, borné par la seule
+   * vivacité de la session (`liveId` non vide). `activeLive` garde son rôle, mais pour l'en-tête et le
+   * raisonnement, pas pour arbitrer entre deux outils.
    */
   const spinner = () => {
     const active = props.step.state === "running" || props.step.state === "pending"
     if (!active) return false
     if (props.liveId === undefined) return true
-    return props.liveId === liveKey({ kind: "step", id: props.step.id })
+    return props.liveId !== ""
   }
 
   const line = () => (
