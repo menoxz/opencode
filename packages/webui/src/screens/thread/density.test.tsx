@@ -898,6 +898,55 @@ describe("D-0011 — la fenêtre part de la position réelle et suit la queue", 
     view.dispose()
   })
 
+  /**
+   * `D-0011` porte 1 — le reload d'un fil long ouvert en bas rendait **tout** le fil (`16/16`).
+   *
+   * Chaîne mesurée : à la construction le corps n'a pas encore de contenu (`scrollHeight` 0), donc
+   * `nearBottomAt` le lit comme « au fond » ; `tailRange` étend `end` à `count`, la fenêtre du début est
+   * retenue, et la position réelle (`3017`, dernier pixel) ne la réinitialise plus. La fenêtre doit donc
+   * partir du fond **atteint**, pas de `0`.
+   */
+  test("un corps sans contenu mesuré à la construction part du fond atteint, pas de 0", async () => {
+    const turns = manyTurns(20) // 40 tours : 20 échanges
+    const body = document.createElement("div")
+    document.body.appendChild(body)
+    const root = document.createElement("div")
+    body.appendChild(root)
+
+    let laidOut = false
+    let scroll = 0
+    Object.defineProperty(body, "scrollTop", {
+      configurable: true,
+      get: () => scroll,
+      set: (value: number) => {
+        scroll = value
+      },
+    })
+    Object.defineProperty(body, "clientHeight", { configurable: true, get: () => VIEWPORT })
+    Object.defineProperty(body, "scrollHeight", {
+      configurable: true,
+      get: () => (laidOut ? turns.length * FALLBACK_HEIGHT : 0),
+    })
+
+    const dispose = render(() => <TurnWindow turns={turns} body={() => body} />, root)
+
+    // Le contenu arrive et se met en page, la vue se pose au fond : c'est ce que le reload produit.
+    laidOut = true
+    scroll = turns.length * FALLBACK_HEIGHT - VIEWPORT
+    body.dispatchEvent(new Event("scroll"))
+    await frame()
+
+    const ids = renderedIds(root)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ids.length).toBeLessThan(turns.length)
+    // Le début du fil n'est pas rendu : la fenêtre part du fond, pas de l'union `0 .. fond`.
+    expect(ids).not.toContain("u0")
+    expect(root.querySelector('[data-turn-id="u0"]')).toBeNull()
+
+    dispose()
+    body.remove()
+  })
+
   test("contrôle négatif — sans extension de queue, le tour ajouté reste derrière un espaceur", () => {
     const ids = Array.from({ length: 82 }, (_, index) => `t${index}`)
     const { tops, total } = turnOffsets(ids, new Map(), FALLBACK_HEIGHT)

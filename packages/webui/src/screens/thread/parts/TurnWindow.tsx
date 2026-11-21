@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { nearBottomAt } from "../runtime"
-import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, tailRange, turnOffsets, turnWindow } from "../window"
+import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, stickyRange, tailRange, turnOffsets, turnWindow } from "../window"
 import { freshnessContext, type Freshness } from "./Turn"
 import { TurnList } from "./TurnList"
 
@@ -42,10 +42,8 @@ export function TurnWindow(props: {
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
 }) {
-  /**
-   * La position **réelle** du corps dès sa construction (D-0011) : à `0`, la fenêtre partait du haut, la
-   * lecture du fond en faisait l'union `0 .. fond`, et le tour envoyé tombait hors de `window().end`.
-   */
+  /** La position **réelle** du corps dès sa construction (D-0011) : à `0`, la fenêtre partait du haut, la
+   *  lecture du fond en faisait l'union `0 .. fond`, et le tour envoyé tombait hors de `window().end`. */
   const start = props.body()
   const [scrollTop, setScrollTop] = createSignal(start?.scrollTop ?? 0)
   const [viewport, setViewport] = createSignal(start?.clientHeight ?? 0)
@@ -54,18 +52,17 @@ export function TurnWindow(props: {
 
   const heights = new Map<string, number>()
 
-  /**
-   * Collé au bas, décidé **après** la mesure : au montage `scrollTo(scrollHeight)` s'exécute sur une
-   * hauteur estimée et laisse le fil au début de la tranche (mesuré : 134 270 pour 898 836). Un
-   * **signal** (D-0011), car collé il fixe la fin de l'intervalle rendu — et sa valeur initiale suit la
-   * position connue : supposer « en bas » rendait tout le fil sur un corps ouvert en haut.
-   */
+  /** Collé au bas, décidé **après** la mesure (au montage `scrollTo(scrollHeight)` s'exécute sur une
+   *  hauteur estimée : mesuré 134 270 pour 898 836). Un **signal** (D-0011), car collé il fixe la fin de
+   *  l'intervalle rendu ; sa valeur initiale suit la position connue, jamais « en bas » supposé. */
   const [sticky, setSticky] = createSignal(start === undefined || nearBottomAt(start))
   /** L'intervalle **rendu** : l'union des fenêtres vues (D-0010). `window()` reste la fenêtre visible ;
    *  l'intervalle, lui, ne se referme jamais — donc plus de démontage sous le défilement. */
   let kept = { start: Number.POSITIVE_INFINITY, end: -1 }
-  /** Sans corps à la construction, la première lecture est la première position : elle refait l'origine. */
-  let ready = props.body() !== undefined
+  /** L'origine de l'intervalle n'est pas la construction mais le premier **atterrissage au fond** : un
+   *  corps sans contenu mesuré se lit comme « au fond » (`0 − 0 − 0`), et l'intervalle retenu d'ici là
+   *  contient le début du fil (mesuré au reload long : `16/16` rendus). Une seule réinitialisation. */
+  let ready = false
   /**
    * Dernière position posée par le programme : elle distingue une **remontée de l'utilisateur** d'une
    * **hausse du contenu** (`scrollHeight` grandit, `scrollTop` reste en arrière). Les confondre relâchait
@@ -80,19 +77,19 @@ export function TurnWindow(props: {
       (body) => {
         if (!body) return
         const read = () => {
-          /** Une seule fois (D-0011) : un intervalle calculé sans position réelle ne survit pas à la
-           *  première position connue — sinon le premier rendu reste l'union `0 .. fond`. */
-          if (!ready) {
-            ready = true
-            kept = { start: Number.POSITIVE_INFINITY, end: -1 }
-            setRevision((value) => value + 1)
-          }
           setScrollTop(body.scrollTop)
           setViewport(body.clientHeight)
           if (body.scrollTop < anchoredAt - 40) setSticky(false)
           // Sinon c'est la position qui décide — pas un état supposé : un fil ouvert en haut n'est pas
           // « au fond », et depuis D-0011 c'est le collage qui fixe la fin de l'intervalle rendu.
           else setSticky(nearBottomAt(body))
+          /** Le premier atterrissage au fond refait l'origine, **une seule fois**. Un corps plus court que
+           *  sa fenêtre ne défile pas : il ne prouve aucune position, il ne fixe donc rien. */
+          if (ready) return
+          if (body.scrollHeight - body.clientHeight <= 1 || !nearBottomAt(body)) return
+          ready = true
+          kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+          setRevision((value) => value + 1)
         }
         /**
          * Le geste, capté **avant** le défilement : « impossible de scroller avec ma souris »
@@ -154,9 +151,13 @@ export function TurnWindow(props: {
     return turnWindow(ids(), heights, scrollTop(), viewport() || 800, OVERSCAN, fallbackHeight())
   })
 
-  /** L'intervalle rendu : la fenêtre vue, **queue comprise** quand on est collé au bas (D-0011). */
+  /** L'intervalle rendu : la fenêtre vue, **queue comprise** quand on est collé au bas (D-0011), et
+   *  l'union simple tant que la position de départ n'est pas établie. */
   const range = createMemo(() => {
-    kept = tailRange(kept, window(), props.turns.length, sticky())
+    const next = window()
+    kept = ready
+      ? tailRange(kept, next, props.turns.length, sticky())
+      : stickyRange(kept, next, props.turns.length)
     return kept
   })
 
