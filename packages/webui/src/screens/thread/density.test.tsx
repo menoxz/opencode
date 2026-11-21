@@ -1,9 +1,13 @@
+import { createSignal } from "solid-js"
 import { beforeEach, describe, expect, test } from "vitest"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { render } from "solid-js/web"
 import type { StreamMessage, ThreadPart } from "../../domain/stream"
 import { toPart } from "../../domain/stream"
 import { threadTurns, type ThreadTurn } from "../../domain/thread"
 import { Turn } from "./parts/Turn"
+import { toolFamily } from "./step-identity"
 
 /**
  * L0 — garde de **densité** du fil (`ADR-017` §H, `AC-1`a, `AC-4`, `AC-12`).
@@ -194,10 +198,11 @@ describe("densité — la comptabilité reste invisible (AC-4)", () => {
 /**
  * `AC-12` — le budget de nœuds par écran, **enregistré comme référence**.
  *
- * La borne n'est pas une cible de conception : c'est un plafond de régression. Mesuré sur HEAD le
- * 2026-11-20, fixture ci-dessous : 3 lignes d'action = **43 nœuds** (≈14 par ligne, entrée et sortie
- * montées dans le DOM mais repliées). Le plafond de 64 laisse ~49 % de marge ; le franchir signifie
- * qu'une ligne s'est mise à monter du DOM qu'elle n'affichait pas — la densité au repos a régressé.
+ * La borne n'est pas une cible de conception : c'est un plafond de régression. Mesuré le 2026-11-21,
+ * fixture ci-dessous : 3 lignes d'action = **31 nœuds** (43 avant L6, quand l'entrée et la sortie
+ * étaient montées dans le DOM quoique repliées). Le plafond de 64 laisse ~106 % de marge et reste donc
+ * un garde de régression, pas un objectif : le franchir signifie qu'une ligne s'est remise à monter du
+ * DOM qu'elle n'affiche pas.
  */
 const NODE_BUDGET_3_STEPS = 64
 
@@ -212,5 +217,109 @@ describe("densité — budget de nœuds (référence AC-12)", () => {
     expect(nodes).toBeGreaterThan(3)
     expect(nodes).toBeLessThanOrEqual(NODE_BUDGET_3_STEPS)
     dispose()
+  })
+})
+
+/**
+ * L6 — le détail n'est **pas monté au repos** (`AC-12`) : une part d'outil tient une ligne, et
+ * l'entrée/sortie n'existe dans le DOM qu'une fois le `<details>` ouvert. Le contrôle est double,
+ * parce qu'un `querySelector` absent ne prouve rien à lui seul : le même sélecteur doit **trouver**
+ * les blocs après l'ouverture.
+ */
+describe("densité — le détail n'est pas monté au repos (AC-12)", () => {
+  test("au repos aucun .step-blocks ; à l'ouverture, l'entrée et la sortie apparaissent", async () => {
+    const { root, dispose } = mount(turnOf([toolPart("a", { input: "npm test", output: "42 passed" })]))
+    const details = root.querySelector("details.step") as HTMLDetailsElement
+    expect(details).not.toBeNull()
+    expect(details.open).toBe(false)
+    expect(root.querySelector(".step-blocks")).toBeNull()
+    expect(root.querySelectorAll(".step-block").length).toBe(0)
+
+    details.open = true
+    details.dispatchEvent(new Event("toggle"))
+    await Promise.resolve()
+
+    expect(root.querySelector(".step-blocks")).not.toBeNull()
+    expect([...root.querySelectorAll(".step-block")].map((node) => node.className)).toEqual([
+      "step-block is-input",
+      "step-block is-output",
+    ])
+    expect(root.querySelector(".step-block.is-input .step-block-body")?.textContent).toBe("npm test")
+    expect(root.querySelector(".step-block.is-output .step-block-body")?.textContent).toBe("42 passed")
+    dispose()
+  })
+
+  /**
+   * `AC-12`, deuxième moitié : « le processus ne se replie pas à l'arrivée du résultat ». Le pas est
+   * ouvert **pendant** l'exécution, puis passe à `executed` : le nœud survit (clé stable `step:<id>`),
+   * donc son état d'ouverture aussi. Un `createEffect` qui écrirait `setOpen(false)` sur changement
+   * d'état ferait échouer cette assertion — c'est exactement le comportement interdit.
+   */
+  test("un pas ouvert reste ouvert quand l'exécution se termine", async () => {
+    const [turn, setTurn] = createSignal(
+      turnOf([toolPart("a", { state: "running", endedAt: undefined, input: "npm test" })]),
+    )
+    const { root, dispose } = mount(turn)
+    const details = root.querySelector("details.step") as HTMLDetailsElement
+    details.open = true
+    details.dispatchEvent(new Event("toggle"))
+    await Promise.resolve()
+    expect(root.querySelector(".step-blocks")).not.toBeNull()
+
+    setTurn(turnOf([toolPart("a", { state: "executed", output: "42 passed" })], 5000))
+    await Promise.resolve()
+
+    expect(root.querySelector(".step-state")?.textContent).toBe("done")
+    expect(details.open).toBe(true)
+    expect(root.querySelector(".step-blocks")).not.toBeNull()
+    dispose()
+  })
+})
+
+/**
+ * `AC-4` / `AC-8` — un outil **inconnu** garde une ligne lisible : une icône de famille réelle, un
+ * verbe, et jamais son identifiant technique recopié comme une phrase.
+ */
+describe("densité — un outil inconnu garde une ligne (AC-4, AC-8)", () => {
+  test("mystery_tool : une ligne, une icône, aucun identifiant en clair", () => {
+    const { root, dispose } = mount(turnOf([toolPart("m", { tool: "mystery_tool", title: "" })]))
+    expect(root.querySelectorAll("details.step").length).toBe(1)
+    expect(root.querySelector("details.step svg")).not.toBeNull()
+    expect(root.querySelector(".step-verb")?.textContent).toBe("runs")
+    expect(root.textContent ?? "").not.toContain("mystery_tool")
+    dispose()
+  })
+
+  test("toolFamily rend toujours une famille, jamais une chaîne vide", () => {
+    for (const tool of ["mystery_tool", "zzz", "web-browser_evaluate_script", ""]) {
+      expect(toolFamily(tool).length).toBeGreaterThan(0)
+    }
+    expect(toolFamily("mystery_tool")).toBe("puzzle")
+  })
+})
+
+/**
+ * `AC-12`, première moitié — la surface et la **typographie** séparent le résultat du processus. La
+ * règle vit dans le CSS ; ce test la relit, parce qu'une taille écrite à la main dans une feuille ne
+ * se voit ni au typecheck ni dans un rendu jsdom (qui n'applique pas les feuilles liées par
+ * `index.html`).
+ */
+describe("densité — typographie : le processus plus petit que le résultat (AC-12)", () => {
+  const source = (file: string) => readFileSync(resolve(process.cwd(), "src/screens/thread", file), "utf8")
+  /** Le corps d'une règle, ancrée en début de ligne pour ne pas attraper `.turn.is-user .turn-text`. */
+  const rule = (css: string, selector: string) => {
+    const start = css.indexOf(`\n${selector} {`)
+    if (start < 0) throw new Error(`règle absente du CSS : ${selector}`)
+    const open = css.indexOf("{", start)
+    const close = css.indexOf("}", open)
+    return css.slice(open, close)
+  }
+
+  test("la prose est en --fs-base, les lignes d'action en --fs-note", () => {
+    expect(rule(source("thread.css"), ".turn-text")).toContain("font-size: var(--fs-base)")
+    const steps = source("thread-steps.css")
+    for (const selector of [".step-head", ".step-verb", ".step-title"]) {
+      expect(rule(steps, selector)).toContain("font-size: var(--fs-note)")
+    }
   })
 })

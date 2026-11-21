@@ -139,7 +139,17 @@ export function stepObject(step: Pick<StepPart, "tool" | "title" | "input">): st
   const derived = serverObject(step.tool)
   if (derived) return derived
   const input = step.input?.trim() ?? ""
-  return input.length > 0 ? input : step.tool
+  if (input.length > 0) return input
+  // Un outil inconnu n'a pas de nom lisible : recopier son identifiant (`mystery_tool`) serait du
+  // jargon (`AC-8`), et le verbe suffit. `glob`, `read`, `web-browser_…` restent nommés.
+  return knownTool(step.tool) ? step.tool : ""
+}
+
+/** Le nom est-il un mot du produit, donc lisible tel quel dans la ligne ? */
+function knownTool(tool: string): boolean {
+  const name = tool.toLowerCase()
+  if (name in VERBS || name in EXACT_FAMILY || isServerTool(tool)) return true
+  return FAMILIES.some(([prefixes]) => prefixes.some((prefix) => name.includes(prefix)))
 }
 
 /**

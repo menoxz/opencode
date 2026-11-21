@@ -192,13 +192,16 @@
 .step-verb {
   flex: 0 0 auto;
   color: var(--text-3);
-  font-size: var(--fs-meta);
+  /* `--fs-note` : la ligne d'action est du **processus**, et `AC-12` lui donne la même taille que
+     l'en-tête qu'elle partage — la prose (`--fs-base`) est seule à porter le résultat. */
+  font-size: var(--fs-note);
 }
 
 .step-title {
   flex: 1 1 auto;
   overflow: hidden;
   color: var(--text-2);
+  font-size: var(--fs-note);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

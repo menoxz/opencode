@@ -271,7 +271,7 @@ describe("Turn — les états d'exécution", () => {
     settled.dispose()
   })
 
-  test("l'entrée et la sortie sont deux blocs distincts, repliés dans le <details>", () => {
+  test("l'entrée et la sortie ne sont montées qu'à l'ouverture du <details>", async () => {
     const [turn] = threadTurns(
       [
         {
@@ -284,6 +284,14 @@ describe("Turn — les états d'exécution", () => {
     const { root, dispose } = mount(() => <Turn turn={turn} />)
     const details = root.querySelector("details.step") as HTMLDetailsElement
     expect(details.open).toBe(false)
+    // Au repos, le détail n'est **pas** dans le DOM (ADR-017 §H L6, `AC-12`) : une part d'outil = une
+    // ligne, et la sortie d'un `bash` ne coûte rien tant que personne ne l'a ouverte.
+    expect(root.querySelector(".step-blocks")).toBeNull()
+    expect(root.querySelectorAll(".step-block").length).toBe(0)
+
+    details.open = true
+    details.dispatchEvent(new Event("toggle"))
+    await Promise.resolve()
 
     const blocks = [...root.querySelectorAll(".step-block")]
     expect(blocks.map((node) => node.className)).toEqual(["step-block is-input", "step-block is-output"])
@@ -298,9 +306,13 @@ describe("Turn — les états d'exécution", () => {
     dispose()
   })
 
-  test("une sortie en échec prend le ton de l'erreur, une sortie normale non", () => {
+  test("une sortie en échec prend le ton de l'erreur, une sortie normale non", async () => {
     const failed = threadTurns([{ ...message([step("a", "failed")]), parts: [{ ...step("a", "failed"), input: "npm test", output: "1 failed" }] }], 2000)[0]
     const { root, dispose } = mount(() => <Turn turn={failed} />)
+    const details = root.querySelector("details.step") as HTMLDetailsElement
+    details.open = true
+    details.dispatchEvent(new Event("toggle"))
+    await Promise.resolve()
     expect(root.querySelector(".step-block.is-output")?.className).toContain("is-failed")
     dispose()
   })
@@ -323,12 +335,16 @@ describe("Turn — les états d'exécution", () => {
     dispose()
   })
 
-  test("une sortie vide se dit au lieu de disparaître", () => {
+  test("une sortie vide se dit au lieu de disparaître", async () => {
     const [empty] = threadTurns(
       [{ ...message([step("a", "executed")]), parts: [{ ...step("a", "executed"), input: "motif", output: "" }] }],
       2000,
     )
     const { root, dispose } = mount(() => <Turn turn={empty} />)
+    const details = root.querySelector("details.step") as HTMLDetailsElement
+    details.open = true
+    details.dispatchEvent(new Event("toggle"))
+    await Promise.resolve()
     // Une ligne silencieuse se lit comme un bug : l'absence de résultat est une information (règle 5).
     const body = root.querySelector(".step-block.is-output .step-block-body")
     expect(body?.textContent).toBe("runs nothing")
@@ -384,7 +400,7 @@ describe("Turn — les états d'exécution", () => {
     const head = root.querySelector(".turn-reasoning-head")
     expect(head?.querySelector("svg")).not.toBeNull()
     expect(root.querySelector(".turn-reasoning.is-running")).toBeNull()
-    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("thought")
+    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("processed")
     expect(root.querySelector(".turn-reasoning-time")?.textContent).toBe("3s")
     expect(root.querySelector(".turn-reasoning-size")?.textContent).toBe("31 characters")
     dispose()
@@ -402,7 +418,7 @@ describe("Turn — les états d'exécution", () => {
     )
     const { root, dispose } = mount(() => <Turn turn={turn} />)
     expect(root.querySelector(".turn-reasoning")?.className).toContain("is-running")
-    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("thinking")
+    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("processing")
     // Le temps écoulé se mesure même sans borne de fin : c'est `now` qui ferme le calcul.
     expect(root.querySelector(".turn-reasoning-time")?.textContent).toBe("3s")
     dispose()
@@ -445,8 +461,8 @@ describe("Turn — les états d'exécution", () => {
     expect(details.open).toBe(false)
     // La ligne porte désormais trois informations distinctes ; comparer le `summary` en bloc
     // reviendrait à figer leur ordre de concaténation, qui n'est pas un contrat.
-    expect(details.querySelector(".turn-reasoning-label")?.textContent).toBe("Reasoning")
-    expect(details.querySelector(".turn-reasoning-state")?.textContent).toBe("thought")
+    expect(details.querySelector(".turn-reasoning-label")?.textContent).toBe("Analysis")
+    expect(details.querySelector(".turn-reasoning-state")?.textContent).toBe("processed")
     expect(details.querySelector(".turn-reasoning-size")?.textContent).toBe("31 characters")
     // Le contenu n'est **pas monté** tant que c'est fermé : c'est ce qui permet de garder les 3 079
     // raisonnements d'une session réelle sans payer leur DOM au repos.

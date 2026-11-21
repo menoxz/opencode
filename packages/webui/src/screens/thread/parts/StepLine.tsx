@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+import { Show, createSignal } from "solid-js"
 import type { StepView } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { GlyphSpinner } from "../../../ui/glyph-spinner"
@@ -49,6 +49,18 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
   /** Les identifiants stables, ou rien : une partie non rattachable n'invente pas d'attribut. */
   const audit = () => auditId(props.step)
   /**
+   * Le détail n'existe dans le DOM **qu'ouvert** (ADR-017 §H L6, `AC-12`). Le `<details>` reste le
+   * contrôle — c'est lui qui porte le clavier, le focus et le pli natif — mais son contenu n'est monté
+   * qu'à la demande : une sortie de `bash` fait quarante lignes que personne ne relit, et 3 000 pas
+   * payaient ce DOM au repos pour une ligne de 32 px.
+   *
+   * L'état est **local et jamais réécrit** : ni l'arrivée de la sortie ni le passage `running →
+   * executed` ne referment un détail que l'utilisateur a ouvert. Un `createEffect` qui replierait sur
+   * changement d'état ferait exactement ce que `AC-12` interdit — le processus se replierait à
+   * l'arrivée du résultat.
+   */
+  const [open, setOpen] = createSignal(false)
+  /**
    * La durée d'une étape **en cours** s'actualise à l'horloge (demande du 2026-11-08) : une étape qui
    * dure sans émettre d'événement affichait un temps figé, et rien ne montrait qu'elle travaillait
    * encore. L'heure vient du parent (`now`) au lieu d'être lue ici : c'est ce qui évite de re-projeter
@@ -69,6 +81,8 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
       data-message={audit()?.messageID}
       data-part={audit()?.partID}
       data-call={audit()?.callID}
+      open={open()}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary class="step-head">
         {/* L'outil tourne : un arc qui tourne **au début de la ligne** (demande du 2026-11-08). Le mot
@@ -109,24 +123,26 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
         </Show>
       </summary>
 
-      <div class="step-blocks">
-        <Show when={props.step.input}>
-          <div class="step-block is-input">
-            <span class="step-block-label">
-              {copy.input} · {props.step.tool}
-            </span>
-            <pre class="step-block-body">{props.step.input}</pre>
-          </div>
-        </Show>
-        <Show when={output()}>
-          <div class="step-block is-output" classList={{ "is-failed": props.step.state === "failed" }}>
-            <span class="step-block-label">{copy.output}</span>
-            <pre class="step-block-body" classList={{ "is-empty": output()?.empty }}>
-              {output()?.text}
-            </pre>
-          </div>
-        </Show>
-      </div>
+      <Show when={open()}>
+        <div class="step-blocks">
+          <Show when={props.step.input}>
+            <div class="step-block is-input">
+              <span class="step-block-label">
+                {copy.input} · {props.step.tool}
+              </span>
+              <pre class="step-block-body">{props.step.input}</pre>
+            </div>
+          </Show>
+          <Show when={output()}>
+            <div class="step-block is-output" classList={{ "is-failed": props.step.state === "failed" }}>
+              <span class="step-block-label">{copy.output}</span>
+              <pre class="step-block-body" classList={{ "is-empty": output()?.empty }}>
+                {output()?.text}
+              </pre>
+            </div>
+          </Show>
+        </div>
+      </Show>
     </details>
   )
 

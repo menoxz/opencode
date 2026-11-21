@@ -56,12 +56,12 @@ const turn = (streaming: boolean, entries: ThreadTurn["entries"]): ThreadTurn =>
   }) as unknown as ThreadTurn
 
 describe("rendu en direct", () => {
-  test("le raisonnement reste ferme pendant l appel, avec l arc et thinking", () => {
+  test("le raisonnement reste ferme pendant l appel, avec l arc et processing", () => {
     const block = { id: "r1", text: "je réfléchis\n\nencore", streaming: true }
     const { root, dispose } = mount(() => <ReasoningLine block={block} />)
     const details = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
     expect(details.open).toBe(false)
-    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("thinking")
+    expect(root.querySelector(".turn-reasoning-state")?.textContent).toBe("processing")
     expect(root.querySelector(".turn-trace-live")).not.toBeNull()
     expect(root.querySelector(".turn-reasoning-body")).toBeNull()
     dispose()

@@ -58,13 +58,26 @@ const renderedText = (turn: ThreadTurn): { text: string; html: HTMLElement; disp
   document.body.appendChild(root)
   const dispose = render(() => createComponent(Turn, { turn }), root)
   return {
-    text: (root.textContent ?? "").replace(/\s+/g, " ").trim(),
+    // Getter, pas copie : le détail d'une étape n'est monté qu'à l'ouverture (L6), donc le texte à
+    // mesurer dépend d'une action de l'utilisateur qui survient après le rendu.
+    get text() {
+      return (root.textContent ?? "").replace(/\s+/g, " ").trim()
+    },
     html: root,
     dispose: () => {
       dispose()
       root.remove()
     },
   }
+}
+
+/** Ouvre la première ligne d'action : sans cela, ni l'entrée ni la sortie ne sont dans le DOM. */
+const openFirstStep = async (html: HTMLElement) => {
+  const details = html.querySelector("details.step") as HTMLDetailsElement | null
+  if (!details) throw new Error("aucune ligne d'action à ouvrir")
+  details.open = true
+  details.dispatchEvent(new Event("toggle"))
+  await Promise.resolve()
 }
 
 /**
@@ -78,6 +91,7 @@ const JARGON = [
   { id: "step-start", pattern: /\bstep-start\b/i },
   { id: "step-finish", pattern: /\bstep-finish\b/i },
   { id: "tool", pattern: /\btool\b/i },
+  { id: "reasoning", pattern: /\breasoning\b/i },
 ] as const
 
 const hits = (text: string) => JARGON.filter((term) => term.pattern.test(text)).map((term) => term.id)
@@ -102,8 +116,9 @@ describe("copie — aucun jargon de la liste L0 dans le texte rendu (AC-8)", () 
     view.dispose()
   })
 
-  test("le nom d'outil légitime est permis, le nom de type de part ne l'est pas", () => {
+  test("le nom d'outil légitime est permis, le nom de type de part ne l'est pas", async () => {
     const view = renderedText(turnOf([toolPart({ tool: "bash", input: "npm test" })]))
+    await openFirstStep(view.html)
 
     // `Input · bash` : le libellé et le nom d'outil sont acceptés (`NEED.md:38` définit le jargon
     // comme le vocabulaire *du harnais*, pas les noms des outils qu'il appelle).
@@ -132,8 +147,9 @@ describe("copie — libellés du fil", () => {
     view.dispose()
   })
 
-  test("le libellé d'entrée porte le nom d'outil, jamais le type de part", () => {
+  test("le libellé d'entrée porte le nom d'outil, jamais le type de part", async () => {
     const view = renderedText(turnOf([toolPart({ tool: "glob", input: "src/**/*.ts" })]))
+    await openFirstStep(view.html)
     const labels = [...view.html.querySelectorAll(".step-block-label")].map((node) => node.textContent)
     expect(labels[0]).toBe("Input · glob")
     expect(labels[1]).toBe("Output")
@@ -142,14 +158,39 @@ describe("copie — libellés du fil", () => {
 })
 
 /**
- * Violation **observée** de la liste L0, non convertie en échec (règle d'exécution du lot).
- *
- * La ligne de raisonnement affiche le libellé `Reasoning` (`model.ts#streamCopy.reasoningLabel`),
- * c'est-à-dire le nom du type de part tel quel. `AC-8` le cite dans sa liste de refus ; le lot de
- * copie qui le renommera n'est pas passé. Le `todo` garde la valeur mesurée pour que ce lot-là ait
- * une cible chiffrée, sans faire rougir L0.
+ * L6 — le libellé de raisonnement était le **nom du type de part** (`Reasoning`), c'est-à-dire
+ * exactement ce que `AC-8` refuse. Le `todo` de L0 enregistrait la valeur observée ; le lot de copie
+ * est passé, donc l'assertion est bloquante : un retour en arrière fait rougir la suite.
  */
-test.todo("le libellé de raisonnement ne doit pas être le nom du type de part — observed=\"Reasoning\"")
+const COGNITION = /\b(?:thinking|thought|thinks|understands?)\b/i
+
+describe("copie — le raisonnement n'est pas nommé par son type de part (AC-8, AC-13)", () => {
+  const reasoningTurn = () =>
+    turnOf([
+      { kind: "reasoning", id: "r1", text: "je lis le fichier", startedAt: 1000, endedAt: 2000 },
+      { kind: "text", id: "t1", text: "Voilà." },
+    ])
+
+  test("la ligne de raisonnement s'intitule Analysis, jamais Reasoning", () => {
+    const view = renderedText(reasoningTurn())
+    expect(view.html.querySelector(".turn-reasoning-label")?.textContent).toBe("Analysis")
+    expect(view.text).not.toMatch(/\breasoning\b/i)
+    expect(hits(view.text)).toEqual([])
+    view.dispose()
+  })
+
+  test("aucun libellé ne décrit une génération par « pense » / « comprend » (AC-13)", () => {
+    const view = renderedText(reasoningTurn())
+    expect(view.text).not.toMatch(COGNITION)
+    // Contrôle négatif : le scan mord là où il doit mordre, sinon il ne garde rien.
+    expect(COGNITION.test("the model is thinking")).toBe(true)
+    expect(COGNITION.test("thought for 3s")).toBe(true)
+    expect(COGNITION.test("it understands the file")).toBe(true)
+    // Et il ne mord pas sur ce que l'écran dit réellement.
+    expect(COGNITION.test("Analysis processed 17 characters")).toBe(false)
+    view.dispose()
+  })
+})
 
 /**
  * Risque latent, mesuré sur la projection et non à l'écran : `toPart` retombe sur la chaîne `tool`
