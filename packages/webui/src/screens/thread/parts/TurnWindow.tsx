@@ -1,17 +1,13 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { nearBottomAt } from "../runtime"
-import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, turnWindow } from "../window"
+import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, stickyRange, turnOffsets, turnWindow } from "../window"
 import { freshnessContext, type Freshness } from "./Turn"
 import { TurnList } from "./TurnList"
 
 /**
- * `freshIds` — les identifiants **jamais vus**, et ils le restent.
- *
- * La fenêtre démonte les tours hors écran et les remonte au retour ; une animation posée sur la classe
- * du tour rejouait donc à chaque aller-retour, et le fil semblait disparaître puis réapparaître pendant
- * le défilement (D-0009, M1). La seule question qui vaille est « cet identifiant a-t-il déjà été
- * rendu ? » : elle s'écrit ici, pure et sans DOM, donc elle se démontre seule (`density.test.tsx`).
+ * `freshIds` — les identifiants **jamais vus** : remonté n'est pas neuf (D-0009 M1). Pure et sans DOM,
+ * donc elle se démontre seule (`density.test.tsx`).
  */
 export function freshIds(seen: Set<string>, ids: readonly string[]): ReadonlySet<string> {
   const fresh = new Set<string>()
@@ -24,21 +20,18 @@ export function freshIds(seen: Set<string>, ids: readonly string[]): ReadonlySet
 }
 
 /**
- * `TurnWindow` — ne monte que les tours qui touchent la zone visible.
+ * `TurnWindow` — monte d'abord les tours qui touchent la zone visible, puis **les garde**.
  *
- * Le fil montait ses 828 tours d'un coup : **180 513 nœuds**, un processus de rendu à 2,3 Go, pour un tas
- * JavaScript de 494 Mo qui ne grossissait pas (mesure du 2026-11-08). Le problème n'était donc pas les
- * données mais le DOM. Ici, deux espaceurs remplacent les tours non rendus : la barre de défilement garde
- * sa longueur, la position reste juste, et le nombre de nœuds devient indépendant de la longueur du fil.
+ * Le fil montait ses 828 tours d'un coup (2026-11-08 : **180 513 nœuds**, rendu à 2,3 Go) ; deux
+ * espaceurs remplacent donc les tours non rendus, et le DOM cesse de dépendre de la longueur du fil.
+ * Mais un tour sorti de l'écran était aussi **démonté**, donc remonté au retour : le contenu
+ * disparaissait en défilant (réfutation du 2026-11-21). L'intervalle rendu est l'**union** des fenêtres
+ * vues — il s'élargit avec l'exploration et ne recule jamais ; le premier rendu reste fenêtré.
  *
- * **Les hauteurs sont mesurées, jamais supposées durablement** : chaque tour rendu est mesuré après la
- * frame, et sa hauteur réelle remplace l'estimation. C'est ce qui empêche la barre de défilement de
- * mentir sur un fil mêlant messages courts et appels d'outils.
- *
- * **Aucune compensation manuelle du défilement**, volontairement : la fenêtre glisse *parce qu'on a
- * défilé*, donc ajouter la variation de l'espaceur au `scrollTop` doublerait le mouvement. Le navigateur
- * ancre déjà le contenu au-dessus du viewport (`overflow-anchor`, actif par défaut), ce qui suffit pour
- * les corrections de mesure. Une compensation écrite à la main corrigerait un saut et en créerait un autre.
+ * Les hauteurs sont mesurées après la frame, l'estimation de repli figée à la première mesure. Aucune
+ * compensation de défilement : `overflow-anchor` ancre le contenu, et l'aller-retour 4000 → 0 de
+ * `density.test.tsx` laisse `scrollTop` à 0. Une compensation manuelle créerait le saut qu'elle prétend
+ * corriger.
  */
 export function TurnWindow(props: {
   turns: readonly ThreadTurn[]
@@ -59,13 +52,9 @@ export function TurnWindow(props: {
   const heights = new Map<string, number>()
 
   /**
-   * Collé au bas du fil.
-   *
-   * La fenêtre rend une tranche : au montage, la hauteur réelle du contenu n'existe pas encore, donc le
-   * `scrollTo(scrollHeight)` de `Thread` s'exécute sur une hauteur estimée et laisse le fil au début de
-   * ce qu'il a rendu (mesuré : `scrollTop` 134 270 pour 898 836, jamais en bas). Le collage est donc
-   * décidé ici, après la mesure, et **relâché dès que l'utilisateur remonte** — sinon on lui arracherait
-   * la position à chaque token.
+   * Collé au bas du fil, décidé **après** la mesure : au montage `scrollTo(scrollHeight)` s'exécute sur
+   * une hauteur estimée et laisse le fil au début de la tranche (mesuré : 134 270 pour 898 836). Le
+   * collage se relâche dès que l'utilisateur remonte, sinon on lui arrache sa position à chaque token.
    */
   let sticky = true
   /**
@@ -103,6 +92,12 @@ export function TurnWindow(props: {
         const release = () => {
           sticky = false
         }
+        /** `is-fresh` n'est qu'un **état d'animation** : depuis D-0010 le nœud ne meurt plus, la classe
+         *  serait donc posée pour toujours. Retirée à la fin du fondu, sur l'élément qui la porte. */
+        const settle = (event: Event) => {
+          const target = event.target
+          if (target instanceof Element) target.classList.remove("is-fresh")
+        }
         const releaseOnKey = (event: KeyboardEvent) => {
           if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") release()
         }
@@ -111,6 +106,7 @@ export function TurnWindow(props: {
         body.addEventListener("wheel", release, { passive: true })
         body.addEventListener("touchmove", release, { passive: true })
         body.addEventListener("keydown", releaseOnKey)
+        body.addEventListener("animationend", settle)
         const observer = new ResizeObserver(read)
         observer.observe(body)
         onCleanup(() => {
@@ -118,6 +114,7 @@ export function TurnWindow(props: {
           body.removeEventListener("wheel", release)
           body.removeEventListener("touchmove", release)
           body.removeEventListener("keydown", releaseOnKey)
+          body.removeEventListener("animationend", settle)
           observer.disconnect()
         })
       },
@@ -147,7 +144,31 @@ export function TurnWindow(props: {
     return turnWindow(ids(), heights, scrollTop(), viewport() || 800, OVERSCAN, fallbackHeight())
   })
 
-  const shown = createMemo(() => props.turns.slice(window().start, window().end))
+  /** L'intervalle **rendu** : l'union des fenêtres vues (D-0010). `window()` reste la fenêtre visible ;
+   *  l'intervalle, lui, ne se referme jamais — donc plus de démontage sous le défilement. */
+  let kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+  const range = createMemo(() => {
+    kept = stickyRange(kept, window(), props.turns.length)
+    return kept
+  })
+
+  /**
+   * Les espaceurs, calculés sur l'intervalle rendu et non sur la fenêtre.
+   *
+   * Un espaceur au milieu de l'intervalle créerait un trou visible entre deux tours rendus : ils sont
+   * donc uniquement avant `start` et après `end`, et leur somme avec les hauteurs rendues vaut `total`.
+   */
+  const gaps = createMemo(() => {
+    revision()
+    const offsets = turnOffsets(ids(), heights, fallbackHeight())
+    const { start, end } = range()
+    return {
+      before: offsets.tops[start] ?? offsets.total,
+      after: end < offsets.tops.length ? Math.max(0, offsets.total - offsets.tops[end]) : 0,
+    }
+  })
+
+  const shown = createMemo(() => props.turns.slice(range().start, range().end))
 
   /**
    * Les identifiants déjà rendus — tours et parts — **pour la vie de cette fenêtre**.
@@ -218,9 +239,9 @@ export function TurnWindow(props: {
 
   return (
     <freshnessContext.Provider value={freshness}>
-      <div class="turn-gap" style={{ height: `${window().before}px` }} aria-hidden="true" />
+      <div class="turn-gap" style={{ height: `${gaps().before}px` }} aria-hidden="true" />
       <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} reverted={props.reverted} liveId={props.liveId} />
-      <div class="turn-gap" style={{ height: `${window().after}px` }} aria-hidden="true" />
+      <div class="turn-gap" style={{ height: `${gaps().after}px` }} aria-hidden="true" />
     </freshnessContext.Provider>
   )
 }

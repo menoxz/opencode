@@ -36,6 +36,54 @@ export function estimateHeight(heights: Heights): number {
   return total / heights.size
 }
 
+/** Les positions cumulées d'un fil : `tops[i]` est le haut du tour `i`, `total` la hauteur du fil. */
+export type TurnOffsets = {
+  tops: readonly number[]
+  total: number
+}
+
+/**
+ * Les positions cumulées du fil — une passe, et `total` sert aux deux espaceurs.
+ *
+ * Exporté parce que l'intervalle **rendu** n'est plus la fenêtre visible (D-0010) : les espaceurs se
+ * calculent sur les bornes de l'intervalle collant, donc l'appelant a besoin des mêmes `tops` que
+ * `turnWindow`. Deux calculs séparés divergeraient au premier changement d'estimation.
+ */
+export function turnOffsets(
+  ids: readonly string[],
+  heights: Heights,
+  fallback = estimateHeight(heights),
+): TurnOffsets {
+  const tops: number[] = new Array(ids.length)
+  let total = 0
+  for (let index = 0; index < ids.length; index++) {
+    tops[index] = total
+    total += heights.get(ids[index]) ?? fallback
+  }
+  return { tops, total }
+}
+
+/** Un intervalle de tours rendus, bornes incluses/exclues comme `TurnWindow`. */
+export type TurnRange = {
+  start: number
+  end: number
+}
+
+/**
+ * L'**intervalle collant** (D-0010) : l'union de la fenêtre visible et de tout ce qui a déjà été rendu.
+ *
+ * La fenêtre seule démontait un tour sorti de l'écran et le remontait au retour — c'est ce que
+ * l'utilisateur voyait comme « le contenu disparaît ». L'intervalle rendu ne rétrécit donc **jamais** :
+ * `start` ne peut que reculer (il prend le minimum), `end` ne peut qu'avancer (le maximum). Le fil qui
+ * rétrécit est le seul cas qui ramène les deux bornes dans `[0, count]` ; une borne hors du fil
+ * désignerait un tour qui n'existe plus.
+ */
+export function stickyRange(kept: TurnRange, next: TurnRange, count: number): TurnRange {
+  const start = Math.max(0, Math.min(kept.start, next.start, count))
+  const end = Math.max(start, Math.min(count, Math.max(kept.end, next.end)))
+  return { start, end }
+}
+
 export type TurnWindow = {
   /** Premier tour rendu (inclus). */
   start: number
@@ -78,14 +126,7 @@ export function turnWindow(
   if (ids.length === 0) return { start: 0, end: 0, before: 0, after: 0 }
 
   const height = (index: number): number => heights.get(ids[index]) ?? fallback
-
-  // Les positions cumulées : une passe, et `total` sert aux deux espaceurs.
-  const tops: number[] = new Array(ids.length)
-  let total = 0
-  for (let index = 0; index < ids.length; index++) {
-    tops[index] = total
-    total += height(index)
-  }
+  const { tops, total } = turnOffsets(ids, heights, fallback)
 
   const ceiling = Math.max(0, scrollTop - overscan)
   const floor = scrollTop + Math.max(0, viewport) + overscan

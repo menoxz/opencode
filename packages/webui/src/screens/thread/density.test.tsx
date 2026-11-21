@@ -9,6 +9,7 @@ import { threadTurns, type ThreadTurn } from "../../domain/thread"
 import { Turn, freshnessContext } from "./parts/Turn"
 import { TurnWindow, freshIds } from "./parts/TurnWindow"
 import { toolFamily } from "./step-identity"
+import { FALLBACK_HEIGHT, stickyRange, turnOffsets } from "./window"
 
 /**
  * L0 — garde de **densité** du fil (`ADR-017` §H, `AC-1`a, `AC-4`, `AC-12`).
@@ -455,7 +456,7 @@ describe("fraîcheur — un remontage de fenêtre ne rejoue pas l'entrée (D-000
     }
   })
 
-  test("le tour est frais à sa première apparition, plus après un aller-retour de défilement", async () => {
+  test("le tour est frais à sa première apparition, puis reste monté sans redevenir frais", async () => {
     const turns = manyTurns(40)
     const view = mountWindow(turns)
     await frame()
@@ -464,40 +465,54 @@ describe("fraîcheur — un remontage de fenêtre ne rejoue pas l'entrée (D-000
     expect(first).not.toBeNull()
     expect(first?.classList.contains("is-fresh")).toBe(true)
     const initial = view.root.querySelectorAll(".turn").length
-    // La fenêtre rend une tranche : sans ça, le test ne prouverait rien du fenêtrage.
+    // La fenêtre rend une tranche : sans ça, le test ne prouverait rien du fenêtrage — et D-0010 ne
+    // doit pas transformer le premier rendu en rendu intégral.
     expect(initial).toBeGreaterThan(0)
     expect(initial).toBeLessThan(turns.length)
 
-    // Bas du fil : m0 sort de la fenêtre, son nœud est détruit.
+    /**
+     * `is-fresh` n'est qu'un **état d'animation** : jsdom n'exécute aucune feuille, donc on émet
+     * l'événement que le navigateur émettrait à la fin du fondu. Depuis D-0010 la fenêtre ne démonte
+     * plus le tour, donc cette classe ne serait jamais retirée avec son nœud.
+     */
+    first?.dispatchEvent(new Event("animationend", { bubbles: true }))
+    expect(first?.classList.contains("is-fresh")).toBe(false)
+
+    // Bas du fil : m0 **ne sort plus** de l'intervalle rendu — c'est exactement le défaut corrigé.
     view.scrollTo(4000)
     await frame()
-    expect(view.root.querySelector('[data-turn-id="m0"]')).toBeNull()
+    expect(view.root.querySelector('[data-turn-id="m0"]')).not.toBeNull()
+    const explored = view.root.querySelectorAll(".turn").length
+    expect(explored).toBeGreaterThanOrEqual(initial)
 
-    // Retour en haut : m0 est remonté — et il n'est plus neuf.
+    // Retour en haut : rien n'a été démonté, donc rien n'a été remonté — et rien n'est redevenu neuf.
     view.scrollTo(0)
     await frame()
 
     const back = view.root.querySelector('[data-turn-id="m0"]')
     expect(back).not.toBeNull()
     expect(back?.classList.contains("is-fresh")).toBe(false)
-    // Même tranche, même position : la fenêtre et le défilement n'ont pas bougé d'un pixel.
-    expect(view.root.querySelectorAll(".turn").length).toBe(initial)
+    // L'intervalle collant ne se referme jamais : le nombre de tours rendus ne diminue pas.
+    expect(view.root.querySelectorAll(".turn").length).toBeGreaterThanOrEqual(explored)
     expect(view.scrollTop).toBe(0)
 
     view.dispose()
   })
 
-  test("une part neuve est fraîche, et ne l'est plus quand son tour remonte", async () => {
+  test("une part neuve est fraîche, et ne l'est plus quand on revient sur son tour", async () => {
     const view = mountWindow(manyStepTurns(40))
     await frame()
 
     const line = view.root.querySelector('[data-turn-id="m0"] details.step')
     expect(line).not.toBeNull()
     expect(line?.classList.contains("is-fresh")).toBe(true)
+    line?.dispatchEvent(new Event("animationend", { bubbles: true }))
+    expect(line?.classList.contains("is-fresh")).toBe(false)
 
     view.scrollTo(4000)
     await frame()
-    expect(view.root.querySelector('[data-turn-id="m0"]')).toBeNull()
+    // Le tour reste monté : c'est le démontage qui faisait croire au retour d'une ligne neuve.
+    expect(view.root.querySelector('[data-turn-id="m0"]')).not.toBeNull()
 
     view.scrollTo(0)
     await frame()
@@ -507,6 +522,137 @@ describe("fraîcheur — un remontage de fenêtre ne rejoue pas l'entrée (D-000
     expect(back?.classList.contains("is-fresh")).toBe(false)
 
     view.dispose()
+  })
+
+  /**
+   * `D-0010` — l'intervalle rendu est l'union des fenêtres déjà vues : jamais de trou.
+   *
+   * Deux invariants, chacun réfutable : aucun espaceur **entre** deux tours rendus (un trou visible au
+   * milieu du fil), et la somme `before + rendu + after` égale la hauteur du fil (un espaceur qui ment
+   * ferait sauter la barre de défilement ou le `scrollTop`).
+   */
+  test("aucun espaceur entre deux tours rendus, et les bornes totalisent le fil", async () => {
+    const turns = manyTurns(40)
+    const view = mountWindow(turns)
+    await frame()
+    view.scrollTo(4000)
+    await frame()
+
+    const children = [...view.root.children]
+    expect(children.length).toBeGreaterThan(2)
+    expect(children[0].classList.contains("turn-gap")).toBe(true)
+    expect(children[children.length - 1].classList.contains("turn-gap")).toBe(true)
+
+    const inner = children.slice(1, -1)
+    expect(inner.some((node) => node.classList.contains("turn-gap"))).toBe(false)
+    expect(inner.every((node) => node.classList.contains("turn"))).toBe(true)
+    expect(inner.length).toBe(view.root.querySelectorAll(".turn").length)
+
+    // Aucune hauteur n'a jamais été mesurée ici : tous les tours valent l'estimation de repli.
+    const total = turns.length * FALLBACK_HEIGHT
+    const height = (node: Element) => Number.parseFloat((node as HTMLElement).style.height) || 0
+    expect(height(children[0]) + inner.length * FALLBACK_HEIGHT + height(children[children.length - 1])).toBe(total)
+
+    view.dispose()
+  })
+})
+
+/**
+ * `D-0010` — les deux fonctions qui portent la décision, **éprouvées sans navigateur**.
+ *
+ * Ce qui est mesuré ici est la forme de l'invariant, pas une capture : `start` ne recule jamais, `end`
+ * n'avance jamais en arrière, et les trois hauteurs d'un intervalle (`before`, rendu, `after`) somment
+ * exactement à la hauteur du fil. Un espaceur faux déplacerait le `scrollTop` ; une borne qui recule
+ * démonterait un tour déjà affiché — c'est le défaut réfuté par l'utilisateur le 2026-11-21.
+ */
+describe("D-0010 — l'intervalle rendu ne recule jamais", () => {
+  const heights = new Map<string, number>([
+    ["a", 100],
+    ["b", 200],
+    ["c", 300],
+  ])
+  const ids = ["a", "b", "c"]
+
+  test("turnOffsets donne les hauts cumulés et la hauteur du fil", () => {
+    const { tops, total } = turnOffsets(ids, heights, FALLBACK_HEIGHT)
+    expect([...tops]).toEqual([0, 100, 300])
+    expect(total).toBe(600)
+    // Un tour jamais mesuré prend l'estimation de repli, et rien d'autre.
+    expect(turnOffsets(["a", "z"], heights, FALLBACK_HEIGHT).total).toBe(100 + FALLBACK_HEIGHT)
+    expect([...(turnOffsets([], heights, FALLBACK_HEIGHT).tops ?? [])]).toEqual([])
+  })
+
+  test("l'union ne se referme pas quand on descend puis remonte", () => {
+    // État initial de `TurnWindow` : aucune fenêtre vue.
+    let kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+    kept = stickyRange(kept, { start: 0, end: 3 }, 80)
+    expect(kept).toEqual({ start: 0, end: 3 })
+
+    kept = stickyRange(kept, { start: 20, end: 32 }, 80)
+    expect(kept.start).toBe(0) // descendre n'oublie pas le haut
+    expect(kept.end).toBe(32)
+
+    kept = stickyRange(kept, { start: 0, end: 3 }, 80)
+    expect(kept).toEqual({ start: 0, end: 32 }) // remonter n'oublie pas le bas
+  })
+
+  test("les bornes ne peuvent que s'élargir, et jamais dépasser le fil", () => {
+    let kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+    let previousEnd = -1
+    let previousStart = Number.POSITIVE_INFINITY
+    for (const next of [
+      { start: 5, end: 9 },
+      { start: 2, end: 4 },
+      { start: 7, end: 12 },
+      { start: 0, end: 1 },
+      { start: 11, end: 40 },
+    ]) {
+      kept = stickyRange(kept, next, 20)
+      expect(kept.start).toBeLessThanOrEqual(previousStart)
+      expect(kept.end).toBeGreaterThanOrEqual(previousEnd)
+      expect(kept.start).toBeGreaterThanOrEqual(0)
+      expect(kept.end).toBeLessThanOrEqual(20)
+      previousStart = kept.start
+      previousEnd = kept.end
+    }
+    expect(kept).toEqual({ start: 0, end: 20 })
+  })
+
+  test("un fil qui rétrécit ramène les bornes dans le fil, sans inverser l'intervalle", () => {
+    // Une session moins longue (changement de session, retour arrière) : aucune borne hors du fil.
+    expect(stickyRange({ start: 2, end: 6 }, { start: 0, end: 1 }, 3)).toEqual({ start: 0, end: 3 })
+    expect(stickyRange({ start: 4, end: 6 }, { start: 0, end: 0 }, 0)).toEqual({ start: 0, end: 0 })
+  })
+
+  test("before + rendu + after = total, pour tout intervalle atteint", () => {
+    const measured = new Map<string, number>([
+      ["0", 120],
+      ["1", 80],
+      ["2", 400],
+      ["3", 60],
+      ["4", 240],
+      ["5", 100],
+    ])
+    const all = [...measured.keys()]
+    const { tops, total } = turnOffsets(all, measured, FALLBACK_HEIGHT)
+    const height = (index: number) => measured.get(all[index]) ?? FALLBACK_HEIGHT
+
+    let kept = { start: Number.POSITIVE_INFINITY, end: -1 }
+    for (const next of [
+      { start: 0, end: 2 },
+      { start: 3, end: 6 },
+      { start: 1, end: 2 },
+    ]) {
+      kept = stickyRange(kept, next, all.length)
+      const { start, end } = kept
+      const before = tops[start] ?? total
+      const after = end < tops.length ? Math.max(0, total - tops[end]) : 0
+      let rendered = 0
+      for (let index = start; index < end; index++) rendered += height(index)
+      expect(before + rendered + after).toBe(total)
+      // Aucun espaceur **à l'intérieur** : le rendu est contigu par construction.
+      expect(end).toBeGreaterThan(start)
+    }
   })
 })
 
