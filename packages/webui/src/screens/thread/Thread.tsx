@@ -193,6 +193,7 @@ export function Thread(props: {
           turns={turns()}
           now={clock}
           sessionRunning={busy()}
+          status={state().status}
           body={() => body}
           questions={state().questions}
           onAnswer={answers.answer}

@@ -34,6 +34,8 @@ export function TraceList(props: {
   now?: () => number
   /** Le tour est en cours : le texte s'écrit au fil de l'eau (voir `TurnText`). */
   streaming?: boolean
+  /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
+  liveId?: string
 }) {
   const keys = createMemo(() => props.entries.map(keyOf))
   const byKey = createMemo(() => new Map(props.entries.map((entry, index) => [keyOf(entry, index), entry] as const)))
@@ -51,8 +53,8 @@ export function TraceList(props: {
         const text = createMemo((): TextEntry | undefined => narrow("text"))
         return (
           <Switch>
-            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} />}</Match>
-            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} />}</Match>
+            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} liveId={props.liveId} />}</Match>
+            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} liveId={props.liveId} />}</Match>
             <Match when={text()}>
               {(value) => (
                 <TurnText text={value().text} role="assistant" streaming={props.streaming} />

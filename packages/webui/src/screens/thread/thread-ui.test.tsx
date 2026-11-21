@@ -7,6 +7,7 @@ import { QuestionCard } from "./parts/QuestionCard"
 import { PermissionCard } from "./parts/PermissionCard"
 import { TurnText } from "./parts/TurnText"
 import { TurnUser } from "./parts/TurnUser"
+import { liveKey } from "./liveness"
 import { Thread } from "./Thread"
 import { applyEvent, emptyChatState, toStreamEvent, withInterrupted, withRevert, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
@@ -1172,5 +1173,227 @@ describe("L4b — la frontiere de reprise", () => {
 
     dispose()
     releaseChat()
+  })
+})
+
+/**
+ * L7 — la vivacité bornée (ADR-017 §H L7, `AC-2`, `AC-5`, `AC-7`).
+ *
+ * Ce que ce bloc prouve et que `liveness.test.ts` ne peut pas prouver : la **sélection atteint le
+ * DOM**. `activeLive` peut rendre un indicateur unique sans qu'aucune ligne ne le lise — le fil
+ * afficherait alors deux animations avec une règle pure parfaitement correcte. On compte donc les
+ * indicateurs réellement montés (`.ui-spinner`, la primitive qui porte le glyphe braille), on vérifie
+ * quelle ligne le porte, et on contrôle que rien n'est retiré du fil entre deux états.
+ *
+ * Le compteur ne dépend d'aucun texte : le glyphe braille change de caractère toutes les 80 ms, un
+ * test qui lirait son contenu serait un test qui dépend de l'instant où il tourne.
+ */
+const LIVE_SESSION = "ses_l7_live"
+
+/** Une étape telle que la projection la reçoit : `startedAt` sans `endedAt` = en cours. */
+const liveStepPart = (id: string, state: "running" | "pending" = "running") => ({
+  kind: "step" as const,
+  id,
+  callID: id,
+  tool: "bash",
+  state,
+  title: "npm test",
+  startedAt: 1_000,
+})
+
+/** Un appel au modèle encore ouvert : `startedAt` sans `endedAt`. */
+const liveReasoningPart = (id: string) => ({
+  kind: "reasoning" as const,
+  id,
+  text: "je réfléchis",
+  startedAt: 1_000,
+})
+
+function seedLive(status: "idle" | "busy" | "retry", parts: StreamMessage["parts"]) {
+  hydrateChat(LIVE_SESSION, [
+    { id: "m1", role: "user", parts: [{ kind: "text", id: "p1", text: "go" }] },
+    { id: "m2", role: "assistant", parts },
+  ])
+  patchChat(LIVE_SESSION, (state) => ({ ...state, status }))
+}
+
+function mountLive() {
+  const root = document.createElement("div")
+  document.body.appendChild(root)
+  const dispose = render(() => <Thread sessionId={LIVE_SESSION} title="Session" onBack={() => undefined} />, root)
+  return {
+    root,
+    dispose: () => {
+      dispose()
+      root.remove()
+    },
+  }
+}
+
+/** Les indicateurs **de la conversation** : le compositeur n'en porte pas, et ne doit pas peser ici. */
+const indicators = (root: HTMLElement) => root.querySelectorAll(".thread-body .ui-spinner").length
+
+describe("L7 — la vivacité est bornée", () => {
+  beforeAll(() => {
+    const scope = globalThis as unknown as { ResizeObserver?: unknown }
+    if (typeof scope.ResizeObserver !== "function") {
+      scope.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+    if (typeof Element.prototype.scrollTo !== "function") {
+      Element.prototype.scrollTo = (() => undefined) as typeof Element.prototype.scrollTo
+    }
+  })
+
+  beforeEach(() => {
+    releaseChat()
+    document.body.innerHTML = ""
+    vi.clearAllMocks()
+    vi.mocked(listStreamMessages).mockResolvedValue([])
+  })
+
+  test("session busy avec deux étapes et un raisonnement : un seul indicateur, sur le dernier step", async () => {
+    seedLive("busy", [liveStepPart("a"), liveStepPart("b"), liveReasoningPart("r1")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    expect(indicators(root)).toBe(1)
+
+    const lines = [...root.querySelectorAll(".thread-body details.step")]
+    expect(lines.length).toBe(2)
+    expect(lines[0].querySelector(".ui-spinner")).toBeNull()
+    expect(lines[1].querySelector(".ui-spinner")).not.toBeNull()
+    // Le raisonnement est resté ouvert : il ne double pas l'animation de l'outil.
+    expect(root.querySelector(".turn-reasoning .ui-spinner")).toBeNull()
+    // L'action d'arrêt accompagne le travail ; elle n'est pas un second état de session.
+    expect(root.querySelector('button.start-send[aria-label="Stop"]')).not.toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("session retry : elle travaille, donc elle anime — une fois", async () => {
+    seedLive("retry", [liveStepPart("a")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    expect(indicators(root)).toBe(1)
+    expect(root.querySelector(".thread-head")?.textContent).toContain("Retrying…")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("session idle avec une étape restée running : aucun indicateur, et aucune ligne retirée", async () => {
+    seedLive("idle", [liveStepPart("a")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    expect(indicators(root)).toBe(0)
+    // L'état incohérent ne se corrige pas en effaçant ce qui a eu lieu : la ligne reste, sans animation.
+    expect(root.querySelectorAll(".thread-body details.step").length).toBe(1)
+    expect(root.querySelector(".step-state")?.textContent).toBe("running")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("l en-tête nomme l état de session, une seule fois, et le compositeur ne le répète pas", async () => {
+    seedLive("busy", [liveStepPart("a")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    expect(root.querySelector(".thread-head")?.textContent).toContain("Working…")
+    // « Un fait, un endroit » : le compositeur porte l'action, pas le libellé d'état.
+    expect(root.querySelector(".start")?.textContent ?? "").not.toContain("Working…")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("au repos, l en-tête est muet et l action primaire est l envoi", async () => {
+    seedLive("idle", [liveStepPart("a")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working…")
+    // L'arrêt n'existe que si le tour travaille : au repos, seule l'action d'envoi est rendue.
+    expect(root.querySelector('button.start-send[aria-label="Stop"]')).toBeNull()
+    expect(root.querySelector('button.start-send[aria-label="Send"]')).not.toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("passer au repos éteint l indicateur sans retirer un seul tour", async () => {
+    seedLive("busy", [liveStepPart("a")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    const before = root.querySelectorAll(".turn").length
+    expect(before).toBe(2)
+    expect(indicators(root)).toBe(1)
+
+    patchChat(LIVE_SESSION, (state) => ({ ...state, status: "idle" }))
+    await settle()
+
+    expect(root.querySelectorAll(".turn").length).toBe(before)
+    expect(indicators(root)).toBe(0)
+    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working…")
+
+    dispose()
+    releaseChat()
+  })
+})
+
+describe("L7 — une durée ne s affiche que si elle existe", () => {
+  test("une étape bornée affiche sa durée", () => {
+    const [turn] = threadTurns([message([step("a", "executed")])], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    expect(root.querySelector(".step-time")?.textContent).toBe("600ms")
+    dispose()
+  })
+
+  test("une étape non bornée n a pas de durée, et surtout pas 0s", () => {
+    // Aucune borne de début : le serveur n'a rien daté. « On ne sait pas » ne s'écrit pas « 0s ».
+    const undated = { kind: "step" as const, id: "u", callID: "u", tool: "bash", state: "running" as const, title: "npm test" }
+    const [turn] = threadTurns([message([undated])], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    expect(root.querySelector(".step-time")).toBeNull()
+    expect(root.querySelector("details.step")?.textContent ?? "").not.toContain("0s")
+
+    dispose()
+  })
+
+  test("deux étapes en cours : une seule anime, celle que la session désigne", () => {
+    const [turn] = threadTurns([message([step("a", "running"), step("b", "running")])], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} liveId={liveKey({ kind: "step", id: "b" })} />)
+
+    const lines = [...root.querySelectorAll("details.step")]
+    expect(lines[0].querySelector(".ui-spinner")).toBeNull()
+    expect(lines[1].querySelector(".ui-spinner")).not.toBeNull()
+    expect(root.querySelectorAll(".ui-spinner").length).toBe(1)
+
+    dispose()
+  })
+
+  test("aucun indicateur désigné : aucune animation, et l icône statique reprend sa place", () => {
+    const [turn] = threadTurns(
+      [message([step("a", "running"), { kind: "reasoning", id: "r1", text: "je réfléchis", startedAt: 1000 }])],
+      2200,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} liveId="" />)
+
+    expect(root.querySelectorAll(".ui-spinner").length).toBe(0)
+    // L'état reste dit par le mot : rien n'est caché, seule l'animation disparaît.
+    expect(root.querySelector(".step-state")?.textContent).toBe("running")
+    expect(root.querySelector(".turn-reasoning .turn-reasoning-state")?.textContent).toBe("processing")
+    expect(root.querySelector(".turn-reasoning svg")).not.toBeNull()
+
+    dispose()
   })
 })

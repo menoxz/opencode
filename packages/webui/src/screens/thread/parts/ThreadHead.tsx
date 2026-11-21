@@ -80,6 +80,16 @@ export function ThreadHead(props: {
         </Tooltip>
       </Show>
 
+      {/* L'état « session en cours » est nommé **ici et nulle part ailleurs** dans l'écran
+          (ADR-017 §H L7, `AC-7`) : le fil montrait des animations sans jamais dire ce qu'elles
+          signifiaient, et le compositeur portait l'action d'arrêt sans le mot. L'en-tête est la seule
+          zone qui survit au défilement, donc la seule qui puisse porter un état de session.
+          Le libellé est local : `model.ts` est à son plafond de 250 lignes (ADR-014), et un lot de
+          liveness ne justifie pas de le découper. */}
+      <Show when={props.status === "busy"}>
+        <span class="thread-live-text">Working…</span>
+      </Show>
+
       <Show when={props.status === "retry"}>
         <Tooltip label={props.retry ?? ""} side="bottom">
           <span class="thread-live-text">{live.retrying}</span>

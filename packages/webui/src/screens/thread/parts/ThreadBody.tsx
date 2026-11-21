@@ -1,7 +1,8 @@
-import { For, Show, createEffect, on } from "solid-js"
-import type { QuestionRequest } from "../../../domain/stream"
+import { For, Show, createEffect, createMemo, on } from "solid-js"
+import type { ChatStatus, QuestionRequest } from "../../../domain/stream"
 import type { ThreadTurn } from "../../../domain/thread"
 import type { ThreadResume } from "../sending"
+import { activeLive, liveKey } from "../liveness"
 import { QuestionCard } from "./QuestionCard"
 import { ResumeBoundary } from "./ResumeBoundary"
 import { ThreadEmpty } from "./ThreadEmpty"
@@ -30,6 +31,8 @@ export function ThreadBody(props: {
   turns: ThreadTurn[]
   now: () => number
   sessionRunning: boolean
+  /** L'état de session reçu du flux — l'arbitre unique de la vivacité (ADR-017 §H L7). */
+  status: ChatStatus
   body: () => HTMLDivElement | undefined
   questions: QuestionRequest[]
   onAnswer: (id: string, answers: string[][]) => void
@@ -48,6 +51,19 @@ export function ThreadBody(props: {
    */
   let element: HTMLDivElement | undefined
   let savedScroll = 0
+
+  /**
+   * La vivacité est calculée **une fois** pour tout le fil, pas par ligne.
+   *
+   * C'est la règle même du lot : deux lignes ne peuvent pas décider chacune qu'elles animent. La clé
+   * vaut `""` quand la session est au repos — une valeur définie, distincte de l'absence de
+   * propriétaire, pour que les lignes sachent qu'elles ne doivent rien animer.
+   */
+  const liveId = createMemo(() => {
+    const live = activeLive(props.turns, props.status)
+    return live ? liveKey(live) : ""
+  })
+
   createEffect(
     on(
       () => props.hidden,
@@ -97,6 +113,7 @@ export function ThreadBody(props: {
         sessionRunning={props.sessionRunning}
         body={props.body}
         reverted={props.resume.reverted()}
+        liveId={liveId()}
       />
 
       {/* La frontière se lit **après le dernier tour**, là où le regard est déjà : ni panneau, ni badge

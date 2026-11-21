@@ -24,6 +24,8 @@ export function TurnList(props: {
   sessionRunning?: boolean
   /** Les tours derrière la frontière d'un retour arrière : marqués, jamais retirés (ADR-017 §H L4b). */
   reverted?: ReadonlySet<string>
+  /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
+  liveId?: string
 }) {
   const ids = createMemo(() => props.turns.map((turn) => turn.id))
   const byId = createMemo(() => new Map(props.turns.map((turn) => [turn.id, turn] as const)))
@@ -40,6 +42,7 @@ export function TurnList(props: {
             sessionRunning={props.sessionRunning}
             last={index() === props.turns.length - 1}
             reverted={props.reverted?.has(id) ?? false}
+            liveId={props.liveId}
           />
       }}
     </For>

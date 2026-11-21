@@ -6,6 +6,7 @@ import { Icon } from "../../../ui/icons"
 import { Markdown } from "../../../ui/Markdown"
 import { Tooltip } from "../../../ui/Tooltip"
 import { auditId, auditLabel } from "../audit-id"
+import { liveKey } from "../liveness"
 import { streamCopy } from "../model"
 import { createStreamingText } from "../streaming-text"
 
@@ -32,10 +33,25 @@ import { createStreamingText } from "../streaming-text"
  * **Identifiants d'audit** (`AC-10`a, ADR-017 §H L1) : `data-message` et `data-part` sur l'élément de
  * ligne, repris dans l'infobulle. Pas de `data-call` — un raisonnement n'est pas un appel d'outil.
  */
-export function ReasoningLine(props: { block: ReasoningBlock }) {
+export function ReasoningLine(props: {
+  block: ReasoningBlock
+  /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
+  liveId?: string
+}) {
   const copy = streamCopy()
   /** Mémo de **booléen** : l'effet ne doit se déclencher que sur la transition, pas à chaque delta. */
   const running = createMemo(() => props.block.streaming)
+  /**
+   * Un raisonnement en cours n'anime que s'il est **l'indicateur de la session** (ADR-017 §H L7) :
+   * l'étape d'outil qui suit ouvre le sien, et deux glyphes à 80 ms pour un seul travail se lisaient
+   * comme deux activités. Non élu, le bloc garde son pictogramme et son mot `processing` — l'état reste
+   * dit, l'animation reste unique.
+   */
+  const spinner = () => {
+    if (!running()) return false
+    if (props.liveId === undefined) return true
+    return props.liveId === liveKey({ kind: "reasoning", id: props.block.id })
+  }
 
   const [open, setOpen] = createSignal(false)
 
@@ -65,7 +81,7 @@ export function ReasoningLine(props: { block: ReasoningBlock }) {
             le repère d'activité **remplace** le pictogramme du cerveau, il ne s'y ajoute pas. Deux
             marques côte à côte se lisaient comme un doublon ; le cerveau revient quand le raisonnement
             est terminé, et il dit alors ce que la ligne *est* plutôt que ce qu'elle fait. */}
-        <Show when={running()} fallback={<Icon name="brain" size={16} />}>
+        <Show when={spinner()} fallback={<Icon name="brain" size={16} />}>
           <GlyphSpinner class="turn-trace-live" />
         </Show>
         <span class="turn-reasoning-label">{copy.reasoningLabel}</span>

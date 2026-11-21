@@ -29,6 +29,8 @@ export function TurnWindow(props: {
   body: () => HTMLElement | undefined
   /** Les tours derrière la frontière d'un retour arrière — transmis tel quel à la liste. */
   reverted?: ReadonlySet<string>
+  /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
+  liveId?: string
 }) {
   const [scrollTop, setScrollTop] = createSignal(0)
   const [viewport, setViewport] = createSignal(0)
@@ -181,7 +183,7 @@ export function TurnWindow(props: {
   return (
     <>
       <div class="turn-gap" style={{ height: `${window().before}px` }} aria-hidden="true" />
-      <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} reverted={props.reverted} />
+      <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} reverted={props.reverted} liveId={props.liveId} />
       <div class="turn-gap" style={{ height: `${window().after}px` }} aria-hidden="true" />
     </>
   )

@@ -5,6 +5,7 @@ import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Icon } from "../../../ui/icons"
 import { Tooltip } from "../../../ui/Tooltip"
 import { auditId, auditLabel } from "../audit-id"
+import { liveKey, stepDuration } from "../liveness"
 import { streamCopy } from "../model"
 import { stepDiff } from "../step-diff"
 import {
@@ -40,7 +41,17 @@ import {
  * contenu dans une infobulle. Rien de tout cela ne s'affiche : le texte de la ligne reste le verbe,
  * l'objet et l'état — une ligne auditable ne coûte pas un caractère de plus à lire.
  */
-export function StepLine(props: { step: StepView; now?: () => number }) {
+export function StepLine(props: {
+  step: StepView
+  now?: () => number
+  /**
+   * La clé du **seul** indicateur vivant de la session (`liveness.ts`), ou `""` quand il n'y en a aucun.
+   *
+   * `undefined` veut dire autre chose : la ligne n'appartient à aucune session — cas d'un montage isolé
+   * (test, aperçu). Elle garde alors son propre repère, puisqu'il n'y a rien à arbitrer.
+   */
+  liveId?: string
+}) {
   const copy = streamCopy()
   const output = () => stepOutput(props.step)
   const failure = () => stepFailure(props.step)
@@ -66,12 +77,21 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
    * encore. L'heure vient du parent (`now`) au lieu d'être lue ici : c'est ce qui évite de re-projeter
    * tout le fil une fois par seconde pour un seul compteur.
    */
-  const elapsed = () => {
-    const step = props.step
-    if (step.state === "running" && step.startedAt !== undefined && props.now) {
-      return Math.max(0, props.now() - step.startedAt)
-    }
-    return step.elapsedMs
+  const duration = () => stepDuration(props.step, props.now?.())
+
+  /**
+   * La ligne anime-t-elle ? Seulement si la session la désigne comme **son** indicateur.
+   *
+   * Avant L7, l'état suffisait : deux étapes en cours, ou une étape et un raisonnement, montaient deux
+   * glyphes à 80 ms — deux animations pour un travail. L'arbitrage appartient désormais à
+   * `activeLive` : ici on ne fait que constater qu'on est l'élu, et l'icône statique de la famille
+   * reprend sa place sinon — la ligne dit toujours ce qu'elle fait par son mot d'état.
+   */
+  const spinner = () => {
+    const active = props.step.state === "running" || props.step.state === "pending"
+    if (!active) return false
+    if (props.liveId === undefined) return true
+    return props.liveId === liveKey({ kind: "step", id: props.step.id })
   }
 
   const line = () => (
@@ -89,7 +109,7 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
             d'état `running` était seul, en fin de ligne, et se lisait comme du texte. L'animation
             réutilise `ui-spinner` (900 ms, coupée sous `prefers-reduced-motion`) : rien de nouveau à
             maintenir, et elle disparaît avec l'état puisqu'elle n'est montée que pendant celui-ci. */}
-        <Show when={props.step.state === "running" || props.step.state === "pending"}>
+        <Show when={spinner()}>
           <GlyphSpinner class="step-live" />
         </Show>
         <Icon name={toolFamily(props.step.tool)} size={16} />
@@ -118,8 +138,10 @@ export function StepLine(props: { step: StepView; now?: () => number }) {
           <span class="step-failure">{failure()}</span>
         </Show>
         <span class="step-state">{copy.stepState[props.step.state]}</span>
-        <Show when={elapsed() !== undefined}>
-          <span class="step-time">{formatDuration(elapsed() ?? 0)}</span>
+        {/* Une durée ne s'affiche que si elle existe (ADR-017 §H L7) : `formatDuration(0)` sur une
+            étape sans borne annonçait « 0s » pour un travail dont on ne savait rien. */}
+        <Show when={duration() !== undefined}>
+          <span class="step-time">{formatDuration(duration() ?? 0)}</span>
         </Show>
       </summary>
 

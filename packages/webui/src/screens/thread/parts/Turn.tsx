@@ -29,6 +29,8 @@ export function Turn(props: {
   last?: boolean
   /** Ce tour est au point de reprise d'un retour arrière, ou après lui (ADR-017 §H L4b). */
   reverted?: boolean
+  /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
+  liveId?: string
 }) {
   /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` en fournit un pour que le nœud
    *  survive aux mises à jour, un test ou un usage isolé peut fournir une valeur. */
@@ -66,7 +68,7 @@ export function Turn(props: {
             <span class="turn-fold-count">{characters()} characters</span>
           </summary>
           <div class="turn-fold-body">
-            <TraceList entries={view().entries} now={props.now} streaming={false} />
+            <TraceList entries={view().entries} now={props.now} streaming={false} liveId={props.liveId} />
           </div>
         </details>
       </article>
@@ -94,7 +96,7 @@ export function Turn(props: {
         {(failure) => <p class="thread-error">{failure()}</p>}
       </Show>
 
-      <TraceList entries={view().entries} now={props.now} streaming={streaming()} />
+      <TraceList entries={view().entries} now={props.now} streaming={streaming()} liveId={props.liveId} />
 
       {/* Le pied n'apparaît que sur une session **au repos** (correctif du 2026-11-11, deuxième mesure).
           `done` ne suffit pas et ne suffira pas : le serveur date la fin d'un message même quand la
