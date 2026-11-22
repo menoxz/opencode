@@ -97,6 +97,29 @@ export function ThreadBody(props: {
     ),
   )
 
+  /**
+   * **Ouverture en bas, une seule fois** (D-0020). Le fil arrivait en haut : on ouvrait une session sur
+   * son plus vieux message, c'est-à-dire nulle part. Le collage de `TurnWindow` ne suffit pas ici — il
+   * suit le travail en cours, il ne décide pas de la position d'arrivée d'une session hydratée.
+   *
+   * Trois gardes, chacune pour une raison :
+   *  - `seeded` : la position posée une fois, un `scrollTop` d'utilisateur n'est jamais réécrit par un
+   *    rendu, un delta de stream ou un changement de vue ;
+   *  - une hauteur **mesurée** (`scrollHeight > clientHeight`) : au premier `ready`, le contenu des tours
+   *    peut ne pas être monté encore ; un corps de hauteur nulle ne prouve aucune position ;
+   *  - `props.turns.length` est lue pour que l'effet se réexamine quand l'hydratation arrive.
+   */
+  let seededScroll = false
+  createEffect(() => {
+    props.ready
+    props.turns.length
+    if (seededScroll || !props.ready || !element) return
+    const { scrollHeight, clientHeight } = element
+    if (scrollHeight - clientHeight <= 0) return
+    seededScroll = true
+    element.scrollTop = scrollHeight - clientHeight
+  })
+
   return (
     <div
       class="thread-body"

@@ -197,6 +197,15 @@
   color: var(--text-2);
 }
 
+/* **Vide, elle ne réserve rien** (D-0020). La hauteur était réservée au repos pour que « Working… »
+   ne pousse pas le compositeur sous le curseur ; mais cette bande de 24 px s'ajoutait au vide mesuré
+   entre le `TodoStrip` et la saisie. Le compositeur ne bouge pas pour autant : la rangée `1fr` du fil
+   (`grid-template-rows: auto minmax(0, 1fr) auto auto`) absorbe la différence — c'est le **corps** qui
+   gagne ou perd 18 px, jamais la position de la saisie. */
+.thread-live:empty {
+  min-height: 0;
+}
+
 /* `flex: 0 1 auto` et non `1 1 auto` : le titre ne s'étire plus sur toute la ligne d'en-tête. Il le
    faisait, et rejetait à l'extrémité droite tout ce qui le suit — le bouton du goal atterrissait collé
    au rafraîchissement au lieu de se lire après le nom de la session (mesuré le 2026-11-07 : 1747 px
@@ -526,6 +535,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  /* D-0020 : c'est **la** distance qui reste entre le `TodoStrip` et la saisie (un jeton) — la marge
+     du bas du bloc de tâches et la bande d'état vide ne s'y ajoutent plus. */
   padding-top: var(--space-3);
   border-top: 1px solid var(--line-1);
 }
@@ -852,7 +863,10 @@
    Mesuré avant : 355 px de large et pas de bordure, contre 720 px et `1px solid` pour `.start-box`. */
 .todo-strip {
   width: min(var(--start-w), 100%);
-  margin: 0 auto var(--space-2);
+  /* D-0020, mesuré : `margin-bottom: var(--space-2)` + la ligne d'état réservée (`--space-6`) + le
+     `padding-top: var(--space-3)` du compositeur faisaient **36 px** de vide entre deux contrôles liés.
+     La marge du bas disparaît ; la distance ne reste que celle du compositeur (un jeton). */
+  margin: 0 auto;
   border: 1px solid var(--line-2);
   border-radius: var(--radius-hero);
   /* Le retrait n'est plus porté par le cadre mais par les **deux surfaces** qu'il contient (en-tête et

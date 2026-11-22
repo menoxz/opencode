@@ -58,6 +58,7 @@ import Settings from "lucide-solid/icons/settings"
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal"
 import Sparkles from "lucide-solid/icons/sparkles"
 import Square from "lucide-solid/icons/square"
+import SquareTerminal from "lucide-solid/icons/square-terminal"
 import Trash from "lucide-solid/icons/trash"
 import Undo2 from "lucide-solid/icons/undo-2"
 import { Dynamic } from "solid-js/web"
@@ -88,6 +89,7 @@ export type IconName =
   | "restore"
   | "stop"
   | "terminal"
+  | "square-terminal"
   | "globe"
   | "bot"
   | "list"
@@ -193,6 +195,12 @@ const GLYPHS: Record<IconName, LucideIcon> = {
    * déclarée dans `toolFamily`, sinon l'outil retombe sur `puzzle`, l'icône de l'inconnu.
    */
   terminal: Terminal,
+  /**
+   * La **commande** exécutée, distincte du terminal générique (D-0020). Un écran qui montre à la fois une
+   * sortie de commande et un accès terminal a besoin de deux dessins : le carré à invite dit « commande »,
+   * le cadre nu dit « terminal ».
+   */
+  "square-terminal": SquareTerminal,
   globe: Globe,
   bot: Bot,
   /**

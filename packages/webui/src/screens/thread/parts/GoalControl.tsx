@@ -2,6 +2,7 @@ import { Show, createResource, createSignal } from "solid-js"
 import { nextGoal, type GoalDraft } from "../../../domain/goal"
 import { readGoal, writeGoal } from "../../../transport/goal"
 import { Icon } from "../../../ui/icons"
+import { Tooltip } from "../../../ui/Tooltip"
 import { GoalSheet } from "./GoalSheet"
 
 /**
@@ -59,21 +60,24 @@ export function GoalControl(props: {
           ouvre un contrat d'objectif. `.thread-icon` est carré (24 × 24), donc le bouton prend sa
           propre classe, dimensionnée par son contenu.
           D-0015/D-0016, sauf à l'extrémité droite de l'en-tête (`iconOnly`) : l'icône d'objectif y est
-          seule et le mot n'a plus rien à désambiguïser — `aria-label` et `title` le portent pour qui
-          en a besoin. */}
-      <button
-        class="goal-trigger"
-        classList={{ "thread-nav-item": props.nav === true || props.iconOnly === true, "is-icon": props.iconOnly === true }}
-        type="button"
-        aria-label="Goal definition"
-        title={failure() ?? "Goal definition"}
-        onClick={() => setOpen(true)}
-      >
-        <Icon name="goal" size={16} />
-        <Show when={props.iconOnly !== true}>
-          <span>{props.nav ? "Goal" : "Goal definition"}</span>
-        </Show>
-      </button>
+          seule et le mot n'a plus rien à désambiguïser — `aria-label` le porte pour qui en a besoin.
+          D-0020 : l'infobulle de l'application remplace le `title=` natif (gris système, délai subi,
+          impossible à styler) ; un échec d'enregistrement prend sa place dans la même bulle. La feuille
+          reste **hors** de l'infobulle : un panneau n'est pas un texte d'aide. */}
+      <Tooltip label={failure() ?? "Goal definition"} side="bottom">
+        <button
+          class="goal-trigger"
+          classList={{ "thread-nav-item": props.nav === true || props.iconOnly === true, "is-icon": props.iconOnly === true }}
+          type="button"
+          aria-label="Goal definition"
+          onClick={() => setOpen(true)}
+        >
+          <Icon name="goal" size={16} />
+          <Show when={props.iconOnly !== true}>
+            <span>{props.nav ? "Goal" : "Goal definition"}</span>
+          </Show>
+        </button>
+      </Tooltip>
 
       <GoalSheet
         open={open()}

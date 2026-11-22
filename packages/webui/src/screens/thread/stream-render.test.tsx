@@ -62,8 +62,10 @@ describe("rendu en direct", () => {
     const details = root.querySelector("details.turn-reasoning") as HTMLDetailsElement
     expect(details.open).toBe(false)
     expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
-    // D-0012 : le pictogramme ne cède plus sa place à un spinner pendant l'appel.
-    expect(root.querySelector('.turn-reasoning-head [data-icon="sparkles"]')).not.toBeNull()
+    // D-0020 : l'état vivant **remplace** le pictogramme pendant l'appel — plus d'étincelles, et le
+    // spinner est le premier élément de la ligne.
+    expect(root.querySelector('.turn-reasoning-head [data-icon="sparkles"]')).toBeNull()
+    expect(root.querySelector(".turn-reasoning-head .ui-spinner")).not.toBeNull()
     expect(root.querySelector(".turn-trace-live")).toBeNull()
     expect(root.querySelector(".turn-reasoning-body")).toBeNull()
     dispose()
@@ -148,11 +150,9 @@ describe("rendu en direct", () => {
   })
 
   /**
-   * D-0012 (mesuré) : l'icône ne doit **pas** changer de dessin en cours de route. L'ancienne demande
-   * du 2026-11-08 (« l'icône par défaut ne doit pas être visible pendant le stream ») faisait tourner un
-   * glyphe d'activité à sa place ; l'utilisateur ne voyait donc `sparkles` qu'après la fin du stream. Le
-   * pictogramme est maintenant le même avant, pendant et après ; c'est le mot (`Thinking`/`Thought`) et
-   * `.is-running` qui portent l'état.
+   * D-0012 (mesuré) : l'icône ne doit **pas** changer de dessin en cours de route. D-0020 corrige le
+   * point suivant : le spinner **remplace** les étincelles pendant l'appel au lieu de s'y ajouter (un
+   * état posé après le mot se perd), et les étincelles reviennent seules à la fin, avec le passé.
    */
   test("le raisonnement garde son icone pendant le stream et apres", () => {
     const [streaming, setStreaming] = createSignal(true)
@@ -161,13 +161,14 @@ describe("rendu en direct", () => {
     ))
     const head = () => root.querySelector(".turn-reasoning-head")
 
-    // Pendant le stream : le pictogramme du produit, pas d'animation à sa place.
-    expect(head()!.querySelector('[data-icon="sparkles"]')).not.toBeNull()
+    // Pendant le stream : l'état vivant prend la place du pictogramme (D-0020).
+    expect(head()!.querySelector('[data-icon="sparkles"]')).toBeNull()
+    expect(head()!.querySelector(".ui-spinner")).not.toBeNull()
     expect(root.querySelector(".turn-trace-live")).toBeNull()
     expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
 
     setStreaming(false)
-    // Après le stream : même pictogramme, le mot passe au passé.
+    // Après le stream : les étincelles reprennent leur place, le mot passe au passé.
     expect(head()!.querySelector('[data-icon="sparkles"]')).not.toBeNull()
     expect(root.querySelector(".turn-trace-live")).toBeNull()
     expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")

@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { createSignal } from "solid-js"
 import { render } from "solid-js/web"
 import { Turn } from "./parts/Turn"
 import { QuestionCard } from "./parts/QuestionCard"
@@ -11,7 +12,10 @@ import { liveKey } from "./liveness"
 import { FALLBACK_HEIGHT } from "./window"
 import { Thread } from "./Thread"
 import { ReasoningLine } from "./parts/ReasoningLine"
+import { ThreadBody } from "./parts/ThreadBody"
 import { ThreadLive } from "./parts/ThreadLive"
+import { toolFamily } from "./step-identity"
+import type { ThreadResume } from "./sending"
 import { applyEvent, emptyChatState, toStreamEvent, withInterrupted, withRevert, type StreamMessage } from "../../domain/stream"
 import { threadTurns } from "../../domain/thread"
 import { PermissionDrawer } from "../../shell/PermissionDrawer"
@@ -849,7 +853,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     releaseChat()
   })
 
-  test("Home ouvre l'en-tête, avant le titre (D-0013)", async () => {
+  test("Home ouvre l'en-tête, avant le titre (D-0013, icône seule D-0020)", async () => {
     const { root, dispose } = mountThread()
     await settle()
 
@@ -858,17 +862,20 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
 
     // Premier enfant : le geste de sortie se lit avant tout le reste, y compris avant le titre.
     const first = head?.firstElementChild as HTMLElement
-    expect(first.classList.contains("thread-nav-item")).toBe(true)
-    expect(first.textContent?.trim()).toBe("Home")
-    expect(first.querySelector("svg")).not.toBeNull()
+    expect(first.classList.contains("ui-tip-host")).toBe(true)
+    const home = first.querySelector("button.thread-nav-item") as HTMLButtonElement | null
+    expect(home).not.toBeNull()
+    expect(home?.querySelector("svg")).not.toBeNull()
+    // D-0020 : l'icône seule. Aucun texte visible, le nom reste porté par `aria-label` et l'infobulle.
+    expect(home?.textContent?.trim()).toBe("")
+    expect(home?.getAttribute("aria-label")).toBe("Back to sessions")
 
     // L'ordre du document, mesuré sur les deux seules formes qui le composent. D-0016 : le libellé de
-    // la vue est « Chat » ; le goal reste le dernier *item*, sans texte — d'où la chaîne vide en
-    // dernière position.
+    // la vue est « Chat » ; le goal et Home restent sans texte — d'où la chaîne vide.
     const order = [...(head?.querySelectorAll(".thread-nav-item, .thread-title") ?? [])].map((node) =>
       node.classList.contains("thread-title") ? "title" : (node.textContent?.trim() ?? ""),
     )
-    expect(order).toEqual(["Home", "title", "Chat", "Logs", ""])
+    expect(order).toEqual(["", "title", "Chat", "Logs", ""])
 
     // D-0016 : le goal est le dernier `.thread-nav-item`, en icône seule, avec le pictogramme « goal ».
     const navItems = [...(head?.querySelectorAll(".thread-nav-item") ?? [])] as HTMLElement[]
@@ -878,7 +885,9 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(goal.textContent?.trim()).toBe("")
     expect(goal.querySelector('[data-icon="goal"]')).not.toBeNull()
     expect(goal.getAttribute("aria-label")).toBe("Goal definition")
-    expect(goal.getAttribute("title")).toBe("Goal definition")
+    // D-0020 : plus de `title=` natif — la bulle est `ui/Tooltip`, la même partout.
+    expect(goal.getAttribute("title")).toBeNull()
+    expect(goal.closest(".ui-tip-host")).not.toBeNull()
 
     // D-0016 : Reload ferme l'en-tête, après le goal — l'enveloppe de l'infobulle est le dernier enfant.
     const tail = head?.lastElementChild as HTMLElement
@@ -1581,28 +1590,30 @@ describe("D-0012 / D-0014 — état du travail et pictogramme du raisonnement", 
     idle.dispose()
   })
 
-  test("le raisonnement porte les étincelles et le spinner pendant le stream, les étincelles seules après", () => {
-    // D-0012 : la ligne en cours expose **déjà** le pictogramme du produit ; son état se lit au mot,
-    // jamais à un dessin qui changerait en cours de route. D-0015 : le spinner s'**ajoute** — il dit
-    // que le texte arrive encore, et disparaît quand l'appel est fini.
+  test("le raisonnement remplace ses étincelles par le spinner pendant le stream (D-0020)", () => {
+    // D-0020 renverse D-0012/D-0015 sur ce seul point : l'état vivant **remplace** le pictogramme et se
+    // lit à l'extrémité gauche, comme sur les lignes d'outil. Deux dessins à la fois (étincelles puis
+    // spinner après le mot) faisaient changer la ligne de forme en cours de route.
     const live = mount(() => <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: true }} />)
 
-    expect(live.root.querySelector(".turn-reasoning summary svg")).not.toBeNull()
-    expect(live.root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
+    expect(live.root.querySelector('[data-icon="sparkles"]')).toBeNull()
     expect(live.root.querySelector('[data-icon="brain"]')).toBeNull()
     expect(live.root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
     expect(live.root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(1)
-    // Hors de l'annonce : le glyphe est masqué aux AT, le mot `Thinking` reste le texte lisible.
-    expect(live.root.querySelector(".turn-reasoning-spin")?.getAttribute("aria-hidden")).toBeNull()
-    expect(live.root.querySelector(".turn-reasoning-spin")?.parentElement?.getAttribute("aria-hidden")).toBe("true")
+    // Le spinner est le **premier** élément de la ligne : le wrapper `aria-hidden` ouvre le `summary`.
+    const head = live.root.querySelector(".turn-reasoning-head") as HTMLElement
+    expect(head.firstElementChild?.getAttribute("aria-hidden")).toBe("true")
+    expect(head.firstElementChild?.querySelector(".turn-reasoning-spin")).not.toBeNull()
+    expect(head.querySelector(".turn-reasoning-label")?.previousElementSibling?.getAttribute("aria-hidden")).toBe("true")
 
     live.dispose()
 
     const done = mount(() => <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: false }} />)
     expect(done.root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
     expect(done.root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
-    // Fini : plus aucune animation dans la ligne, et les étincelles sont toujours là.
+    // Fini : plus aucune animation dans la ligne, et les étincelles reprennent leur place.
     expect(done.root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(0)
+    expect(done.root.querySelector(".turn-reasoning-head")?.firstElementChild?.getAttribute("data-icon")).toBe("sparkles")
 
     done.dispose()
   })
@@ -1691,10 +1702,11 @@ describe("L7 — une durée ne s affiche que si elle existe", () => {
     expect(root.querySelectorAll(".ui-spinner").length).toBe(2)
     expect(root.querySelectorAll(".step-live").length).toBe(1)
     expect(root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(1)
-    // L'état reste dit par le mot : rien n'est caché, l'animation s'ajoute.
+    // L'état reste dit par le mot : rien n'est caché, et depuis D-0020 le spinner remplace le
+    // pictogramme au lieu de le suivre.
     expect(root.querySelector(".step-state")?.textContent).toBe("running")
     expect(root.querySelector(".turn-reasoning .turn-reasoning-label")?.textContent).toBe("Thinking")
-    expect(root.querySelector(".turn-reasoning svg")).not.toBeNull()
+    expect(root.querySelector(".turn-reasoning svg")).toBeNull()
 
     dispose()
   })
@@ -2113,6 +2125,120 @@ describe("D-0019 — l'abandon du tour survit au rechargement", () => {
     expect(root.querySelector(".thread-error")?.textContent).toBe("no credits")
     expect(root.querySelector(".step-state")?.textContent).toBe("done")
     expect(root.textContent).not.toContain("Stopped")
+
+    dispose()
+  })
+})
+
+/**
+ * D-0020 — les six retours UI du chat, chacun avec la preuve que jsdom peut porter.
+ *
+ * Ce que ce bloc ne peut pas prouver : la géométrie réelle (jsdom ne calcule aucune mise en page) et
+ * l'aspect. Le vide todo/compositeur est donc vérifié **dans la feuille** — les trois contributions qui
+ * le composaient sont lues une par une — et non par une mesure de pixels. Aucune capture n'était
+ * possible pour ce lot : c'est un résidu déclaré, pas une preuve implicite.
+ */
+describe("D-0020 — retours UI du chat", () => {
+  const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+  const tokens = readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8")
+  /** Le corps d'une règle, ancrée en début de ligne : `.composer {` n'attrape pas `.composer-input`. */
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`)
+    if (start < 0) throw new Error(`règle absente du CSS : ${selector}`)
+    const open = css.indexOf("{", start)
+    const close = css.indexOf("}", open)
+    return css.slice(open, close)
+  }
+
+  test("bash porte le carré à invite, le terminal générique ne le prend pas", () => {
+    // La famille décide du dessin ; `terminal` reste pour ce qui n'est pas une commande.
+    expect(toolFamily("bash")).toBe("square-terminal")
+    expect(toolFamily("shell")).toBe("square-terminal")
+    expect(toolFamily("pty")).toBe("terminal")
+    expect(toolFamily("terminal-output")).toBe("terminal")
+
+    const [turn] = threadTurns([message([step("a", "executed")])], 2200)
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+    expect(root.querySelector('[data-icon="square-terminal"]')).not.toBeNull()
+    expect(root.querySelector('[data-icon="terminal"]')).toBeNull()
+
+    dispose()
+  })
+
+  test("le vide entre le bloc de tâches et la saisie tient en un jeton (feuille lue)", () => {
+    // Avant : `--space-2` (4 px) de marge bas + `--space-6` (24 px) réservés par la ligne d'état +
+    // `--space-3` (8 px) de padding du compositeur = 36 px. Chaque contribution est lue ici.
+    expect(rule(".todo-strip")).toContain("margin: 0 auto;")
+    expect(rule(".todo-strip")).not.toMatch(/margin:[^;]*var\(--space-2\)/)
+    expect(rule(".thread-live:empty")).toContain("min-height: 0")
+    expect(rule(".composer")).toContain("padding-top: var(--space-3)")
+    // Le jeton vaut 8 px : la distance qui reste vaut donc `--space-3` au plus, et c'est la mesure.
+    expect(tokens).toContain("--space-3: 8px;")
+    // La bande de 24 px n'est plus dans le compte : elle vaut 0 quand elle est vide.
+    expect(rule(".todo-strip")).not.toContain("var(--space-6)")
+    expect(rule(".composer")).not.toContain("margin-top")
+  })
+
+  test("le fil s'ouvre en bas au premier ready, une seule fois", async () => {
+    const [ready, setReady] = createSignal(false)
+    let body: HTMLDivElement | undefined
+    const resume = {
+      reverted: () => new Set<string>(),
+      boundary: () => undefined,
+      busy: () => false,
+      resume: () => Promise.resolve(),
+      undo: () => Promise.resolve(),
+      restore: () => Promise.resolve(),
+    } as unknown as ThreadResume
+
+    const { dispose } = mount(() => (
+      <ThreadBody
+        hidden={false}
+        onRef={(element) => {
+          body = element
+        }}
+        ready={ready()}
+        turns={[]}
+        now={() => 2200}
+        sessionRunning={false}
+        status="idle"
+        body={() => body}
+        questions={[]}
+        onAnswer={() => undefined}
+        onDismiss={() => undefined}
+        resume={resume}
+      />
+    ))
+
+    // jsdom n'a pas de mise en page : les hauteurs sont posées, et `scrollTop` est observé par un
+    // accesseur explicite — c'est la valeur **écrite** par l'écran qui est jugée, pas un rendu. Le
+    // journal des écritures est nécessaire : la fenêtre de tours colle au bas elle aussi, et c'est la
+    // valeur `scrollHeight - clientHeight` qui distingue l'ouverture en bas d'un simple collage.
+    const writes: number[] = []
+    Object.defineProperty(body!, "scrollHeight", { configurable: true, get: () => 2000 })
+    Object.defineProperty(body!, "clientHeight", { configurable: true, get: () => 600 })
+    let written = -1
+    Object.defineProperty(body!, "scrollTop", {
+      configurable: true,
+      get: () => written,
+      set: (value: number) => {
+        written = value
+        writes.push(value)
+      },
+    })
+
+    setReady(true)
+    await settle()
+    // 2000 de contenu, 600 de fenêtre : le bas du fil, pas le haut.
+    expect(writes.filter((value) => value === 1400).length).toBe(1)
+
+    // L'utilisateur remonte lire : un rendu, un delta, un retour de vue ne le ramènent pas de force.
+    written = 200
+    writes.length = 0
+    setReady(false)
+    setReady(true)
+    await settle()
+    expect(writes).not.toContain(1400)
 
     dispose()
   })

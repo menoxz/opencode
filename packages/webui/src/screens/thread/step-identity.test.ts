@@ -33,7 +33,10 @@ describe("toolFamily", () => {
   })
 
   test("les familles par prefixe restent couvertes", () => {
-    expect(toolFamily("bash")).toBe("terminal")
+    // D-0020 : `bash`/`shell` portent le carré à invite ; `pty`/`exec` gardent le terminal générique.
+    expect(toolFamily("bash")).toBe("square-terminal")
+    expect(toolFamily("shell")).toBe("square-terminal")
+    expect(toolFamily("exec")).toBe("terminal")
     expect(toolFamily("grep")).toBe("search")
     expect(toolFamily("edit")).toBe("pencil")
     expect(toolFamily("webfetch")).toBe("globe")

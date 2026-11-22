@@ -79,21 +79,17 @@ export function ReasoningLine(props: {
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary class="turn-reasoning-head">
-        {/* Les étincelles **restent** pendant l'appel (D-0012, mesuré : le spinner les remplaçait et
-            elles n'apparaissaient qu'après le stream, si bien que la ligne changeait de dessin en cours
-            de route). Le pictogramme dit ce que la ligne **est** ; l'état, lui, est porté par le mot
-            `Thinking` / `Thought` et par `.is-running`.
-            D-0015 : le spinner **s'ajoute** au lieu de remplacer. Tant que le texte streame, la ligne
-            porte l'animation du TUI (le même glyphe braille que partout ailleurs) ; à la fin de l'appel
-            elle retombe sur les seules étincelles et le mot `Thought`. Le wrapper `aria-hidden` laisse
-            l'annonce au seul `role="status"` du spinner, et le mot reste le texte lisible. */}
-        <Icon name="sparkles" size={16} />
-        <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : interruptedNow() ? copy.stopped : copy.reasoningThought}</span>
-        <Show when={running()}>
+        {/* La gauche parle (D-0020) : pendant l'appel, l'état vivant **remplace** le pictogramme au lieu
+            de s'ajouter après le libellé — un état posé au milieu d'un texte se perd, et l'humain lit de
+            gauche à droite. Au repos, les étincelles disent ce que la ligne **est** et le mot passe au
+            passé (`Thought`). Le wrapper `aria-hidden` laisse l'annonce au seul `role="status"` du
+            spinner, et le mot reste le texte lisible. */}
+        <Show when={running()} fallback={<Icon name="sparkles" size={16} />}>
           <span aria-hidden="true">
             <GlyphSpinner class="turn-reasoning-spin" />
           </span>
         </Show>
+        <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : interruptedNow() ? copy.stopped : copy.reasoningThought}</span>
         <Show when={props.block.ms !== undefined}>
           <span class="turn-reasoning-time">{formatDuration(props.block.ms as number)}</span>
         </Show>

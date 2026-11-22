@@ -35,11 +35,14 @@ export function ThreadHead(props: {
   return (
     <header class="thread-head">
       {/* Le retour ouvre la ligne (D-0013) : c'est le premier geste de l'en-tête, donc le premier
-          élément du document — un lecteur d'écran et un lecteur visuel commencent au même endroit. */}
-      <button type="button" class="thread-nav-item" aria-label={copy.back} onClick={() => props.onBack()}>
-        <Icon name="back" size={16} />
-        <span>Home</span>
-      </button>
+          élément du document — un lecteur d'écran et un lecteur visuel commencent au même endroit.
+          D-0020 : icône seule. « Home » est un pictogramme universel ; le mot prenait la place du titre et
+          se lisait comme une commande voisine. Le nom reste porté par `aria-label` et par l'infobulle. */}
+      <Tooltip label={copy.back} side="bottom">
+        <button type="button" class="thread-nav-item" aria-label={copy.back} onClick={() => props.onBack()}>
+          <Icon name="back" size={16} />
+        </button>
+      </Tooltip>
 
       {/* Le titre est un repère, pas une commande : il reste hors de la barre, après le retour. */}
       <Tooltip label={props.title ?? ""} side="bottom">

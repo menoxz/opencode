@@ -46,7 +46,8 @@ const EXACT_FAMILY: Readonly<Record<string, IconName>> = {
  * c'est-à-dire que la moitié du harnais avait l'icône « inconnu ».
  */
 const FAMILIES: ReadonlyArray<readonly [readonly string[], IconName]> = [
-  [["bash", "shell", "pty", "exec"], "terminal"],
+  [["bash", "shell"], "square-terminal"],
+  [["pty", "exec"], "terminal"],
   [["read", "grep", "glob", "inspect", "lsp", "find", "search"], "search"],
   [["edit", "write", "patch", "multiedit", "apply"], "pencil"],
   [["fetch", "web", "browser", "http"], "globe"],
