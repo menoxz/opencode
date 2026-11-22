@@ -226,3 +226,42 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Preuve d'acceptation**: `data-icon="goal"` sur le Goal, libellé `Chat` dans la barre, `Refresh` dernier enfant de `.thread-head`, `--thread-copy: 80ch` dans `thread.css` et fallback `80ch` dans `width.ts` ; suite + typecheck ; capture.
 - **Exécution**: `general` · mission=`header-finish` · état=`rendue` ; code=`f459ffecd`.
 - **Résultat**: 9 fichiers, 64+/39− ; `data-icon="goal"`, libellé `Chat`, Reload dernier enfant, `--thread-copy: 80ch` + repli `80ch` ; suite 66/774+1, typecheck 0 ; aucun push. Résidu : pas de capture visuelle.
+
+## D-0017 · 2026-11-22 · Afficher l'état interrompu des lignes
+
+- **Statut**: remplacée par D-0018
+- **Question**: Comment une ligne d'outil ou de raisonnement en cours doit-elle sortir de l'animation quand la session est interrompue ?
+- **Décision**: Passer `interruptedAt` de `ChatState` → `ThreadBody` → `TurnWindow` → `TurnList` → `Turn` → `TraceList` → `StepLine`/`ReasoningLine`. Une ligne est interrompue si son tour est le message assistant `interruptedAt` **et** que sa part est encore `running`/`pending`/`streaming`. Alors : aucun spinner, classe `is-interrupted`, libellé `copy.stopped` (« Stopped »), durée figée (pas de `now`), texte de raisonnement non streame. Une part déjà terminée avant l'arrêt garde `Thought`/`done`.
+- **Critère**: après `Stop`, plus aucune animation d'activité sur la ligne coupée ; `Stopped` visible ; le compteur de durée ne continue pas ; aucun tour n'est retiré. Un nouveau prompt efface `interruptedAt` et rend l'état normal.
+- **Alternatives écartées**: masquer la ligne (perte de la sortie partielle) · laisser le spinner (contredit l'état) · changer le schéma `StepView.state` en `stopped` (mélange donnée et présentation) · n'afficher que la frontière globale (déjà présente, insuffisante par ligne).
+- **Réfutation**: si le serveur émet `executed`/`failed` après un arrêt, la part n'est plus `running` : elle doit afficher son état réel, pas `Stopped`. Si `interruptedAt` ne correspond à aucun tour, aucune ligne n'est marquée.
+- **Périmètre**: `Thread.tsx` (1 prop) · `parts/ThreadBody.tsx` · `parts/TurnWindow.tsx` · `parts/TurnList.tsx` · `parts/Turn.tsx` · `parts/TraceList.tsx` · `parts/StepLine.tsx` · `parts/ReasoningLine.tsx` · `thread.css` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: test : `interruptedAt` posé sur le tour assistant avec un pas `running` et un raisonnement `streaming` → 0 `.step-live`, 0 `.ui-spinner`, `.step-state` = `Stopped`, `.turn-reasoning-label` = `Stopped`, classes `is-interrupted` ; un pas `executed` voisin garde `done` ; parcours QA `Stop` avec capture.
+- **Exécution**: `general` · mission=`interrupted-line-state` · état=`rendue` ; code=`9b89fd313` ; QA=`non prouvée` (F-001).
+- **Résultat**: `9b89fd313` (10 fichiers, 204+/17−, suite 66/778+1, typecheck 0) ; QA : `Stopped` non atteint sur le `bash` coupé, le serveur le rend `executed` (`exit unknown`, sortie vide) → `done` ; spinner disparu et durée figée par ailleurs → `D-0018`.
+
+## D-0018 · 2026-11-22 · Marquer le dernier pas interrompu
+
+- **Statut**: exécutée
+- **Question**: Comment afficher `Stopped` sur une étape que le serveur a terminalisée (`executed`, sortie vide) après un `Stop` ?
+- **Décision**: `TraceList` ne marque **que le dernier élément** d'un tour interrompu (`interruptedAt`) ; `StepLine` traite ce dernier pas comme `Stopped` si son état est `running`/`pending` **ou** `executed` avec sortie vide / `exit unknown`. Un pas `executed` avec une sortie réelle garde `done`, même dans le tour interrompu. `ReasoningLine` ne change pas : son `Stopped` exige encore `streaming`.
+- **Critère**: QA F-001 : le `bash` coupé (`executed`, `exit unknown`, sortie vide) est le dernier élément → `Stopped`, sans spinner, durée figée. Un pas antérieur au dernier, `executed` avec sortie, reste `done`.
+- **Alternatives écartées**: marquer tous les `executed` du tour (faux positifs sur les pas déjà finis) · changer le schéma `StepView.state` (le serveur ne dit pas `stopped`) · n'afficher que la frontière globale (insuffisant par ligne) · se fier à `interruptedAt` seul (la partie n'est plus `running`).
+- **Réfutation**: si le dernier pas est `executed` **avec** une sortie réelle et que l'interruption a eu lieu après lui, il doit rester `done` ; la règle « sortie vide » le garantit. Si le serveur émet un `failed` après le Stop, `failed` prime (`is-interrupted` ne s'applique pas).
+- **Périmètre**: `parts/TraceList.tsx` · `parts/StepLine.tsx` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: test : dernier pas `executed` vide + `interruptedAt` → `Stopped`, 0 `.step-live` ; pas antérieur `executed` avec sortie → `done` ; dernier pas `executed` avec sortie → `done` ; QA `Stop` : ligne `Stopped`, pas `done`.
+- **Exécution**: `general` · mission=`interrupted-terminal-step` · état=`rendue` ; code=`694be3caa`.
+- **Résultat**: `694be3caa` (3 fichiers, 151+/35−, suite 66/782+1, typecheck 0) ; QA : `Stopped` au `Stop`, mais `done` après refetch/reload — la part est persistée `completed`, l'abandon n'existe qu'au message (`MessageAbortedError`) → `D-0019`.
+
+## D-0019 · 2026-11-22 · Rendre l'abandon durable par le message
+
+- **Statut**: exécutée
+- **Question**: Comment garder `Stopped` après refetch/reload alors que la part est persistée `completed` et que seul le message porte `MessageAbortedError` ?
+- **Décision**: `ThreadTurn` gagne `aborted?: boolean`, dérivé dans `threadTurns` de `message.error` : `isAborted(error)` est vrai si `error.name === "MessageAbortedError"` (ou si le texte contient « stopped by the operator »). `Turn` combine `props.interrupted === true || view().aborted === true` ; ce booléen pilote `TraceList` (dernier pas `Stopped` via D-0018), `is-live` et la suppression du `.thread-error` (un abandon n'est pas une erreur). Le `TurnFoot` est masqué si `aborted`. `ReasoningLine` reste sur `streaming` : un raisonnement déjà fini garde `Thought`.
+- **Critère**: après `Stop`, un nouveau prompt **et** un reload, le dernier pas du tour abandonné dit encore `Stopped`, sans spinner ; un tour avec une erreur générique garde `.thread-error` ; un pas `executed` avec sortie réelle reste `done`.
+- **Alternatives écartées**: lire `metadata.output="User aborted the command"` sur la part (chaîne serveur, plus fragile) · garder `interruptedAt` local (perdu au reload) · marquer tout le tour `Stopped` (faux positifs) · changer le serveur (plus large).
+- **Réfutation**: si `message.error.name` n'est pas conservé dans l'historique, `isAborted` doit retomber sur `error.message`/`error.data.message` contenant « stopped by the operator » ; si aucun des deux n'est présent, la part `metadata.output` est le dernier recours.
+- **Périmètre**: `domain/thread.ts` · `domain/thread.test.ts` · `parts/Turn.tsx` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: test `threadTurns` : message avec `MessageAbortedError` → `turn.aborted === true` ; erreur générique → `false` ; fusion d'un message aborté → `true`. Test `Turn` : aborted + dernier pas `executed` vide → `Stopped`, pas de `.thread-error` ; erreur générique → `.thread-error`. QA : Stop → prompt suivant → reload, la ligne reste `Stopped`.
+- **Exécution**: `general` · mission=`durable-aborted-turn` · état=`rendue` ; code=`981402b50` ; QA=`dc24ffdcc`.
+- **Résultat**: `981402b50` (4 fichiers, 233+/16−, suite 66/793+1, typecheck 0) ; QA `dc24ffdcc` : `Stopped` survit au refetch et au reload (`28s` figé), `done 13ms` en contre-preuve, aucun spinner ; résidu : frontière `Output kept` absente après reload (F2).
