@@ -1,4 +1,4 @@
-import { createResource, createSignal } from "solid-js"
+import { Show, createResource, createSignal } from "solid-js"
 import { nextGoal, type GoalDraft } from "../../../domain/goal"
 import { readGoal, writeGoal } from "../../../transport/goal"
 import { Icon } from "../../../ui/icons"
@@ -23,6 +23,12 @@ export function GoalControl(props: {
    * feuille s'ouvre.
    */
   nav?: boolean
+  /**
+   * À l'extrémité droite de l'en-tête, en **icône seule** (D-0015) : le bouclier suffit quand il est le
+   * dernier objet de la rangée, et le mot `Goal` y prenait la place du titre. Le nom accessible et
+   * l'infobulle restent, donc rien n'est perdu pour un lecteur d'écran ou au survol.
+   */
+  iconOnly?: boolean
 }) {
   const [open, setOpen] = createSignal(false)
   const [saving, setSaving] = createSignal(false)
@@ -51,17 +57,22 @@ export function GoalControl(props: {
     <>
       {/* Le libellé accompagne l'icône (demande du 2026-11-07) : seule, une icône de bouclier ne dit
           pas qu'elle ouvre un contrat d'objectif. `.thread-icon` est carré (24 × 24), donc le bouton
-          prend sa propre classe, dimensionnée par son contenu. */}
+          prend sa propre classe, dimensionnée par son contenu.
+          D-0015, sauf à l'extrémité droite de l'en-tête (`iconOnly`) : là, le bouclier est le dernier
+          objet de la rangée et le mot n'a plus rien à désambiguïser — `aria-label` et `title` le
+          portent pour qui en a besoin. */}
       <button
         class="goal-trigger"
-        classList={{ "thread-nav-item": props.nav === true }}
+        classList={{ "thread-nav-item": props.nav === true || props.iconOnly === true, "is-icon": props.iconOnly === true }}
         type="button"
         aria-label="Goal definition"
         title={failure() ?? "Goal definition"}
         onClick={() => setOpen(true)}
       >
         <Icon name="shield" size={16} />
-        <span>{props.nav ? "Goal" : "Goal definition"}</span>
+        <Show when={props.iconOnly !== true}>
+          <span>{props.nav ? "Goal" : "Goal definition"}</span>
+        </Show>
       </button>
 
       <GoalSheet

@@ -669,7 +669,8 @@ describe("D-0010 — l'intervalle rendu ne recule jamais", () => {
  * Le défaut : `StepLine` comparait la clé de session à sa propre clé, si bien qu'un seul outil animait
  * quand deux tournaient. Trois invariants sont tenus ici, chacun réfutable : chaque pas `running` porte
  * son `.step-live` **sous une clé partagée** (la condition du défaut), un pas terminé n'en porte aucun,
- * et une session au repos n'anime rien même sur une partie restée `running`.
+ * et un pas resté `running` garde le sien même quand la session est au repos (D-0015 : l'état du pas est
+ * la donnée, la vivacité de la session ne l'efface plus).
  */
 describe("D-0009 M3 — chaque pas en cours porte son indicateur", () => {
   test("deux pas running et une session vivante : deux .step-live", () => {
@@ -694,12 +695,14 @@ describe("D-0009 M3 — chaque pas en cours porte son indicateur", () => {
     dispose()
   })
 
-  test("session au repos : aucun indicateur, même sur un pas resté running", () => {
+  test("session au repos avec un pas resté running : le pas garde son indicateur (D-0015)", () => {
     const { root, dispose } = mount(
       turnOf([toolPart("a", { state: "running", endedAt: undefined })]),
       "",
     )
-    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    // D-0015 : ce test affirmait `0`. La ligne affichait « running » sans la moindre animation, et
+    // l'écran se contredisait ; le spinner suit désormais l'état du pas, pas la vivacité de session.
+    expect(root.querySelectorAll(".step-live").length).toBe(1)
     dispose()
   })
 })
@@ -760,20 +763,36 @@ describe("D-0009 M3 — les durées passent par des jetons de mouvement", () => 
   const tokens = readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8")
   const thread = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
 
-  test("tokens.css définit les trois jetons, une seule fois", () => {
+  test("tokens.css définit les jetons de mouvement, une seule fois", () => {
     expect(tokens).toContain("--motion-fast: 160ms;")
+    // D-0015 : la durée propre aux lignes, plus longue que celle du tour qu'elles habitent.
+    expect(tokens).toContain("--motion-line: 260ms;")
     expect(tokens).toContain("--motion-slow: 220ms;")
     expect(tokens).toContain("--ease-out: cubic-bezier(0.22, 1, 0.36, 1);")
   })
 
-  test("turn-in, line-in et word-in lisent les jetons, sans durée littérale", () => {
-    expect(thread).toContain("animation: turn-in var(--motion-fast) var(--ease-out) both;")
-    expect(thread).toContain("animation: line-in var(--motion-fast) var(--ease-out) both;")
+  test("turn-in et word-in lisent --motion-slow, line-in lit --motion-line, sans durée littérale", () => {
+    // D-0015 : le tour se pose en 220 ms, chaque ligne entre en 260 ms — deux durées distinctes, donc
+    // deux jetons distincts ; une ligne au rythme du tour ne se lisait pas individuellement.
+    expect(thread).toContain("animation: turn-in var(--motion-slow) var(--ease-out) both;")
+    expect(thread).toContain("animation: line-in var(--motion-line) var(--ease-out) both;")
     expect(thread).toContain("animation: word-in var(--motion-slow) var(--ease-out) both;")
     expect(thread).not.toMatch(/animation:\s*(turn|line)-in\s+160ms/)
     expect(thread).not.toMatch(/animation:\s*word-in\s+220ms/)
     // Les quatre blocs `prefers-reduced-motion` restent en place : aucun jeton ne les remplace.
     expect((thread.match(/@media \(prefers-reduced-motion/g) ?? []).length).toBe(4)
+  })
+
+  test("les fondus d entrée montent plus haut qu avant, en un geste par ligne (D-0015)", () => {
+    // Le mouvement est relu dans les images clés : jsdom n'applique pas la feuille, donc une valeur
+    // de `translateY` remise à 2 px ne casserait aucun test de comportement.
+    const keyframes = (name: string) => {
+      const start = thread.indexOf(`@keyframes ${name} {`)
+      if (start < 0) throw new Error(`images clés absentes du CSS : ${name}`)
+      return thread.slice(start, thread.indexOf("}", thread.indexOf("to {", start)))
+    }
+    expect(keyframes("line-in")).toContain("transform: translateY(6px)")
+    expect(keyframes("turn-in")).toContain("transform: translateY(8px)")
   })
 })
 

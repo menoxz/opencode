@@ -173,11 +173,18 @@
 .thread-live {
   display: flex;
   align-items: center;
-  justify-self: stretch;
+  /* D-0015, mesuré : `justify-self: stretch` + `padding: 0 var(--space-6)` posaient le mot à x≈345
+     alors que le fil commence à x≈824. La ligne prend donc la **même largeur et le même axe** que
+     `.thread-stage` (`--thread-copy`, centré) : le mot commence au bord gauche du texte des tours, pas
+     au bord de la fenêtre. Le retrait est retiré — il décalait d'un second `--space-6` dans une boîte
+     déjà alignée. */
+  justify-self: center;
   justify-content: flex-start;
   gap: var(--space-2);
   min-height: var(--space-6);
-  padding: 0 var(--space-6);
+  width: var(--thread-copy);
+  max-width: 100%;
+  padding: 0;
   color: var(--text-3);
   font-size: var(--fs-note);
 }
@@ -568,14 +575,14 @@
    l'identifiant (`parts/TurnWindow.tsx`) : remonté n'est pas neuf. */
 @media (prefers-reduced-motion: no-preference) {
   .turn.is-fresh {
-    animation: turn-in var(--motion-fast) var(--ease-out) both;
+    animation: turn-in var(--motion-slow) var(--ease-out) both;
   }
 }
 
 @keyframes turn-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -602,14 +609,14 @@
   .step.is-fresh,
   .turn-reasoning.is-fresh,
   .turn.is-fresh:not(.is-live) .turn-text {
-    animation: line-in var(--motion-fast) var(--ease-out) both;
+    animation: line-in var(--motion-line) var(--ease-out) both;
   }
 }
 
 @keyframes line-in {
   from {
     opacity: 0;
-    transform: translateY(2px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -1355,6 +1362,20 @@
 .thread-nav-item.thread-agent-toggle {
   min-height: var(--control-h);
   padding: 0 var(--space-3);
+}
+
+/* D-0015 : le goal passe à l'**extrémité droite** de l'en-tête, en icône seule. Il garde
+   `.thread-nav-item` (même hauteur, même survol que les autres items) et prend `is-icon` pour la
+   largeur d'un carré. `margin-left: auto` est ce qui le pousse à droite : tous les autres items portent
+   une marge nulle, donc l'espace libre se ramasse devant lui et rien d'autre ne bouge. Posé **après**
+   l'override ci-dessus : à spécificité égale (0,2,0), c'est l'ordre qui tranche, et le padding du carré
+   doit gagner. */
+.goal-trigger.is-icon {
+  justify-content: center;
+  width: var(--control-h);
+  margin-left: auto;
+  margin-right: 0;
+  padding: 0;
 }
 
 .thread-agent-count {

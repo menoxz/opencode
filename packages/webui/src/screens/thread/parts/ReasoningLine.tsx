@@ -2,6 +2,7 @@ import { Show, createMemo, createSignal } from "solid-js"
 import type { ReasoningBlock } from "../../../domain/thread"
 import { formatDuration } from "../../../domain/thread"
 import { Icon } from "../../../ui/icons"
+import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Markdown } from "../../../ui/Markdown"
 import { Tooltip } from "../../../ui/Tooltip"
 import { auditId, auditLabel } from "../audit-id"
@@ -36,8 +37,8 @@ export function ReasoningLine(props: {
   block: ReasoningBlock
   /**
    * Conservé dans le contrat d'appel (`TraceList` le passe) mais **plus lu** : la ligne ne s'élit plus
-   * comme indicateur vivant, ses étincelles sont statiques (D-0012). Voir `StepLine.liveId` pour le
-   * contrat d'origine.
+   * comme indicateur vivant (D-0012), et depuis D-0015 c'est `streaming` seul qui décide du spinner —
+   * un raisonnement ouvert anime sa propre ligne, quelle que soit la vivacité de la session.
    */
   liveId?: string
   /** Le bloc apparaît pour la **première** fois dans le fil — voir `Turn.freshnessContext`. */
@@ -74,11 +75,18 @@ export function ReasoningLine(props: {
         {/* Les étincelles **restent** pendant l'appel (D-0012, mesuré : le spinner les remplaçait et
             elles n'apparaissaient qu'après le stream, si bien que la ligne changeait de dessin en cours
             de route). Le pictogramme dit ce que la ligne **est** ; l'état, lui, est porté par le mot
-            `Thinking` / `Thought` et par `.is-running`. L'animation unique de la session reste aux
-            étapes d'outil (`StepLine`) : un raisonnement qui n'appelle aucun outil n'affiche donc
-            aucune animation. */}
+            `Thinking` / `Thought` et par `.is-running`.
+            D-0015 : le spinner **s'ajoute** au lieu de remplacer. Tant que le texte streame, la ligne
+            porte l'animation du TUI (le même glyphe braille que partout ailleurs) ; à la fin de l'appel
+            elle retombe sur les seules étincelles et le mot `Thought`. Le wrapper `aria-hidden` laisse
+            l'annonce au seul `role="status"` du spinner, et le mot reste le texte lisible. */}
         <Icon name="sparkles" size={16} />
         <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : copy.reasoningThought}</span>
+        <Show when={running()}>
+          <span aria-hidden="true">
+            <GlyphSpinner class="turn-reasoning-spin" />
+          </span>
+        </Show>
         <Show when={props.block.ms !== undefined}>
           <span class="turn-reasoning-time">{formatDuration(props.block.ms as number)}</span>
         </Show>

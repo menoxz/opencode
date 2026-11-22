@@ -829,19 +829,19 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(source).toContain('view() === "logs"')
   })
 
-  test("la barre de navigation porte Goal et les deux vues, plus Home (D-0013)", async () => {
+  test("la barre de navigation ne porte plus que les vues, le goal est ailleurs (D-0013, D-0015)", async () => {
     const { root, dispose } = mountThread()
     await settle()
 
     const nav = root.querySelector(".thread-nav")
     expect(nav).not.toBeNull()
     expect(nav?.getAttribute("aria-label")).toBe("Thread navigation")
-    // D-0013 : le retour a quitté la barre pour ouvrir l'en-tête. L'ordre restant suit l'usage.
+    // D-0013 : le retour a quitté la barre pour ouvrir l'en-tête. D-0015 : le goal l'a quittée à son
+    // tour — la barre ne garde que ce qui change **ce que l'écran montre**.
     const items = [...(nav?.querySelectorAll(".thread-nav-item") ?? [])].map((node) => node.textContent?.trim())
-    expect(items).toEqual(["Goal", "Conversation", "Logs"])
+    expect(items).toEqual(["Conversation", "Logs"])
     expect(nav?.textContent ?? "").not.toContain("Home")
-    // Le nom accessible du goal reste explicite : « Goal » seul ne dit pas qu'une feuille s'ouvre.
-    expect(nav?.querySelector('.goal-trigger[aria-label="Goal definition"]')).not.toBeNull()
+    expect(nav?.querySelector(".goal-trigger")).toBeNull()
     // Le titre reste un repère hors de la barre : elle ne contient que des commandes.
     expect(nav?.querySelector(".thread-title")).toBeNull()
 
@@ -862,11 +862,21 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(first.textContent?.trim()).toBe("Home")
     expect(first.querySelector("svg")).not.toBeNull()
 
-    // L'ordre du document, mesuré sur les deux seules formes qui le composent.
+    // L'ordre du document, mesuré sur les deux seules formes qui le composent. D-0015 : le goal ferme
+    // la rangée, et il n'a plus de texte — d'où la chaîne vide en dernière position.
     const order = [...(head?.querySelectorAll(".thread-nav-item, .thread-title") ?? [])].map((node) =>
       node.classList.contains("thread-title") ? "title" : (node.textContent?.trim() ?? ""),
     )
-    expect(order).toEqual(["Home", "title", "Goal", "Conversation", "Logs"])
+    expect(order).toEqual(["Home", "title", "Conversation", "Logs", ""])
+
+    // Le goal est le **dernier** item de l'en-tête, en icône seule, et son nom accessible survit.
+    const last = head?.lastElementChild as HTMLElement
+    expect(last.classList.contains("goal-trigger")).toBe(true)
+    expect(last.classList.contains("is-icon")).toBe(true)
+    expect(last.textContent?.trim()).toBe("")
+    expect(last.querySelector("svg")).not.toBeNull()
+    expect(last.getAttribute("aria-label")).toBe("Goal definition")
+    expect(last.getAttribute("title")).toBe("Goal definition")
 
     dispose()
     releaseChat()
@@ -1362,8 +1372,8 @@ describe("L7 — la vivacité est bornée", () => {
     vi.mocked(listStreamMessages).mockResolvedValue([])
   })
 
-  test("session busy avec deux étapes et un raisonnement : chaque étape anime, le raisonnement non", async () => {
-    seedLive("busy", [liveStepPart("a"), liveStepPart("b"), liveReasoningPart("r1")])
+  test("session busy avec deux étapes : chaque étape anime, une fois chacune", async () => {
+    seedLive("busy", [liveStepPart("a"), liveStepPart("b")])
     const { root, dispose } = mountLive()
     await settle()
 
@@ -1375,8 +1385,6 @@ describe("L7 — la vivacité est bornée", () => {
     expect(lines.length).toBe(2)
     expect(lines[0].querySelector(".step-live")).not.toBeNull()
     expect(lines[1].querySelector(".step-live")).not.toBeNull()
-    // Le raisonnement ne double pas l'animation de l'outil : `activeLive` garde la priorité pour lui.
-    expect(root.querySelector(".turn-reasoning .ui-spinner")).toBeNull()
     // L'action d'arrêt accompagne le travail ; elle n'est pas un second état de session.
     expect(root.querySelector('button.start-send[aria-label="Stop"]')).not.toBeNull()
 
@@ -1401,15 +1409,37 @@ describe("L7 — la vivacité est bornée", () => {
     releaseChat()
   })
 
-  test("session idle avec une étape restée running : aucun indicateur, et aucune ligne retirée", async () => {
+  test("session idle avec une étape restée running : elle garde son indicateur (D-0015)", async () => {
     seedLive("idle", [liveStepPart("a")])
     const { root, dispose } = mountLive()
     await settle()
 
-    expect(indicators(root)).toBe(0)
-    // L'état incohérent ne se corrige pas en effaçant ce qui a eu lieu : la ligne reste, sans animation.
+    // D-0015 inverse D-0009 M3 sur ce seul point : l'état du pas est la donnée, la vivacité de la
+    // session ne l'efface pas. Un pas qui se dit `running` s'anime, sinon l'écran se contredit —
+    // c'était le défaut mesuré (un `running` affiché, aucune animation, et l'en-tête muet).
+    expect(indicators(root)).toBe(1)
     expect(root.querySelectorAll(".thread-body details.step").length).toBe(1)
+    expect(root.querySelectorAll(".thread-body details.step .step-live").length).toBe(1)
     expect(root.querySelector(".step-state")?.textContent).toBe("running")
+    // La ligne d'état de session, elle, reste muette : le repos ne s'annonce pas.
+    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working…")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("session idle avec un raisonnement resté ouvert : il anime tant qu il streame (D-0015)", async () => {
+    seedLive("idle", [liveReasoningPart("r1")])
+    const { root, dispose } = mountLive()
+    await settle()
+
+    // Le spinner suit `streaming`, pas le statut de session : le texte arrive encore, donc la ligne
+    // travaille. Le glyphe est celui du fil (`.turn-reasoning-spin`), et il est masqué aux AT pour ne
+    // pas doubler le mot `Thinking`.
+    expect(root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(1)
+    expect(root.querySelector(".turn-reasoning-spin")).not.toBeNull()
+    expect(root.querySelector(".turn-reasoning-spin")?.closest("[aria-hidden=\"true\"]")).not.toBeNull()
+    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
 
     dispose()
     releaseChat()
@@ -1473,7 +1503,7 @@ describe("L7 — la vivacité est bornée", () => {
     releaseChat()
   })
 
-  test("passer au repos éteint l indicateur sans retirer un seul tour", async () => {
+  test("passer au repos n éteint plus l indicateur d un pas resté running, et ne retire aucun tour", async () => {
     seedLive("busy", [liveStepPart("a")])
     const { root, dispose } = mountLive()
     await settle()
@@ -1485,8 +1515,10 @@ describe("L7 — la vivacité est bornée", () => {
     patchChat(LIVE_SESSION, (state) => ({ ...state, status: "idle" }))
     await settle()
 
+    // D-0015 : le pas est toujours `running` côté flux ; son animation ne dépend plus du statut de
+    // session, donc elle reste. Ce qui s'éteint, c'est le mot de la ligne d'état — pas le travail.
     expect(root.querySelectorAll(".turn").length).toBe(before)
-    expect(indicators(root)).toBe(0)
+    expect(indicators(root)).toBe(1)
     expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working…")
 
     dispose()
@@ -1530,23 +1562,28 @@ describe("D-0012 / D-0014 — état du travail et pictogramme du raisonnement", 
     idle.dispose()
   })
 
-  test("le raisonnement porte les étincelles en cours comme au repos, pas le cerveau", () => {
+  test("le raisonnement porte les étincelles et le spinner pendant le stream, les étincelles seules après", () => {
     // D-0012 : la ligne en cours expose **déjà** le pictogramme du produit ; son état se lit au mot,
-    // jamais à un dessin qui changerait en cours de route.
+    // jamais à un dessin qui changerait en cours de route. D-0015 : le spinner s'**ajoute** — il dit
+    // que le texte arrive encore, et disparaît quand l'appel est fini.
     const live = mount(() => <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: true }} />)
 
     expect(live.root.querySelector(".turn-reasoning summary svg")).not.toBeNull()
     expect(live.root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
     expect(live.root.querySelector('[data-icon="brain"]')).toBeNull()
     expect(live.root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thinking")
-    // La vivacité ne passe pas par le raisonnement : l'animation reste aux étapes d'outil.
-    expect(live.root.querySelector(".turn-reasoning .turn-trace-live")).toBeNull()
+    expect(live.root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(1)
+    // Hors de l'annonce : le glyphe est masqué aux AT, le mot `Thinking` reste le texte lisible.
+    expect(live.root.querySelector(".turn-reasoning-spin")?.getAttribute("aria-hidden")).toBeNull()
+    expect(live.root.querySelector(".turn-reasoning-spin")?.parentElement?.getAttribute("aria-hidden")).toBe("true")
 
     live.dispose()
 
     const done = mount(() => <ReasoningLine block={{ id: "r1", text: "réfléchit", streaming: false }} />)
     expect(done.root.querySelector('[data-icon="sparkles"]')).not.toBeNull()
     expect(done.root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
+    // Fini : plus aucune animation dans la ligne, et les étincelles sont toujours là.
+    expect(done.root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(0)
 
     done.dispose()
   })
@@ -1577,10 +1614,15 @@ describe("D-0013 / D-0014 — l en-tête et la ligne d état, relus dans la feui
     expect(nav).toContain("padding: 0")
   })
 
-  test("la ligne d état s aligne sur le fil, pas sur le centre", () => {
+  test("la ligne d état prend la largeur du fil et s y aligne (D-0015)", () => {
     const live = rule(".thread-live")
-    expect(live).toContain("justify-self: stretch")
+    // D-0015 : `stretch` + `padding: 0 var(--space-6)` posaient le mot à x≈345 pour un fil à x≈824.
+    // La ligne prend désormais la largeur de `.thread-stage` et le même axe centré.
+    expect(live).toContain("justify-self: center")
     expect(live).toContain("justify-content: flex-start")
+    expect(live).toContain("width: var(--thread-copy)")
+    expect(live).toContain("max-width: 100%")
+    expect(live).toContain("padding: 0")
     expect(rule(".thread-live-spin")).toContain("display: inline-flex")
   })
 })
@@ -1617,15 +1659,20 @@ describe("L7 — une durée ne s affiche que si elle existe", () => {
     dispose()
   })
 
-  test("session au repos : aucune animation, et l icône statique reprend sa place", () => {
+  test("session au repos : les lignes qui travaillent encore gardent leur animation (D-0015)", () => {
     const [turn] = threadTurns(
       [message([step("a", "running"), { kind: "reasoning", id: "r1", text: "je réfléchis", startedAt: 1000 }])],
       2200,
     )
     const { root, dispose } = mount(() => <Turn turn={turn} liveId="" />)
 
-    expect(root.querySelectorAll(".ui-spinner").length).toBe(0)
-    // L'état reste dit par le mot : rien n'est caché, seule l'animation disparaît.
+    // D-0015 : ce test affirmait `0`. Un pas `running` et un raisonnement qui streame sont deux
+    // travaux en cours ; les priver d'animation alors que le mot dit « running » / « Thinking » était
+    // la contradiction mesurée. Deux glyphes, donc : un par ligne qui travaille.
+    expect(root.querySelectorAll(".ui-spinner").length).toBe(2)
+    expect(root.querySelectorAll(".step-live").length).toBe(1)
+    expect(root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(1)
+    // L'état reste dit par le mot : rien n'est caché, l'animation s'ajoute.
     expect(root.querySelector(".step-state")?.textContent).toBe("running")
     expect(root.querySelector(".turn-reasoning .turn-reasoning-label")?.textContent).toBe("Thinking")
     expect(root.querySelector(".turn-reasoning svg")).not.toBeNull()

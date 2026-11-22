@@ -3,6 +3,7 @@ import { Icon } from "../../../ui/icons"
 import { Tooltip } from "../../../ui/Tooltip"
 import { threadCopy } from "../model"
 import type { ThreadView } from "../views"
+import { GoalControl } from "./GoalControl"
 import { ThreadNav } from "./ThreadNav"
 
 /**
@@ -76,6 +77,12 @@ export function ThreadHead(props: {
           <Icon name="refresh" />
         </button>
       </Tooltip>
+
+      {/* Le goal ferme la rangée (D-0015) : icône seule, poussée à l'extrémité droite par sa marge
+          automatique. Il n'est plus dans `ThreadNav` parce qu'il ne change pas ce que l'écran montre —
+          il change ce que l'agent doit faire — et le mot `Goal` au milieu des vues brouillait cette
+          distinction. Dernier du DOM : l'ordre de tabulation suit l'ordre de lecture. */}
+      <GoalControl sessionId={props.sessionId} iconOnly />
     </header>
   )
 }

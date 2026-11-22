@@ -131,8 +131,11 @@ describe("indicateur par pas — chaque pas en cours porte le sien (D-0009 M3)",
     expect(renderSteps(undefined)).toBe(2)
   })
 
-  test("session au repos : aucun indicateur, même sur un pas resté running", () => {
-    expect(renderSteps("")).toBe(0)
+  test("session au repos : le pas resté running garde son indicateur (D-0015)", () => {
+    // D-0015 : ce test affirmait `0` — la vivacité de session effaçait l'animation d'un pas qui se dit
+    // encore `running`. `StepLine` ne lit plus `liveId` ; la règle de sélection (`activeLive`) reste,
+    // elle, pour l'en-tête.
+    expect(renderSteps("")).toBe(2)
   })
 })
 

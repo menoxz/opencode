@@ -91,20 +91,16 @@ export function StepLine(props: {
   const duration = () => stepDuration(props.step, props.now?.())
 
   /**
-   * La ligne anime-t-elle ? Oui dès qu'elle **travaille** et que la session travaille.
+   * La ligne anime-t-elle ? Oui dès qu'elle **travaille**.
    *
    * `D-0009` M3 a retiré l'arbitrage par `activeLive` : deux outils qui tournent en même temps sont deux
-   * travaux différents, et une seule animation pour les deux faisait passer le second pour immobile. Le
-   * contrat est donc par ligne — état `running`/`pending` ⇒ son propre glyphe —, borné par la seule
-   * vivacité de la session (`liveId` non vide). `activeLive` garde son rôle, mais pour l'en-tête et le
-   * raisonnement, pas pour arbitrer entre deux outils.
+   * travaux différents, et une seule animation pour les deux faisait passer le second pour immobile.
+   * `D-0015` retire le second verrou, celui de la vivacité de la session (`liveId`) : une étape restée
+   * `running` alors que la session est `idle` garde son spinner. L'état du pas est la donnée ; la
+   * vivacité de la session ne l'efface pas — sinon l'écran montre un travail en cours sans animation et
+   * se contredit. `activeLive` garde son rôle pour l'en-tête, pas pour arbitrer ici.
    */
-  const spinner = () => {
-    const active = props.step.state === "running" || props.step.state === "pending"
-    if (!active) return false
-    if (props.liveId === undefined) return true
-    return props.liveId !== ""
-  }
+  const spinner = () => props.step.state === "running" || props.step.state === "pending"
 
   const line = () => (
     <details

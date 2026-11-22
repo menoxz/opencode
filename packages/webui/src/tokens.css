@@ -133,10 +133,13 @@
      vivaient dans `thread.css`, chacune à côté de son animation.
        - `--motion-fast` : une ligne qui arrive, un tour qui se pose — le mouvement se remarque sans
          retarder la lecture ;
+       - `--motion-line` : une ligne qui entre en fondu et remonte (D-0015) — plus longue que le tour
+         qu'elle habite, pour que l'œil suive chaque ligne séparément ;
        - `--motion-slow` : un mot mis en valeur, où l'œil a le temps de suivre ;
        - `--ease-out` : la décélération, courbe unique du produit. Deux courbes différentes dans le même
          écran se lisent comme deux produits. */
   --motion-fast: 160ms;
+  --motion-line: 260ms;
   --motion-slow: 220ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
