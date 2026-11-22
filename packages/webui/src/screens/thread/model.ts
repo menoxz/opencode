@@ -20,6 +20,8 @@ export type ThreadCopy = {
   /** Le texte affiché pendant le chargement initial d'une session (distinct d'une session vide). */
   loadingSession: string
   back: string
+  /** Le retour à l'accueil, nommé : le bouton ne porte qu'une maison, le mot vit en `aria-label`. */
+  home: string
   refresh: string
   steps: (count: number) => string
   /** L'action qui copie le prompt **exactement tel qu'il a été envoyé**. */
@@ -40,6 +42,7 @@ export function threadCopy(): ThreadCopy {
     emptyBody: "Write a message below to start. The session keeps its history, so you can come back to it.",
     loadingSession: "Loading the session…",
     back: "Back to sessions",
+    home: "Home",
     refresh: "Reload messages",
     steps: (count) => (count === 1 ? "1 step" : `${count} steps`),
     copyPrompt: "Copy prompt",

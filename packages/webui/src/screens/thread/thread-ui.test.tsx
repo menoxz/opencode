@@ -867,8 +867,12 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(home).not.toBeNull()
     expect(home?.querySelector("svg")).not.toBeNull()
     // D-0020 : l'icône seule. Aucun texte visible, le nom reste porté par `aria-label` et l'infobulle.
+    // D-0021 : la maison nomme le geste — « Back to sessions » disait d'où l'on vient, `Home` dit où
+    // l'on va, et le dessin doit suivre le nom : `house`, pas la flèche `back`.
     expect(home?.textContent?.trim()).toBe("")
-    expect(home?.getAttribute("aria-label")).toBe("Back to sessions")
+    expect(home?.getAttribute("aria-label")).toBe("Home")
+    expect(home?.querySelector('[data-icon="house"]')).not.toBeNull()
+    expect(home?.querySelector('[data-icon="back"]')).toBeNull()
 
     // L'ordre du document, mesuré sur les deux seules formes qui le composent. D-0016 : le libellé de
     // la vue est « Chat » ; le goal et Home restent sans texte — d'où la chaîne vide.

@@ -37,10 +37,12 @@ export function ThreadHead(props: {
       {/* Le retour ouvre la ligne (D-0013) : c'est le premier geste de l'en-tête, donc le premier
           élément du document — un lecteur d'écran et un lecteur visuel commencent au même endroit.
           D-0020 : icône seule. « Home » est un pictogramme universel ; le mot prenait la place du titre et
-          se lisait comme une commande voisine. Le nom reste porté par `aria-label` et par l'infobulle. */}
-      <Tooltip label={copy.back} side="bottom">
-        <button type="button" class="thread-nav-item" aria-label={copy.back} onClick={() => props.onBack()}>
-          <Icon name="back" size={16} />
+          se lisait comme une commande voisine. Le nom reste porté par `aria-label` et par l'infobulle.
+          D-0021 : une maison, pas une flèche. « Retour » dit d'où l'on vient ; une maison dit où l'on va,
+          et c'est ce que fait ce bouton — il ramène à la liste des sessions, pas à l'écran précédent. */}
+      <Tooltip label={copy.home} side="bottom">
+        <button type="button" class="thread-nav-item" aria-label={copy.home} onClick={() => props.onBack()}>
+          <Icon name="house" size={16} />
         </button>
       </Tooltip>
 

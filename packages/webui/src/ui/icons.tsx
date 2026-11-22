@@ -40,6 +40,7 @@ import Paperclip from "lucide-solid/icons/paperclip"
 import Mic from "lucide-solid/icons/mic"
 import Globe from "lucide-solid/icons/globe"
 import Goal from "lucide-solid/icons/goal"
+import House from "lucide-solid/icons/house"
 import ListTodo from "lucide-solid/icons/list-todo"
 import Shield from "lucide-solid/icons/shield"
 import Terminal from "lucide-solid/icons/terminal"
@@ -76,6 +77,7 @@ export type IconName =
   | "sliders"
   | "collapse"
   | "back"
+  | "house"
   | "send"
   | "refresh"
   | "pencil"
@@ -146,6 +148,7 @@ const GLYPHS: Record<IconName, LucideIcon> = {
   // Double chevron vers la gauche : « tout replier ».
   collapse: ChevronsLeft,
   back: ArrowLeft,
+  house: House, // Une maison : la destination, pas le déplacement (D-0021).
   // Flèche vers le haut : envoyer. Une enveloppe dirait « courriel », pas « message ».
   send: ArrowUp,
   refresh: RefreshCw,
