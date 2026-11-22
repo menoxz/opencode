@@ -20,9 +20,80 @@
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-3) var(--space-2) var(--space-4);
+  /* Pas de `padding-top` : l'en-tête collant porte le sien, sinon une bande de lignes passerait
+     au-dessus de lui quand le journal défile. */
+  padding: 0 var(--space-2) var(--space-4);
   overflow-y: auto;
   overflow-x: hidden;
+}
+
+/* L'en-tête reste en haut pendant le défilement : il porte le compte et l'état du suivi, et ces deux
+   informations ne valent que si elles restent visibles. Fond opaque — une ligne qui passe dessous ne
+   doit pas se lire à travers. */
+.logs-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2);
+  background: var(--bg-0);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.logs-title {
+  margin: 0;
+  padding: 0;
+  color: var(--text-1);
+  font-size: var(--fs-title);
+  font-weight: 500;
+}
+
+.logs-count {
+  margin: 0;
+  padding: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Deux boutons discrets, poussés à droite par `margin-left: auto` sur le premier : au repos, une
+   ligne de texte encadrée, pas un contrôle qui crie. L'état actif se lit au libellé et à
+   `aria-pressed`, pas à une couleur d'accent — le seul accent du produit reste l'erreur. */
+.logs-filter,
+.logs-follow {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  background: transparent;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.logs-filter {
+  margin-left: auto;
+}
+
+.logs-filter:hover,
+.logs-follow:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.logs-filter[aria-pressed="true"],
+.logs-follow[aria-pressed="true"] {
+  color: var(--text-1);
+  border-color: var(--line-2);
+}
+
+.logs-filter:focus-visible,
+.logs-follow:focus-visible {
+  outline: 2px solid var(--line-2);
+  outline-offset: 1px;
 }
 
 .logs-list {

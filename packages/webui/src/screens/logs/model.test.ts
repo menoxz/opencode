@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest"
+import { filterRows } from "./filter"
 import {
   LOG_PAYLOAD_LINES,
   eventLabel,
@@ -10,11 +11,11 @@ import {
 } from "./model"
 
 /**
- * La projection de la vue `Logs` (ADR-017 §H L2).
+ * La projection de la vue `Logs` (ADR-017 §H L2, D-0023).
  *
- * Cinq choses, chacune réfutable : l'ordre (le plus récent en tête), le résumé (une ligne, pas de
- * JSON), l'identifiant (`seq`, stable), l'entrée sans type (ignorée, jamais « undefined »), et le
- * payload (conservé pour le dépliage, borné).
+ * Cinq choses, chacune réfutable : l'ordre (du plus ancien au plus récent), le filtre de lecture, le
+ * résumé (une ligne, pas de JSON), l'identifiant (`seq`, stable), l'entrée sans type (ignorée, jamais
+ * « undefined »), et le payload (conservé pour le dépliage, borné).
  */
 
 const entry = (seq: number, type: string | undefined, event: unknown, at = 1000 + seq): LogInput => ({
@@ -25,20 +26,55 @@ const entry = (seq: number, type: string | undefined, event: unknown, at = 1000 
 })
 
 describe("logRows — l'ordre de lecture", () => {
-  test("le plus récent est en tete, quel que soit l ordre recu", () => {
+  test("le plus recent est en bas, quel que soit l ordre recu", () => {
     const rows = logRows([
       entry(3, "status", { status: "idle" }),
       entry(1, "connection", { connected: true }),
       entry(2, "message", { role: "user", id: "m1" }),
     ])
-    expect(rows.map((row) => row.seq)).toEqual([3, 2, 1])
+    expect(rows.map((row) => row.seq)).toEqual([1, 2, 3])
   })
 
   test("l identifiant stable est le seq, et il n est pas recalcule", () => {
-    const rows = logRows([entry(41, "connection", { connected: true }), entry(42, "connection", { connected: false })])
-    expect(rows.map((row) => row.seq)).toEqual([42, 41])
+    const rows = logRows([entry(42, "connection", { connected: true }), entry(41, "connection", { connected: false })])
+    expect(rows.map((row) => row.seq)).toEqual([41, 42])
     // Deux projections de la même entrée rendent le même identifiant : rien n'est tiré au hasard.
     expect(logRows([entry(41, "connection", { connected: true })])[0].seq).toBe(41)
+  })
+
+  test("le type technique et le seq restent sur la ligne, stables d une projection a l autre", () => {
+    const [row] = logRows([entry(7, "permission-added", { request: { permission: "bash", patterns: ["npm test"] } })])
+    expect(row.type).toBe("permission-added")
+    expect(row.seq).toBe(7)
+    expect(logRows([entry(7, "permission-added", { request: { permission: "bash", patterns: ["npm test"] } })])[0]).toEqual(row)
+  })
+})
+
+describe("filterRows — ce que le filtre de l en-tete montre", () => {
+  const journal: LogInput[] = [
+    ...Array.from({ length: 10 }, (_, index) => entry(index + 1, "delta", { delta: `chunk ${index + 1}` })),
+    entry(11, "message", { role: "assistant", id: "m11" }),
+    entry(12, "message", { role: "user", id: "m12" }),
+  ]
+
+  test("Significant masque l echo de flux : 10 deltas + 2 messages -> 2 lignes", () => {
+    const rows = filterRows(logRows(journal), "significant")
+    expect(rows).toHaveLength(2)
+    expect(rows.map((row) => row.seq)).toEqual([11, 12])
+    expect(rows.every((row) => row.type !== "delta")).toBe(true)
+  })
+
+  test("All ne masque rien : les 12 lignes, toujours croissantes", () => {
+    const rows = filterRows(logRows(journal), "all")
+    expect(rows).toHaveLength(12)
+    expect(rows.map((row) => row.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+  })
+
+  test("le filtre ne modifie aucune ligne et ne touche pas a l entree", () => {
+    const rows = logRows(journal)
+    const before = rows.map((row) => row.seq)
+    expect(filterRows(rows, "all").map((row) => row.seq)).toEqual(before)
+    expect(rows.map((row) => row.seq)).toEqual(before)
   })
 })
 
@@ -70,11 +106,11 @@ describe("logRows — ce que la ligne dit", () => {
       expect(row.summary).not.toContain("\n")
     }
     expect(rows.map((row) => row.summary)).toEqual([
+      "You · msg_1",
+      "Text · Bonjour le monde",
       "bash · npm test",
       "Working",
       "bash · npm test",
-      "Text · Bonjour le monde",
-      "You · msg_1",
     ])
   })
 

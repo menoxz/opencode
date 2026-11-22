@@ -2,7 +2,7 @@
  * La projection de la vue `Logs` (ADR-017 §H L2) — **pure**, sans Solid ni DOM.
  *
  * Ce qui se décide ici, et nulle part ailleurs : ce qu'une ligne **dit** (un libellé par type, un
- * résumé d'une ligne), l'ordre de lecture (le plus récent en tête), et la borne du payload déplié.
+ * résumé d'une ligne), l'ordre de lecture (du plus ancien au plus récent), et la borne du payload déplié.
  * Le composant ne calcule rien : il reçoit des lignes prêtes.
  *
  * **Pourquoi une forme d'entrée structurelle et pas `LoggedEvent` de `transport/`.** Un écran ne
@@ -210,7 +210,7 @@ export function eventPayload(event: unknown): string {
 }
 
 /**
- * Le journal → les lignes affichables, **le plus récent en tête**.
+ * Le journal → les lignes affichables, **du plus ancien au plus récent** (le plus récent en bas).
  *
  * Une entrée sans `type` est **ignorée** : elle produirait « undefined » dans l'attribut et un libellé
  * qui ne correspond à rien. Le tri se fait ici, sur `seq`, et non à l'entrée du journal : la projection
@@ -231,7 +231,7 @@ export function logRows(entries: readonly LogInput[]): LogRow[] {
       payload: eventPayload(entry.event),
     })
   }
-  return rows.sort((left, right) => right.seq - left.seq)
+  return rows.sort((left, right) => left.seq - right.seq)
 }
 
 /** L'heure de réception, en `HH:MM:SS` local — l'unité qui distingue deux rafales voisines. */
