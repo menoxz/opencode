@@ -829,20 +829,44 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(source).toContain('view() === "logs"')
   })
 
-  test("la barre de navigation porte Home, Goal et les deux vues (D-0012)", async () => {
+  test("la barre de navigation porte Goal et les deux vues, plus Home (D-0013)", async () => {
     const { root, dispose } = mountThread()
     await settle()
 
     const nav = root.querySelector(".thread-nav")
     expect(nav).not.toBeNull()
     expect(nav?.getAttribute("aria-label")).toBe("Thread navigation")
-    // L'ordre suit l'usage : sortir, régler l'objectif, changer de vue.
+    // D-0013 : le retour a quitté la barre pour ouvrir l'en-tête. L'ordre restant suit l'usage.
     const items = [...(nav?.querySelectorAll(".thread-nav-item") ?? [])].map((node) => node.textContent?.trim())
-    expect(items).toEqual(["Home", "Goal", "Conversation", "Logs"])
+    expect(items).toEqual(["Goal", "Conversation", "Logs"])
+    expect(nav?.textContent ?? "").not.toContain("Home")
     // Le nom accessible du goal reste explicite : « Goal » seul ne dit pas qu'une feuille s'ouvre.
     expect(nav?.querySelector('.goal-trigger[aria-label="Goal definition"]')).not.toBeNull()
     // Le titre reste un repère hors de la barre : elle ne contient que des commandes.
     expect(nav?.querySelector(".thread-title")).toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("Home ouvre l'en-tête, avant le titre (D-0013)", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    const head = root.querySelector(".thread-head") as HTMLElement | null
+    expect(head).not.toBeNull()
+
+    // Premier enfant : le geste de sortie se lit avant tout le reste, y compris avant le titre.
+    const first = head?.firstElementChild as HTMLElement
+    expect(first.classList.contains("thread-nav-item")).toBe(true)
+    expect(first.textContent?.trim()).toBe("Home")
+    expect(first.querySelector("svg")).not.toBeNull()
+
+    // L'ordre du document, mesuré sur les deux seules formes qui le composent.
+    const order = [...(head?.querySelectorAll(".thread-nav-item, .thread-title") ?? [])].map((node) =>
+      node.classList.contains("thread-title") ? "title" : (node.textContent?.trim() ?? ""),
+    )
+    expect(order).toEqual(["Home", "title", "Goal", "Conversation", "Logs"])
 
     dispose()
     releaseChat()
@@ -1477,19 +1501,30 @@ describe("L7 — la vivacité est bornée", () => {
  * est réservée, sinon le compositeur saute), et le pictogramme du raisonnement est bien celui du
  * produit — `data-icon` nomme le dessin sans dépendre du fournisseur.
  */
-describe("D-0012 — état du travail et pictogramme du raisonnement", () => {
+describe("D-0012 / D-0014 — état du travail et pictogramme du raisonnement", () => {
   test("ThreadLive nomme le travail, la reprise, et se tait au repos sans se démonter", () => {
     const busy = mount(() => <ThreadLive live={{ status: "busy", working: true }} />)
-    expect(busy.root.querySelector(".thread-live")?.textContent).toBe("Working…")
+    expect(busy.root.querySelector(".thread-live-text")?.textContent).toBe("Working…")
+    // D-0014 : le glyphe braille du TUI précède le mot, et il anime.
+    expect(busy.root.querySelectorAll(".thread-live .ui-spinner").length).toBe(1)
+    // Le spinner est hors de l'annonce : le conteneur `role="status"` reste le seul à parler.
+    expect(busy.root.querySelector(".thread-live-spin")?.getAttribute("aria-hidden")).toBe("true")
+    // Un seul mot, et il est dans la ligne : jamais deux versions de l'état.
+    expect(busy.root.querySelectorAll(".thread-live-text").length).toBe(1)
     busy.dispose()
 
     const retry = mount(() => <ThreadLive live={{ status: "retry", working: true, retry: "rate limited" }} />)
-    expect(retry.root.querySelector(".thread-live")?.textContent).toBe("Retrying…")
+    expect(retry.root.querySelector(".thread-live-text")?.textContent).toBe("Retrying…")
+    expect(retry.root.querySelectorAll(".thread-live .ui-spinner").length).toBe(1)
+    // Priorité de l'état le plus précis : un retry travaille, mais la ligne ne dit pas les deux.
+    expect(retry.root.querySelectorAll(".thread-live-text").length).toBe(1)
     retry.dispose()
 
     const idle = mount(() => <ThreadLive live={{ status: "idle", working: false }} />)
     expect(idle.root.querySelector(".thread-live")).not.toBeNull()
     expect(idle.root.querySelector(".thread-live")?.textContent).toBe("")
+    // Au repos : aucun indicateur, aucun mot — le silence est une décision, pas un oubli.
+    expect(idle.root.querySelectorAll(".thread-live .ui-spinner").length).toBe(0)
     // Une région vivante polie : le changement s'annonce sans voler le focus.
     expect(idle.root.querySelector('.thread-live[role="status"]')?.getAttribute("aria-live")).toBe("polite")
     idle.dispose()
@@ -1514,6 +1549,39 @@ describe("D-0012 — état du travail et pictogramme du raisonnement", () => {
     expect(done.root.querySelector(".turn-reasoning-label")?.textContent).toBe("Thought")
 
     done.dispose()
+  })
+})
+
+/**
+ * D-0013 / D-0014 — la feuille porte la décision, pas seulement le commentaire.
+ *
+ * jsdom n'applique pas `thread.css` : remettre un cadre sur `.thread-nav` ou rendre `justify-self:
+ * center` à `.thread-live` ne casserait aucun test de comportement. On relit donc la feuille, comme le
+ * font les autres tests de contrat du dépôt (`density.test.tsx`).
+ */
+describe("D-0013 / D-0014 — l en-tête et la ligne d état, relus dans la feuille", () => {
+  const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+  /** Le corps d'une règle, ancrée en début de ligne : `.thread-nav {` n'attrape pas `.thread-nav-item`. */
+  const rule = (selector: string) => {
+    const start = css.indexOf(`\n${selector} {`)
+    if (start < 0) throw new Error(`règle absente du CSS : ${selector}`)
+    const open = css.indexOf("{", start)
+    const close = css.indexOf("}", open)
+    return css.slice(open, close)
+  }
+
+  test("la barre de navigation n est plus une boîte", () => {
+    const nav = rule(".thread-nav")
+    expect(nav).not.toContain("background")
+    expect(nav).not.toContain("border")
+    expect(nav).toContain("padding: 0")
+  })
+
+  test("la ligne d état s aligne sur le fil, pas sur le centre", () => {
+    const live = rule(".thread-live")
+    expect(live).toContain("justify-self: stretch")
+    expect(live).toContain("justify-content: flex-start")
+    expect(rule(".thread-live-spin")).toContain("display: inline-flex")
   })
 })
 

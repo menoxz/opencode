@@ -1,5 +1,6 @@
 import { Show } from "solid-js"
 import type { ChatStatus } from "../../../domain/stream"
+import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Tooltip } from "../../../ui/Tooltip"
 import { streamCopy } from "../model"
 
@@ -10,6 +11,11 @@ import { streamCopy } from "../model"
  * « Working… » mêlait une commande et un état sur la même ligne, et le mot apparaissait loin du fil
  * qu'il décrit. Ici il est à la frontière : ce qui vient de se passer au-dessus, ce qu'on peut écrire
  * en dessous.
+ *
+ * **Un mot ne suffisait pas (D-0014).** Une ligne de texte immobile se lisait comme une légende, pas
+ * comme un travail en cours. Le glyphe braille du TUI la précède donc, et il est **hors de l'annonce** :
+ * son wrapper est `aria-hidden`, le conteneur `role="status"` reste le seul à parler — sinon le même
+ * état serait annoncé deux fois.
  *
  * **Le conteneur est permanent, seul le texte change.** Une ligne qui apparaît et disparaît déplace le
  * compositeur sous le curseur ; la hauteur est donc réservée au repos, et `role="status"` +
@@ -27,10 +33,16 @@ export function ThreadLive(props: { live: { status: ChatStatus; working: boolean
         when={props.live.status === "retry"}
         fallback={
           <Show when={props.live.working}>
+            <span class="thread-live-spin" aria-hidden="true">
+              <GlyphSpinner />
+            </span>
             <span class="thread-live-text">Working…</span>
           </Show>
         }
       >
+        <span class="thread-live-spin" aria-hidden="true">
+          <GlyphSpinner />
+        </span>
         <Tooltip label={props.live.retry ?? ""} side="bottom">
           <span class="thread-live-text">{copy.retrying}</span>
         </Tooltip>

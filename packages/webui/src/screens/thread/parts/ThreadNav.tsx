@@ -1,4 +1,3 @@
-import { Icon } from "../../../ui/icons"
 import type { ThreadView } from "../views"
 import { GoalControl } from "./GoalControl"
 import { ViewSwitch } from "./ViewSwitch"
@@ -21,19 +20,14 @@ import { ViewSwitch } from "./ViewSwitch"
  */
 export function ThreadNav(props: {
   sessionId: string
-  onBack: () => void
   /** La vue courante et sa bascule. Absentes = aucune vue à choisir (même contrat que `ViewSwitch`). */
   view?: ThreadView
   onView?: (view: ThreadView) => void
 }) {
   return (
     <nav class="thread-nav" aria-label="Thread navigation">
-      {/* `Home` plutôt que `Back` : le geste ramène à l'accueil de l'écran, pas à une page précédente. */}
-      <button type="button" class="thread-nav-item" onClick={() => props.onBack()}>
-        <Icon name="back" size={16} />
-        <span>Home</span>
-      </button>
-
+      {/* D-0013 : le retour a quitté la barre pour ouvrir l'en-tête. Ici ne restent que les commandes
+          qui changent ce que l'écran montre — objectif, puis vues. */}
       <GoalControl sessionId={props.sessionId} nav />
 
       <ViewSwitch view={props.view ?? "conversation"} onView={(next) => props.onView?.(next)} nav />

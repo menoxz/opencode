@@ -33,14 +33,20 @@ export function ThreadHead(props: {
 
   return (
     <header class="thread-head">
-      {/* Le titre est un repère, pas une commande : il reste hors de la barre, et se lit avant elle. */}
+      {/* Le retour ouvre la ligne (D-0013) : c'est le premier geste de l'en-tête, donc le premier
+          élément du document — un lecteur d'écran et un lecteur visuel commencent au même endroit. */}
+      <button type="button" class="thread-nav-item" aria-label={copy.back} onClick={() => props.onBack()}>
+        <Icon name="back" size={16} />
+        <span>Home</span>
+      </button>
+
+      {/* Le titre est un repère, pas une commande : il reste hors de la barre, après le retour. */}
       <Tooltip label={props.title ?? ""} side="bottom">
         <h1 class="thread-title">{props.title ?? "Session"}</h1>
       </Tooltip>
 
       <ThreadNav
         sessionId={props.sessionId}
-        onBack={() => props.onBack()}
         view={props.view}
         onView={(next) => props.onView?.(next)}
       />

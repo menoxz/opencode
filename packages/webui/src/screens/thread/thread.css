@@ -66,7 +66,7 @@
   justify-self: stretch;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-height: var(--control-h);
   padding-bottom: var(--space-3);
 }
@@ -90,22 +90,21 @@
   background: var(--wash-3);
 }
 
-/* ---- barre de navigation du fil (D-0012) ----
+/* ---- barre de navigation du fil (D-0012, D-0013) ----
 
-   Une seule barre pour toutes les commandes : sortir, régler l'objectif, changer de vue. Le fond et le
-   filet la séparent du titre sans accentuer ; le padding intérieur donne aux items leur rayon sans les
-   coller au bord. `flex: 0 1 auto` + `min-width: 0` : elle rétrécit avec la fenêtre au lieu de pousser
-   le titre hors de l'écran. */
+   Une seule rangée pour les commandes qui changent ce que l'écran montre : objectif, puis vues. Le
+   retour a quitté la barre (D-0013) et l'ouvre désormais ; la rangée n'a donc **plus de boîte** — ni
+   fond, ni filet, ni rayon, ni padding intérieur. Un cadre autour de trois commandes se lisait comme
+   un panneau, et c'est ce que le rejet visuel du 2026-11-22 a écarté.
+   `flex: 0 1 auto` + `min-width: 0` : elle rétrécit avec la fenêtre au lieu de pousser le titre hors
+   de l'écran. */
 .thread-nav {
   display: flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-1);
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-chip);
+  padding: 0;
 }
 
 /* L'item de barre : même hauteur pour tous (mot, icône + mot, icône + compte), couleur discrète au
@@ -164,18 +163,31 @@
   background: var(--wash-3);
 }
 
-/* ---- état du travail (D-0012) ----
+/* ---- état du travail (D-0012, D-0014) ----
 
    La ligne est **toujours montée** : sa hauteur est réservée, sinon l'apparition de « Working… »
-   pousserait le compositeur sous le curseur. Au repos elle est vide et silencieuse. */
+   pousserait le compositeur sous le curseur. Au repos elle est vide et silencieuse.
+   `justify-self: stretch` + `justify-content: flex-start` : elle s'aligne sur le **fil**, pas sur le
+   centre de la fenêtre — le mot se lit à gauche, dans l'axe de la colonne de lecture, et le retrait
+   `--space-6` le pose exactement sous le texte des tours. */
 .thread-live {
   display: flex;
   align-items: center;
-  justify-self: center;
+  justify-self: stretch;
+  justify-content: flex-start;
+  gap: var(--space-2);
   min-height: var(--space-6);
   padding: 0 var(--space-6);
   color: var(--text-3);
   font-size: var(--fs-note);
+}
+
+/* L'indicateur animé qui précède le mot : le glyphe braille du TUI. Il ne porte que l'animation —
+   l'annonce reste celle du conteneur `role="status"` (le spinner est `aria-hidden` dans son wrapper). */
+.thread-live-spin {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-2);
 }
 
 /* `flex: 0 1 auto` et non `1 1 auto` : le titre ne s'étire plus sur toute la ligne d'en-tête. Il le
