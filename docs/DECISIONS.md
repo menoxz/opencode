@@ -355,3 +355,35 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Preuve d'acceptation**: `bun test test/tool/task.test.ts test/tool/task-pipeline.test.ts` = 54 pass / 0 fail (16 tests purs + 4 d'intégration ajoutés) ; `bun run typecheck` du paquet = 0 sur les fichiers touchés (seul reste l'erreur préexistante `test/session/injection-format.test.ts` → `webui/src/injections` absent).
 - **Exécution**: `lead` · mission=`subagent-reuse-pipeline` · état=`rendue` ; code=`04fdf4525`.
 - **Résultat**: `04fdf4525` (8 fichiers, 611+/7−) : pipeline disponible derrière son flag, refus explicite quand il est éteint, doctrine de réutilisation dans `task.txt`/`subagent.txt`/`swarm.txt`/skill `orchestrator`. Résidu : aucune mesure tokens/tours d'un pipeline réel contre N tours (réfutation non instrumentée).
+
+## D-0026 · 2026-11-22 · Ouvrir la gestion des sous-agents par un besoin et des maquettes
+
+- **Statut**: exécutée
+- **Question**: Comment ouvrir la gestion des agents de session — liste hiérarchique, vue « RAG », accès au chat, saisie de prompt, fil par agent — sans implémenter une cible que le dépôt ne définit pas ?
+- **Décision**: (1) La demande devient `B-0003` dans `docs/NEED.md`, avec des `AC-n` mesurables, conformément à `D-0001`. (2) Le fil est **par agent**, rendu par le **même composant** que l'agent principal ; aucune timeline unifiée entrelacée (arbitrage utilisateur du 2026-11-22). (3) Le terme « RAG » n'a aucune définition au dépôt : produire **trois propositions visuelles** (maquettes HTML/SVG statiques) avant de figer son AC, en tenant compte du sens de *retrieval-augmented generation* et du contexte des sous-agents. (4) Établir le relevé d'écart des capacités serveur et des composants webui avant tout lot.
+- **Critère**: `D-0001` impose besoin + relevé avant lot ; l'arbitrage utilisateur fixe le fil par agent ; « RAG » n'étant pas défini, une maquette est la seule observation qui permet de trancher la cible.
+- **Alternatives écartées**: implémenter directement les cinq points (cible non falsifiable, terme « RAG » indéfini) · choisir la vue « RAG » par préférence de l'orchestrateur (aucune source) · unifier la timeline (rejeté par l'utilisateur) · traiter la carte comme un simple graphe hiérarchique sans propositions (confond RAG et DAG).
+- **Réfutation**: si les maquettes montrent que la vue « RAG » n'ajoute aucune information à la liste hiérarchique, elle est retirée de `B-0003` ; si l'API ne permet pas d'envoyer un prompt à une session enfant, le point « piloter » est déclaré impossible avec la surface actuelle et n'est pas simulé.
+- **Périmètre**: `docs/DECISIONS.md` · `docs/NEED.md` · `docs/GLOSSARY.md` · `docs/context/webui-subagents-gap.md` · `docs/design/subagents/`
+- **Preuve d'acceptation**: `B-0003` avec `AC-n` observables ; note de gap citant `chemin:ligne` pour la route des enfants, la navigation vers une session enfant, le composant de saisie et le flux d'événements par session ; trois maquettes visuelles relues avec leur rationale.
+- **Exécution**: agent=`explorer` + `general` (designer) + `specifier` · mission=`subagents-gap` + `subagents-design` + `subagents-need` · état=`rendues` ; design=`76fb8996f`.
+- **Résultat**: `B-0003` (`docs/NEED.md:473-691`) : 8 `AC`, 3 questions fermées (`Q1` carte RAG, `Q2` enfant occupé, `Q3` profondeur), 7 termes et `K-7` au lexique ; `docs/context/webui-subagents-gap.md` (225 l., 102 citations, 9 verdicts, 9 capacités manquantes) ; `docs/design/subagents/` (3 maquettes HTML + `proposals.md`, commit `76fb8996f`, recommandation C). Limites : relevé statique sans exécution ; `AC-6` inactif jusqu'à `D-0027` ; aucune capture navigateur.
+
+## D-0027 · 2026-11-22 · Implémenter la gestion des sous-agents (liste, chat, pilote, carte C)
+
+- **Statut**: décidée
+- **Question**: Comment exécuter `B-0003` (`AC-1`…`AC-8`) et que répondre à `Q1`, `Q2`, `Q3` sans dupliquer le fil ni inventer de capacité ?
+- **Décision**:
+  - **`Q1` = c** — la carte est le **graphe d'orchestration augmenté** (proposition C de `docs/design/subagents/proposals.md`) : DAG parent→enfant, nœud = agent + statut + volume de contexte + sources dominantes **seulement si dérivables** ; clic = chat de l'enfant. A (flux de contexte) est différée en seconde lentille « Evidence » ; B (carte sémantique) est écartée tant qu'aucune similarité serveur n'existe.
+  - **`Q3` = b** — tous les descendants de la session courante, construits côté client depuis `GET /session?roots=false` + `parentID` (le client bâtit déjà l'arbre, `domain/agents.ts:68`), pas par appels récursifs à `/children`.
+  - **`Q2` = b** — pas de file côté client : si l'enfant sélectionné est `busy`, le compositeur est désactivé avec un message près de la saisie ; le serveur reste l'autorité. Aucun steer simulé.
+  - **Navigation** : le chat d'un sous-agent est le **`Thread` principal** monté avec l'identifiant de l'enfant — pas un composant de chat dans le panneau. Fil d'Ariane vers le parent ; le retour ne recharge pas le fil parent et restaure son défilement.
+  - **Vue** : la liste et la carte remplacent `AgentsPanel` ; elles s'ouvrent par l'action `Sub-agents` existante, avec bascule **List / Map**, et ne sont pas montées au repos.
+  - **Lot** : `SA1` = `AC-1`…`AC-5`, `AC-7`, `AC-8` (liste, navigation, fil, compositeur, statut, densité) ; `SA2` = `AC-6` (carte C). Deux commits distincts, `SA1` d'abord.
+- **Critère**: `B-0003` ; C est la seule proposition dont toutes les données sont existantes ou dérivables sans endpoint nouveau (`proposals.md:21-25`, `:94-103`) ; le `Thread` principal est le seul moyen de satisfaire `AC-3`/`AC-4`/`AC-7` sans dupliquer le rendu ; le client possède déjà l'arbre (`subagents-gap:39`, F19).
+- **Alternatives écartées**: B (coordonnées d'embedding absentes → signal inventé) · A seule (audit utile, pas la structure) · chat dans le panneau (composant distinct, contredit `AC-3`) · file d'attente côté client (aucune capacité de file établie) · appels récursifs `/children` (N+1 pour un arbre déjà disponible).
+- **Réfutation**: si `GET /session?roots=false` ne contient pas les petits-enfants ou si `domain/agents.ts` ne filtre pas par session courante, revenir à `/children` récursif ; si le `Thread` principal ne peut pas changer de session sans perdre le défilement du parent, `AC-2` est déclaré non prouvé et la navigation est revue ; si le serveur refuse l'envoi vers une session enfant, `AC-4` est retiré et déclaré impossible.
+- **Périmètre**: `packages/webui/src/**` (thread, app, transport, agents-state, tests) · `docs/web-ui/PROGRESS.md` · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: `AC-1`…`AC-8` rejoués par tests nommés ; suite `packages/webui` + typecheck exit 0 ; QA navigateur (liste, clic, retour, envoi à un enfant, bascule carte) avec captures.
+- **Exécution**: agent=`executor` · mission=`subagents-SA1-SA2` · état=`à lancer`
+- **Résultat**: —
