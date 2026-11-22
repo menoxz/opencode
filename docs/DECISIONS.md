@@ -265,3 +265,76 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Preuve d'acceptation**: test `threadTurns` : message avec `MessageAbortedError` → `turn.aborted === true` ; erreur générique → `false` ; fusion d'un message aborté → `true`. Test `Turn` : aborted + dernier pas `executed` vide → `Stopped`, pas de `.thread-error` ; erreur générique → `.thread-error`. QA : Stop → prompt suivant → reload, la ligne reste `Stopped`.
 - **Exécution**: `general` · mission=`durable-aborted-turn` · état=`rendue` ; code=`981402b50` ; QA=`dc24ffdcc`.
 - **Résultat**: `981402b50` (4 fichiers, 233+/16−, suite 66/793+1, typecheck 0) ; QA `dc24ffdcc` : `Stopped` survit au refetch et au reload (`28s` figé), `done 13ms` en contre-preuve, aucun spinner ; résidu : frontière `Output kept` absente après reload (F2).
+
+## D-0020 · 2026-11-22 · Appliquer les retours UI du chat
+
+- **Statut**: exécutée
+- **Question**: Comment corriger les six points UI sans casser les contrats `L7`/D-0015 : spinner de raisonnement, icône `bash`, Home, tooltip Goal, vide todo/compositeur, ouverture en bas ?
+- **Décision**:
+  - **Raisonnement** : quand `block.streaming`, `ReasoningLine` rend `GlyphSpinner` **à la place** de `sparkles` ; après, `sparkles` + `Thought`. L'état vivant est à l'extrémité gauche, comme sur les outils.
+  - **`bash`** : icône `square-terminal` dans `icons.tsx` et `step-identity.ts` ; `terminal` reste pour les autres usages.
+  - **Home** : icône seule (`house`/`back`), aucun texte ; `aria-label` et `Tooltip` portent le nom ; premier avant le titre.
+  - **Goal** : `GoalControl` enveloppé dans `ui/Tooltip`, plus de `title=` natif ; même `.ui-tip` que le reste.
+  - **Todo/compositeur** : la distance mesurée entre le `TodoStrip` et le `Composer` passe à `var(--space-3)` au plus ; aucun grand vide.
+  - **Session** : au premier `ready`/chargement d'une session, `scrollTop = scrollHeight - clientHeight` une fois ; le fil s'ouvre sur le contenu le plus récent.
+- **Critère**: plus de `sparkles` quand le raisonnement streame ; `data-icon="square-terminal"` pour `bash` ; `Home` sans texte visible ; `.ui-tip` pour Goal ; gap mesuré ≤ 8 px ; `scrollTop` en bas au premier rendu.
+- **Alternatives écartées**: garder sparkles + spinner (rejeté) · `terminal` (rejeté) · texte Home (rejeté) · `title` natif (rejeté) · gap décoratif (rejeté) · laisser le fil en haut (rejeté).
+- **Réfutation**: si le spinner remplaçant sparkles rend le libellé illisible, garder sparkles en `aria-hidden` et le spinner seul visible ; si le gap serré casse le focus, garder `--space-3` et réduire le padding du compositeur, pas la cible.
+- **Périmètre**: `parts/ReasoningLine.tsx` · `ui/icons.tsx` · `step-identity.ts` · `parts/ThreadHead.tsx` · `parts/GoalControl.tsx` · `thread.css` · `parts/ThreadBody.tsx` · `parts/TurnWindow.tsx` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: tests (spinner vs sparkles, `square-terminal`, Home sans texte, Goal `.ui-tip`, CSS gap, `scrollTop` bas) ; suite + typecheck ; capture.
+- **Exécution**: `general` · mission=`ui-feedback-small` · état=`rendue` ; code=`e2c9a9712`.
+- **Résultat**: `e2c9a9712` (10 fichiers, 243+/64−, suite 66/796+1, typecheck 0) : spinner remplace sparkles, `square-terminal` pour `bash`, Home iconique, Goal `.ui-tip`, gap 36→8 px, scroll en bas au premier `ready`. Résidu : aucune capture navigateur (F3/F4).
+
+## D-0021 · 2026-11-22 · Persister les invariants UI
+
+- **Statut**: exécutée
+- **Question**: Comment empêcher qu'un agent oublie ces règles au prochain lot ?
+- **Décision**: Ajouter les invariants dans `packages/webui/AGENTS.md` (fichier injecté à chaque travail webui) **et** dans la skill `fork-webui`. Les règles : gauche = icône/état, spinner remplace l'icône, `ui/Tooltip` près du curseur, navigation en rangée avec Home iconique, pas de vide entre contrôles liés, session ouverte en bas, logs lisibles et figeables. Chaque règle cite le test ou la capture qui la garde.
+- **Critère**: `packages/webui/AGENTS.md` contient les sept règles ; `fork-webui` les reprend ou y renvoie ; la suite et les captures des lots D-0020/D-0022/D-0023 les couvrent.
+- **Alternatives écartées**: tout mettre dans `docs/DECISIONS.md` (non injecté) · tout dans la skill (chargée seulement sur trigger) · demander à l'utilisateur de répéter (rejeté).
+- **Réfutation**: si `AGENTS.md` dépasse son budget ou duplique `fork-webui`, garder le bloc court dans AGENTS et le détail dans la skill.
+- **Périmètre**: `packages/webui/AGENTS.md` · `skills/fork-webui/SKILL.md`
+- **Preuve d'acceptation**: `git diff` des deux fichiers + `grep` des invariants ; aucun changement de code.
+- **Exécution**: `general` · mission=`ux-rules-persist` · état=`rendue` ; code=`50f4532a6`.
+- **Résultat**: `50f4532a6` (2 fichiers, 35 insertions) : `packages/webui/AGENTS.md` + `.opencode/skills/fork-webui/SKILL.md` portent les six invariants ; résidu F-02 : la couverture point par point n'est pas vérifiée.
+
+## D-0022 · 2026-11-22 · Infobulle près du curseur
+
+- **Statut**: décidée
+- **Question**: Comment empêcher l'infobulle technique d'une ligne d'être coupée par le bord droit quand le fil est large ?
+- **Décision**: `ui/Tooltip` gagne `follow?: boolean`. Si vrai, la bulle s'ouvre à `clientX + 12` / `clientY + 12` au `mouseenter` et se replace au `mousemove`, bornée au viewport (`Math.max(8, Math.min(x, innerWidth - 280))`, idem `innerHeight - 80`) ; au clavier, repli sur le rectangle de l'élément. `StepLine` et `ReasoningLine` passent `follow` à l'infobulle d'audit. `Goal`/`Home` gardent `side` (pas de suivi).
+- **Critère**: à `clientX=100`, `clientY=100`, la bulle est à ~112/112 ; un déplacement la suit ; à `clientX=innerWidth-10`, son `left` est ≤ `innerWidth - 280` ; le focus clavier garde une position lisible ; `side` inchangé.
+- **Alternatives écartées**: ancrer à gauche de la ligne (ne suit pas le curseur) · `title=` natif (non stylable) · bulle plein écran (bruit) · supprimer l'audit (perte d'information).
+- **Réfutation**: si `mousemove` re-render le fil, passer par un signal local au `Tooltip` uniquement ; si la bulle clignote, ne remplacer la position qu'après le délai de 350 ms.
+- **Périmètre**: `ui/Tooltip.tsx` · `ui/tooltip.test.tsx` (ou le test existant) · `parts/StepLine.tsx` · `parts/ReasoningLine.tsx`
+- **Preuve d'acceptation**: tests de position au curseur, suivi, clamp au bord, focus ; suite + typecheck ; capture navigateur.
+- **Exécution**: `general` · mission=`tooltip-follow` · état=`à lancer`
+- **Résultat**: —
+
+## D-0023 · 2026-11-22 · Logs lisibles et figeables
+
+- **Statut**: décidée
+- **Question**: Comment rendre le journal utile quand les nouvelles lignes poussent le contenu et qu'on ne peut pas lire ?
+- **Décision**: `logRows` rend l'ordre **ancien → récent** (le plus récent en bas). `Logs` ajoute un en-tête collant : `Events`, le nombre de lignes, un filtre `Significant`/`All` (défaut `Significant`, qui masque `delta`) et un bouton `Follow`/`Paused`. Quand `Follow` est vrai, chaque ajout colle au bas ; quand l'utilisateur remonte, `Follow` passe à faux et la position ne bouge plus ; `Follow` la recolle au bas. Les rangées gardent libellé/résumé/heure et le payload déplié.
+- **Critère**: 10 deltas + 2 événements significatifs → 2 lignes en `Significant`, 12 en `All` ; nouvel événement en `Follow` → `scrollTop` au bas ; remontée → `Paused`, nouvel événement → `scrollTop` inchangé ; clic `Follow` → bas ; ordre croissant par `seq`.
+- **Alternatives écartées**: garder le plus récent en tête (pousse le contenu) · tout masquer par défaut (perte d'information) · supprimer la vue (l'utilisateur la demande) · pause implicite seulement (aucun contrôle visible).
+- **Réfutation**: si `delta` est le seul signal utile pour un diagnostic, le filtre `All` doit rester à un clic ; si le scroll programmé se bat avec le scroll utilisateur, ne coller qu'après un `requestAnimationFrame`.
+- **Périmètre**: `logs/model.ts` · `logs/model.test.ts` · `logs/Logs.tsx` · `logs/logs.css` · `logs/Logs.test.tsx`
+- **Preuve d'acceptation**: tests d'ordre, filtre, follow/pause, `scrollTop` ; suite + typecheck ; capture des deux modes.
+- **Exécution**: `general` · mission=`logs-readable` · état=`à lancer`
+- **Résultat**: —
+
+## D-0024 · 2026-11-22 · Réutiliser un sous-agent, chaîner les étapes
+
+- **Statut**: exécutée
+- **Question**: Comment supprimer les deux coûts mesurés — un reviewer qui redécouvre le dépôt à chaque review, et N tours pour un enchaînement pourtant connu ?
+- **Décision**: Deux mécanismes disjoints.
+  - **Réutilisation** : `task_id` reste le seul mécanisme de continuité ; la doctrine (`skills/orchestrator` §4, `task.txt`, `subagent.txt`) le borne au **même artefact**. Pour un rôle récurrent sur un artefact différent, la mémoire passe par `docs/REVIEWS.md` (squelette `skills/orchestrator/templates/reviews.md`), pas par la transcription : un transcript rejoué ancre le reviewer sur son verdict précédent et sur du code périmé.
+  - **Séquencement** : nouveau mode `task(steps=[…], after=[…])` derrière `OPENCODE_EXPERIMENTAL_TASK_PIPELINE` (off par défaut, `bool` et non `enabledByExperimental`). Vagues topologiques ; une vague n'est parallèle que si **toutes** ses étapes sont `access:"read"`, le défaut `write` est exclusif — donc aucun verrou de chemin n'est requis, contrairement au DAG parallèle resté éteint. Échec ou partiel ⇒ dépendants `skipped` avec la raison, branches indépendantes continuent. Chaque étape reste une session enfant réelle, donc resumable et auditable.
+- **Critère**: `bun test test/tool/task.test.ts test/tool/task-pipeline.test.ts` vert ; flag off ⇒ erreur explicite et non no-op ; 2 étapes chaînées ⇒ 2 sessions enfants en un appel, la seconde reçoit le résultat de la première ; flag risqué non activable par `OPENCODE_EXPERIMENTAL=true`.
+- **Alternatives écartées**: DAG parallèle avec écritures (pas de verrous de chemins) · reprise systématique de la session du reviewer (ancrage + état périmé + une session = un tour à la fois) · plugin swarm en sous-processus (perd la session enfant et la permission héritée) · `${steps.x.output}` par défaut (gonfle le contexte, encourage le passage de prose au lieu d'artefacts) · outil `swarm` natif (absent du tree, `docs/agent-swarm.md` est en avance sur le code).
+- **Réfutation**: si un pipeline de 3 étapes coûte plus de tokens au parent que 3 tours, réserver `steps` aux chaînes ≥ 3 ; si un reviewer repris rate une régression qu'un reviewer neuf attrape, interdire la reprise hors re-review du même diff.
+- **Périmètre**: `packages/opencode/src/tool/task.ts` · `packages/opencode/src/tool/task-pipeline.ts` · `packages/opencode/src/tool/task.txt` · `packages/opencode/src/tool/subagent.txt` · `packages/opencode/src/agent/prompt/swarm.txt` · `packages/opencode/src/effect/runtime-flags.ts` · `packages/opencode/test/tool/task.test.ts` · `packages/opencode/test/tool/task-pipeline.test.ts` · global `skills/orchestrator/SKILL.md` + `templates/reviews.md` + `AGENTS.md`
+- **Preuve d'acceptation**: `bun test test/tool/task.test.ts test/tool/task-pipeline.test.ts` = 54 pass / 0 fail (16 tests purs + 4 d'intégration ajoutés) ; `bun run typecheck` du paquet = 0 sur les fichiers touchés (seul reste l'erreur préexistante `test/session/injection-format.test.ts` → `webui/src/injections` absent).
+- **Exécution**: `lead` · mission=`subagent-reuse-pipeline` · état=`rendue` ; code=`04fdf4525`.
+- **Résultat**: `04fdf4525` (8 fichiers, 611+/7−) : pipeline disponible derrière son flag, refus explicite quand il est éteint, doctrine de réutilisation dans `task.txt`/`subagent.txt`/`swarm.txt`/skill `orchestrator`. Résidu : aucune mesure tokens/tours d'un pipeline réel contre N tours (réfutation non instrumentée).
