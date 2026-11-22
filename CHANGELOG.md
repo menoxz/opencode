@@ -7,6 +7,12 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Non publié] - 2026-11-19
 
+### Added — pipeline de sous-agents séquencé (`task(steps, after)`)
+- **`task`** accepte `steps=[{id, subagent_type, prompt, after?, access?}]` : plusieurs sous-agents dans un seul appel, vagues topologiques, dépendants sautés sur échec, rapport `<pipeline>` avec l'état et la session de chaque étape. Un enchaînement connu (audit → correctif → vérification) ne coûte plus N tours.
+- **Sûreté** : une vague n'est parallèle que si **toutes** ses étapes déclarent `access:"read"` ; le défaut `write` occupe seul sa vague, donc aucune écriture concurrente — pas besoin des verrous de chemins qui gardent le DAG parallèle éteint.
+- **Activation** : `OPENCODE_EXPERIMENTAL_TASK_PIPELINE=true` (défaut off, non activable par `OPENCODE_EXPERIMENTAL=true`). Flag éteint ⇒ erreur explicite, jamais un no-op.
+- **Doctrine** : `task_id` réservé au même artefact ; un rôle récurrent sur un artefact différent passe par `docs/REVIEWS.md`, pas par la transcription.
+
 ### Fixed — la base ne grossit plus sans borne, et on peut enfin la mesurer
 - **`opencode db census`** (lecture seule, rien n'est supprimé) : mesure ce qu'une fenêtre de rétention couvrirait — parts `tool` par type, lignes `session_message`, payload `$.summary`, tables de réparation `*_newer_backup`, stockage JSON déjà migré. Un message de log renvoyait déjà vers `opencode db census` alors que la commande n'existait pas.
 - **`opencode db cleanup`** (dry-run par défaut) : retire le stockage JSON pré-SQLite et les tables `*_newer_backup` ; sur demande (`--summaries-older-than`, `--session-messages-older-than`) le payload `$.summary` des messages anciens et le journal v2 ; `--apply` puis `--vacuum` rendent l'espace au disque.
