@@ -10,7 +10,7 @@
 :root {
   /* La largeur de lecture d'un message : au-delà, suivre une ligne de prose devient un effort.
      C'est le **défaut** ; le bloc est centré et se règle ensuite par ses deux bords. */
-  --thread-copy: 68ch;
+  --thread-copy: 80ch;
   /* La largeur maximale d un prompt utilisateur. Precise et fixe : un message occupe au plus
      cette largeur, quel que soit le reglage de colonne du fil, pour que les prompts gardent
      une forme reconnaissable meme dans un fil tres large (demande du 2026-11-07). */

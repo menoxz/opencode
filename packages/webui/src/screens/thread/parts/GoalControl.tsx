@@ -55,12 +55,12 @@ export function GoalControl(props: {
 
   return (
     <>
-      {/* Le libellé accompagne l'icône (demande du 2026-11-07) : seule, une icône de bouclier ne dit
-          pas qu'elle ouvre un contrat d'objectif. `.thread-icon` est carré (24 × 24), donc le bouton
-          prend sa propre classe, dimensionnée par son contenu.
-          D-0015, sauf à l'extrémité droite de l'en-tête (`iconOnly`) : là, le bouclier est le dernier
-          objet de la rangée et le mot n'a plus rien à désambiguïser — `aria-label` et `title` le
-          portent pour qui en a besoin. */}
+      {/* Le libellé accompagne l'icône (demande du 2026-11-07) : seule, une icône ne dit pas qu'elle
+          ouvre un contrat d'objectif. `.thread-icon` est carré (24 × 24), donc le bouton prend sa
+          propre classe, dimensionnée par son contenu.
+          D-0015/D-0016, sauf à l'extrémité droite de l'en-tête (`iconOnly`) : l'icône d'objectif y est
+          seule et le mot n'a plus rien à désambiguïser — `aria-label` et `title` le portent pour qui
+          en a besoin. */}
       <button
         class="goal-trigger"
         classList={{ "thread-nav-item": props.nav === true || props.iconOnly === true, "is-icon": props.iconOnly === true }}
@@ -69,7 +69,7 @@ export function GoalControl(props: {
         title={failure() ?? "Goal definition"}
         onClick={() => setOpen(true)}
       >
-        <Icon name="shield" size={16} />
+        <Icon name="goal" size={16} />
         <Show when={props.iconOnly !== true}>
           <span>{props.nav ? "Goal" : "Goal definition"}</span>
         </Show>

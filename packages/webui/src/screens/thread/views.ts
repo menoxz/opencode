@@ -38,7 +38,7 @@ export type ViewCopy = {
 export function viewCopy(): ViewCopy {
   return {
     group: "View",
-    conversation: "Conversation",
+    conversation: "Chat",
     logs: "Logs",
   }
 }

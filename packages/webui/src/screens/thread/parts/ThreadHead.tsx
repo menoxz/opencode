@@ -72,17 +72,20 @@ export function ThreadHead(props: {
         </Tooltip>
       </Show>
 
+      {/* Le goal ouvre le couple de droite (D-0015/D-0016) : icône seule, poussée à l'extrémité par sa
+          marge automatique. Il n'est plus dans `ThreadNav` parce qu'il ne change pas ce que l'écran
+          montre — il change ce que l'agent doit faire — et le mot `Goal` au milieu des vues brouillait
+          cette distinction. */}
+      <GoalControl sessionId={props.sessionId} iconOnly />
+
+      {/* Reload ferme la rangée (D-0016) : il suit le goal, donc le couple est poussé à droite et
+          `margin-left: auto`, porté par le goal, garde son effet. Dernier du DOM : l'ordre de
+          tabulation suit l'ordre de lecture. */}
       <Tooltip label={copy.refresh} side="bottom">
         <button class="thread-nav-icon" aria-label={copy.refresh} onClick={() => props.onRefresh()}>
           <Icon name="refresh" />
         </button>
       </Tooltip>
-
-      {/* Le goal ferme la rangée (D-0015) : icône seule, poussée à l'extrémité droite par sa marge
-          automatique. Il n'est plus dans `ThreadNav` parce qu'il ne change pas ce que l'écran montre —
-          il change ce que l'agent doit faire — et le mot `Goal` au milieu des vues brouillait cette
-          distinction. Dernier du DOM : l'ordre de tabulation suit l'ordre de lecture. */}
-      <GoalControl sessionId={props.sessionId} iconOnly />
     </header>
   )
 }

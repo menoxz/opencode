@@ -2,7 +2,7 @@ import { For } from "solid-js"
 import { THREAD_VIEWS, nextView, viewCopy, type ThreadView } from "../views"
 
 /**
- * `ViewSwitch` — la porte de vue du fil : **Conversation** / **Logs** (ADR-017 §H L2).
+ * `ViewSwitch` — la porte de vue du fil : **Chat** / **Logs** (ADR-017 §H L2).
  *
  * Deux `<button>` natifs, et c'est une décision : `aria-pressed` dit l'état, Entrée et Espace
  * fonctionnent sans code, le focus est visible par le navigateur et `Tab` ne piège personne. Un

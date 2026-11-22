@@ -714,12 +714,12 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     hydrateChat(VIEW_SESSION, [{ id: "m1", role: "user", parts: [{ kind: "text", id: "p1", text: "hello" }] }])
   })
 
-  test("au repos, aucun journal n est monte et la vue est Conversation", async () => {
+  test("au repos, aucun journal n est monte et la vue est Chat", async () => {
     const { root, dispose } = mountThread()
     await settle()
 
     expect(root.querySelector(".logs")).toBeNull()
-    expect(viewButton(root, "Conversation")?.getAttribute("aria-pressed")).toBe("true")
+    expect(viewButton(root, "Chat")?.getAttribute("aria-pressed")).toBe("true")
     expect(viewButton(root, "Logs")?.getAttribute("aria-pressed")).toBe("false")
 
     dispose()
@@ -760,11 +760,11 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     await settle()
     vi.mocked(listStreamMessages).mockClear()
 
-    viewButton(root, "Conversation")?.click()
+    viewButton(root, "Chat")?.click()
     await settle()
 
     expect(root.querySelector(".logs")).toBeNull()
-    expect(viewButton(root, "Conversation")?.getAttribute("aria-pressed")).toBe("true")
+    expect(viewButton(root, "Chat")?.getAttribute("aria-pressed")).toBe("true")
     expect((root.querySelector(".thread-body") as HTMLElement | null)?.style.display).toBe("")
 
     // Les tours n'ont pas bougé : même tour, même texte, et aucune lecture REST supplémentaire.
@@ -807,7 +807,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     // La mesure porte sur le **retour** : ce qui s'est passé avant n'est pas ce qu'on juge ici.
     vi.mocked(listStreamMessages).mockClear()
 
-    viewButton(root, "Conversation")?.click()
+    viewButton(root, "Chat")?.click()
     await settle()
 
     expect(body.style.display).toBe("")
@@ -839,7 +839,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     // D-0013 : le retour a quitté la barre pour ouvrir l'en-tête. D-0015 : le goal l'a quittée à son
     // tour — la barre ne garde que ce qui change **ce que l'écran montre**.
     const items = [...(nav?.querySelectorAll(".thread-nav-item") ?? [])].map((node) => node.textContent?.trim())
-    expect(items).toEqual(["Conversation", "Logs"])
+    expect(items).toEqual(["Chat", "Logs"])
     expect(nav?.textContent ?? "").not.toContain("Home")
     expect(nav?.querySelector(".goal-trigger")).toBeNull()
     // Le titre reste un repère hors de la barre : elle ne contient que des commandes.
@@ -862,24 +862,43 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(first.textContent?.trim()).toBe("Home")
     expect(first.querySelector("svg")).not.toBeNull()
 
-    // L'ordre du document, mesuré sur les deux seules formes qui le composent. D-0015 : le goal ferme
-    // la rangée, et il n'a plus de texte — d'où la chaîne vide en dernière position.
+    // L'ordre du document, mesuré sur les deux seules formes qui le composent. D-0016 : le libellé de
+    // la vue est « Chat » ; le goal reste le dernier *item*, sans texte — d'où la chaîne vide en
+    // dernière position.
     const order = [...(head?.querySelectorAll(".thread-nav-item, .thread-title") ?? [])].map((node) =>
       node.classList.contains("thread-title") ? "title" : (node.textContent?.trim() ?? ""),
     )
-    expect(order).toEqual(["Home", "title", "Conversation", "Logs", ""])
+    expect(order).toEqual(["Home", "title", "Chat", "Logs", ""])
 
-    // Le goal est le **dernier** item de l'en-tête, en icône seule, et son nom accessible survit.
-    const last = head?.lastElementChild as HTMLElement
-    expect(last.classList.contains("goal-trigger")).toBe(true)
-    expect(last.classList.contains("is-icon")).toBe(true)
-    expect(last.textContent?.trim()).toBe("")
-    expect(last.querySelector("svg")).not.toBeNull()
-    expect(last.getAttribute("aria-label")).toBe("Goal definition")
-    expect(last.getAttribute("title")).toBe("Goal definition")
+    // D-0016 : le goal est le dernier `.thread-nav-item`, en icône seule, avec le pictogramme « goal ».
+    const navItems = [...(head?.querySelectorAll(".thread-nav-item") ?? [])] as HTMLElement[]
+    const goal = navItems[navItems.length - 1]
+    expect(goal.classList.contains("goal-trigger")).toBe(true)
+    expect(goal.classList.contains("is-icon")).toBe(true)
+    expect(goal.textContent?.trim()).toBe("")
+    expect(goal.querySelector('[data-icon="goal"]')).not.toBeNull()
+    expect(goal.getAttribute("aria-label")).toBe("Goal definition")
+    expect(goal.getAttribute("title")).toBe("Goal definition")
+
+    // D-0016 : Reload ferme l'en-tête, après le goal — l'enveloppe de l'infobulle est le dernier enfant.
+    const tail = head?.lastElementChild as HTMLElement
+    const reload = tail.querySelector("button.thread-nav-icon") as HTMLButtonElement | null
+    expect(reload).not.toBeNull()
+    expect(reload?.getAttribute("aria-label")).toBe("Reload messages")
+    expect(reload?.querySelector('[data-icon="refresh"]')).not.toBeNull()
 
     dispose()
     releaseChat()
+  })
+
+  test("la largeur de lecture par defaut vaut 80ch (CSS et repli du reglage, D-0016)", () => {
+    // Le jeton CSS et le repli du réglage doivent dire la même chose : le second s'applique tant que
+    // `localStorage` ne porte pas de valeur choisie, et `reset()` y revient.
+    const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+    expect(css).toContain("--thread-copy: 80ch;")
+    const width = readFileSync(resolve(process.cwd(), "src/screens/thread/width.ts"), "utf8")
+    expect(width).toContain('? "80ch" :')
+    expect(width).not.toContain('"68ch"')
   })
 
   test("cliquer Logs dans la barre bascule la vue et monte le journal", async () => {

@@ -3,7 +3,7 @@ import { createSignal } from "solid-js"
 /**
  * La largeur de lecture du fil — **centrée, symétrique, retenue**.
  *
- * Elle était figée à `68ch` : valeur juste pour de la prose, fausse pour un tableau large, une trace
+ * Elle était figée à `80ch` : valeur juste pour de la prose, fausse pour un tableau large, une trace
  * d'outil ou deux blocs comparés. Elle se règle donc à la main (demande du 2026-11-06).
  *
  * Deux décisions, et la seconde remplace la première :
@@ -16,7 +16,7 @@ import { createSignal } from "solid-js"
  * les deux bords et le pointeur décrochait du bord saisi.
  *
  * Mesures en **pixels** : une poignée qu'on glisse parle en pixels, et reconvertir en `ch` à chaque
- * mouvement ferait dépendre la largeur de la police. `68ch` reste le défaut.
+ * mouvement ferait dépendre la largeur de la police. `80ch` reste le défaut.
  */
 const KEY = "webui:thread-width"
 
@@ -64,7 +64,7 @@ export function useThreadWidth(room: () => number) {
   }
 
   /** Ce que le conteneur porte : une seule variable, puisque la position est celle du centrage. */
-  const style = () => `--thread-copy: ${width() === undefined ? "68ch" : `${width()}px`}`
+  const style = () => `--thread-copy: ${width() === undefined ? "80ch" : `${width()}px`}`
 
   const reset = () => {
     setWidth(undefined)

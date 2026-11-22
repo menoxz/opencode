@@ -39,6 +39,7 @@ import BrainCircuit from "lucide-solid/icons/brain-circuit"
 import Paperclip from "lucide-solid/icons/paperclip"
 import Mic from "lucide-solid/icons/mic"
 import Globe from "lucide-solid/icons/globe"
+import Goal from "lucide-solid/icons/goal"
 import ListTodo from "lucide-solid/icons/list-todo"
 import Shield from "lucide-solid/icons/shield"
 import Terminal from "lucide-solid/icons/terminal"
@@ -90,6 +91,7 @@ export type IconName =
   | "globe"
   | "bot"
   | "list"
+  | "goal"
   | "shield"
   | "file-text"
   | "image"
@@ -206,6 +208,7 @@ const GLYPHS: Record<IconName, LucideIcon> = {
    */
   sparkles: Sparkles,
   list: ListTodo,
+  goal: Goal,
   shield: Shield,
   // Une image jointe ou listée se reconnaît à son pictogramme, pas à son extension : dans une liste qui
   // défile, `logo` et `logo.png` ne se distinguent que par l'icône.

@@ -10,7 +10,7 @@ import { THREAD_VIEWS, isThreadView, nextView, viewCopy, type ThreadView } from 
  */
 
 describe("views — deux états, jamais trois", () => {
-  test("Conversation et Logs s'atteignent dans les deux sens", () => {
+  test("Chat et Logs s'atteignent dans les deux sens", () => {
     expect(nextView("conversation", "logs")).toBe("logs")
     expect(nextView("logs", "conversation")).toBe("conversation")
   })
@@ -42,7 +42,7 @@ describe("views — deux états, jamais trois", () => {
 
   test("les deux libellés sont visibles et lisibles", () => {
     const copy = viewCopy()
-    expect(copy.conversation).toBe("Conversation")
+    expect(copy.conversation).toBe("Chat")
     expect(copy.logs).toBe("Logs")
     expect(copy.group.length).toBeGreaterThan(0)
   })
