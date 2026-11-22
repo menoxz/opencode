@@ -56,6 +56,30 @@ se discute dans l'ADR, pas dans un import.
 - **Un fait, un endroit** : l'état d'une session ne s'affiche pas deux fois.
 - **Nommer plutôt que commenter** — un commentaire dit *pourquoi*, jamais *ce que fait* la ligne.
 
+## Retours utilisateur — invariants UI (2026-11-22)
+
+Ces règles sont des **contraintes de conception**, pas des préférences. Elles s'appliquent à toute
+ligne, tout contrôle et tout écran.
+
+- **La gauche parle.** Une ligne commence par une icône qui donne du volume (`square-terminal` pour
+  `bash`) ; l'état vivant (spinner) **remplace** cette icône pendant `running`, il ne s'ajoute pas.
+  L'humain lit de gauche à droite ; un état au milieu d'un texte se perd.
+- **Une infobulle = `ui/Tooltip`.** Jamais de `title=` natif pour un contrôle qui a déjà une bulle.
+  Elle s'ouvre **près du curseur** et reste dans le viewport ; une bulle coupée par le bord est un
+  défaut, pas un détail.
+- **La navigation est une rangée, pas une boîte.** `Home` est une icône seule (globalement reconnue),
+  les vues suivent, sans fond ni bordure de barre. Un texte de commande ne doit pas se lire comme le
+  titre voisin.
+- **Pas de vide entre deux contrôles liés.** Un `TodoStrip` et son compositeur se touchent à un jeton
+  d'espace ; un grand vide entre eux est un défaut de densité, pas de l'air.
+- **Une session s'ouvre sur son contenu le plus récent.** Le fil atterrit en bas, pas en haut ni au
+  milieu, quel que soit le point d'entrée.
+- **Les logs sont lisibles et figeables.** Ordre stable, résumé humain, et l'utilisateur peut arrêter
+  l'auto-défilement pour lire ; un flux qui pousse le texte hors du regard ne sert à rien.
+
+Chaque point est couvert par un test de `thread-ui`/`logs` ou une capture QA
+(`docs/web-ui/PROGRESS.md`) ; une règle sans preuve ne reste pas ici.
+
 ## Gardes — ce qui échoue quand on dérive
 
 | Test | Refuse |

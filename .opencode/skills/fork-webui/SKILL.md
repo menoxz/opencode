@@ -38,6 +38,17 @@ description: Règles de la webui opencode (packages/webui) — API_PREFIXES et p
 - Toute taille passe par un **jeton** ; un jeton référencé mais non défini **hérite en silence** ⇒ inventorier le **utilisé contre le défini**.
 - Le rare ne s'affiche pas au repos ; une action de premier plan reste au pied du rail, pas dans un panneau de réglages.
 
+## Invariants UI (2026-11-22)
+
+Contraintes de conception issues des retours utilisateur ; détail et exemples dans `packages/webui/AGENTS.md`.
+
+- **La gauche parle** : icône de volume en tête de ligne ; le spinner d'état **remplace** l'icône au `running`, ne s'ajoute pas.
+- **Infobulle = `ui/Tooltip`** : jamais `title=` natif sur un contrôle qui a déjà une bulle ; ouverture près du curseur, jamais coupée par le bord.
+- **Navigation = rangée, pas boîte** : `Home` en icône seule, vues à la suite, sans fond ni bordure de barre ; un texte de commande ne se lit pas comme un titre.
+- **Rien de vide entre deux contrôles liés** : `TodoStrip` et compositeur à un jeton d'espace ; grand vide = défaut de densité.
+- **Session ouverte sur le contenu le plus récent** : le fil atterrit en bas quel que soit le point d'entrée.
+- **Logs lisibles et figeables** : ordre stable, résumé humain, auto-défilement arrêtable.
+
 ## Pièges de code
 
 - Deux compositeurs (`home-composer`, `composer-inner`) ⇒ **compter les sites d'appel** avant de corriger.
