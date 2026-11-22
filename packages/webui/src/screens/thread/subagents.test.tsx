@@ -481,6 +481,90 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     releaseChat()
   })
 
+  test("D-0027 SA3 : le brouillon et l'agent du fil enfant survivent aux trames, puis l'envoi porte l'agent enfant", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
+    await settle()
+
+    const field = root.querySelector(".start-input") as HTMLElement
+    field.textContent = "draft child"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    await settle()
+    expect(root.querySelector(".start-chip")?.textContent).toContain("qa")
+
+    // Une trame de flux : statut + jeton. Avant le correctif, `sessionSeed` était un objet neuf à
+    // chaque projection, l'effet rappelait `applySession` → `reset()` et la saisie disparaissait.
+    patchChat(CHILD, (state) => ({
+      ...state,
+      status: "busy",
+      order: [...state.order, "cstream"],
+      messages: {
+        ...state.messages,
+        cstream: {
+          id: "cstream",
+          role: "assistant",
+          tokens: { output: 42, reasoning: 0 },
+          parts: [{ kind: "text", id: "cstreamt", text: "streaming" }],
+        },
+      },
+    }))
+    await settle()
+
+    expect(field.textContent).toBe("draft child")
+    expect(root.querySelector(".start-chip")?.textContent).toContain("qa")
+
+    // L'envoi garde la saisie et l'agent de la session enfant.
+    patchChat(CHILD, (state) => ({ ...state, status: "idle" }))
+    await settle()
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    await settle()
+
+    expect(vi.mocked(sendPrompt)).toHaveBeenCalledTimes(1)
+    const [sessionID, , options] = vi.mocked(sendPrompt).mock.calls[0]
+    expect(sessionID).toBe(CHILD)
+    expect(options).toMatchObject({ agent: "qa" })
+
+    dispose()
+    releaseChat()
+  })
+
+  test("D-0027 SA3 : chaque session reprend son agent au changement, sans l'écraser par une trame", async () => {
+    hydrateChat(ROOT, [
+      { id: "r1", role: "user", agent: "general", parts: [{ kind: "text", id: "rq1", text: "root question" }] },
+      { id: "r2", role: "assistant", parts: [{ kind: "text", id: "ra2", text: "root answer" }] },
+    ])
+    const { root, dispose } = mountThread()
+    await settle()
+    expect(root.querySelector(".start-chip")?.textContent).toContain("general")
+
+    const panel = await openPanel(root)
+    ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
+    await settle()
+    expect(root.querySelector(".start-chip")?.textContent).toContain("qa")
+
+    // Une trame de l'enfant ne réapplique pas la graine (le brouillon reste).
+    const field = root.querySelector(".start-input") as HTMLElement
+    field.textContent = "child only"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    patchChat(CHILD, (state) => ({ ...state, status: "busy" }))
+    await settle()
+    expect(field.textContent).toBe("child only")
+    expect(root.querySelector(".start-chip")?.textContent).toContain("qa")
+
+    ;(root.querySelector(".thread-crumb-back") as HTMLButtonElement).click()
+    await settle()
+    expect(root.querySelector(".start-chip")?.textContent).toContain("general")
+
+    ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
+    await settle()
+    expect(root.querySelector(".start-chip")?.textContent).toContain("qa")
+
+    dispose()
+    releaseChat()
+  })
+
   test("AC-3 : un enfant occupé refuse l'envoi avec un message près de la saisie (Q2=b)", async () => {
     const { root, dispose } = mountThread()
     await settle()

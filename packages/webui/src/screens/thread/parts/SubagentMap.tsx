@@ -24,12 +24,21 @@ export function SubagentMap(props: {
   onOpen: (id: string) => void
 }) {
   let root: HTMLUListElement | undefined
+  let layer: HTMLLIElement | undefined
   const [lines, setLines] = createSignal<EdgeLine[]>([])
   const [size, setSize] = createSignal({ width: 320, height: 0 })
 
+  /**
+   * La mesure se fait **dans le repère du calque**, pas dans celui de la carte : le calque est
+   * `position: absolute; inset: 0` ancré sur `.subagents-map` (`position: relative`). Mesurer contre la
+   * carte puis dessiner dans le calque décalait et redimensionnait les traits (QA). Si le calque n'est
+   * pas encore mesurable, on retombe sur la carte, qui partage son origine.
+   */
   const measure = () => {
     if (!root) return
+    const frame = (layer ?? root).getBoundingClientRect?.()
     const box = root.getBoundingClientRect()
+    const origin = frame && (frame.width > 0 || frame.height > 0) ? frame : box
     const nodes = new Map<string, HTMLElement>()
     for (const node of root.querySelectorAll<HTMLElement>("[data-session]")) {
       if (node.dataset.session) nodes.set(node.dataset.session, node)
@@ -46,9 +55,9 @@ export function SubagentMap(props: {
       const measured = node?.getBoundingClientRect()
       if (measured && measured.height > 0) {
         return {
-          x: measured.left - box.left + measured.width / 2,
-          top: measured.top - box.top,
-          bottom: measured.top - box.top + measured.height,
+          x: measured.left - origin.left + measured.width / 2,
+          top: measured.top - origin.top,
+          bottom: measured.top - origin.top + measured.height,
         }
       }
       const at = fallback(id)
@@ -65,18 +74,27 @@ export function SubagentMap(props: {
     })
 
     setLines(next)
-    setSize({ width: box.width || 320, height: box.height || props.rows.length * ROW + NODE + 16 })
+    setSize({
+      width: origin.width || 320,
+      height: origin.height || props.rows.length * ROW + NODE + 16,
+    })
   }
 
   onMount(() => {
     measure()
     const observer =
       typeof ResizeObserver === "function" ? new ResizeObserver(() => measure()) : undefined
-    if (observer && root) observer.observe(root)
+    const target: Element | undefined = layer ?? root
+    if (observer && target) observer.observe(target)
+    // Le panneau défile (`.agents-body` en `overflow-y: auto`) : sans ce listener, les nœuds bougent
+    // et les traits restent à leur ancienne place, sur le mauvais nœud.
+    const scroller = root?.closest(".agents-body")
     window.addEventListener("resize", measure)
+    scroller?.addEventListener("scroll", measure, { passive: true })
     onCleanup(() => {
       observer?.disconnect()
       window.removeEventListener("resize", measure)
+      scroller?.removeEventListener("scroll", measure)
     })
   })
 
@@ -84,7 +102,7 @@ export function SubagentMap(props: {
 
   return (
     <ul class="subagents-map" aria-label="Sub-agent orchestration map" ref={root}>
-      <li class="map-edges-layer" aria-hidden="true">
+      <li class="map-edges-layer" aria-hidden="true" ref={layer}>
         <svg
           class="map-edges"
           width={size().width}

@@ -1778,6 +1778,7 @@
    couche verticale, et le rail gauche dit l'arête parent→enfant. Aucun placement, aucun zoom, aucun
    mouvement : une carte qui bouge sans que la donnée change serait du bruit. */
 .subagents-map {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);

@@ -1,4 +1,4 @@
-import { Show, createEffect, on, onCleanup, onMount } from "solid-js"
+import { Show, onCleanup, onMount } from "solid-js"
 import type { AgentSummary } from "../../transport/agents"
 import type { ProviderListing } from "../../transport/providers"
 import type { ModelChoice } from "../../transport/config"
@@ -9,6 +9,7 @@ import { createComposerState, type SessionSeed } from "./state"
 import { applyMention } from "../../domain/mention"
 import { commandGroups, type CommandView } from "../../transport/commands"
 import { createSuggestions } from "./suggestions"
+import { bindSessionSeed } from "./seed"
 import { welcomeCopy } from "./copy"
 import { AgentPicker } from "./AgentPicker"
 import { variantRequest } from "./variants"
@@ -78,8 +79,8 @@ export function Composer(props: {
       defaultModel: () => props.defaultModel,
     })
 
-  /** Changer de session vide la saisie puis **reprend** ce que la session a réellement employé. */
-  createEffect(on(() => [props.sessionId, props.sessionSeed] as const, () => applySession(props.sessionSeed), { defer: true }))
+  /** Graine appliquée **une fois** par session (`seed.ts`) : une trame n'efface pas le brouillon. */
+  bindSessionSeed({ sessionId: () => props.sessionId, seed: () => props.sessionSeed, apply: applySession })
 
   onMount(() => {
     const closeOutside = (event: PointerEvent) => {
