@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { afterEach, describe, expect, test } from "vitest"
 import { createSignal } from "solid-js"
 import { render } from "solid-js/web"
@@ -152,5 +154,91 @@ describe("Logs — le suivi du bas", () => {
     surface.dispatchEvent(new Event("scroll"))
     expect((root.querySelector(".logs-follow") as HTMLButtonElement).textContent).toBe("Paused")
     expect(scrollTop()).toBe(1400)
+  })
+
+  test("le bouton bascule : Follow fige, Paused recolle", async () => {
+    const { root, surface, setSource, scrollTop } = mount(journal())
+    await flush()
+    const follow = root.querySelector(".logs-follow") as HTMLButtonElement
+    expect(follow.textContent).toBe("Follow")
+    expect(follow.getAttribute("aria-pressed")).toBe("true")
+
+    // Le geste que le défaut F-1122-01 rendait impossible : cliquer pour **figer**.
+    follow.click()
+    await flush()
+    expect(follow.textContent).toBe("Paused")
+    expect(follow.getAttribute("aria-pressed")).toBe("false")
+
+    setSource([...journal(), { seq: 13, at: 1013, type: "message", event: { role: "user", id: "m13" } }])
+    await flush()
+    expect(scrollTop()).toBe(2000)
+    expect(root.querySelectorAll(".logs-row")).toHaveLength(3)
+
+    // Remonté dans le flux, c'est le bouton qui recolle au bas — `scrollHeight` est la cible.
+    surface.scrollTop = 300
+    follow.click()
+    await flush()
+    expect(follow.textContent).toBe("Follow")
+    expect(follow.getAttribute("aria-pressed")).toBe("true")
+    expect(scrollTop()).toBe(2000)
+  })
+})
+
+/**
+ * La structure du défilement, lue dans les feuilles (F-1122-01). jsdom ne calcule aucune hauteur : ce
+ * qu'il ne peut pas prouver par le calcul, il le prouve par la règle qui le décide — la scène est une
+ * colonne, et c'est le journal qui porte le défilement, pas la page.
+ */
+function withoutComments(css: string) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "")
+}
+
+/** Les règles de premier niveau : `{ sélecteur, corps }`, blocs `@media` compris comme un tout. */
+function rules(css: string) {
+  const source = withoutComments(css)
+  const out: { selector: string; body: string }[] = []
+  let depth = 0
+  let prelude = 0
+  let body = -1
+  for (let index = 0; index < source.length; index++) {
+    if (source[index] === "{") {
+      if (depth === 0) body = index + 1
+      depth++
+    } else if (source[index] === "}") {
+      depth--
+      if (depth === 0 && body >= 0) {
+        out.push({ selector: source.slice(prelude, body - 1).trim(), body: source.slice(body, index) })
+        body = -1
+        prelude = index + 1
+      }
+    }
+  }
+  return out
+}
+
+describe("Logs — la structure du defilement (CSS)", () => {
+  const sheet = (path: string) => rules(readFileSync(resolve(process.cwd(), path), "utf8"))
+
+  test("la scene est une colonne et le journal y prend la hauteur, pas la page", () => {
+    const thread = sheet("src/screens/thread/thread.css")
+    const stage = thread.find((rule) => rule.selector === ".thread-stage")
+    expect(stage?.body).toContain("flex-direction: column")
+
+    // La hauteur de `.logs` vient de la scène : `thread.css` ne nomme aucune classe d'un autre écran.
+    const filling = thread.find((rule) => rule.selector.startsWith(".thread-stage >"))
+    expect(filling?.body).toContain("height: 100%")
+    expect(filling?.body).toContain("min-height: 0")
+
+    const body = thread.find((rule) => rule.selector === ".thread-body")
+    expect(body?.body).toContain("flex: 1 1 auto")
+    expect(body?.body).toContain("min-height: 0")
+    expect(body?.body).toContain("overflow-y: auto")
+  })
+
+  test("le journal est le conteneur qui defile", () => {
+    const journal = sheet("src/screens/logs/logs.css").find((rule) => rule.selector === ".logs")
+    expect(journal?.body).toContain("flex: 1 1 auto")
+    expect(journal?.body).toContain("min-height: 0")
+    expect(journal?.body).toContain("overflow-y: auto")
   })
 })

@@ -60,7 +60,23 @@ export function Logs(props: { entries: readonly LogInput[] }) {
           >
             {filter() === "all" ? "All" : "Significant"}
           </button>
-          <button type="button" class="logs-follow" aria-pressed={follow()} onClick={() => setFollow(true)}>
+          {/* Un vrai bouton **bascule** (F-1122-01) : il posait `true` sans jamais pouvoir poser
+              `false`, donc `Paused` restait inatteignable au clic et seul un défilement vers le haut
+              figeait la lecture. Le retour en suivi recolle au bas dans la microtâche qui suit, quand
+              la hauteur a intégré la dernière ligne. */}
+          <button
+            type="button"
+            class="logs-follow"
+            aria-pressed={follow()}
+            onClick={() => {
+              if (follow()) {
+                setFollow(false)
+                return
+              }
+              setFollow(true)
+              queueMicrotask(stick)
+            }}
+          >
             {follow() ? "Follow" : "Paused"}
           </button>
         </div>

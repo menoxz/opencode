@@ -231,6 +231,12 @@
 .thread-stage {
   position: relative;
   display: flex;
+  /* **Une colonne**, et c'était le défaut F-1122-01 (D-0023). Sans `flex-direction`, la valeur par
+     défaut est `row` : les deux vues de la scène — le corps de conversation et le journal — se
+     posaient côte à côte, et le journal, sans hauteur propre, grandissait avec son contenu. Le
+     débordement partait donc à la page, `onScroll` de `.logs` ne tirait jamais, et `Paused` n'arrivait
+     pas. En colonne, chaque vue prend la place de l'autre et c'est elle qui défile. */
+  flex-direction: column;
   /* **Centré** : c'est la largeur qui se règle, pas la position. Le bloc reste dans l'axe du fil, donc
      dans l'axe de l'en-tête et de la saisie — tirer un bord élargit des deux côtés à la fois
      (demande du 2026-11-06). */
@@ -238,6 +244,18 @@
   width: var(--thread-copy);
   max-width: 100%;
   min-height: 0;
+}
+
+/* En colonne, la hauteur de la scène se **partage** entre ses enfants : chaque vue occupe la place
+   disponible et c'est elle qui défile (`.thread-body` pour la conversation, `.logs` pour le journal).
+   Une base `auto` laissée au contenu fait déborder l'enfant hors de la scène — la page reprend alors
+   le défilement et le suivi du journal ne peut plus se déclencher. La règle vise `> *` et non `.logs` :
+   `thread.css` ne nomme aucune classe d'un autre écran. Les poignées sont exclues — elles sont en
+   position absolue et tirent leur hauteur de `top`/`bottom`. */
+.thread-stage > :not(.thread-resize) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
 }
 
 .thread-body {
