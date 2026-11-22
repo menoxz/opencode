@@ -42,10 +42,12 @@ export function Thread(props: {
 }) {
   /**
    * L'état des sous-agents vit **ici** et non dans la feuille : le bouton est dans l'en-tête, la
-   * feuille sur le bord droit, et les deux doivent lire la même chose. La racine reste la session qui
-   * orchestre — la liste ne se rétrécit pas quand on en ouvre un.
+   * feuille sur le bord droit, et les deux doivent lire la même chose. La liste est relue pendant que
+   * la session travaille, même feuille fermée : c'est ce qui fait apparaître le bouton quand un enfant
+   * naît dans un fil monté à zéro enfant (défaut QA).
    */
-  const subagents = createAgentsState(() => props.sessionId)
+  let rootBusy: () => boolean = () => false
+  const subagents = createAgentsState(() => props.sessionId, () => rootBusy())
 
   /** La session affichée : la racine, ou un sous-agent ouvert depuis la feuille (`display.ts`). */
   const nav = createSubagentNav({
@@ -69,6 +71,8 @@ export function Thread(props: {
   })
   const active = createMemo(() => (isChild() ? child : root))
   const body = () => active().body()
+  /** Le tour de la racine : c'est lui qui fait naître les sous-agents, donc lui qui ouvre la veille. */
+  rootBusy = root.busy
 
   const [agents, setAgents] = createSignal<AgentSummary[]>([])
   // Le compositeur charge ses listes comme l'accueil : commandes, entrées du dossier, fournisseurs.

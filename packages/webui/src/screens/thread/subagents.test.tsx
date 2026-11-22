@@ -195,11 +195,101 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     ])
   })
 
-  test("AC-1 : la feuille s'ouvre par l'action existante et liste les descendants, indentés par profondeur", async () => {
+  test("D-0027 QA : l'entrée Sub-agents apparaît avec des enfants déjà présents, et un clic ouvre la feuille", async () => {
     const { root, dispose } = mountThread()
     await settle()
+    await settle()
 
-    // Au repos, aucune feuille : l'action n'est pas un panneau permanent.
+    // Le bouton vit dans l'en-tête, pas dans un panneau : c'est l'entrée de l'écran.
+    const toggle = root.querySelector(".thread-agent-toggle") as HTMLButtonElement | null
+    expect(toggle).not.toBeNull()
+    expect(toggle?.textContent).toContain("Sub-agents")
+    expect(toggle?.textContent).toContain("3")
+    expect(root.querySelector(".agents-panel")).toBeNull()
+
+    toggle?.click()
+    await settle()
+
+    expect(root.querySelector(".agents-panel")).not.toBeNull()
+    expect(root.querySelector(".agents-panel")?.textContent).toContain("Verify the restored data")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("D-0027 QA : un enfant né pendant le tour révèle l'entrée, même feuille fermée", async () => {
+    // La session est montée **sans** enfant : c'est la condition du cycle mort constaté en QA.
+    vi.mocked(listChildSessions).mockResolvedValue([])
+    const { root, dispose } = mountThread()
+    await settle()
+    expect(root.querySelector(".thread-agent-toggle")).toBeNull()
+
+    // Le tour commence ; un enfant naît ensuite. Le passage à `busy` déclenche une relecture immédiate.
+    vi.mocked(listChildSessions).mockResolvedValue([session(CHILD, ROOT, "qa", "Verify the restored data")])
+    patchChat(ROOT, (state) => ({ ...state, status: "busy" }))
+    await settle()
+    await settle()
+
+    const toggle = root.querySelector(".thread-agent-toggle") as HTMLButtonElement | null
+    expect(toggle).not.toBeNull()
+    expect(toggle?.textContent).toContain("1")
+    expect(root.querySelector(".agents-panel")).toBeNull()
+
+    dispose()
+    releaseChat()
+  })
+
+  test("D-0027 QA : au repos et feuille fermée, aucun sondage ne tourne", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+    await settle()
+    vi.mocked(listChildSessions).mockClear()
+
+    vi.useFakeTimers()
+    try {
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(vi.mocked(listChildSessions)).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+
+    expect(root.querySelector(".agents-panel")).toBeNull()
+    dispose()
+    releaseChat()
+  })
+
+  test("D-0027 QA : pendant un tour, l'intervalle de 4 s relit la liste et révèle un enfant tardif", async () => {
+    vi.mocked(listChildSessions).mockResolvedValue([])
+    const { root, dispose } = mountThread()
+    await settle()
+    expect(root.querySelector(".thread-agent-toggle")).toBeNull()
+
+    vi.useFakeTimers()
+    try {
+      patchChat(ROOT, (state) => ({ ...state, status: "busy" }))
+      // Relecture immédiate : encore aucun enfant.
+      await vi.advanceTimersByTimeAsync(0)
+      expect(root.querySelector(".thread-agent-toggle")).toBeNull()
+
+      // L'enfant naît après la relecture immédiate : seule l'intervalle de 4 s peut le voir.
+      vi.mocked(listChildSessions).mockResolvedValue([session(CHILD, ROOT, "qa", "Born late")])
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      expect(root.querySelector(".thread-agent-toggle")).not.toBeNull()
+      expect(root.querySelector(".thread-agent-toggle")?.textContent).toContain("1")
+    } finally {
+      vi.useRealTimers()
+    }
+
+  dispose()
+  releaseChat()
+})
+
+  test("AC-1 : la feuille liste les descendants, indentés par profondeur", async () => {
+  const { root, dispose } = mountThread()
+  await settle()
+
+  // Au repos, aucune feuille : l'action n'est pas un panneau permanent.
     expect(root.querySelector(".agents-panel")).toBeNull()
     const panel = await openPanel(root)
 

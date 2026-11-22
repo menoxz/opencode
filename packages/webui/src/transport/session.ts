@@ -214,15 +214,7 @@ export async function abortSession(sessionId: string, signal?: AbortSignal): Pro
   await postJSON<unknown>(`/session/${encodeURIComponent(sessionId)}/abort`, {}, signal)
 }
 
-/**
- * Les **sous-sessions** d'un agent — mesuré le 2026-11-08 sur une instance réelle :
- * `GET /session?roots=false` a rendu 100 sessions dont **43 avec un `parentID`**, chacune portant
- * `agent` (`qa`, `web-explorer`, …) et `title` (« Verify restored data UI (@qa subagent) »).
- *
- * `roots=true` (défaut du serveur) ne rend que les sessions racines : c'est pourquoi il faut le
- * paramètre explicite. Le filtrage par parent se fait côté appelant, sur une liste déjà chargée : une
- * requête pour l'arbre entier, pas une par nœud.
- */
+/** Une sous-session telle que l'arbre la consomme. `parentID` vient de la route, jamais deviné. */
 export type ChildSession = {
   id: string
   parentID: string
@@ -231,26 +223,57 @@ export type ChildSession = {
   created?: number
 }
 
-export async function listChildSessions(signal?: AbortSignal): Promise<ChildSession[]> {
-  const raw = await getJSON<unknown>("/session?roots=false", signal)
-  const rows = asArray(raw, "/session?roots=false")
+/**
+ * Les **descendants** d'une session — `GET /session/:id/children`, récursivement.
+ *
+ * `D-0027` prévoit ce repli : `GET /session?roots=false` dépend du dossier et d'une limite, donc une
+ * session neuve pouvait n'avoir aucun enfant visible. La route `children` est une requête **par
+ * `parent_id`** (`session.ts:614`), indépendante du dossier : elle rend les enfants directs, puis on
+ * descend. Un identifiant déjà vu est écarté (cycle), et l'ordre reste parent avant enfant.
+ *
+ * Une requête par niveau, en parallèle entre frères : l'arbre réel est petit, et `Q3=b` demande tous
+ * les descendants. Le client bâtit toujours l'arbre (`domain/agents.ts`), pas la route.
+ */
+export async function listChildSessions(parentId: string, signal?: AbortSignal): Promise<ChildSession[]> {
   const out: ChildSession[] = []
-  for (const row of rows) {
-    if (typeof row !== "object" || row === null) continue
-    const value = row as Record<string, unknown>
-    const id = typeof value.id === "string" ? value.id : undefined
-    const parentID = typeof value.parentID === "string" ? value.parentID : undefined
-    if (!id || !parentID) continue
-    const time = typeof value.time === "object" && value.time !== null ? (value.time as Record<string, unknown>) : {}
-    out.push({
-      id,
-      parentID,
-      agent: typeof value.agent === "string" ? value.agent : undefined,
-      title: typeof value.title === "string" ? value.title : undefined,
-      created: typeof time.created === "number" ? time.created : undefined,
+  const seen = new Set<string>([parentId])
+  let frontier = [parentId]
+
+  while (frontier.length > 0) {
+    const pages = await Promise.all(
+      frontier.map((id) => getJSON<unknown>(`/session/${encodeURIComponent(id)}/children`, signal)),
+    )
+    const next: string[] = []
+    pages.forEach((page, index) => {
+      const parent = frontier[index]
+      for (const row of asArray(page, `/session/${encodeURIComponent(parent)}/children`)) {
+        const child = narrowChildSession(row, parent)
+        if (!child || seen.has(child.id)) continue
+        seen.add(child.id)
+        out.push(child)
+        next.push(child.id)
+      }
     })
+    frontier = next
   }
+
   return out
+}
+
+/** Une ligne `Session.Info` réduite à ce que l'arbre utilise ; `parentID` vient de la route au besoin. */
+function narrowChildSession(raw: unknown, fallbackParent: string): ChildSession | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined
+  const value = raw as Record<string, unknown>
+  const id = typeof value.id === "string" ? value.id : undefined
+  if (!id) return undefined
+  const time = typeof value.time === "object" && value.time !== null ? (value.time as Record<string, unknown>) : {}
+  return {
+    id,
+    parentID: typeof value.parentID === "string" ? value.parentID : fallbackParent,
+    agent: typeof value.agent === "string" ? value.agent : undefined,
+    title: typeof value.title === "string" ? value.title : undefined,
+    created: typeof time.created === "number" ? time.created : undefined,
+  }
 }
 
 /** Une session seule — utile quand la route nomme un identifiant absent de la liste. */

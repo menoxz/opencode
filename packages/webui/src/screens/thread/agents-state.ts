@@ -22,24 +22,40 @@ export const AGENTS_MAX = 640
 /** 560 px : la carte C tient sa hiérarchie et sa prose courte sans devenir un tableau (`proposals.md` §5). */
 export const AGENTS_DEFAULT = 560
 
-export function createAgentsState(rootId: () => string) {
+export function createAgentsState(rootId: () => string, busy: () => boolean = () => false) {
   const [open, setOpen] = createSignal(false)
   const [width, setWidth] = createSignal(AGENTS_DEFAULT)
 
-  const [sessions, { refetch }] = createResource(async () => listChildSessions())
+  /**
+   * La liste est **scopée à la session** : `listChildSessions(rootId)` descend `/children`, donc une
+   * session neuve voit ses enfants même si la liste globale est bornée ou d'un autre dossier. La
+   * ressource se recharge quand la racine change.
+   */
+  const [sessions, { refetch }] = createResource(rootId, (id) => listChildSessions(id))
 
   const nodes = createMemo(() => agentTree(rootId(), sessions() ?? []))
   const count = createMemo(() => agentCount(nodes()))
 
-  // Rafraîchissement seulement quand le panneau est ouvert, et jamais empilé : l'intervalle est détruit
-  // à la fermeture comme au démontage.
+  /**
+   * Rafraîchissement **borné** : au repos et feuille fermée, aucun minuteur. Pendant un tour (`busy`),
+   * la liste est relue toutes les 4 s même feuille fermée — sans ça, une session montée avec 0 enfant
+   * gardait `count = 0`, le bouton restait masqué et `open` ne pouvait jamais devenir vrai (cycle mort
+   * constaté en QA). Le passage à `busy` déclenche une lecture immédiate, puis l'intervalle prend le
+   * relais pour les enfants qui naissent plus tard dans le tour. Le minuteur est détruit au repos comme
+   * au démontage.
+   */
   createEffect(
-    on(open, (isOpen) => {
-      if (!isOpen) return
-      void refetch()
-      const timer = setInterval(() => void refetch(), 4000)
-      onCleanup(() => clearInterval(timer))
-    }),
+    on(
+      () => [open(), busy()] as const,
+      ([isOpen, isBusy]) => {
+        if (!isOpen && !isBusy) return
+        void refetch()
+        const timer = setInterval(() => {
+          if (open() || busy()) void refetch()
+        }, 4000)
+        onCleanup(() => clearInterval(timer))
+      },
+    ),
   )
 
   /**
