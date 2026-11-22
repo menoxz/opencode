@@ -371,7 +371,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0027 · 2026-11-22 · Implémenter la gestion des sous-agents (liste, chat, pilote, carte C)
 
-- **Statut**: décidée
+- **Statut**: non prouvée
 - **Question**: Comment exécuter `B-0003` (`AC-1`…`AC-8`) et que répondre à `Q1`, `Q2`, `Q3` sans dupliquer le fil ni inventer de capacité ?
 - **Décision**:
   - **`Q1` = c** — la carte est le **graphe d'orchestration augmenté** (proposition C de `docs/design/subagents/proposals.md`) : DAG parent→enfant, nœud = agent + statut + volume de contexte + sources dominantes **seulement si dérivables** ; clic = chat de l'enfant. A (flux de contexte) est différée en seconde lentille « Evidence » ; B (carte sémantique) est écartée tant qu'aucune similarité serveur n'existe.
@@ -385,5 +385,5 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Réfutation**: si `GET /session?roots=false` ne contient pas les petits-enfants ou si `domain/agents.ts` ne filtre pas par session courante, revenir à `/children` récursif ; si le `Thread` principal ne peut pas changer de session sans perdre le défilement du parent, `AC-2` est déclaré non prouvé et la navigation est revue ; si le serveur refuse l'envoi vers une session enfant, `AC-4` est retiré et déclaré impossible.
 - **Périmètre**: `packages/webui/src/**` (thread, app, transport, agents-state, tests) · `docs/web-ui/PROGRESS.md` · `docs/DECISIONS.md`
 - **Preuve d'acceptation**: `AC-1`…`AC-8` rejoués par tests nommés ; suite `packages/webui` + typecheck exit 0 ; QA navigateur (liste, clic, retour, envoi à un enfant, bascule carte) avec captures.
-- **Exécution**: agent=`executor` · mission=`subagents-SA1-SA2` · état=`à lancer`
-- **Résultat**: —
+- **Exécution**: agent=`executor` · mission=`subagents-SA1-SA2` · état=`rendue` ; code=`e91589cf2` + `931fa2167` ; vérificateur=`refusé` ; reprise=`SA2-fix`.
+- **Résultat**: 3 commits `c3c1481f4` (docs), `e91589cf2` (SA1, 30 fichiers), `931fa2167` (SA2, 10 fichiers) ; `bun run test` 70 fichiers / 843 passés + 1 todo et typecheck 0, rejoués 2× par le vérificateur. Verdict : `AC-3`, `AC-4`, `AC-7` acceptés ; `AC-1`, `AC-2`, `AC-5`, `AC-8` non prouvés (QA navigateur, identité DOM, `MutationObserver`, `innerText`, seuil inventé) ; `AC-6` refusé — `producedTokens` (sortie + raisonnement) affiché comme « context » et arêtes seulement `data-parent`. Défauts : `SubagentNode` appelle `transport` depuis `parts` (second lecteur), lignes recréées au poll 4 s (`<For>` par référence), `blocked` préexistant non chargé. Reprise ciblée `SA2-fix` en cours.
