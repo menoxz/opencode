@@ -155,7 +155,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0012 · 2026-11-21 · Unifier la barre de navigation du fil
 
-- **Statut**: exécutée
+- **Statut**: non prouvée
 - **Question**: Comment donner une identité unique à `Home`, `Goal`, `Conversation`, `Logs`, remplacer le pictogramme du raisonnement par `sparkles`, et sortir `Working…` de l'en-tête ?
 - **Décision**: Une seule `nav.thread-nav` avec quatre `.thread-nav-item` de même géométrie : `Home` (icône + texte, retour), `Goal` (icône + texte, ouvre la feuille), `Conversation` et `Logs` (deux items de vue, état actif par `aria-pressed`/`aria-current`). Le raisonnement utilise `Sparkles` (`Icon name="sparkles"`) au lieu de `BrainCircuit`. `Working…` et `Retrying…` quittent `ThreadHead` pour `ThreadLive`, rendu entre le fil et le compositeur. Les actions secondaires (`Sub-agents`, `Refresh`) gardent une aire identique mais un style discret `.thread-nav-icon`.
 - **Critère**: la barre ne mélange plus boutons bordés et icônes nues ; les quatre entrées partagent la même classe et la même hauteur ; un seul endroit nomme l'état de session ; le raisonnement affiche `sparkles`.
@@ -164,4 +164,65 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Périmètre**: `ui/icons.tsx` · `screens/thread/parts/ReasoningLine.tsx` · `ThreadHead.tsx` · `Thread.tsx` · `parts/ThreadNav.tsx` (créer) · `parts/ThreadLive.tsx` (créer) · `parts/GoalControl.tsx` · `parts/ViewSwitch.tsx` · `thread.css` · `thread-ui.test.tsx`
 - **Preuve d'acceptation**: `.thread-nav` contient les quatre entrées, `.thread-nav-item` sur chacune, `Logs` bascule, `.thread-live` porte `Working…`/`Retrying…`, `.thread-head` ne les porte plus, `Icon name="sparkles"` rendu ; suite + typecheck ; capture navigateur (barre unifiée, sparkles, Working au-dessus de la saisie).
 - **Exécution**: `general` · mission=`thread-nav-live` · état=`rendue` ; code=`5dbc55387` + `babcf5d01` ; QA=`f4cc1cf1d`.
-- **Résultat**: `5dbc55387` (10 fichiers, 337+/112−) + `babcf5d01` (4 fichiers, 60+/43−), suite 66/768+1, typecheck 0 ; QA `f4cc1cf1d` : `Home`/`Goal`/`Conversation`/`Logs` 40 px à `y=19`, `Working…` dans `.thread-live` et absent de `.thread-head`, `data-icon="sparkles"` pendant `Thinking` et après. Résidus : capture durable `Thinking` (label ~0,7-2 s), une lecture `outerHTML` hors protocole, `Sub-agents` non mesuré.
+- **Résultat**: `5dbc55387` (10 fichiers, 337+/112−) + `babcf5d01` (4 fichiers, 60+/43−), suite 66/768+1, typecheck 0 ; QA `f4cc1cf1d` : `Home`/`Goal`/`Conversation`/`Logs` 40 px à `y=19`, `Working…` dans `.thread-live` et absent de `.thread-head`, `data-icon="sparkles"` pendant `Thinking` et après. Résidus : capture durable `Thinking` (label ~0,7-2 s), une lecture `outerHTML` hors protocole, `Sub-agents` non mesuré. **Rejet visuel utilisateur le 2026-11-22** : barre jugée isolée → `D-0013`.
+
+## D-0013 · 2026-11-22 · Intégrer la barre à l'en-tête
+
+- **Statut**: exécutée
+- **Question**: Comment corriger la barre jugée isolée : `Home` en premier avant le titre, le reste sans bordure, hover et espacement régulier ?
+- **Décision**: `Home` quitte `ThreadNav` et devient le premier `.thread-nav-item` de `.thread-head`, **avant** `h1.thread-title`. `ThreadNav` ne garde que `Goal` et `Conversation`/`Logs`, sans fond, sans filet, sans padding de conteneur : `.thread-nav` est une simple rangée `display:flex; gap: var(--space-2)`. `.thread-head` passe à `gap: var(--space-3)`. Les items restent `.thread-nav-item` (transparent, 40 px, hover `--wash-3`) ; `Sub-agents` et `Refresh` suivent. Aucune boîte, aucun fond, aucun filet.
+- **Critère**: ordre visuel `Home` → titre → `Goal` → `Conversation` → `Logs` → services ; aucune bordure/fond de barre ; chaque item a un hover et le même espacement ; la ligne se lit comme l'en-tête, pas comme un widget.
+- **Alternatives écartées**: garder la boîte (rejetée) · menu déroulant (deux clics) · `Home` après le titre (contredit la demande).
+- **Réfutation**: si le titre pousse les items hors écran, il s'ellipse (`flex: 0 1 auto`) ; si les vues se perdent sans boîte, un séparateur discret `--line-2` entre le titre et les vues, jamais un fond.
+- **Périmètre**: `ThreadHead.tsx` · `ThreadNav.tsx` · `thread.css` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: ordre DOM `Home` avant `.thread-title` ; `.thread-nav` sans `background`/`border` ; `.thread-nav-item` hover ; suite + typecheck ; capture navigateur.
+- **Exécution**: `general` · mission=`header-nav-integrated` · état=`rendue` ; code=`e7935adee`.
+- **Résultat**: en-tête validé par QA `265fc0b71` : `Home` premier, titre, `Conversation`/`Logs`, `Goal` dernier en icône seule ; aucun fond/bordure de barre. `Goal` déplacé par `D-0015`.
+
+## D-0014 · 2026-11-22 · Donner un signal vivant au travail
+
+- **Statut**: décidée
+- **Question**: Comment transformer `Working…` en feedback d'exécution vivant, aligné à gauche sous le fil ?
+- **Décision**: `ThreadLive` reste entre le fil et le compositeur. `.thread-live` passe de `justify-self: center` à `justify-self: stretch` + `justify-content: flex-start`, avec le même retrait gauche que le fil ; quand `working` ou `status === "retry"`, il monte `GlyphSpinner` (braille 80 ms, déjà l'indicateur des outils) devant `Working…`/`Retrying…`, dans un wrapper `aria-hidden` (le texte du conteneur `role="status"` porte l'annonce). Au repos, aucun spinner, hauteur réservée.
+- **Critère**: `busy` → un `.ui-spinner` + `Working…` à gauche, au-dessus de la saisie ; `idle` → 0 spinner ; `retry` → spinner + `Retrying…` ; `prefers-reduced-motion` fige le glyphe ; aucun déplacement du compositeur.
+- **Alternatives écartées**: texte seul (rejeté) · animation plein écran (bruit) · retour dans l'en-tête (rejeté) · spinner SVG séparé (deux indicateurs pour un même produit).
+- **Réfutation**: si le spinner global fausse les comptes L7, borner les tests à `.thread-body` ; si `GlyphSpinner` ignore `prefers-reduced-motion`, utiliser `ui-spinner` avec `animation: none`.
+- **Périmètre**: `parts/ThreadLive.tsx` · `thread.css` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: tests `ThreadLive` busy/idle/retry + `.ui-spinner` ; CSS `justify-self: stretch`/`justify-content: flex-start` ; capture navigateur (spinner + texte à gauche, au-dessus de la saisie).
+- **Exécution**: `general` · mission=`header-nav-integrated` · état=`à lancer`
+- **Résultat**: —
+
+## D-0015 · 2026-11-22 · Polir le fil et l'en-tête
+
+- **Statut**: décidée
+- **Question**: Comment traiter les cinq derniers écarts — animations de lignes, spinner du raisonnement, `Goal` à droite, `Working…` aligné sur le fil, spinners de tout ce qui court ?
+- **Décision**:
+  - **Lignes** : nouveau jeton `--motion-line: 260ms` ; `line-in` passe à `opacity 0 → 1` et `translateY(6px) → none` sur `.step.is-fresh`, `.turn-reasoning.is-fresh`, `.turn.is-fresh:not(.is-live) .turn-text` ; `turn-in` à 220ms/8px. Chaque ligne entre individuellement.
+  - **Raisonnement** : `sparkles` conservé, `GlyphSpinner` ajouté **tant que `streaming`** (wrapper `aria-hidden`) ; `Thought` après, sans spinner.
+  - **Outils** : `StepLine` montre son spinner pour tout `running`/`pending`, même si `liveId === ""` ; l'en-tête garde un seul indicateur.
+  - **Goal** : `GoalControl` reçoit `iconOnly`, rend l'icône `shield` seule (`aria-label="Goal definition"`), et est monté **en dernier** dans `.thread-head` avec `margin-left: auto` (extrémité droite). `ThreadNav` ne garde que `ViewSwitch`.
+  - **Working** : `.thread-live` prend la largeur du fil (`width: var(--thread-copy); max-width: 100%; justify-self: center; justify-content: flex-start`) — même boîte que `.thread-stage`, donc le texte commence au bord gauche du fil.
+- **Critère**: ligne visible en fade-up ~260ms ; `Thinking` + spinner pendant le stream, `Thought` + sparkles après ; tout `running`/timer a un `.ui-spinner` ; Goal icône seule à droite ; `.thread-live` left ≈ `.thread-body` left (QA : 345 vs 824 avant).
+- **Alternatives écartées**: garder 160ms (rejeté) · spinner unique (rejeté) · Goal dans la nav (rejeté) · Working pleine largeur (rejeté).
+- **Réfutation**: si `--thread-copy` ne suit pas la largeur réglable du fil, utiliser la même variable que `.thread-stage` (`width.ts`) ; si le spinner du raisonnement double l'annonce, le wrapper `aria-hidden` le corrige.
+- **Périmètre**: `tokens.css` · `thread.css` · `ReasoningLine.tsx` · `StepLine.tsx` · `GoalControl.tsx` · `ThreadHead.tsx` · `ThreadNav.tsx` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: tests (spinner running/idle, Goal icon-only/right, CSS line-in 260ms, thread-live width), suite + typecheck, capture.
+- **Exécution**: `general` · mission=`thread-polish` · état=`rendue` ; code=`32bd45f4d`, QA=`265fc0b71`.
+- **Résultat**: `32bd45f4d` + QA `265fc0b71` (5/5) ; résidu a11y : glyphe du spinner dans le snapshot. **Ajustements utilisateur du 2026-11-22** → `D-0016`.
+
+## D-0016 · 2026-11-22 · Ajuster l'icône, le libellé, l'ordre et la largeur
+
+- **Statut**: exécutée
+- **Question**: Où chaque ajustement se décide-t-il, et quelles valeurs retenir ?
+- **Décision**:
+  - **Icône Goal** : `ui/icons.tsx` (import Lucide, `IconName`, `GLYPHS`) + `GoalControl.tsx` (`<Icon name="goal">`). L'icône « goal » de Lucide remplace `shield` ; `aria-label`/`title` `Goal definition` inchangés.
+  - **Libellé** : `views.ts` `viewCopy().conversation = "Chat"` ; les tests et `ViewSwitch` suivent.
+  - **Ordre** : `ThreadHead.tsx` monte `Refresh` **après** `GoalControl iconOnly` ; `.goal-trigger.is-icon` garde `margin-left: auto`, donc le couple Goal+Reload est à droite et Reload est le **dernier** élément.
+  - **Largeur** : `width.ts` (doc + fallback `style()`) et `thread.css` (`--thread-copy`) passent de `68ch` à **`80ch`** ; le réglage persistant de l'utilisateur reste prioritaire, le défaut ne s'applique qu'au premier rendu/reset.
+- **Critère**: chaque valeur est modifiée à son unique source ; l'icône est nommée `goal` (pas un substitut silencieux) ; l'ordre DOM se lit Home → titre → Chat/Logs → Goal → Reload ; la largeur par défaut est `80ch` (≈ 960 px) et le reset y revient.
+- **Alternatives écartées**: garder `shield` (contredit la demande) · renommer la valeur interne `conversation` (inutile, seul le libellé change) · mettre Reload avant Goal (contredit « dernier ») · `96ch`/`100%` (choix non demandé).
+- **Réfutation**: si `lucide-solid/icons/goal` ne se résout pas au typecheck, s'arrêter et rapporter (ne pas substituer) ; si `80ch` dépasse la place disponible, `max-width: 100%` le borne déjà.
+- **Périmètre**: `ui/icons.tsx` · `parts/GoalControl.tsx` · `views.ts` · `parts/ThreadHead.tsx` · `thread.css` · `width.ts` · `views.test.ts` · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: `data-icon="goal"` sur le Goal, libellé `Chat` dans la barre, `Refresh` dernier enfant de `.thread-head`, `--thread-copy: 80ch` dans `thread.css` et fallback `80ch` dans `width.ts` ; suite + typecheck ; capture.
+- **Exécution**: `general` · mission=`header-finish` · état=`rendue` ; code=`f459ffecd`.
+- **Résultat**: 9 fichiers, 64+/39− ; `data-icon="goal"`, libellé `Chat`, Reload dernier enfant, `--thread-copy: 80ch` + repli `80ch` ; suite 66/774+1, typecheck 0 ; aucun push. Résidu : pas de capture visuelle.
