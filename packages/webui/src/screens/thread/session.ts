@@ -1,7 +1,7 @@
 import type { ChatState } from "../../domain/stream"
 import { listStreamMessages } from "../../transport/session"
 import { listPermissions, listQuestions } from "../../transport/interactions"
-import { hydrateChat, patchChat, subscribeChat } from "../../shell/live"
+import { chatState, hydrateChat, patchChat, subscribeChat } from "../../shell/live"
 
 /**
  * Le **suivi d'une session** : s'abonner au flux, charger l'historique, et récupérer les contrôles
@@ -40,13 +40,25 @@ export function trackSession(id: string, track: SessionTrack): () => void {
     if (follow) track.scrollToEnd()
   })
 
-  void listStreamMessages(id)
-    .then((history) => hydrateChat(id, history))
-    .catch((cause: unknown) =>
-      track.onFailure(`Could not load this session — ${cause instanceof Error ? cause.message : String(cause)}`),
-    )
-    // Quoi qu'il arrive, le chargement est fini : sinon un échec laisserait « Loading… » à vie.
-    .finally(() => track.onReady())
+  /**
+   * L'historique n'est relu **que si le cache est froid**.
+   *
+   * Revenir au parent après avoir ouvert un sous-agent ne doit pas relire son fil : le store est déjà
+   * indexé par session (`shell/live.ts`), et une relecture rejouerait l'hydratation sous les yeux du
+   * lecteur. Une session vide reste chargée — c'est la seule où « rien » peut vouloir dire « pas encore
+   * lu ». Le bouton Reload, lui, appelle `listStreamMessages` explicitement.
+   */
+  if (chatState(id).order.length === 0) {
+    void listStreamMessages(id)
+      .then((history) => hydrateChat(id, history))
+      .catch((cause: unknown) =>
+        track.onFailure(`Could not load this session — ${cause instanceof Error ? cause.message : String(cause)}`),
+      )
+      // Quoi qu'il arrive, le chargement est fini : sinon un échec laisserait « Loading… » à vie.
+      .finally(() => track.onReady())
+  } else {
+    track.onReady()
+  }
 
   /**
    * Les contrôles **déjà en attente** au chargement. Le flux ne rejoue pas le passé : sans ces deux

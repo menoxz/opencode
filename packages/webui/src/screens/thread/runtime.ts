@@ -157,3 +157,9 @@ export function bindThreadKeys(body: () => HTMLElement | null | undefined): () =
   window.addEventListener("keydown", onKey)
   return () => window.removeEventListener("keydown", onKey)
 }
+
+/** Le dernier agent/modèle/variante **réellement employés** par la session (dernier prompt utilisateur). */
+export function lastSessionSeed(state: ChatState) {
+  const last = orderedMessages(state).filter((entry) => entry.role === "user").at(-1)
+  return last ? { agent: last.agent, model: last.model, variant: last.model?.variant } : undefined
+}

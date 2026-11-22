@@ -18,7 +18,7 @@
   /* Largeur du panneau des sous-agents (2026-11-08). Le composant pose la valeur reglee en inline ;
      cette valeur par defaut couvre le premier rendu et tient le contrat « tout jeton reference est
      defini ». Bornes de reglage : 260 a 640 px. */
-  --agents-width: 360px;
+  --agents-width: 560px;
 
   /* L'echelle typographique — en rem, donc elle suit le reglage de taille de police du
      navigateur (un utilisateur qui agrandit la police agrandit aussi l'interface ; en px

@@ -364,6 +364,14 @@
   font-size: var(--fs-meta);
 }
 
+/* Refus d'envoi (`D-0027`, `Q2=b`) : ce n'est pas une erreur, donc pas `--danger` — c'est un état qui
+   finira. Il se lit près de la saisie, à la même densité que l'erreur. */
+.start-blocked {
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
 /* ---- suggestions `@` / `/` ---- */
 
 .start-suggest {

@@ -1,6 +1,5 @@
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup } from "solid-js"
-import { agentCount, agentTree, type AgentNode } from "../../domain/agents"
-import { subscribeChat } from "../../shell/live"
+import { agentCount, agentTree } from "../../domain/agents"
 import { listChildSessions } from "../../transport/session"
 
 /**
@@ -19,19 +18,17 @@ import { listChildSessions } from "../../transport/session"
 /** Bornes de largeur du panneau : en dessous, le titre d'un agent ne tient plus ; au-dessus, il mange le fil. */
 export const AGENTS_MIN = 260
 export const AGENTS_MAX = 640
-export const AGENTS_DEFAULT = 360
+/** 560 px : la carte C tient sa hiérarchie et sa prose courte sans devenir un tableau (`proposals.md` §5). */
+export const AGENTS_DEFAULT = 560
 
 export function createAgentsState(rootId: () => string) {
   const [open, setOpen] = createSignal(false)
   const [width, setWidth] = createSignal(AGENTS_DEFAULT)
-  /** Statut vivant par identifiant de sous-session, tenu ici : un abonnement par agent, pas un par ligne. */
-  const [statuses, setStatuses] = createSignal<Record<string, string>>({})
 
   const [sessions, { refetch }] = createResource(async () => listChildSessions())
 
   const nodes = createMemo(() => agentTree(rootId(), sessions() ?? []))
   const count = createMemo(() => agentCount(nodes()))
-  const busy = createMemo(() => Object.values(statuses()).some((status) => status === "busy"))
 
   // Rafraîchissement seulement quand le panneau est ouvert, et jamais empilé : l'intervalle est détruit
   // à la fermeture comme au démontage.
@@ -43,26 +40,6 @@ export function createAgentsState(rootId: () => string) {
       onCleanup(() => clearInterval(timer))
     }),
   )
-
-  /**
-   * Un abonnement par agent présent, refait quand la liste change, défait proprement.
-   *
-   * `subscribeChat` crée l'état à la demande : suivre un enfant ne demande aucune connexion
-   * supplémentaire, la coquille applique déjà chaque trame à toutes les sessions suivies.
-   */
-  createEffect(() => {
-    const ids = flatIds(nodes())
-    const stops = ids.map((id) =>
-      subscribeChat(id, (state) =>
-        setStatuses((previous) =>
-          previous[id] === state.status ? previous : { ...previous, [id]: state.status },
-        ),
-      ),
-    )
-    onCleanup(() => {
-      for (const stop of stops) stop()
-    })
-  })
 
   /** Redimensionnement par le bord gauche du panneau, borné. */
   const startResize = (event: PointerEvent) => {
@@ -81,9 +58,5 @@ export function createAgentsState(rootId: () => string) {
     window.addEventListener("pointerup", up)
   }
 
-  return { open, setOpen, toggle: () => setOpen((value) => !value), width, startResize, nodes, count, busy, statuses }
-}
-
-function flatIds(nodes: readonly AgentNode[]): string[] {
-  return nodes.flatMap((node) => [node.id, ...flatIds(node.children)])
+  return { open, setOpen, toggle: () => setOpen((value) => !value), width, startResize, nodes, count }
 }

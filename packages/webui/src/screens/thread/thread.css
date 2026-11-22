@@ -1568,6 +1568,62 @@
   background: var(--ok);
 }
 
+/* Une permission ou une question en attente : le travail est arrêté sur l'humain, pas sur le temps.
+   `--warn` et non `--ok` — la ligne ne doit pas se lire comme « ça avance ». */
+.agent-row.is-blocked .agent-dot {
+  background: var(--warn);
+}
+
+/* La ligne de la session affichée : la seule marque permanente de la liste, et elle dit où l'on est. */
+.agent-row.is-current {
+  background: var(--wash-2);
+  color: var(--text-1);
+}
+
+/* La hiérarchie est une **donnée** de la ligne (`--sub-depth`), pas une imbrication de listes : chaque
+   niveau ajoute une indentation réelle, et la ligne garde son identité quand l'arbre est recomposé. */
+.subagent-row {
+  --sub-depth: 0;
+  padding-left: calc(var(--space-3) + var(--sub-depth, 0) * var(--space-5));
+}
+
+.agent-state {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+/* La bascule List / Map : deux boutons dans le bandeau, à la place d'un menu. */
+.agents-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+}
+
+.agents-tab {
+  min-height: var(--space-6);
+  padding: 0 var(--space-2);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.agents-tab.is-active {
+  color: var(--text-1);
+  background: var(--wash-2);
+}
+
+.agents-tab:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+
 .agent-name {
   flex: 0 0 auto;
   color: var(--text-3);
@@ -1587,6 +1643,47 @@
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
+
+/* Le fil d'Ariane : il n'existe que hors de la racine, et il tient sur une ligne. Le parent est le
+   geste (retour), l'enfant est le repère (page courante) — l'ordre du document suit la lecture. */
+.thread-crumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--row-h);
+  margin: 0;
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.thread-crumb-back {
+  margin: 0;
+  padding: 0;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.thread-crumb-back:hover {
+  color: var(--text-1);
+}
+
+.thread-crumb-sep {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.thread-crumb-current {
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 
 .agent-chat-body {
   padding: var(--space-2) 0 0 0;

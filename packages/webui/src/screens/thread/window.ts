@@ -163,3 +163,18 @@ export function turnWindow(
   const after = end < ids.length ? Math.max(0, total - tops[end]) : 0
   return { start, end, before, after }
 }
+
+/**
+ * `freshIds` — les identifiants **jamais vus** : remonté n'est pas neuf (D-0009 M1). Pure et sans DOM,
+ * donc elle se démontre seule (`density.test.tsx`). Déplacée ici avec la fenêtre : la fraîcheur est une
+ * propriété du rendu fenêtré, pas du composant qui le monte.
+ */
+export function freshIds(seen: Set<string>, ids: readonly string[]): ReadonlySet<string> {
+  const fresh = new Set<string>()
+  for (const id of ids) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    fresh.add(id)
+  }
+  return fresh
+}

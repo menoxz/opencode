@@ -15,9 +15,9 @@ import { rejectQuestion, replyPermission, replyQuestion } from "../../transport/
  * Un échec ne disparaît pas : il remonte par `fail`, que l'écran affiche. Un `catch` muet laisserait
  * l'utilisateur devant une carte qui ne répond plus.
  */
-export function threadAnswers(sessionId: string, fail: (cause: unknown) => void) {
+export function threadAnswers(sessionId: () => string, fail: (cause: unknown) => void) {
   const remove = (kind: "permissions" | "questions", id: string) =>
-    patchChat(sessionId, (current) => ({
+    patchChat(sessionId(), (current) => ({
       ...current,
       [kind]: current[kind].filter((entry) => entry.id !== id),
     }))

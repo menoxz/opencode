@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, on, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, on, onCleanup, onMount } from "solid-js"
 import type { AgentSummary } from "../../transport/agents"
 import type { ProviderListing } from "../../transport/providers"
 import type { ModelChoice } from "../../transport/config"
@@ -6,8 +6,9 @@ import type { Attachment } from "../../domain/attachments"
 import { readAttachments, mergeAttachments } from "./files"
 import { newer, older } from "./history"
 import { createComposerState, type SessionSeed } from "./state"
-import { applyMention, filterMentions, mentionState } from "../../domain/mention"
-import { commandGroups, commandMatches, type CommandView } from "../../transport/commands"
+import { applyMention } from "../../domain/mention"
+import { commandGroups, type CommandView } from "../../transport/commands"
+import { createSuggestions } from "./suggestions"
 import { welcomeCopy } from "./copy"
 import { AgentPicker } from "./AgentPicker"
 import { variantRequest } from "./variants"
@@ -54,6 +55,13 @@ export function Composer(props: {
   /** Ouvre le parcours d'ajout d'un dossier aux espaces de travail. */
   onAddFolder?: () => void
   busy?: boolean
+  /**
+   * L'envoi est **refusé** (`D-0027`, `Q2=b`) : l'agent affiché travaille déjà et le client n'a aucune
+   * file à simuler. La raison est affichée près de la saisie — un bouton grisé muet se lit comme une
+   * panne. Le bouton d'arrêt reste disponible : refuser d'écrire ne veut pas dire ne pas pouvoir arrêter.
+   */
+  sendBlocked?: boolean
+  sendBlockedReason?: string
   /** Les prompts déjà envoyés dans cette session, du plus ancien au plus récent : `↑` les remonte. */
   history?: readonly string[]
   /** `mode` : `queue` met en file pendant une exécution, `steer` entre dans le tour en cours. */
@@ -72,7 +80,6 @@ export function Composer(props: {
 
   /** Changer de session vide la saisie puis **reprend** ce que la session a réellement employé. */
   createEffect(on(() => [props.sessionId, props.sessionSeed] as const, () => applySession(props.sessionSeed), { defer: true }))
-  const suggestClosed = () => dismissedAt() === cursor()
 
   onMount(() => {
     const closeOutside = (event: PointerEvent) => {
@@ -87,37 +94,21 @@ export function Composer(props: {
 
   let field: StartFieldApi | undefined
 
-  const mention = createMemo(() => mentionState(text().slice(0, cursor())))
-  const slash = createMemo(() => {
-    const match = /(?:^|\s)\/([\w-]*)$/.exec(text().slice(0, cursor()))
-    return match ? match[1] : undefined
+  const suggestions = createSuggestions({
+    text,
+    cursor,
+    dismissedAt,
+    folders: () => props.folders,
+    commands: () => props.commands,
   })
-  /**
-   * Le déclencheur `@` propose **les dossiers et les fichiers** du dossier de travail, chacun dans sa
-   * section et avec son icône (demande du 2026-11-04). Le serveur les donne déjà typés
-   * (`GET /file?path=` → 436 nœuds typés, mesuré), donc rien n'est deviné à partir de l'extension.
-   */
-  const mentionMatches = createMemo(() => {
-    if (suggestClosed()) return []
-    const state = mention()
-    return state ? filterMentions(props.folders, state.query, 24) : []
-  })
-  const folderMatches = createMemo(() => mentionMatches().filter((entry) => entry.kind === "directory"))
-  const fileMatches = createMemo(() => mentionMatches().filter((entry) => entry.kind === "file"))
-  const commandMatchesList = createMemo(() => {
-    const query = slash()
-    // **Aucun plafond ici.** La liste était coupée à 12 entrées *avant* le regroupement : sur les 209
-    // du serveur (12 commandes + 197 skills), il n'en restait que 12 par ordre alphabétique, d'où un
-    // en-tête « Commands 1 » mensonger (constaté le 2026-11-04). La liste défile (`max-height` +
-    // `overflow-y` sur `.start-suggest`), donc elle peut porter les 209 sans rien perdre.
-    return query === undefined || suggestClosed() ? [] : commandMatches(props.commands, query)
-  })
+  const { mention, mentionMatches, folderMatches, fileMatches, commandMatchesList } = suggestions
 
   const read = (list: FileList | File[]) =>
     readAttachments(list, { reject: setRejected, accept: (ok) => setAttached((c) => mergeAttachments(c, ok)), insert: (ok) => field?.insert(ok) })
   // Entrée **met en file** pendant une exécution (`PromptQueue`), `Alt+S` **steer** dans le tour en
   // cours. Le texte n'est vidé qu'après un envoi qui n'a pas jeté.
   const submit = async (mode?: "queue" | "steer") => {
+    if (props.sendBlocked) return
     const trimmed = text().trim()
     if (trimmed.length === 0) return
     const payload: StartPayload = {
@@ -224,10 +215,17 @@ export function Composer(props: {
           </p>
         </Show>
 
+        <Show when={props.sendBlocked}>
+          <p class="start-blocked" role="status">
+            {props.sendBlockedReason ?? "This agent is working. Sending is disabled until it finishes."}
+          </p>
+        </Show>
+
         <StartBar
           agent={props.variant === "chat" ? agentPicker() : undefined}
           text={text()}
           busy={props.busy}
+          sendBlocked={props.sendBlocked}
           model={model()}
           listing={props.providers}
           loading={props.providersLoading}

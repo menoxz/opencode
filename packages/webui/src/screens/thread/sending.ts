@@ -29,7 +29,8 @@ function reason(cause: unknown): string {
 }
 
 export function threadSender(options: {
-  sessionId: string
+  /** La session **affichée** : elle change quand on ouvre un sous-agent, sans recréer l'écran. */
+  sessionId: () => string
   /** Dit l'échec à l'écran — jamais un `catch` muet. */
   fail: (message: string) => void
   scrollToEnd: () => void
@@ -49,13 +50,13 @@ export function threadSender(options: {
     async send(payload: StartPayload, mode?: "queue" | "steer"): Promise<void> {
       const parts = messageParts(payload.text, payload.attachments, { steer: mode === "steer" })
       await options.run(() =>
-        sendPrompt(options.sessionId, parts, { agent: payload.agent, model: payload.model, variant: payload.variant }),
+        sendPrompt(options.sessionId(), parts, { agent: payload.agent, model: payload.model, variant: payload.variant }),
       )
       options.scrollToEnd()
     },
 
     stop(): void {
-      void abortSession(options.sessionId)
+      void abortSession(options.sessionId())
         .then(() => options.stopped?.())
         .catch((cause: unknown) => options.fail(`Could not stop — ${reason(cause)}`))
     },
@@ -80,7 +81,8 @@ export type ResumeView = { messageID: string; reverted: boolean }
  * rechargement tant que le serveur ne le relit pas. L'écran ne le dit nulle part, et ne le suggère pas.
  */
 export function threadResume(options: {
-  sessionId: string
+  /** La session affichée : les trois gestes visent celle que l'écran montre, jamais la racine. */
+  sessionId: () => string
   state: Accessor<ChatState>
   turns: Accessor<readonly ThreadTurn[]>
   /**
@@ -145,7 +147,7 @@ export function threadResume(options: {
     resume(): Promise<void> {
       return run(async () => {
         if (options.state().revert) {
-          await unrevertSession(options.sessionId)
+          await unrevertSession(options.sessionId())
           options.patch((current) => withRevert(current, undefined))
         }
         await options.send("Continue")
@@ -157,7 +159,7 @@ export function threadResume(options: {
       const point = boundary()
       if (!point || point.reverted) return Promise.resolve()
       return run(async () => {
-        await revertSession(options.sessionId, point.messageID)
+        await revertSession(options.sessionId(), point.messageID)
         const marker = { messageID: point.messageID }
         options.patch((current) => withInterrupted(withRevert(current, marker), undefined))
       })
@@ -166,7 +168,7 @@ export function threadResume(options: {
     /** Restaurer : le marqueur est effacé côté serveur, les tours cessent d'être marqués. */
     restore(): Promise<void> {
       return run(async () => {
-        await unrevertSession(options.sessionId)
+        await unrevertSession(options.sessionId())
         options.patch((current) => withRevert(current, undefined))
       })
     },

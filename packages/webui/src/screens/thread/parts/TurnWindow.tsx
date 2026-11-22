@@ -1,35 +1,18 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ThreadTurn } from "../../../domain/thread"
 import { nearBottomAt } from "../runtime"
-import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, stickyRange, tailRange, turnOffsets, turnWindow } from "../window"
+import { FALLBACK_HEIGHT, OVERSCAN, estimateHeight, freshIds, stickyRange, tailRange, turnOffsets, turnWindow } from "../window"
 import { freshnessContext, type Freshness } from "./Turn"
 import { TurnList } from "./TurnList"
 
 /**
- * `freshIds` — les identifiants **jamais vus** : remonté n'est pas neuf (D-0009 M1). Pure et sans DOM,
- * donc elle se démontre seule (`density.test.tsx`).
- */
-export function freshIds(seen: Set<string>, ids: readonly string[]): ReadonlySet<string> {
-  const fresh = new Set<string>()
-  for (const id of ids) {
-    if (seen.has(id)) continue
-    seen.add(id)
-    fresh.add(id)
-  }
-  return fresh
-}
-
-/**
- * `TurnWindow` — monte d'abord les tours qui touchent la zone visible, puis **les garde**.
+ * `TurnWindow` — monte les tours qui touchent la zone visible, puis **les garde**.
  *
- * Le fil montait ses 828 tours d'un coup (2026-11-08 : **180 513 nœuds**, rendu à 2,3 Go) ; deux
- * espaceurs remplacent donc les tours non rendus, et le DOM cesse de dépendre de la longueur du fil.
- * Mais un tour sorti de l'écran était aussi **démonté**, donc remonté au retour : le contenu
- * disparaissait en défilant (réfutation du 2026-11-21). L'intervalle rendu est l'**union** des fenêtres
- * vues — il s'élargit avec l'exploration et ne recule jamais ; le premier rendu reste fenêtré.
- *
- * Hauteurs mesurées après la frame, estimation de repli figée une fois, aucune compensation de
- * défilement : `overflow-anchor` ancre le contenu (aller-retour 4000 → 0 : `scrollTop` reste à 0).
+ * Le fil montait ses 828 tours d'un coup (2026-11-08 : **180 513 nœuds**, 2,3 Go) ; deux espaceurs
+ * remplacent les tours non rendus. Un tour sorti de l'écran était aussi démonté, donc remonté au
+ * retour (réfutation du 2026-11-21) : l'intervalle rendu est l'**union** des fenêtres vues, il ne
+ * recule jamais. Hauteurs mesurées après la frame, estimation de repli figée, aucune compensation de
+ * défilement (`overflow-anchor` ancre le contenu).
  */
 export function TurnWindow(props: {
   turns: readonly ThreadTurn[]
@@ -42,6 +25,8 @@ export function TurnWindow(props: {
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
   interruptedAt?: string
+  /** La position à rendre à la session affichée : elle gagne sur le collage au bas, une fois. */
+  restore?: { key: string; top: number }
 }) {
   /** La position **réelle** du corps dès sa construction (D-0011) : à `0`, la fenêtre partait du haut, la
    *  lecture du fond en faisait l'union `0 .. fond`, et le tour envoyé tombait hors de `window().end`. */
@@ -236,6 +221,21 @@ export function TurnWindow(props: {
        * vraie, donc le collage se relâchait au premier scroll programmé (2026-11-11).
        */
       anchoredAt = body.scrollTop
+    })
+  })
+
+  // Le retour sur une session déjà visitée **rend sa position** : `sticky` est relâché avant la frame,
+  // donc le collage au bas sort sur son garde — c'est l'ordre des effets qui décide.
+  createEffect(() => {
+    const restore = props.restore
+    const body = props.body()
+    if (!restore || !body) return
+    setSticky(false)
+    requestAnimationFrame(() => {
+      body.scrollTop = restore.top
+      anchoredAt = restore.top
+      setScrollTop(restore.top)
+      setSticky(nearBottomAt(body))
     })
   })
 

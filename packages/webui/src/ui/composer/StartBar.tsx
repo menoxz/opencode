@@ -18,6 +18,8 @@ export function StartBar(props: {
   agent?: JSX.Element
   text: string
   busy?: boolean
+  /** Envoi refusé : le bouton reste visible mais inerte, et `Composer` dit pourquoi près de la saisie. */
+  sendBlocked?: boolean
   /** Le modèle qui répondra : choix explicite, modèle de l'agent, ou défaut du serveur. */
   model?: ModelChoice
   listing?: ProviderListing
@@ -102,14 +104,18 @@ export function StartBar(props: {
           onModel={props.onModel}
         />
         <MicButton onText={props.onDictate} />
-        <Show
-          when={props.busy}
-          fallback={
-            <button class="start-send" type="submit" aria-label="Send" disabled={props.text.trim().length === 0}>
-              <Icon name="send" />
-            </button>
-          }
+        {/* Les deux actions coexistent pendant un tour : arrêter, et voir que l'envoi est refusé.
+            Avant, le bouton d'envoi disparaissait — l'utilisateur ne pouvait pas distinguer « en file »
+            de « désactivé », et le refus de `Q2=b` n'avait aucun endroit où se lire. */}
+        <button
+          class="start-send"
+          type="submit"
+          aria-label="Send"
+          disabled={props.sendBlocked || props.text.trim().length === 0}
         >
+          <Icon name="send" />
+        </button>
+        <Show when={props.busy}>
           <button class="start-send" type="button" aria-label="Stop" onClick={() => props.onStop?.()}>
             <Icon name="stop" />
           </button>
