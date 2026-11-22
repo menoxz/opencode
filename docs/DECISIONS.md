@@ -308,8 +308,8 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Réfutation**: si `mousemove` re-render le fil, passer par un signal local au `Tooltip` uniquement ; si la bulle clignote, ne remplacer la position qu'après le délai de 350 ms.
 - **Périmètre**: `ui/Tooltip.tsx` · `ui/tooltip.test.tsx` (ou le test existant) · `parts/StepLine.tsx` · `parts/ReasoningLine.tsx`
 - **Preuve d'acceptation**: tests de position au curseur, suivi, clamp au bord, focus ; suite + typecheck ; capture navigateur.
-- **Exécution**: `general` · mission=`tooltip-follow` · état=`à lancer`
-- **Résultat**: —
+- **Exécution**: `general` · mission=`tooltip-follow` · état=`rendue` ; code=`1a5a5820e`.
+- **Résultat**: `1a5a5820e` (5 fichiers, 336+/10−, suite 68/816+1, typecheck 0) : `follow` + clamp viewport, tests StepLine/ReasoningLine ; résidus : capture absente, clamp 280 vs `max-width` 560, aucune vérification `.ui-tip` en QA.
 
 ## D-0023 · 2026-11-22 · Logs lisibles et figeables
 
@@ -321,8 +321,8 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Réfutation**: si `delta` est le seul signal utile pour un diagnostic, le filtre `All` doit rester à un clic ; si le scroll programmé se bat avec le scroll utilisateur, ne coller qu'après un `requestAnimationFrame`.
 - **Périmètre**: `logs/model.ts` · `logs/model.test.ts` · `logs/Logs.tsx` · `logs/logs.css` · `logs/Logs.test.tsx`
 - **Preuve d'acceptation**: tests d'ordre, filtre, follow/pause, `scrollTop` ; suite + typecheck ; capture des deux modes.
-- **Exécution**: `general` · mission=`logs-readable` · état=`à lancer`
-- **Résultat**: —
+- **Exécution**: `general` · mission=`logs-readable` · état=`rendue` ; code=`d18283a2b` ; QA=`verifiee`.
+- **Résultat**: `d18283a2b` (6 fichiers, 343+/18−, suite 68/816+1, typecheck 0) : ordre croissant, `Significant`/`All`, `Follow`/`Paused` ; QA F-1122-01 : la molette ne fait pas défiler `.logs`, `Paused` jamais atteint (défaut de géométrie/toggle) → correctif applique en `c1b418138` ; QA navigateur du 2026-11-22 : molette et `Paused` verifies (detail `docs/web-ui/PROGRESS.md`, entree D-0023).
 
 ## D-0024 · 2026-11-22 · Réutiliser un sous-agent, chaîner les étapes
 
