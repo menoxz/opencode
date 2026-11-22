@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { Deferred, Effect, Exit, Fiber, Layer, Schema } from "effect"
+import { Deferred, Cause, Effect, Exit, Fiber, Layer, Schema } from "effect"
 import { Agent } from "../../src/agent/agent"
 import { BackgroundJob } from "@/background/job"
 import { Bus } from "@/bus"
@@ -45,6 +45,7 @@ const layer = (flags: Partial<RuntimeFlags.Info> = {}) =>
 
 const it = testEffect(layer())
 const background = testEffect(layer({ experimentalBackgroundSubagents: true }))
+const pipeline = testEffect(layer({ experimentalTaskPipeline: true }))
 
 function defer<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void
@@ -1441,5 +1442,128 @@ describe("tool.task", () => {
       yield* runState.waitForIdle(child.id).pipe(Effect.timeout("1 second"))
       yield* runState.waitForIdle(grandchild.id).pipe(Effect.timeout("1 second"))
     }),
+  )
+})
+
+describe("tool.task pipeline", () => {
+  const ctxFor = (chat: Session.Info, assistant: MessageV2.Assistant, promptOps: TaskPromptOps) => ({
+    sessionID: chat.id,
+    messageID: assistant.id,
+    agent: "build",
+    abort: new AbortController().signal,
+    extra: { promptOps },
+    messages: [],
+    metadata: () => Effect.void,
+    ask: () => Effect.void,
+  })
+
+  pipeline.instance("runs a dependent chain inside one call and passes step results", () =>
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const briefs: string[] = []
+      const promptOps: TaskPromptOps = {
+        ...stubOps({ text: "audit done" }),
+        resolvePromptParts: (template) =>
+          Effect.sync(() => {
+            briefs.push(template)
+            return [{ type: "text" as const, text: template }]
+          }),
+      }
+
+      const result = yield* def.execute(
+        {
+          steps: [
+            { id: "audit", subagent_type: "general", access: "read", prompt: "read the cache path" },
+            { id: "fix", subagent_type: "general", prompt: "fix what audit found: ${steps.audit.output}", after: ["audit"] },
+          ],
+        },
+        ctxFor(chat, assistant, promptOps),
+      )
+
+      const kids = yield* sessions.children(chat.id)
+      expect(kids).toHaveLength(2)
+      expect(briefs).toHaveLength(2)
+      expect(briefs[1]).toContain("audit done")
+      expect(briefs[1]).not.toContain("${steps.audit.output}")
+      expect(result.output).toContain('<pipeline state="completed" steps="2">')
+      expect(result.metadata.pipeline.map((step: { state: string }) => step.state)).toEqual([
+        "completed",
+        "completed",
+      ])
+      expect(new Set(result.metadata.pipeline.map((step: { sessionId: string }) => step.sessionId)).size).toBe(2)
+    }),
+    20000,
+  )
+
+  pipeline.instance("skips the dependents of a failed step and keeps the report honest", () =>
+    Effect.gen(function* () {
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+
+      const result = yield* def.execute(
+        {
+          steps: [
+            { id: "audit", subagent_type: "general", prompt: "audit" },
+            { id: "fix", subagent_type: "ghost-agent", prompt: "fix", after: ["audit"] },
+            { id: "verify", subagent_type: "general", prompt: "verify", after: ["fix"] },
+          ],
+        },
+        ctxFor(chat, assistant, stubOps()),
+      )
+
+      expect(result.metadata.pipeline).toEqual([
+        expect.objectContaining({ id: "audit", state: "completed" }),
+        expect.objectContaining({ id: "fix", state: "failed" }),
+        expect.objectContaining({ id: "verify", state: "skipped" }),
+      ])
+      expect(result.output).toContain('<pipeline state="partial" steps="3">')
+      expect(result.output).toContain('reason="dependency fix did not complete"')
+    }),
+    20000,
+  )
+
+  it.instance("refuses steps when the pipeline flag is off", () =>
+    Effect.gen(function* () {
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+
+      const exit = yield* Effect.exit(
+        def.execute(
+          { steps: [{ id: "a", subagent_type: "general", prompt: "x" }] },
+          ctxFor(chat, assistant, stubOps()),
+        ),
+      )
+
+      if (!Exit.isFailure(exit)) throw new Error("expected the pipeline to be refused")
+      expect(String(Cause.squash(exit.cause))).toContain("OPENCODE_EXPERIMENTAL_TASK_PIPELINE")
+    }),
+    20000,
+  )
+
+  pipeline.instance("refuses to combine steps with a resumed task or a background run", () =>
+    Effect.gen(function* () {
+      const { chat, assistant } = yield* seed()
+      const tool = yield* TaskTool
+      const def = yield* tool.init()
+      const steps = [{ id: "a", subagent_type: "general", prompt: "x" }]
+
+      const resumed = yield* Effect.exit(
+        def.execute({ steps, task_id: chat.id }, ctxFor(chat, assistant, stubOps())),
+      )
+      if (!Exit.isFailure(resumed)) throw new Error("expected steps + task_id to be refused")
+      expect(String(Cause.squash(resumed.cause))).toContain("cannot be combined with steps")
+
+      const backgrounded = yield* Effect.exit(
+        def.execute({ steps, background: true }, ctxFor(chat, assistant, stubOps())),
+      )
+      if (!Exit.isFailure(backgrounded)) throw new Error("expected steps + background to be refused")
+      expect(String(Cause.squash(backgrounded.cause))).toContain("foreground")
+    }),
+    20000,
   )
 })

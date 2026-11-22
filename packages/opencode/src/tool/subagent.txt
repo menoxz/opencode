@@ -6,3 +6,5 @@ Use this to:
 - Monitor parallel tasks
 
 Note: this only shows sub-agents created by the current session (not sub-agents of sub-agents). Completed sub-agents remain listed with their final state.
+
+Resume one with task(task_id=…) when the next question is about the same artifact: the session keeps its findings and its conventions. Do not resume it for a different artifact — a reviewer carries its prior verdict.

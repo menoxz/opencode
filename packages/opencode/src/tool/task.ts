@@ -24,6 +24,16 @@ import { mergeGoalFindings } from "@/session/goal-evidence"
 import { Snapshot } from "@/snapshot"
 import { isWakeSuppressed, peekCancelCause } from "@/session/cancel-cause"
 import * as Reconcile from "@/session/reconcile"
+import {
+  applyStepRefs,
+  pipelineWaves,
+  renderPipeline,
+  validatePipelineSteps,
+  waveRunsTogether,
+  PipelineStepSchema,
+  type PipelineStep,
+  type PipelineStepResult,
+} from "./task-pipeline"
 
 export interface TaskPromptOps {
   cancel(sessionID: SessionID, cause?: string): Effect.Effect<void>
@@ -48,6 +58,19 @@ const BACKGROUND_DESCRIPTION = [
     "action=cancel stops a directly owned background task, preserving its transcript and file changes; finished tasks are unchanged.",
     "Follow-ups need only task_id and action, not launch fields.",
     "Prefer check when you can keep working, wait when you genuinely cannot proceed without it.",
+  ].join(" "),
+].join("\n")
+
+const PIPELINE_DESCRIPTION = [
+  "",
+  "",
+  [
+    "Pipeline mode (steps): run several sub-agents, in order, inside this single call.",
+    "Each step is {id, subagent_type, prompt, after?, access?}; a step starts only once every id in `after` has completed.",
+    "Steps exchange artifacts on disk: name the file each step must write or read. Use ${steps.<id>.output} or ${steps.<id>.session} only when the next prompt truly needs a bounded step result.",
+    'Within a wave, steps run together only when every one of them declares access="read"; any write step (the default) gets its own wave and never overlaps another.',
+    "A failed or partial step skips its dependents with the reason, and independent steps still run: the result is one <pipeline> report with each step's state, session id and output.",
+    "Use it for a known sequence (audit -> fix -> verify); never for unrelated work, and never to delegate a decision.",
   ].join(" "),
 ].join("\n")
 
@@ -79,6 +102,10 @@ export const Parameters = Schema.Struct({
   }),
   timeout_minutes: Schema.optional(Schema.Number).annotate({
     description: "Only with action=wait: give up waiting after this many minutes and report the task as still running.",
+  }),
+  steps: Schema.optional(Schema.Array(PipelineStepSchema)).annotate({
+    description:
+      "Pipeline mode: an ordered graph of sub-agents executed inside this one call. Cannot be combined with task_id, action or background.",
   }),
 })
 
@@ -332,6 +359,15 @@ export const TaskTool = Tool.define(
       }
     })
 
+    // Indirection typée vers `run`, câblée après sa définition : voir le commentaire de `runPipeline`.
+    // `R = never` est une exigence de typage, pas une vérité : elle empêche le besoin de services du
+    // pipeline de se propager à `run` et de rendre son type inassignable à `Tool.define`.
+    let runOne: (
+      params: Schema.Schema.Type<typeof Parameters>,
+      ctx: Tool.Context,
+    ) => Effect.Effect<Tool.ExecuteResult, any, never> = () =>
+      Effect.die(new Error("task pipeline runner is not wired"))
+
     const run = Effect.fn("TaskTool.execute")(function* (
       input: Schema.Schema.Type<typeof Parameters>,
       ctx: Tool.Context,
@@ -340,6 +376,10 @@ export const TaskTool = Tool.define(
       const caller = yield* agent.get(ctx.agent).pipe(Effect.option)
       const parentIsLean = Option.isSome(caller) && caller.value ? isLeanAgent(caller.value) : ctx.agent === "lean"
       const resultPolicy = subagentResultPolicy(parentIsLean, flags.experimentalBoundedSubagentResults)
+
+      // Pipeline : N `task` dans un seul appel. Le mode est refusé plutôt que silencieusement ignoré
+      // quand le flag est éteint, pour qu'un appel `steps` ne se transforme jamais en no-op.
+      if (input.steps && input.steps.length > 0) return yield* runPipeline(input.steps, input, ctx)
 
       // Follow-up on an existing task: report progress, or wait for the end.
       // The parent stays free to work while a subagent runs, so it never has to
@@ -802,8 +842,122 @@ export const TaskTool = Tool.define(
       )
     })
 
+    /**
+     * Pipeline : chaque étape repasse par `runOne`, donc elle hérite de tout le chemin existant
+     * (permission, session enfant, paquet de preuve, annulation) sans le dupliquer.
+     *
+     * Sûreté : une vague n'est parallèle que si toutes ses étapes sont en lecture seule. Une étape
+     * d'écriture occupe seule sa vague, et le défaut est « écriture » : un modèle qui ne déclare
+     * rien ne peut pas provoquer deux écritures concurrentes.
+     *
+     * `runOne` est une indirection typée plutôt que `run` capturé : `run` appelle `runPipeline` qui
+     * rappelle `run`, et cette référence dans son propre initialiseur empêche TypeScript de le typer.
+     */
+    const runPipeline = (
+      steps: readonly PipelineStep[],
+      input: Schema.Schema.Type<typeof Parameters>,
+      ctx: Tool.Context,
+    ): Effect.Effect<Tool.ExecuteResult, Error, never> =>
+      Effect.gen(function* () {
+      if (!flags.experimentalTaskPipeline)
+        return yield* Effect.fail(
+          new Error("task pipeline is disabled. Set OPENCODE_EXPERIMENTAL_TASK_PIPELINE=true to opt in."),
+        )
+      if (input.task_id || input.action)
+        return yield* Effect.fail(
+          new Error("A task pipeline launches its own sub-agents: task_id and action cannot be combined with steps."),
+        )
+      if (input.background)
+        return yield* Effect.fail(new Error("A task pipeline runs in the foreground: background is not supported."))
+
+      const errors = validatePipelineSteps(steps)
+      if (errors.length > 0) return yield* Effect.fail(new Error(`Invalid task pipeline: ${errors.join("; ")}`))
+
+      const byId = new Map(steps.map((step) => [step.id, step]))
+      const results = new Map<string, PipelineStepResult>()
+
+      const runStep = (step: PipelineStep) =>
+        Effect.gen(function* () {
+          // callID retiré : chaque étape doit persister son propre paquet de preuve, pas écraser
+          // celui de l'appel parent.
+          const exit = yield* Effect.exit(
+            runOne(
+              {
+                description: step.id,
+                prompt: applyStepRefs(step.prompt, results),
+                subagent_type: step.subagent_type,
+              },
+              { ...ctx, callID: undefined },
+            ),
+          )
+
+          if (Exit.isFailure(exit)) {
+            results.set(step.id, {
+              id: step.id,
+              agent: step.subagent_type,
+              state: "failed",
+              output: "",
+              reason: errorText(Cause.squash(exit.cause)),
+            })
+            return
+          }
+
+          const value = exit.value
+          results.set(step.id, {
+            id: step.id,
+            agent: step.subagent_type,
+            state: value.metadata?.outcome === "partial" ? "partial" : "completed",
+            sessionID: value.metadata?.sessionId,
+            output: value.output,
+          })
+        })
+
+      for (const wave of pipelineWaves(steps)) {
+        const runnable: PipelineStep[] = []
+        for (const id of wave) {
+          const step = byId.get(id)
+          if (!step) continue
+          const blocked = (step.after ?? []).find((dep) => results.get(dep)?.state !== "completed")
+          if (blocked) {
+            results.set(id, {
+              id,
+              agent: step.subagent_type,
+              state: "skipped",
+              output: "",
+              reason: `dependency ${blocked} did not complete`,
+            })
+            continue
+          }
+          runnable.push(step)
+        }
+        if (runnable.length === 0) continue
+        yield* Effect.forEach(runnable, runStep, {
+          concurrency: waveRunsTogether(runnable) ? "unbounded" : 1,
+        })
+      }
+
+      const ordered = steps
+        .map((step) => results.get(step.id))
+        .filter((value): value is PipelineStepResult => value !== undefined)
+
+      return {
+        title: `pipeline: ${steps.map((step) => step.id).join(" → ")}`,
+        metadata: {
+          pipeline: ordered.map((result) => ({
+            id: result.id,
+            agent: result.agent,
+            state: result.state,
+            sessionId: result.sessionID,
+          })),
+        },
+        output: renderPipeline(ordered),
+      }
+    })
+
+    runOne = (params, ctx) => run(params, ctx) as Effect.Effect<Tool.ExecuteResult, any, never>
+
     return {
-      description: DESCRIPTION + BACKGROUND_DESCRIPTION,
+      description: DESCRIPTION + BACKGROUND_DESCRIPTION + (flags.experimentalTaskPipeline ? PIPELINE_DESCRIPTION : ""),
       parameters: Parameters,
       execute: (params: Schema.Schema.Type<typeof Parameters>, ctx: Tool.Context) =>
         run(params, ctx).pipe(Effect.orDie),

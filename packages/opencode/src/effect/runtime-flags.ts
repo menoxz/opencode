@@ -63,6 +63,10 @@ export class Service extends ConfigService.Service<Service>()("@opencode/Runtime
   experimentalQaProofAdvisory: bool("OPENCODE_EXPERIMENTAL_QA_PROOF_ADVISORY"),
   experimentalRiskPlannerAdvisory: bool("OPENCODE_EXPERIMENTAL_RISK_PLANNER_ADVISORY"),
   experimentalDagReadOnly: bool("OPENCODE_EXPERIMENTAL_DAG_READ_ONLY"),
+  // Pipeline de sous-agents : plusieurs `task` chaînés dans un seul appel, avec barrières. Un `bool`
+  // et non `enabledByExperimental` : OPENCODE_EXPERIMENTAL=true ne doit pas changer la façon dont un
+  // tour planifie des sous-agents.
+  experimentalTaskPipeline: bool("OPENCODE_EXPERIMENTAL_TASK_PIPELINE"),
   experimentalLeanOutputBudget: bool("OPENCODE_EXPERIMENTAL_LEAN_OUTPUT_BUDGET"),
   experimentalTurnPlan: bool("OPENCODE_EXPERIMENTAL_TURN_PLAN"),
   experimentalSkillSlots: bool("OPENCODE_EXPERIMENTAL_SKILL_SLOTS"),

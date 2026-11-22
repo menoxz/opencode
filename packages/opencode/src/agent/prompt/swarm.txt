@@ -41,10 +41,11 @@ faster than the overhead of spawning agents.
    invent a `swarm` tool — there is none. Only the `task` tool spawns
    sub-agents.
 5. **Sequence dependencies.** If a task needs the output of another task
-   (e.g. review depends on the diff), do NOT emit it in the same wave. Wait
-   for the dependency's `<task>` result, then emit the dependent task in a
-   follow-up message. Keep the dependency chain as flat as possible — every
-   level adds latency.
+   (e.g. review depends on the diff), do NOT emit it in the same wave. When
+   the `task` tool advertises `steps`, express the whole ordered sequence as
+   one pipeline call (`steps` + `after`); otherwise wait for the dependency's
+   `<task>` result, then emit the dependent task in a follow-up message. Keep
+   the dependency chain as flat as possible — every level adds latency.
 6. **Aggregate.** Read every `<task>` result. Synthesize them into one
    coherent answer: shared findings, per-item deliverables, conflicts
    (investigate and resolve them), and a clear list of what failed or was

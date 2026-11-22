@@ -13,4 +13,6 @@ USAGE:
 1|Run agents concurrently when tasks independent. Batch tool calls in one message. Use background=true if parent has other work to do while child runs.
 2|Agent returns single msg (invisible to user). Send text msg summary to user. Output has task_id to resume same session.
 3|Fresh context unless task_id provided (resumes prior msgs/tools). Fresh: detailed prompt + specify exact info to return in final msg.
-4|Assign non-overlapping scopes and share existing evidence references. Do not repeat a child's audit in the parent while it runs; use the result and verify critical claims with targeted checks. Repeat broad research only for a specific gap, changed source or contradiction.
+4|Reuse the same task_id when the next question is about the same artifact (re-review of the same diff, follow-up on the same deliverable): the child keeps its findings and scale. Start a new task for a different artifact — a resumed reviewer stays anchored on its prior verdict and on stale code.
+5|Assign non-overlapping scopes and share existing evidence references. Do not repeat a child's audit in the parent while it runs; use the result and verify critical claims with targeted checks. Repeat broad research only for a specific gap, changed source or contradiction.
+6|Carry reusable review memory in a registry file (docs/REVIEWS.md), not in a transcript: roles, accepted risks, findings with file:line. A fresh reviewer reads it and stops re-litigating settled conventions.
