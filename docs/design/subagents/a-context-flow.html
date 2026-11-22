@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A · Context flow — sub-agents RAG map</title>
+<style>
+  :root{
+    --bg-0:#151517; --bg-1:#232324; --bg-2:#2c2c2e; --bg-3:#343437;
+    --text-1:#f9fafb; --text-2:#adb2b8; --text-3:#8c9697;
+    --line-1:#ffffff0f; --line-2:#ffffff1f;
+    --wash-1:#ffffff05; --wash-2:#ffffff08; --wash-3:#ffffff0a;
+    --accent:#2dd4bf; --read:#4d7cfe; --write:#f7ad31; --shell:#3fb950;
+    --skill:#f778ba; --danger:#f2555a; --ok:#3fb950;
+    --radius-panel:14px; --radius-ctl:10px; --radius-pill:999px;
+    --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px;
+    --fs-title:1rem; --fs-base:.875rem; --fs-note:.8125rem; --fs-meta:.75rem;
+    --motion-fast:160ms; --ease-out:cubic-bezier(.22,1,.36,1);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:var(--bg-0); color:var(--text-1);
+    font:var(--fs-base)/1.55 "Segoe UI",Inter,system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased; overflow:hidden;
+  }
+  .sprite{position:absolute;width:0;height:0;overflow:hidden}
+  svg.ic{width:15px;height:15px;flex:0 0 auto}
+  button{font:inherit}
+  .spec{
+    height:34px;display:flex;align-items:center;gap:10px;padding:0 14px;
+    background:#101011;border-bottom:1px solid var(--line-1);
+    font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;
+  }
+  .spec b{color:var(--accent);font-weight:600}
+  .spec .fr{overflow:hidden;text-overflow:ellipsis}
+  .app{display:grid;grid-template-columns:236px minmax(0,1fr) 420px;height:calc(100vh - 34px)}
+  .app[data-view="map"]{grid-template-columns:236px minmax(0,1fr) 560px}
+  .app.panel-closed{grid-template-columns:236px minmax(0,1fr)}
+
+  /* rail */
+  .rail{background:#101011;border-right:1px solid var(--line-1);display:flex;flex-direction:column;min-height:0}
+  .brand{height:52px;display:flex;align-items:center;gap:8px;padding:0 14px;font-weight:600;font-size:14px;letter-spacing:-.01em}
+  .brand .dot{width:6px;height:6px;border-radius:999px;background:var(--ok)}
+  .new{
+    margin:0 12px 12px;display:flex;gap:8px;align-items:center;height:34px;padding:0 10px;
+    border-radius:8px;border:1px solid var(--line-2);background:transparent;color:var(--text-1);
+    font-size:13px;cursor:pointer;
+  }
+  .new:hover{background:var(--wash-2)}
+  .rail-scroll{flex:1;overflow:auto;padding:2px 8px 12px}
+  .rail-label{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-3);padding:12px 8px 6px}
+  .sess{
+    display:flex;gap:8px;justify-content:space-between;width:100%;text-align:left;
+    background:none;border:0;color:var(--text-2);font-size:12.5px;padding:7px 8px;border-radius:6px;cursor:pointer;
+  }
+  .sess span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sess:hover{background:var(--wash-1);color:var(--text-1)}
+  .sess.is-active{background:var(--wash-2);color:var(--text-1)}
+  .sess .time{color:var(--text-3);font-size:11px;flex:0 0 auto}
+  .rail-foot{border-top:1px solid var(--line-1);padding:10px 14px;font-size:11px;color:var(--text-3);display:flex;justify-content:space-between;align-items:center}
+
+  /* thread */
+  .thread{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .thread-head{height:52px;flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 14px}
+  .icon-btn{
+    width:30px;height:30px;display:grid;place-items:center;border:0;background:none;
+    color:var(--text-3);border-radius:7px;cursor:pointer;
+  }
+  .icon-btn:hover{background:var(--wash-2);color:var(--text-1)}
+  .title{font-size:13px;font-weight:500;color:var(--text-2);margin:0 8px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav{display:flex;gap:2px}
+  .nav-item{height:30px;padding:0 10px;border:0;background:none;color:var(--text-3);font-size:12.5px;border-radius:7px;cursor:pointer}
+  .nav-item:hover{background:var(--wash-2);color:var(--text-1)}
+  .nav-item.is-active{background:var(--wash-2);color:var(--text-1)}
+  .spacer{flex:1}
+  .sub-toggle{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:7px;border:0;background:var(--wash-1);color:var(--text-2);font-size:12.5px;cursor:pointer}
+  .sub-toggle:hover{background:var(--wash-3);color:var(--text-1)}
+  .sub-toggle .n{color:var(--text-3);font-variant-numeric:tabular-nums}
+  .thread-body{flex:1;overflow:auto;padding:6px 0 20px}
+  .measure{width:min(100% - 48px,80ch);margin:0 auto}
+  .turn{display:flex;flex-direction:column;gap:8px;padding:12px 0 16px}
+  .msg-user{background:var(--bg-1);border:1px solid var(--line-1);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6}
+  .step-head{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--text-3);margin-top:8px;font-variant-numeric:tabular-nums}
+  .step-head .sep{opacity:.5}
+  .line{display:flex;gap:8px;align-items:center;min-height:26px;font-size:12.5px;color:var(--text-2);border-radius:6px;padding:2px 6px;margin-left:-6px}
+  .line:hover{background:var(--wash-1)}
+  .line .ic{color:var(--text-3)}
+  .line .lbl{color:var(--text-3);flex:0 0 auto;font-size:11.5px}
+  .line .arg{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .line .out{margin-left:auto;color:var(--text-3);font-size:11px;flex:0 0 auto;font-variant-numeric:tabular-nums}
+  .line.is-live .ic{color:var(--ok)}
+  .prose{margin:2px 0 0;font-size:14px;line-height:1.65;max-width:78ch}
+  .live{display:flex;align-items:center;gap:8px;color:var(--text-3);font-size:12px}
+  .spin{width:12px;height:12px;border-radius:999px;border:1.5px solid var(--line-2);border-top-color:var(--ok);animation:spin 900ms linear infinite}
+  @keyframes spin{to{transform:rotate(1turn)}}
+  @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+  .composer-wrap{flex:0 0 auto;padding:8px 0 14px}
+  .composer{width:min(100% - 48px,80ch);margin:0 auto;background:var(--bg-1);border:1px solid var(--line-2);border-radius:14px;padding:10px 12px 8px}
+  .pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+  .pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:999px;border:1px solid var(--line-1);background:var(--wash-1);color:var(--text-2);font-size:11.5px;cursor:pointer}
+  .pill:hover{background:var(--wash-3);color:var(--text-1)}
+  .pill.agent{color:var(--text-1)}
+  .pill .ic{width:13px;height:13px}
+  .field{display:block;width:100%;resize:none;border:0;background:none;color:var(--text-1);font:inherit;font-size:14px;line-height:1.5;min-height:44px;outline:none;padding:4px 2px}
+  .field::placeholder{color:var(--text-3)}
+  .bar{display:flex;align-items:center;gap:6px;padding-top:2px}
+  .send{width:28px;height:28px;border-radius:999px;border:0;background:var(--text-1);color:var(--bg-0);display:grid;place-items:center;cursor:pointer}
+  .send .ic{width:14px;height:14px}
+
+  /* sub-agents panel */
+  .panel{display:flex;flex-direction:column;min-height:0;background:var(--bg-1);border-left:1px solid var(--line-1)}
+  .panel[hidden]{display:none}
+  .panel-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line-1);min-height:52px}
+  .ph-title{font-size:12.5px;font-weight:600;white-space:nowrap}
+  .count{color:var(--text-3);font-size:11.5px;font-variant-numeric:tabular-nums}
+  .working{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ok)}
+  .working .spin{width:9px;height:9px;border-width:1.2px}
+  .seg{display:inline-flex;padding:2px;border-radius:8px;background:var(--bg-0);border:1px solid var(--line-1);margin-left:auto}
+  .seg button{height:24px;padding:0 9px;border:0;border-radius:6px;background:none;color:var(--text-3);font-size:11.5px;cursor:pointer}
+  .seg button[aria-selected="true"]{background:var(--bg-2);color:var(--text-1)}
+  .panel-body{flex:1;min-height:0;overflow:auto;padding:10px 12px 14px}
+  .panel-foot{flex:0 0 auto;display:flex;gap:8px;align-items:center;padding:7px 12px;border-top:1px solid var(--line-1);color:var(--text-3);font-size:10.5px}
+  .demo{color:var(--text-2);border:1px solid var(--line-2);border-radius:999px;padding:1px 7px}
+  .legend{margin-left:auto;display:flex;gap:9px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+  .legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  .swatch{width:8px;height:8px;border-radius:2px;display:inline-block;background:var(--text-3)}
+  .swatch.acc{background:var(--accent)}
+
+  /* list */
+  ul.agents{list-style:none;margin:0;padding:0}
+  .agent{
+    display:grid;grid-template-columns:10px auto minmax(0,1fr) auto auto;gap:8px;align-items:center;
+    width:100%;height:32px;padding:0 6px;border:0;border-radius:6px;background:none;
+    color:var(--text-1);font-size:12.5px;text-align:left;cursor:pointer;
+  }
+  .agent:hover{background:var(--wash-2)}
+  .agent:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .a-dot{width:5px;height:5px;border-radius:999px;background:var(--text-3);justify-self:center}
+  .agent.is-running .a-dot{background:var(--ok);box-shadow:0 0 0 3px #3fb95024}
+  .agent.is-failed .a-dot{background:var(--danger);box-shadow:0 0 0 3px #f2555a24}
+  .a-name{white-space:nowrap}
+  .a-task{color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+  .a-st{font-size:10.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+  .agent.is-running .a-st{color:var(--ok)}
+  .agent.is-failed .a-st{color:var(--danger)}
+  .a-open{font-size:10.5px;color:var(--text-2);opacity:.8;white-space:nowrap}
+  .agent:hover .a-open,.agent:focus-visible .a-open{opacity:1;color:var(--accent)}
+  .agents-note{color:var(--text-3);font-size:11px;padding:10px 6px 0;margin:0;line-height:1.45}
+
+  /* map */
+  .map{position:relative;width:100%;aspect-ratio:520/378;min-height:300px}
+  .map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  .edge{stroke:#ffffff2b;fill:none;stroke-width:1.1}
+  .edge.deleg{stroke-dasharray:3 4;stroke:#ffffff22}
+  .edge.shared{stroke:var(--accent);stroke-width:1.7;opacity:.9}
+  .edge.is-dim{opacity:.12}
+  .src-label{fill:var(--text-2);font-size:9.5px;font-family:"Segoe UI",Inter,sans-serif}
+  .src-count{fill:var(--text-3);font-size:8.5px;font-family:"Segoe UI",Inter,sans-serif}
+  .node{
+    position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:6px;
+    padding:4px 9px 4px 7px;border:1px solid var(--line-2);border-radius:999px;background:var(--bg-0);
+    color:var(--text-1);font-size:11.5px;cursor:pointer;white-space:nowrap;z-index:2;
+  }
+  .node .nd{width:7px;height:7px;border-radius:999px;background:var(--text-3)}
+  .node.is-running .nd{background:var(--ok);box-shadow:0 0 0 3px #3fb95026}
+  .node.is-failed .nd{background:var(--danger);box-shadow:0 0 0 3px #f2555a26}
+  .node:hover{border-color:#ffffff3d}
+  .node:focus-visible,.node[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:2px}
+  .node .vol{color:var(--text-3);font-size:10px;font-variant-numeric:tabular-nums}
+  .node.is-parent{border-style:dashed;color:var(--text-2)}
+  .map-hint{color:var(--text-3);font-size:10.5px;margin:2px 0 8px;line-height:1.45}
+
+  /* inspector */
+  .inspect{margin-top:10px;background:var(--bg-2);border:1px solid var(--line-2);border-radius:10px;padding:10px}
+  .inspect[hidden]{display:none}
+  .inspect h3{margin:0 0 2px;font-size:12.5px;display:flex;align-items:center;gap:6px}
+  .inspect p{margin:0;color:var(--text-3);font-size:11px;line-height:1.45}
+  .facts{display:flex;gap:10px;margin-top:6px;font-size:10.5px;color:var(--text-3);font-variant-numeric:tabular-nums;flex-wrap:wrap}
+  .actions{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .btn{height:26px;padding:0 10px;border-radius:7px;border:1px solid var(--line-2);background:var(--wash-2);color:var(--text-1);font-size:11px;cursor:pointer}
+  .btn.primary{background:var(--text-1);color:var(--bg-0);border-color:transparent;font-weight:600}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+  /* agent chat */
+  .chat-head{display:flex;align-items:center;gap:8px;padding:0 0 10px;border-bottom:1px solid var(--line-1);margin-bottom:10px}
+  .chat-who{font-size:12.5px;font-weight:600}
+  .chat-st{font-size:10.5px;color:var(--text-3)}
+  .chat-st.is-running{color:var(--ok)}
+  .chat-st.is-failed{color:var(--danger)}
+  .chat-turns{display:flex;flex-direction:column;gap:10px;padding-bottom:10px}
+  .chat-user{background:var(--bg-2);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.55}
+  .chat-prose{font-size:12.5px;line-height:1.6;color:var(--text-2);margin:0}
+  .chat-line{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--text-3);min-height:22px}
+  .chat-line .ic{width:12px;height:12px}
+  .chat-line .out{margin-left:auto;font-variant-numeric:tabular-nums}
+  .chat-line.err{color:var(--danger)}
+  .chat-composer .composer{width:100%;border-radius:12px;padding:8px 10px 6px;background:var(--bg-0)}
+  .chat-composer .field{min-height:34px;font-size:12.5px}
+  .chat-composer .pill{height:24px;font-size:11px}
+  .back{margin-right:2px}
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4"/><circle cx="9" cy="14" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v4h-4"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l4 4-4 4M12 17h7"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 20l4-1 10-10-3-3L5 16z"/><path d="M14 6l3 3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.2-4.2"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+</defs></svg>
+
+<div class="spec"><b>Proposition A · Flux de contexte</b><span class="fr">Chaque agent, les sources qu'il a récupérées, la hiérarchie en calque. Démo : données fictives. Bascule List / Map, clic sur un agent puis « Open chat ». Retour : Échap.</span></div>
+
+<div class="app" id="app" data-view="map">
+  <nav class="rail" aria-label="Sessions">
+    <div class="brand">opencode<span class="dot" title="connected"></span></div>
+    <button class="new"><svg class="ic"><use href="#i-plus"/></svg>New session</button>
+    <div class="rail-scroll">
+      <div class="rail-label">Workspaces</div>
+      <button class="sess"><span><svg class="ic" style="width:13px;height:13px;vertical-align:-2px"><use href="#i-folder"/></svg> opencode-fork</span></button>
+      <div class="rail-label">Sessions</div>
+      <button class="sess is-active"><span>Sub-agent map review</span><span class="time">2m</span></button>
+      <button class="sess"><span>Permission drawer</span><span class="time">1h</span></button>
+      <button class="sess"><span>Logs panel</span><span class="time">Tue</span></button>
+      <button class="sess"><span>Release build</span><span class="time">Mon</span></button>
+    </div>
+    <div class="rail-foot"><span>jeanluc</span><span>connected</span></div>
+  </nav>
+
+  <main class="thread">
+    <header class="thread-head">
+      <button class="icon-btn" aria-label="Back to sessions"><svg class="ic"><use href="#i-home"/></svg></button>
+      <h1 class="title">Sub-agent map review</h1>
+      <div class="nav" role="tablist" aria-label="Thread views">
+        <button class="nav-item is-active" role="tab" aria-selected="true">Conversation</button>
+        <button class="nav-item" role="tab" aria-selected="false">Logs</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="sub-toggle" id="panelToggle" aria-expanded="true" aria-controls="panel">
+        <svg class="ic"><use href="#i-bot"/></svg>Sub-agents <span class="n">4</span>
+      </button>
+      <button class="icon-btn" aria-label="Goal"><svg class="ic"><use href="#i-target"/></svg></button>
+      <button class="icon-btn" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
+    </header>
+
+    <div class="thread-body">
+      <div class="measure">
+        <article class="turn">
+          <div class="msg-user">Open the sub-agents panel and show me which agent used which evidence. I want to see where two agents read the same file before I trust the summary.</div>
+        </article>
+        <article class="turn">
+          <div class="step-head"><span>step 4</span><span class="sep">·</span><span>11 actions</span><span class="sep">·</span><span>7.9 s</span></div>
+          <div class="line"><svg class="ic"><use href="#i-search"/></svg><span class="lbl">grep</span><span class="arg">"children|parentID" packages/webui/src</span><span class="out">6 hits</span></div>
+          <div class="line"><svg class="ic"><use href="#i-file"/></svg><span class="lbl">read</span><span class="arg">screens/thread/parts/AgentsPanel.tsx</span><span class="out">96 lines</span></div>
+          <div class="line"><svg class="ic"><use href="#i-file"/></svg><span class="lbl">read</span><span class="arg">screens/thread/agents-state.ts</span><span class="out">118 lines</span></div>
+          <div class="line"><svg class="ic"><use href="#i-bot"/></svg><span class="lbl">task</span><span class="arg">explorer · map thread and composer surfaces</span><span class="out">done</span></div>
+          <div class="line is-live"><svg class="ic"><use href="#i-bot"/></svg><span class="lbl">task</span><span class="arg">verifier · re-run acceptance checks</span><span class="out">failed</span></div>
+          <p class="prose">The panel is already the right host: it is conditional, resizable and off the thread. I kept one row per agent in the tree, and put the map behind a List / Map toggle. Edges are drawn only from sources the child actually read — nothing is inferred from silence.</p>
+          <div class="live"><span class="spin" aria-hidden="true"></span>working…</div>
+        </article>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <form class="composer" onsubmit="return false">
+        <div class="pills">
+          <button type="button" class="pill agent"><svg class="ic"><use href="#i-bot"/></svg>general</button>
+          <button type="button" class="pill"><svg class="ic"><use href="#i-cpu"/></svg>deepseek-v4.1-flash</button>
+        </div>
+        <textarea class="field" rows="2" placeholder="Ask anything…" aria-label="Message"></textarea>
+        <div class="bar">
+          <button type="button" class="icon-btn" aria-label="Attach a file"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <div class="spacer"></div>
+          <button type="button" class="icon-btn" aria-label="Dictate"><svg class="ic"><use href="#i-mic"/></svg></button>
+          <button type="submit" class="send" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <aside class="panel" id="panel" aria-label="Sub-agents">
+    <div class="panel-head">
+      <button class="icon-btn back" id="back" hidden aria-label="Back to all agents"><svg class="ic"><use href="#i-back"/></svg></button>
+      <span class="ph-title" id="phTitle">Sub-agents</span>
+      <span class="count" id="phCount">4</span>
+      <span class="working" id="phLive"><span class="spin" aria-hidden="true"></span>working</span>
+      <div class="seg" id="seg" role="tablist" aria-label="Sub-agents view">
+        <button role="tab" id="tabList" aria-selected="false" aria-controls="panelBody">List</button>
+        <button role="tab" id="tabMap" aria-selected="true" aria-controls="panelBody">Map</button>
+      </div>
+      <button class="icon-btn" id="closePanel" aria-label="Close sub-agents"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="panel-body" id="panelBody" role="tabpanel" aria-labelledby="tabMap"></div>
+    <div class="panel-foot">
+      <span class="demo">demo data</span>
+      <span class="legend">
+        <span><i class="swatch" style="border-radius:999px"></i>agent</span>
+        <span><i class="swatch"></i>source</span>
+        <span><i class="swatch" style="background:transparent;border:1px solid #ffffff2b"></i>retrieved</span>
+        <span><i class="swatch acc"></i>shared</span>
+      </span>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const AGENTS = {
+    orchestrator: { name: "orchestrator", status: "running", task: "Session parent — coordinates the work", tokens: "132k", type: "build" },
+    explorer: { name: "explorer", status: "running", task: "Map thread and composer surfaces", tokens: "84k", type: "explore" },
+    general: { name: "general", status: "done", task: "Write proposals and mockups", tokens: "61k", type: "build" },
+    qa: { name: "qa", status: "done", task: "Check focus, keyboard and ARIA", tokens: "24k", type: "verify" },
+    verifier: { name: "verifier", status: "failed", task: "Re-run acceptance checks", tokens: "9k", type: "verify" }
+  };
+  const TREE = [
+    { id: "explorer", depth: 0 },
+    { id: "general", depth: 0 },
+    { id: "qa", depth: 1 },
+    { id: "verifier", depth: 2 }
+  ];
+  const SOURCES = [
+    { id: "thread", label: "Thread.tsx", y: 48, users: ["explorer"] },
+    { id: "panel", label: "AgentsPanel.tsx", y: 80, users: ["explorer"] },
+    { id: "tokens", label: "tokens.css", y: 112, users: ["explorer", "general"] },
+    { id: "cible", label: "CIBLE.md", y: 144, users: ["general"] },
+    { id: "adr", label: "ADR-017", y: 176, users: ["general"] },
+    { id: "need", label: "NEED.md", y: 208, users: ["qa", "verifier"] },
+    { id: "tests", label: "fork-tests", y: 240, users: ["qa"] },
+    { id: "bash", label: "bash", y: 272, users: ["qa", "verifier"] },
+    { id: "memory", label: "memory · D-0026", y: 304, users: ["general", "orchestrator"] }
+  ];
+  const LAYOUT = {
+    orchestrator: { x: 66, y: 22 },
+    explorer: { x: 74, y: 96 },
+    general: { x: 74, y: 180 },
+    qa: { x: 74, y: 250 },
+    verifier: { x: 74, y: 322 }
+  };
+  const LINKS = [
+    ["explorer", "thread"], ["explorer", "panel"], ["explorer", "tokens"],
+    ["general", "tokens"], ["general", "cible"], ["general", "adr"], ["general", "memory"],
+    ["qa", "need"], ["qa", "tests"], ["qa", "bash"],
+    ["verifier", "need"], ["verifier", "bash"],
+    ["orchestrator", "memory"]
+  ];
+  const DELEG = [["orchestrator", "explorer"], ["orchestrator", "general"], ["general", "qa"], ["qa", "verifier"]];
+
+  let view = "map";
+  let selected = null;
+  let chatId = null;
+
+  const app = document.getElementById("app");
+  const bodyEl = document.getElementById("panelBody");
+  const seg = document.getElementById("seg");
+  const tabList = document.getElementById("tabList");
+  const tabMap = document.getElementById("tabMap");
+  const phTitle = document.getElementById("phTitle");
+  const phCount = document.getElementById("phCount");
+  const phLive = document.getElementById("phLive");
+  const back = document.getElementById("back");
+
+  const pct = (v, total) => (v / total) * 100;
+
+  function row(id, depth) {
+    const a = AGENTS[id];
+    return `<button class="agent is-${a.status}" data-agent="${id}" data-open="chat"
+      style="padding-left:${6 + depth * 16}px"
+      aria-label="Open chat with ${a.name} — ${a.task} — ${a.status}">
+      <span class="a-dot" aria-hidden="true"></span>
+      <span class="a-name">${a.name}</span>
+      <span class="a-task">${a.task}</span>
+      <span class="a-st">${a.status}</span>
+      <span class="a-open">Open chat →</span>
+    </button>`;
+  }
+
+  function renderList() {
+    bodyEl.innerHTML = `<ul class="agents" aria-label="Sub-agents, parent to child">
+      ${TREE.map((n) => `<li>${row(n.id, n.depth)}</li>`).join("")}
+    </ul>
+    <p class="agents-note">Indentation is the real delegation depth. One row per agent; the map is the same data, drawn.</p>`;
+  }
+
+  function edgePath(from, to) {
+    const a = LAYOUT[from], b = LAYOUT[to];
+    const sx = a.x + (from === "orchestrator" ? 0 : 52);
+    const sy = a.y;
+    const ex = b.x + 52;
+    const ey = b.y;
+    const mx = (sx + ex) / 2;
+    return `M${sx},${sy} C${mx},${sy} ${mx},${ey} ${ex},${ey}`;
+  }
+
+  function renderMap() {
+    const shared = new Set(SOURCES.filter((s) => s.users.length > 1).map((s) => s.id));
+    const edges = LINKS.map(([agent, src]) => {
+      const s = SOURCES.find((x) => x.id === src);
+      const a = LAYOUT[agent];
+      const sx = a.x + 60, sy = a.y;
+      const ex = 306, ey = s.y + 4;
+      const mx = (sx + ex) / 2;
+      const cls = shared.has(src) ? "edge shared" : "edge";
+      return `<path class="${cls}" data-from="${agent}" data-src="${src}" d="M${sx},${sy} C${mx},${sy} ${mx},${ey} ${ex},${ey}"/>`;
+    }).join("");
+    const deleg = DELEG.map(([p, c]) => {
+      const a = LAYOUT[p], b = LAYOUT[c];
+      const x = 22;
+      return `<path class="edge deleg" data-parent="${p}" d="M${a.x - 34},${a.y} H${x} V${b.y} H${b.x - 34}"/>`;
+    }).join("");
+    const nodes = Object.entries(LAYOUT).map(([id, pos]) => {
+      const a = AGENTS[id];
+      const cls = id === "orchestrator" ? "node is-parent" : "node is-" + a.status;
+      const pressed = selected === id ? 'aria-pressed="true"' : 'aria-pressed="false"';
+      return `<button class="${cls}" data-agent="${id}" data-select="1" ${pressed}
+        style="left:${pct(pos.x, 520)}%;top:${pct(pos.y, 378)}%"
+        aria-label="${a.name}, ${a.task}, ${a.status}, ${a.tokens} tokens">${id === "orchestrator" ? "" : ""}<span class="nd" aria-hidden="true"></span>${a.name}<span class="vol">${a.tokens}</span></button>`;
+    }).join("");
+    const srcNodes = SOURCES.map((s) => {
+      const isShared = shared.has(s.id);
+      const fill = isShared ? "var(--accent)" : "#8c9697";
+      return `<g><title>${s.label} — read by ${s.users.join(", ")}</title>
+        <rect x="306" y="${s.y + 0.5}" width="7" height="7" rx="1.5" fill="${fill}"/>
+        <text class="src-label" x="320" y="${s.y + 7.5}">${s.label}${s.users.length > 1 ? " ·" + s.users.length : ""}</text>
+      </g>`;
+    }).join("");
+
+    bodyEl.innerHTML = `
+      <p class="map-hint">Sources each agent actually read. Accent = read by more than one agent.</p>
+      <div class="map" id="map">
+        <svg viewBox="0 0 520 378" aria-hidden="true">
+          ${deleg}${edges}${srcNodes}
+        </svg>
+        ${nodes}
+      </div>
+      <div class="inspect" id="inspect" hidden></div>`;
+  }
+
+  function renderInspector(id) {
+    const box = document.getElementById("inspect");
+    if (!box) return;
+    if (!id) {
+      box.hidden = false;
+      box.innerHTML = `<p>Select an agent to see the sources it read, its context volume and where a source is shared.</p>`;
+      return;
+    }
+    const a = AGENTS[id];
+    const used = id === "orchestrator" ? SOURCES.filter((s) => s.users.includes(id)) : SOURCES.filter((s) => s.users.includes(id));
+    const shared = used.filter((s) => s.users.length > 1);
+    box.hidden = false;
+    box.innerHTML = `<h3><span class="nd" style="width:7px;height:7px;border-radius:999px;background:${a.status === "failed" ? "var(--danger)" : a.status === "running" ? "var(--ok)" : "var(--text-3)"}"></span>${a.name}</h3>
+      <p>${a.task} · ${a.type} agent</p>
+      <div class="facts"><span>${a.tokens} context</span><span>${used.length} sources</span><span>${shared.length} shared</span></div>
+      <div class="actions"><button class="btn primary" data-open="chat" data-agent="${id}">Open chat →</button>
+      <span style="color:var(--text-3);font-size:10.5px">same Thread component, same composer</span></div>`;
+  }
+
+  function chatTurn(id) {
+    if (id === "verifier") {
+      return `<div class="chat-user">Re-run the acceptance checks for the sub-agent panel.</div>
+        <div class="chat-line"><svg class="ic"><use href="#i-term"/></svg>bash · bun x vitest run --root .</div>
+        <div class="chat-line err"><svg class="ic"><use href="#i-x"/></svg>failed · exit 1 · 1 assertion</div>
+        <p class="chat-prose">The focus trap test fails: the map node keeps focus after the panel closes. I did not mark the criterion as met.</p>`;
+    }
+    if (id === "explorer") {
+      return `<div class="chat-user">Read the thread and composer surfaces; report what exists for sub-agent navigation.</div>
+        <div class="chat-line"><svg class="ic"><use href="#i-file"/></svg>read · Thread.tsx · 214 lines</div>
+        <div class="chat-line"><svg class="ic"><use href="#i-file"/></svg>read · AgentsPanel.tsx · 96 lines</div>
+        <p class="chat-prose">The panel is conditional and resizable, and the thread reserves its width. Clicking an agent currently mounts AgentChat in place — the map can reuse that exact surface.</p>
+        <div class="live"><span class="spin" aria-hidden="true"></span>working…</div>`;
+    }
+    return `<div class="chat-user">Write the three proposals and the list/map mockups.</div>
+        <div class="chat-line"><svg class="ic"><use href="#i-file"/></svg>read · CIBLE.md · 118 lines</div>
+        <div class="chat-line"><svg class="ic"><use href="#i-pencil"/></svg>write · docs/design/subagents/ · 4 files</div>
+        <p class="chat-prose">Done: the three readings are separate files, the list is shared, and the map never invents a source the child did not touch.</p>`;
+  }
+
+  function renderChat(id) {
+    const a = AGENTS[id];
+    bodyEl.innerHTML = `
+      <div class="chat-head">
+        <button class="btn back" id="back" aria-label="Back to all agents">← All agents</button>
+        <span class="chat-who">${a.name}</span>
+        <span class="chat-st is-${a.status}">${a.status}</span>
+      </div>
+      <div class="chat-turns">${chatTurn(id)}</div>
+      <div class="chat-composer">
+        <form class="composer" onsubmit="return false">
+          <div class="pills">
+            <button type="button" class="pill agent"><svg class="ic"><use href="#i-bot"/></svg>${a.name}</button>
+            <button type="button" class="pill"><svg class="ic"><use href="#i-cpu"/></svg>deepseek-v4.1-flash</button>
+          </div>
+          <textarea class="field" rows="2" placeholder="Message ${a.name}…" aria-label="Message ${a.name}"></textarea>
+          <div class="bar">
+            <div class="spacer"></div>
+            <button type="button" class="icon-btn" aria-label="Dictate"><svg class="ic"><use href="#i-mic"/></svg></button>
+            <button type="submit" class="send" aria-label="Send"><svg class="ic"><use href="#i-send"/></svg></button>
+          </div>
+        </form>
+      </div>`;
+  }
+
+  function render() {
+    app.dataset.view = view;
+    tabList.setAttribute("aria-selected", String(view === "list"));
+    tabMap.setAttribute("aria-selected", String(view === "map"));
+    bodyEl.setAttribute("aria-labelledby", view === "map" ? "tabMap" : "tabList");
+    if (chatId) {
+      phTitle.textContent = AGENTS[chatId].name;
+      phCount.hidden = true;
+      phLive.hidden = true;
+      seg.hidden = true;
+      back.hidden = false;
+      renderChat(chatId);
+      return;
+    }
+    phTitle.textContent = "Sub-agents";
+    phCount.hidden = false;
+    phLive.hidden = false;
+    seg.hidden = false;
+    back.hidden = true;
+    if (view === "list") renderList(); else renderMap();
+    if (view === "map") renderInspector(selected);
+  }
+
+  function openChat(id) {
+    chatId = id;
+    render();
+    const b = document.getElementById("back");
+    if (b) b.focus();
+  }
+
+  function closeChat() {
+    const id = chatId;
+    chatId = null;
+    render();
+    if (view === "list") {
+      const r = bodyEl.querySelector(`[data-agent="${id}"]`);
+      if (r) r.focus();
+    } else {
+      const n = bodyEl.querySelector(`[data-agent="${id}"][data-select]`);
+      if (n) n.focus();
+    }
+  }
+
+  function selectNode(id) {
+    selected = id;
+    const nodes = bodyEl.querySelectorAll(".node[data-select]");
+    nodes.forEach((n) => n.setAttribute("aria-pressed", String(n.dataset.agent === id)));
+    const edges = bodyEl.querySelectorAll(".edge");
+    edges.forEach((e) => {
+      const hit = e.dataset.from === id || e.dataset.src === id || e.dataset.parent === id;
+      e.classList.toggle("is-dim", Boolean(id) && !hit);
+    });
+    renderInspector(id);
+  }
+
+  tabList.addEventListener("click", () => { view = "list"; selected = null; render(); });
+  tabMap.addEventListener("click", () => { view = "map"; selected = null; render(); });
+
+  document.getElementById("closePanel").addEventListener("click", closePanel);
+  document.getElementById("panelToggle").addEventListener("click", () => {
+    const p = document.getElementById("panel");
+    const closed = p.hidden;
+    p.hidden = !closed;
+    app.classList.toggle("panel-closed", !closed);
+    document.getElementById("panelToggle").setAttribute("aria-expanded", String(closed));
+  });
+  function closePanel() {
+    const p = document.getElementById("panel");
+    p.hidden = true;
+    app.classList.add("panel-closed");
+    document.getElementById("panelToggle").setAttribute("aria-expanded", "false");
+    document.getElementById("panelToggle").focus();
+  }
+
+  bodyEl.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-agent]");
+    if (!target) return;
+    const id = target.dataset.agent;
+    if (target.dataset.open === "chat") { openChat(id); return; }
+    if (target.dataset.select) { selectNode(selected === id ? null : id); }
+  });
+
+  bodyEl.addEventListener("click", (event) => {
+    if (event.target.closest("#back")) closeChat();
+  });
+
+  bodyEl.addEventListener("pointerover", (event) => {
+    const node = event.target.closest(".node[data-select]");
+    if (!node || selected) return;
+    const id = node.dataset.agent;
+    bodyEl.querySelectorAll(".edge").forEach((e) => {
+      const hit = e.dataset.from === id || e.dataset.src === id || e.dataset.parent === id;
+      e.classList.toggle("is-dim", !hit);
+    });
+  });
+  bodyEl.addEventListener("pointerout", (event) => {
+    if (!event.target.closest(".node[data-select]") || selected) return;
+    bodyEl.querySelectorAll(".edge").forEach((e) => e.classList.remove("is-dim"));
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (chatId) { closeChat(); return; }
+    const p = document.getElementById("panel");
+    if (!p.hidden) closePanel();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
