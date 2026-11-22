@@ -61,6 +61,21 @@ se discute dans l'ADR, pas dans un import.
 Ces règles sont des **contraintes de conception**, pas des préférences. Elles s'appliquent à toute
 ligne, tout contrôle et tout écran.
 
+### Sept déterminants — avant tout ajout UI
+
+Aucun ajout d'interface ne commence sans réponse à ces sept questions. La réponse **nomme le fichier
+qui décide** ; une question sans réponse est une décision non prise, pas un détail d'implémentation.
+
+1. **Position** — quel conteneur, quel ordre, quelle marge ? (`Screen.tsx`, CSS de l'écran)
+2. **Couleur** — quel jeton, quel rôle (`--text-*`, `--wash-*`, `--line-*`) ? (`tokens.css`, CSS de l'écran)
+3. **Texte / donnée** — quelle copie, quel champ ? (`model.ts`, `domain/`)
+4. **Comment l'afficher** — ligne, bloc, pli, tableau ? (`parts/`)
+5. **Composant** — quelle balise, quelle primitive `ui/`, quelle classe ? (`parts/`, `ui/`)
+6. **Animé ?** — quel état qui doit finir ? (ADR-013 §1)
+7. **Comment animé** — quel jeton (`--motion-*`), quel keyframe, `prefers-reduced-motion` ? (`thread.css`, `tokens.css`)
+
+Une réponse qui renvoie à « c'est déjà comme ça » doit citer le test ou la capture qui le prouve.
+
 - **La gauche parle.** Une ligne commence par une icône qui donne du volume (`square-terminal` pour
   `bash`) ; l'état vivant (spinner) **remplace** cette icône pendant `running`, il ne s'ajoute pas.
   L'humain lit de gauche à droite ; un état au milieu d'un texte se perd.

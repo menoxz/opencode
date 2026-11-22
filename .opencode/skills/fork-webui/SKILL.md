@@ -42,6 +42,8 @@ description: Règles de la webui opencode (packages/webui) — API_PREFIXES et p
 
 Contraintes de conception issues des retours utilisateur ; détail et exemples dans `packages/webui/AGENTS.md`.
 
+Avant tout ajout, répondre aux **sept déterminants** (position, couleur, texte/donnée, mode d'affichage, composant, animé, manière d'animer) ; détail dans `packages/webui/AGENTS.md`.
+
 - **La gauche parle** : icône de volume en tête de ligne ; le spinner d'état **remplace** l'icône au `running`, ne s'ajoute pas.
 - **Infobulle = `ui/Tooltip`** : jamais `title=` natif sur un contrôle qui a déjà une bulle ; ouverture près du curseur, jamais coupée par le bord.
 - **Navigation = rangée, pas boîte** : `Home` en icône seule, vues à la suite, sans fond ni bordure de barre ; un texte de commande ne se lit pas comme un titre.
