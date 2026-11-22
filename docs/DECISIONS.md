@@ -313,7 +313,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0023 · 2026-11-22 · Logs lisibles et figeables
 
-- **Statut**: exécutée
+- **Statut**: remplacée par D-0025
 - **Question**: Comment rendre le journal utile quand les nouvelles lignes poussent le contenu et qu'on ne peut pas lire ?
 - **Décision**: `logRows` rend l'ordre **ancien → récent** (le plus récent en bas). `Logs` ajoute un en-tête collant : `Events`, le nombre de lignes, un filtre `Significant`/`All` (défaut `Significant`, qui masque `delta`) et un bouton `Follow`/`Paused`. Quand `Follow` est vrai, chaque ajout colle au bas ; quand l'utilisateur remonte, `Follow` passe à faux et la position ne bouge plus ; `Follow` la recolle au bas. Les rangées gardent libellé/résumé/heure et le payload déplié.
 - **Critère**: 10 deltas + 2 événements significatifs → 2 lignes en `Significant`, 12 en `All` ; nouvel événement en `Follow` → `scrollTop` au bas ; remontée → `Paused`, nouvel événement → `scrollTop` inchangé ; clic `Follow` → bas ; ordre croissant par `seq`.
@@ -322,7 +322,24 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Périmètre**: `logs/model.ts` · `logs/model.test.ts` · `logs/Logs.tsx` · `logs/logs.css` · `logs/Logs.test.tsx`
 - **Preuve d'acceptation**: tests d'ordre, filtre, follow/pause, `scrollTop` ; suite + typecheck ; capture des deux modes.
 - **Exécution**: `general` · mission=`logs-readable` · état=`rendue` ; code=`d18283a2b` ; QA=`verifiee`.
-- **Résultat**: `d18283a2b` (6 fichiers, 343+/18−, suite 68/816+1, typecheck 0) : ordre croissant, `Significant`/`All`, `Follow`/`Paused` ; QA F-1122-01 : la molette ne fait pas défiler `.logs`, `Paused` jamais atteint (défaut de géométrie/toggle) → correctif applique en `c1b418138` ; QA navigateur du 2026-11-22 : molette et `Paused` verifies (detail `docs/web-ui/PROGRESS.md`, entree D-0023).
+- **Résultat**: `d18283a2b` (6 fichiers, 343+/18−, suite 68/816+1, typecheck 0) : ordre croissant, `Significant`/`All`, `Follow`/`Paused` ; QA F-1122-01 : la molette ne fait pas défiler `.logs`, `Paused` jamais atteint (défaut de géométrie/toggle) → correctif applique en `c1b418138` ; QA navigateur du 2026-11-22 : molette et `Paused` verifies (detail `docs/web-ui/PROGRESS.md`, entree D-0023). **Remplacée par D-0025** : la vue devient une piste d'audit.
+
+## D-0025 · 2026-11-22 · Re-scoper Logs en piste d'audit
+
+- **Statut**: exécutée
+- **Question**: Comment faire de `Logs` une vraie piste d'audit, alors que l'écran actuel ne liste que des événements de transport sans identifiants d'action ?
+- **Décision**: `Logs` (libellé `Audit`) devient une vue **de la session**, dérivée de `ThreadTurn`, et non plus du tampon global d'événements. Une ligne par action :
+  - `step` : outil, objet, état (`done`/`failed`/`Stopped`), durée, `messageID`, `partID`, `callID`, entrée/sortie dépliables ;
+  - `reasoning` : `Thinking`/`Thought`/`Stopped`, caractères, `messageID`, `partID`, texte ;
+  - `text` : texte assistant, caractères, `messageID` (visible seulement en `All`).
+  Filtre `Actions` (défaut, masque `text`) / `All` ; `Follow`/`Paused` conservé ; IDs affichés en `<code>` avec un bouton `Copy`. Aucun `delta`, `connection`, `status` brut. La projection vit dans `screens/logs/model.ts` (importe `domain/thread`, interdit d'importer `screens/thread`).
+- **Critère**: `AC-10` ; une ligne d'outil expose `callID`+`partID` et un lien `data-call`/`data-part` ; une ligne de raisonnement expose `partID` ; `Logs` ne montre plus `delta`/`connection` ; la vue est vide sur une session sans tour et pleine après reload ; `Copy` copie l'ID ; `Actions`/`All` et `Follow`/`Paused` fonctionnent.
+- **Alternatives écartées**: garder le journal de transport (rejeté par l'utilisateur) · supprimer la vue (non choisi) · dériver l'audit des événements SSE (pas de `task_id`/`tool_call_id`) · panneau permanent (interdit par `AC-10`c).
+- **Réfutation**: si `ThreadTurn` ne porte pas `callID` sur une étape, l'ID visible est `partID` et le besoin de lien est déclaré non satisfait ; si la vue ne se recharge pas en `Audit` avec les tours, la session-scope est fausse.
+- **Périmètre**: `screens/logs/model.ts` · `model.test.ts` · `Logs.tsx` · `Logs.test.tsx` · `parts/AuditRow.tsx` · `logs.css` · `views.ts` · `views.test.ts` · `Thread.tsx` · `app.tsx` (retrait de la prop d'événements si devenue inutile) · `thread-ui.test.tsx`
+- **Preuve d'acceptation**: tests de projection (step/reasoning/text, IDs, `Stopped`), de rendu (`Audit`, IDs, Copy, filtres, Follow/Paused), de `Thread` (la vue reçoit les tours de la session) ; suite + typecheck ; capture.
+- **Exécution**: `general` · mission=`audit-log-view` · état=`rendue` ; code=`dcfe1f18b`.
+- **Résultat**: `dcfe1f18b` (13 fichiers, 776+/497−, suite 68/825+1, typecheck 0) : `Logs` devient `Audit`, session-scoped, dérivé de `ThreadTurn` ; lignes `step`/`reasoning`/`text`, `callID`/`partID`/`messageID`, `Copy`, `Actions`/`All`, `Follow`/`Paused` ; plus de `delta`/`connection`. Résidus : capture/PROGRESS absents, fichiers de test >250 l., `subscribeEventLog` sans consommateur, ligne texte rattachée au premier message du tour fusionné.
 
 ## D-0024 · 2026-11-22 · Réutiliser un sous-agent, chaîner les étapes
 
