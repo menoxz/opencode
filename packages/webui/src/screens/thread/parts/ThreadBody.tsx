@@ -42,6 +42,11 @@ export function ThreadBody(props: {
    * corps l'affiche après le dernier tour, il ne décide ni de son existence ni de ce que fait un geste.
    */
   resume: ThreadResume
+  /**
+   * L'identifiant du message assistant **coupé** par une interruption (D-0017). Le corps ne décide rien :
+   * il traverse la fenêtre jusqu'à la liste, qui compare cette valeur à l'identifiant de chaque tour.
+   */
+  interruptedAt?: string
 }) {
   /**
    * Le défilement du fil, gardé ici parce que l'élément est ici.
@@ -128,6 +133,7 @@ export function ThreadBody(props: {
         body={props.body}
         reverted={props.resume.reverted()}
         liveId={liveId()}
+        interruptedAt={props.interruptedAt}
       />
 
       {/* La frontière se lit **après le dernier tour**, là où le regard est déjà : ni panneau, ni badge

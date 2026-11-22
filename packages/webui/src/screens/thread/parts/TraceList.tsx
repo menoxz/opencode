@@ -34,6 +34,8 @@ export function TraceList(props: {
   now?: () => number
   /** Le tour est en cours : le texte s'écrit au fil de l'eau (voir `TurnText`). */
   streaming?: boolean
+  /** Le tour a été coupé par une interruption (D-0017) : ses lignes encore en cours disent `Stopped`. */
+  interrupted?: boolean
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
   /**
@@ -68,11 +70,11 @@ export function TraceList(props: {
         const text = createMemo((): TextEntry | undefined => narrow("text"))
         return (
           <Switch>
-            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} liveId={props.liveId} fresh={fresh} />}</Match>
-            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} liveId={props.liveId} fresh={fresh} />}</Match>
+            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} liveId={props.liveId} interrupted={props.interrupted} fresh={fresh} />}</Match>
+            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} liveId={props.liveId} interrupted={props.interrupted} fresh={fresh} />}</Match>
             <Match when={text()}>
               {(value) => (
-                <TurnText text={value().text} role="assistant" streaming={props.streaming} />
+                <TurnText text={value().text} role="assistant" streaming={props.streaming && !props.interrupted} />
               )}
             </Match>
           </Switch>

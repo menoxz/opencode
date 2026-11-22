@@ -41,6 +41,7 @@ export function TurnWindow(props: {
   reverted?: ReadonlySet<string>
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
+  interruptedAt?: string
 }) {
   /** La position **réelle** du corps dès sa construction (D-0011) : à `0`, la fenêtre partait du haut, la
    *  lecture du fond en faisait l'union `0 .. fond`, et le tour envoyé tombait hors de `window().end`. */
@@ -241,7 +242,7 @@ export function TurnWindow(props: {
   return (
     <freshnessContext.Provider value={freshness}>
       <div class="turn-gap" style={{ height: `${gaps().before}px` }} aria-hidden="true" />
-      <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} reverted={props.reverted} liveId={props.liveId} />
+      <TurnList turns={shown()} now={props.now} sessionRunning={props.sessionRunning} reverted={props.reverted} liveId={props.liveId} interruptedAt={props.interruptedAt} />
       <div class="turn-gap" style={{ height: `${gaps().after}px` }} aria-hidden="true" />
     </freshnessContext.Provider>
   )

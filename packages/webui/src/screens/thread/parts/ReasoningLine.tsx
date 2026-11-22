@@ -43,10 +43,17 @@ export function ReasoningLine(props: {
   liveId?: string
   /** Le bloc apparaît pour la **première** fois dans le fil — voir `Turn.freshnessContext`. */
   fresh?: boolean
+  /**
+   * La session a été interrompue **sur ce tour** (D-0017) : un appel encore ouvert cesse de streamer et
+   * dit `Stopped`. Les étincelles restent — elles disent ce que la ligne est, pas qu'elle travaille.
+   */
+  interrupted?: boolean
 }) {
   const copy = streamCopy()
   /** Mémo de **booléen** : l'effet ne doit se déclencher que sur la transition, pas à chaque delta. */
-  const running = createMemo(() => props.block.streaming)
+  const running = createMemo(() => props.block.streaming && !props.interrupted)
+  /** Coupé en pleine écriture : l'appel n'est ni fini ni en cours. */
+  const interruptedNow = () => props.interrupted === true && props.block.streaming === true
 
   const [open, setOpen] = createSignal(false)
 
@@ -59,13 +66,13 @@ export function ReasoningLine(props: {
    */
   const body = createStreamingText(
     () => props.block.text,
-    () => props.block.streaming,
+    running,
   )
 
   const line = () => (
     <details
       class="turn-reasoning"
-      classList={{ "is-running": running(), "is-fresh": props.fresh === true }}
+      classList={{ "is-running": running(), "is-interrupted": interruptedNow(), "is-fresh": props.fresh === true }}
       data-message={audit()?.messageID}
       data-part={audit()?.partID}
       open={open()}
@@ -81,7 +88,7 @@ export function ReasoningLine(props: {
             elle retombe sur les seules étincelles et le mot `Thought`. Le wrapper `aria-hidden` laisse
             l'annonce au seul `role="status"` du spinner, et le mot reste le texte lisible. */}
         <Icon name="sparkles" size={16} />
-        <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : copy.reasoningThought}</span>
+        <span class="turn-reasoning-label">{running() ? copy.reasoningLabel : interruptedNow() ? copy.stopped : copy.reasoningThought}</span>
         <Show when={running()}>
           <span aria-hidden="true">
             <GlyphSpinner class="turn-reasoning-spin" />

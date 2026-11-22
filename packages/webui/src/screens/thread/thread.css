@@ -1620,3 +1620,12 @@
 .turn-reverted {
   margin-bottom: var(--space-1);
 }
+/* D-0017 — une ligne encore en cours quand la session est interrompue : elle ne travaille plus.
+   Le mot `Stopped` prend la teinte de la métadonnée qu'il remplace (`--text-2`, un cran au-dessus du
+   gris de repos) et **aucune animation n'est ajoutée**. `.step.is-running` et
+   `.turn-reasoning.is-running` ne portent aucune animation propre (seul le spinner monté l'était ;
+   il ne l'est plus hors interruption), il n'y a donc rien à désactiver ici. */
+.step.is-interrupted .step-state,
+.turn-reasoning.is-interrupted .turn-reasoning-label {
+  color: var(--text-2);
+}

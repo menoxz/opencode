@@ -26,6 +26,8 @@ export function TurnList(props: {
   reverted?: ReadonlySet<string>
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
+  /** Le message coupé par une interruption : c'est **lui** qui cesse d'animer, pas ses voisins. */
+  interruptedAt?: string
 }) {
   const ids = createMemo(() => props.turns.map((turn) => turn.id))
   const byId = createMemo(() => new Map(props.turns.map((turn) => [turn.id, turn] as const)))
@@ -43,6 +45,7 @@ export function TurnList(props: {
             last={index() === props.turns.length - 1}
             reverted={props.reverted?.has(id) ?? false}
             liveId={props.liveId}
+            interrupted={props.interruptedAt === id}
           />
       }}
     </For>

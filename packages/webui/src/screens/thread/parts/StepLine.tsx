@@ -56,6 +56,12 @@ export function StepLine(props: {
    */
   liveId?: string
   /**
+   * La session a été interrompue **sur ce tour** (D-0017). Une étape qui se dit encore en cours n'anime
+   * plus et ne compte plus : elle affiche `Stopped`, avec la durée qu'elle avait au moment de la coupe.
+   * Une étape déjà terminée n'est pas concernée — son état réel reste le sien.
+   */
+  interrupted?: boolean
+  /**
    * La ligne apparaît pour la **première** fois dans le fil — voir `Turn.freshnessContext`.
    *
    * Constant pour la vie du nœud : c'est ce qui fait que le fondu d'arrivée ne rejoue pas quand la
@@ -88,7 +94,12 @@ export function StepLine(props: {
    * encore. L'heure vient du parent (`now`) au lieu d'être lue ici : c'est ce qui évite de re-projeter
    * tout le fil une fois par seconde pour un seul compteur.
    */
-  const duration = () => stepDuration(props.step, props.now?.())
+  const duration = () =>
+    interruptedNow() ? stepDuration(props.step) : stepDuration(props.step, props.now?.())
+
+  /** Une interruption a coupé le fil : le pas cesse d'être « en cours » sans devenir « fini ». */
+  const interruptedNow = () =>
+    props.interrupted === true && (props.step.state === "running" || props.step.state === "pending")
 
   /**
    * La ligne anime-t-elle ? Oui dès qu'elle **travaille**.
@@ -100,12 +111,12 @@ export function StepLine(props: {
    * vivacité de la session ne l'efface pas — sinon l'écran montre un travail en cours sans animation et
    * se contredit. `activeLive` garde son rôle pour l'en-tête, pas pour arbitrer ici.
    */
-  const spinner = () => props.step.state === "running" || props.step.state === "pending"
+  const spinner = () => !interruptedNow() && (props.step.state === "running" || props.step.state === "pending")
 
   const line = () => (
     <details
       class="step"
-      classList={{ [`is-${props.step.state}`]: true, "is-fresh": props.fresh === true }}
+      classList={{ [`is-${props.step.state}`]: true, "is-interrupted": interruptedNow(), "is-fresh": props.fresh === true }}
       data-message={audit()?.messageID}
       data-part={audit()?.partID}
       data-call={audit()?.callID}
@@ -145,7 +156,7 @@ export function StepLine(props: {
         <Show when={failure()}>
           <span class="step-failure">{failure()}</span>
         </Show>
-        <span class="step-state">{copy.stepState[props.step.state]}</span>
+        <span class="step-state">{interruptedNow() ? copy.stopped : copy.stepState[props.step.state]}</span>
         {/* Une durée ne s'affiche que si elle existe (ADR-017 §H L7) : `formatDuration(0)` sur une
             étape sans borne annonçait « 0s » pour un travail dont on ne savait rien. */}
         <Show when={duration() !== undefined}>

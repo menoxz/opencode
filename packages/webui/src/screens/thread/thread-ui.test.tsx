@@ -1799,3 +1799,143 @@ describe("D-0011 — un message envoyé au fond d un fil long entre dans le fil"
     releaseChat()
   })
 })
+
+/**
+ * D-0017 — une ligne encore en cours quand la session est interrompue.
+ *
+ * Ce que ce bloc prouve, et que la projection seule ne peut pas prouver : une **part** restée `running`
+ * ou `streaming` côté serveur cesse d'animer quand le message qui la porte a été coupé. Le bug
+ * utilisateur du 2026-11-22 était exactement cela — l'arrêt effaçait le tour, mais la ligne continuait
+ * de tourner alors que plus rien ne produisait. Ce qui est mesuré : aucun glyphe animé, le mot `Stopped`
+ * à la place de l'état d'exécution, et **la part déjà finie intacte** — une interruption n'est pas une
+ * réécriture de l'histoire.
+ */
+const INTERRUPT_SESSION = "ses_d0017_interrupt"
+
+/** Un tour assistant coupé : un pas en cours, un appel au modèle ouvert, et un pas déjà terminé. */
+function seedInterrupt(interruptedAt?: string) {
+  hydrateChat(INTERRUPT_SESSION, [
+    { id: "u1", role: "user", parts: [{ kind: "text", id: "p1", text: "go" }] },
+    {
+      id: "m2",
+      role: "assistant",
+      parts: [
+        liveStepPart("s1"),
+        liveReasoningPart("r1"),
+        {
+          kind: "step",
+          id: "s2",
+          callID: "s2",
+          tool: "bash",
+          state: "executed",
+          title: "npm test",
+          startedAt: 1_000,
+          endedAt: 1_600,
+        },
+      ],
+    },
+  ])
+  patchChat(INTERRUPT_SESSION, (state) => withInterrupted(state, interruptedAt))
+}
+
+function mountInterrupt() {
+  const root = document.createElement("div")
+  document.body.appendChild(root)
+  const dispose = render(
+    () => <Thread sessionId={INTERRUPT_SESSION} title="Session" onBack={() => undefined} />,
+    root,
+  )
+  return {
+    root,
+    dispose: () => {
+      dispose()
+      root.remove()
+    },
+  }
+}
+
+describe("D-0017 — une ligne en cours quand la session est interrompue", () => {
+  beforeAll(() => {
+    const scope = globalThis as unknown as { ResizeObserver?: unknown }
+    if (typeof scope.ResizeObserver !== "function") {
+      scope.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+    if (typeof Element.prototype.scrollTo !== "function") {
+      Element.prototype.scrollTo = (() => undefined) as typeof Element.prototype.scrollTo
+    }
+  })
+
+  beforeEach(() => {
+    releaseChat()
+    document.body.innerHTML = ""
+    vi.clearAllMocks()
+    vi.mocked(listStreamMessages).mockResolvedValue([])
+  })
+
+  test("le pas et l appel au modele en cours disent Stopped, sans aucun indicateur", async () => {
+    seedInterrupt("m2")
+    const { root, dispose } = mountInterrupt()
+    await settle()
+
+    // Aucun glyphe animé : ni l'arc du pas, ni le spinner du raisonnement.
+    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    expect(root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(0)
+    // Le tour lui-même ne se dit plus vivant (D-0017, `is-live`).
+    expect(root.querySelector(".turn.is-live")).toBeNull()
+
+    // L'état est dit par le mot, à la place de `running` / `Thinking`.
+    expect(root.querySelector(".step.is-running .step-state")?.textContent).toBe("Stopped")
+    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Stopped")
+
+    // Les deux lignes portent leur marque d'interruption : c'est elle qui les tient au repos.
+    expect(root.querySelector(".step.is-interrupted")).not.toBeNull()
+    expect(root.querySelector(".step.is-running.is-interrupted")).not.toBeNull()
+    expect(root.querySelector(".turn-reasoning.is-interrupted")).not.toBeNull()
+
+    // La part déjà terminée garde son état réel : une interruption ne réécrit pas le passé.
+    expect(root.querySelector(".step.is-executed.is-interrupted")).toBeNull()
+    expect(root.querySelector(".step.is-executed .step-state")?.textContent).toBe("done")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("effacer l interruption rend l animation au pas resté en cours", async () => {
+    seedInterrupt("m2")
+    const first = mountInterrupt()
+    await settle()
+    expect(first.root.querySelectorAll(".step-live").length).toBe(0)
+    first.dispose()
+
+    // Le geste réel : reprendre efface la frontière (`withInterrupted(state, undefined)`).
+    patchChat(INTERRUPT_SESSION, (state) => withInterrupted(state, undefined))
+
+    const second = mountInterrupt()
+    await settle()
+
+    expect(second.root.querySelectorAll(".step.is-interrupted").length).toBe(0)
+    expect(second.root.querySelector(".step.is-running .step-state")?.textContent).toBe("running")
+    expect(second.root.querySelectorAll(".step-live").length).toBe(1)
+    expect(second.root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(1)
+
+    second.dispose()
+    releaseChat()
+  })
+
+  test("la marque d interruption est écrite dans la feuille, sans animation", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+    expect(css).toContain(".step.is-interrupted .step-state")
+    expect(css).toContain(".turn-reasoning.is-interrupted .turn-reasoning-label")
+  })
+
+  test("les fichiers touches par la chaine restent sous le plafond de 250 lignes", () => {
+    for (const file of ["Thread.tsx", "parts/TurnWindow.tsx"]) {
+      const text = readFileSync(resolve(process.cwd(), "src/screens/thread", file), "utf8")
+      expect(text.trimEnd().split("\n").length).toBeLessThanOrEqual(250)
+    }
+  })
+})

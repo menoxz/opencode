@@ -198,6 +198,7 @@ export function Thread(props: {
           onAnswer={answers.answer}
           onDismiss={answers.dismiss}
           resume={resume}
+          interruptedAt={state().interruptedAt}
         />
 
         {/* Aucun panneau de journal au repos : la vue n'existe que lorsqu'elle est choisie. */}

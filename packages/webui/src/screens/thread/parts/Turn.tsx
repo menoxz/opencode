@@ -54,6 +54,11 @@ export function Turn(props: {
   reverted?: boolean
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
+  /**
+   * Ce tour est celui que l'interruption a **coupé** (D-0017). Rien n'est effacé : le tour cesse
+   * d'animer, ses lignes encore en cours disent `Stopped`, et sa part déjà finie garde son état réel.
+   */
+  interrupted?: boolean
 }) {
   /** La ligne reçoit tantôt un tour, tantôt un accesseur : `TurnList` en fournit un pour que le nœud
    *  survive aux mises à jour, un test ou un usage isolé peut fournir une valeur. */
@@ -75,6 +80,8 @@ export function Turn(props: {
     return <TurnUser id={view().id} text={view().text} at={view().at} reverted={props.reverted} fresh={firstSeen} />
 
   const streaming = createMemo(() => view().streaming)
+  /** Le tour ne travaille plus s'il a été interrompu : même un pas resté `running` côté serveur. */
+  const live = createMemo(() => streaming() && !props.interrupted)
   /** Marqué comme derrière la frontière d'un retour arrière — sans jamais quitter le fil. */
   const marked = () => props.reverted === true
 
@@ -101,7 +108,7 @@ export function Turn(props: {
             <span class="turn-fold-count">{characters()} characters</span>
           </summary>
           <div class="turn-fold-body">
-            <TraceList entries={view().entries} now={props.now} streaming={false} liveId={props.liveId} fresh={freshPart} />
+            <TraceList entries={view().entries} now={props.now} streaming={false} interrupted={false} liveId={props.liveId} fresh={freshPart} />
           </div>
         </details>
       </article>
@@ -112,14 +119,14 @@ export function Turn(props: {
     <article
       class="turn"
       data-turn-id={view().id}
-      classList={{ "is-live": streaming(), "is-reverted": marked(), "is-fresh": firstSeen }}
+      classList={{ "is-live": live(), "is-reverted": marked(), "is-fresh": firstSeen }}
     >
       {/* Un tour rétabli garde son texte : le mot dit d'où il vient, rien n'est retiré du fil. */}
       <Show when={marked()}>
         <p class="turn-reverted">Reverted</p>
       </Show>
 
-      <Show when={streaming()}>
+      <Show when={live()}>
         <header class="turn-head">
           <span class="turn-live" aria-hidden="true" />
         </header>
@@ -129,7 +136,7 @@ export function Turn(props: {
         {(failure) => <p class="thread-error">{failure()}</p>}
       </Show>
 
-      <TraceList entries={view().entries} now={props.now} streaming={streaming()} liveId={props.liveId} fresh={freshPart} />
+      <TraceList entries={view().entries} now={props.now} streaming={live()} interrupted={props.interrupted} liveId={props.liveId} fresh={freshPart} />
 
       {/* Le pied n'apparaît que sur une session **au repos** (correctif du 2026-11-11, deuxième mesure).
           `done` ne suffit pas et ne suffira pas : le serveur date la fin d'un message même quand la
