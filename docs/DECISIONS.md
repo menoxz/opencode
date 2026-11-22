@@ -300,7 +300,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0022 · 2026-11-22 · Infobulle près du curseur
 
-- **Statut**: décidée
+- **Statut**: exécutée
 - **Question**: Comment empêcher l'infobulle technique d'une ligne d'être coupée par le bord droit quand le fil est large ?
 - **Décision**: `ui/Tooltip` gagne `follow?: boolean`. Si vrai, la bulle s'ouvre à `clientX + 12` / `clientY + 12` au `mouseenter` et se replace au `mousemove`, bornée au viewport (`Math.max(8, Math.min(x, innerWidth - 280))`, idem `innerHeight - 80`) ; au clavier, repli sur le rectangle de l'élément. `StepLine` et `ReasoningLine` passent `follow` à l'infobulle d'audit. `Goal`/`Home` gardent `side` (pas de suivi).
 - **Critère**: à `clientX=100`, `clientY=100`, la bulle est à ~112/112 ; un déplacement la suit ; à `clientX=innerWidth-10`, son `left` est ≤ `innerWidth - 280` ; le focus clavier garde une position lisible ; `side` inchangé.
@@ -313,7 +313,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0023 · 2026-11-22 · Logs lisibles et figeables
 
-- **Statut**: décidée
+- **Statut**: exécutée
 - **Question**: Comment rendre le journal utile quand les nouvelles lignes poussent le contenu et qu'on ne peut pas lire ?
 - **Décision**: `logRows` rend l'ordre **ancien → récent** (le plus récent en bas). `Logs` ajoute un en-tête collant : `Events`, le nombre de lignes, un filtre `Significant`/`All` (défaut `Significant`, qui masque `delta`) et un bouton `Follow`/`Paused`. Quand `Follow` est vrai, chaque ajout colle au bas ; quand l'utilisateur remonte, `Follow` passe à faux et la position ne bouge plus ; `Follow` la recolle au bas. Les rangées gardent libellé/résumé/heure et le payload déplié.
 - **Critère**: 10 deltas + 2 événements significatifs → 2 lignes en `Significant`, 12 en `All` ; nouvel événement en `Follow` → `scrollTop` au bas ; remontée → `Paused`, nouvel événement → `scrollTop` inchangé ; clic `Follow` → bas ; ordre croissant par `seq`.
