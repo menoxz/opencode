@@ -1,13 +1,17 @@
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { createSignal } from "solid-js"
 import { render } from "solid-js/web"
 import { Thread } from "./Thread"
+import { SubagentList } from "./parts/SubagentList"
 import { chatState, hydrateChat, patchChat, releaseChat } from "../../shell/live"
 import { listChildSessions, listStreamMessages, sendPrompt } from "../../transport/session"
+import { listPermissions, listQuestions } from "../../transport/interactions"
 import type { AgentSession } from "../../domain/agents"
-import type { StreamMessage } from "../../domain/stream"
-import { clearSubagentHistory } from "./parts/SubagentNode"
+
+import { keepRows, subagentRows } from "../../domain/subagents"
+
 
 /**
  * `D-0027` / `SA1` — la feuille Sub-agents, la navigation vers le fil enfant, le compositeur partagé
@@ -87,14 +91,44 @@ const openPanel = async (root: HTMLElement) => {
   return root.querySelector(".agents-panel") as HTMLElement | null
 }
 
-/** Le corps défilant, avec une position **réelle** : jsdom n'en calcule aucune. */
+/**
+ * Le corps **visible** : depuis `D-0027`, la racine reste montée et masquée sous l'enfant. Une lecture
+ * de texte doit viser celui qui est affiché, pas le premier du document.
+ */
+const visibleBody = (root: HTMLElement) =>
+  [...root.querySelectorAll(".thread-body")].find((node) => (node as HTMLElement).style.display !== "none") as
+    | HTMLElement
+    | undefined
+
+/**
+ * Le texte **visible** d'un sous-arbre : jsdom n'implémente pas `innerText`, donc on marche le DOM en
+ * écartant ce qui est déjà masqué (`hidden`, `aria-hidden`, `display: none`) — c'est la même règle que
+ * le rendu, appliquée sans feuille de style.
+ */
+function visibleText(root: HTMLElement): string {
+  let out = ""
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out += node.textContent ?? ""
+      return
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return
+    const element = node as HTMLElement
+    if (element.hidden || element.getAttribute("aria-hidden") === "true" || element.style.display === "none") return
+    for (const child of element.childNodes) walk(child)
+  }
+  walk(root)
+  return out
+}
+
+/** Le corps défilant, avec une position **réelle** : jsdom n'en calcule aucune et un corps masqué rend 0. */
 function stubScroll(body: HTMLElement, initial = 0) {
   let value = initial
   Object.defineProperty(body, "scrollTop", {
     configurable: true,
-    get: () => value,
+    get: () => (body.style.display === "none" ? 0 : value),
     set: (next: number) => {
-      value = next
+      if (body.style.display !== "none") value = next
     },
   })
   return {
@@ -136,6 +170,8 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     vi.clearAllMocks()
     vi.mocked(listStreamMessages).mockResolvedValue([])
     vi.mocked(sendPrompt).mockResolvedValue(undefined)
+    vi.mocked(listPermissions).mockResolvedValue([])
+    vi.mocked(listQuestions).mockResolvedValue([])
     vi.mocked(listChildSessions).mockResolvedValue([
       session(CHILD, ROOT, "qa", "Verify the restored data"),
       session(GRAND, CHILD, "web-explorer", "Inspect the route"),
@@ -167,9 +203,19 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     expect(root.querySelector(".agents-panel")).toBeNull()
     const panel = await openPanel(root)
 
-    const rows = [...(panel?.querySelectorAll("[data-session]") ?? [])]
+    const rows = [...(panel?.querySelectorAll("[data-session]") ?? [])] as HTMLElement[]
     expect(rows.map((row) => row.getAttribute("data-session"))).toEqual([CHILD, GRAND, OTHER])
     expect(rows.map((row) => row.getAttribute("data-depth"))).toEqual(["0", "1", "0"])
+    // Les trois informations d'une rangée : agent, description courte, statut.
+    expect(rows[0].querySelector(".agent-name")?.textContent).toBe("qa")
+    expect(rows[0].querySelector(".agent-task")?.textContent).toBe("Verify the restored data")
+    expect(rows[0].getAttribute("data-status")).toBe("idle")
+    // Un statut au repos ne s'écrit pas : pas de mot parasite dans la ligne.
+    expect(rows[0].querySelector(".agent-state")).toBeNull()
+    // L'indentation est la profondeur, portée par la ligne (pas par une imbrication de listes).
+    expect(rows.map((row) => row.style.getPropertyValue("--sub-depth"))).toEqual(["0", "1", "0"])
+    const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+    expect(css).toContain("padding-left: calc(var(--space-3) + var(--sub-depth, 0) * var(--space-5))")
     // Le frère d'un autre arbre n'est pas un descendant de la racine affichée.
     expect(panel?.querySelector(`[data-session="${STRANGER}"]`)).toBeNull()
     // Une seule liste aplatie : la profondeur est une donnée de la ligne, pas une imbrication.
@@ -195,39 +241,55 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     expect(crumb).not.toBeNull()
     expect(crumb?.querySelector(".thread-crumb-back")?.textContent).toContain("Orchestrator")
     expect(crumb?.querySelector(".thread-crumb-current")?.textContent).toContain("qa")
-    // Le contenu affiché est celui de l'enfant, et **rien** du parent ne coexiste avec lui.
-    expect(root.querySelector(".thread-body")?.textContent).toContain("child answer")
-    expect(root.querySelector(".thread-body")?.textContent).not.toContain("root answer")
+    // Le contenu **visible** est celui de l'enfant ; le corps du parent reste monté mais masqué.
+    expect(visibleBody(root)?.textContent).toContain("child answer")
+    expect(visibleBody(root)?.textContent).not.toContain("root answer")
+    expect(root.querySelectorAll(".thread-body").length).toBe(2)
 
     dispose()
     releaseChat()
   })
 
-  test("AC-2 : le retour au parent ne recharge rien, garde ses tours et restaure son défilement", async () => {
+  test("AC-2 : le retour au parent garde les mêmes nœuds .turn et restaure son défilement", async () => {
     hydrateChat(ROOT, [
       { id: "r1", role: "user", parts: [{ kind: "text", id: "rq1", text: "root question" }] },
       { id: "r2", role: "assistant", parts: [{ kind: "text", id: "ra2", text: "root answer" }] },
     ])
     const { root, dispose } = mountThread()
     await settle()
-    const body = root.querySelector(".thread-body") as HTMLElement
-    const scroll = stubScroll(body, 321)
+    const rootBody = root.querySelector(".thread-body") as HTMLElement
+    const scroll = stubScroll(rootBody, 321)
+    const before = [...rootBody.querySelectorAll(".turn")]
+    expect(before.length).toBe(2)
     vi.mocked(listStreamMessages).mockClear()
 
     const panel = await openPanel(root)
     ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
     await settle()
+
+    // Le parent est **masqué, pas démonté** : son corps est encore là, et son défilement aussi.
+    expect(rootBody.style.display).toBe("none")
     expect(scroll.value).toBe(321)
+    const childBody = visibleBody(root)
+    expect(childBody?.isSameNode(rootBody)).toBe(false)
+    // Une position sur l'enfant ne doit pas contaminer le parent (et n'est pas lue pendant le masquage).
+    if (childBody) childBody.scrollTop = 999
 
     ;(root.querySelector(".thread-crumb-back") as HTMLButtonElement).click()
     await settle()
 
     expect((root.querySelector(".thread") as HTMLElement).getAttribute("data-session")).toBe(ROOT)
-    expect(root.querySelectorAll(".thread-body .turn").length).toBe(2)
-    expect(root.querySelector(".thread-body")?.textContent).toContain("root answer")
+    expect(rootBody.style.display).toBe("")
+    // Le premier corps redevient celui de la racine : c'est le **même** élément.
+    expect(rootBody.isSameNode(root.querySelector(".thread-body"))).toBe(true)
+
+    const after = [...rootBody.querySelectorAll(".turn")]
+    expect(after.length).toBe(2)
+    // Identité DOM : les mêmes nœuds, jamais recréés (AC-2d).
+    expect(after.every((node, index) => node.isSameNode(before[index]))).toBe(true)
+    expect(scroll.value).toBe(321)
     // Aucune relecture REST : le store par session suffit, et le retour ne rejoue pas l'historique.
     expect(vi.mocked(listStreamMessages)).not.toHaveBeenCalled()
-    expect(scroll.value).toBe(321)
 
     dispose()
     releaseChat()
@@ -255,7 +317,7 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     }))
     await settle()
 
-    expect(root.querySelector(".thread-body")?.textContent).toContain("hello child")
+    expect(visibleBody(root)?.textContent).toContain("hello child")
     expect(chatState(ROOT).messages.c3).toBeUndefined()
     // Un seul compositeur : celui du Thread, pas un second dans la feuille.
     expect(root.querySelectorAll(".start").length).toBe(1)
@@ -321,14 +383,14 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
 
     ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
     await settle()
-    const first = root.querySelector(".thread-body")?.textContent ?? ""
+    const first = visibleBody(root)?.textContent ?? ""
     expect(first).toContain("child answer")
     expect(first).not.toContain("second child only")
     expect(first).not.toContain("root answer")
 
     ;(panel?.querySelector(`[data-session="${OTHER}"]`) as HTMLButtonElement).click()
     await settle()
-    const second = root.querySelector(".thread-body")?.textContent ?? ""
+    const second = visibleBody(root)?.textContent ?? ""
     expect(second).toContain("second child only")
     expect(second).not.toContain("child answer")
     expect(second).not.toContain("root answer")
@@ -341,14 +403,18 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     const { root, dispose } = mountThread()
     await settle()
     const panel = await openPanel(root)
-    const text = panel?.textContent ?? ""
+    const text = visibleText(panel as HTMLElement)
 
-    for (const internal of ["parentID", "subtask", "step-start", "step-finish"]) {
+    // `HIDDEN_TYPES` fait partie des jetons nommés par l'AC ; l'identifiant de session ne doit pas
+    // servir de titre — il reste dans `data-session`, jamais dans le texte lu.
+    for (const internal of ["parentID", "subtask", "HIDDEN_TYPES", "step-start", "step-finish"]) {
       expect(text).not.toContain(internal)
     }
+    expect(text).not.toContain(CHILD)
 
     const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
     const measures = readFileSync(resolve(process.cwd(), "src/ui/measures.css"), "utf8")
+    const tokens = readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8")
     /** Le corps d'une règle, ancré en début de ligne : `.agent-row {` n'attrape pas `.agent-row:hover`. */
     const rule = (selector: string) => {
       const start = css.indexOf(`\n${selector} {`)
@@ -357,23 +423,31 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
       const close = css.indexOf("}", open)
       return css.slice(open, close)
     }
+    // Une ligne par sous-agent : trois descendants, trois rangées, chacune un seul identifiant.
+    expect(panel?.querySelectorAll(".agent-row[data-session]").length).toBe(3)
+    expect(panel?.querySelectorAll(".agent-row").length).toBe(3)
     // La ligne garde la hauteur de rangée du rail, et son indentation vient d'un jeton d'espace.
     expect(rule(".agent-row")).toContain("min-height: var(--row-h)")
     expect(rule(".subagent-row")).toContain("var(--sub-depth")
-    expect(measures).toContain("--row-h: 40px;")
-    // Plafond de densité : une rangée ne fait pas deux lignes de texte. 40 px pour `--fs-base` 14 px
-    // et `--lh-tight` 1.25 (17,5 px de ligne) laisse la marge nécessaire à l'indentation.
-    expect(readFileSync(resolve(process.cwd(), "src/tokens.css"), "utf8")).toContain("--lh-tight: 1.25;")
-    expect(Number.parseInt(/--row-h:\s*(\d+)px/.exec(measures)?.[1] ?? "0", 10)).toBeLessThanOrEqual(
-      2 * 14 * 1.25 + 8,
-    )
+
+    /**
+     * `AC-8(b)` : une rangée ne dépasse pas **2 × line-height**. La mesure se dérive des jetons et de
+     * la taille de police racine, sans constante ajoutée : `--row-h` contre `--fs-base × --lh-normal`.
+     */
+    const rem = Number.parseFloat(/--fs-base:\s*([\d.]+)rem/.exec(tokens)?.[1] ?? "0")
+    const ratio = Number.parseFloat(/--lh-normal:\s*([\d.]+)/.exec(tokens)?.[1] ?? "0")
+    const rootFont = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const rowHeight = Number.parseInt(/--row-h:\s*(\d+)px/.exec(measures)?.[1] ?? "0", 10)
+    const lineHeight = rem * rootFont * ratio
+    expect(lineHeight).toBeGreaterThan(0)
+    expect(rowHeight).toBeGreaterThan(0)
+    expect(rowHeight).toBeLessThanOrEqual(2 * lineHeight)
 
     dispose()
     releaseChat()
   })
 
-  test("AC-6 : la carte rend un nœud par descendant, avec volume et sources seulement s'ils sont dérivables", async () => {
-    clearSubagentHistory()
+  test("AC-6 : la carte rend un nœud par descendant, avec contexte et sources seulement s'ils sont dérivables", async () => {
     const step = (id: string, tool: string, title: string) => ({
       kind: "step" as const,
       id,
@@ -382,20 +456,15 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
       state: "executed" as const,
       title,
     })
-    const history: Record<string, StreamMessage[]> = {
-      [CHILD]: [
-        {
-          id: "c1",
-          role: "assistant",
-          tokens: { output: 1200, reasoning: 0 },
-          parts: [step("s1", "read", "a.ts"), step("s2", "read", "a.ts"), step("s3", "grep", "b.ts")],
-        },
-      ],
-      // Aucun jeton, aucune lecture : le nœud reste neutre, il n'invente pas un zéro.
-      [GRAND]: [],
-      [OTHER]: [],
-    }
-    vi.mocked(listStreamMessages).mockImplementation(async (id: string) => history[id] ?? [])
+    // Contexte réel : `input + cache`, jamais la production (`output + reasoning` = 1 200, faux).
+    hydrateChat(CHILD, [
+      {
+        id: "cctx1",
+        role: "assistant",
+        tokens: { output: 1000, reasoning: 200, input: 700, cacheRead: 100, cacheWrite: 0 },
+        parts: [step("s1", "read", "a.ts"), step("s2", "read", "a.ts"), step("s3", "grep", "b.ts")],
+      },
+    ])
 
     const { root, dispose } = mountThread()
     await settle()
@@ -412,12 +481,25 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     expect(map?.querySelector(`[data-session="${GRAND}"]`)?.getAttribute("data-parent")).toBe(CHILD)
     expect(map?.querySelector(`[data-session="${STRANGER}"]`)).toBeNull()
 
+    // Une arête **réelle** par couple parent→enfant, y compris la racine qui n'est pas un nœud.
+    const edges = [...(map?.querySelectorAll(".map-edge") ?? [])]
+    expect(edges.map((edge) => [edge.getAttribute("data-from"), edge.getAttribute("data-to")])).toEqual([
+      [ROOT, CHILD],
+      [CHILD, GRAND],
+      [ROOT, OTHER],
+    ])
+    expect(edges.length).toBe(3)
+
     const child = map?.querySelector(`[data-session="${CHILD}"]`)
-    expect(child?.querySelector(".map-context")?.textContent).toBe("1.2k context")
+    expect(child?.querySelector(".map-context")?.textContent).toBe("800 context")
+    expect(child?.querySelector(".map-context")?.textContent).not.toContain("1.2k")
     expect([...(child?.querySelectorAll(".map-source") ?? [])].map((node) => node.textContent)).toEqual(["a.ts", "b.ts"])
     // Rien n'est encore lu pour ce nœud : aucune source, aucun volume — pas de « 0 ».
     expect(map?.querySelector(`[data-session="${GRAND}"] .map-context`)).toBeNull()
     expect(map?.querySelector(`[data-session="${GRAND}"] .map-source`)).toBeNull()
+
+    // `F-02` : la carte lit le **store partagé**, pas un second lecteur — aucune route pour ces fils.
+    expect(vi.mocked(listStreamMessages).mock.calls.some((call) => [CHILD, GRAND, OTHER].includes(call[0]))).toBe(false)
 
     // Le clic d'un nœud est celui de la liste : il ouvre le fil de l'enfant dans le Thread principal.
     ;(child as HTMLButtonElement).click()
@@ -429,8 +511,82 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     releaseChat()
   })
 
+  test("F-02 : un enfant non hydraté est chargé dans le store partagé, sans cache parallèle", async () => {
+    const LAZY = "ses_lazy"
+    vi.mocked(listChildSessions).mockResolvedValue([session(LAZY, ROOT, "lazy", "Lazy child")])
+    vi.mocked(listStreamMessages).mockResolvedValue([
+      {
+        id: "l1",
+        role: "assistant",
+        tokens: { output: 50, reasoning: 0, input: 500 },
+        parts: [{ kind: "step", id: "ls1", callID: "ls1", tool: "read", state: "executed", title: "lazy.ts" }],
+      },
+    ])
+
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    ;(panel?.querySelector('.agents-tab[aria-label="Map"]') as HTMLButtonElement).click()
+    await settle()
+    await settle()
+
+    expect(vi.mocked(listStreamMessages).mock.calls.some((call) => call[0] === LAZY)).toBe(true)
+    // La carte a hydraté `chatState`, le même store que le fil — pas un cache de module.
+    expect(chatState(LAZY).order.length).toBe(1)
+    expect(root.querySelector(`[data-session="${LAZY}"] .map-context`)?.textContent).toBe("500 context")
+    expect(root.querySelector(`[data-session="${LAZY}"] .map-source`)?.textContent).toBe("lazy.ts")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("F-05 : une mise à jour d'un enfant ne remplace pas le nœud DOM d'un autre", async () => {
+    const make = (id: string, title: string) => ({ id, agent: id, title, created: 0, children: [] })
+    const [rows, setRows] = createSignal(keepRows([], subagentRows([make("a", "A"), make("b", "B")])))
+
+    const root = document.createElement("div")
+    document.body.appendChild(root)
+    const dispose = render(() => <SubagentList rows={rows()} onOpen={() => undefined} />, root)
+    await settle()
+
+    const first = root.querySelector('[data-session="a"]') as HTMLElement
+    const second = root.querySelector('[data-session="b"]') as HTMLElement
+    expect(first).not.toBeNull()
+    expect(second).not.toBeNull()
+
+    // L'enfant B change : la liste est recomposée avec des objets neufs, `keepRows` garde l'ancien A.
+    setRows(keepRows(rows(), subagentRows([make("a", "A"), make("b", "B2")])))
+    await settle()
+
+    expect(root.querySelector('[data-session="a"]')?.isSameNode(first)).toBe(true)
+    expect(root.querySelector('[data-session="b"]')?.isSameNode(second)).toBe(false)
+    expect(root.querySelector('[data-session="b"]')?.textContent).toContain("B2")
+
+    dispose()
+    root.remove()
+    releaseChat()
+  })
+
+  test("F-06 : un enfant déjà bloqué s'affiche blocked avant toute trame", async () => {
+    vi.mocked(listPermissions).mockResolvedValue([
+      { id: "p1", sessionID: CHILD, permission: "bash", patterns: ["npm test"], always: [] },
+    ])
+
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    await settle()
+    await settle()
+
+    expect(panel?.querySelector(`[data-session="${CHILD}"]`)?.getAttribute("data-status")).toBe("blocked")
+    expect(panel?.querySelector(`[data-session="${OTHER}"]`)?.getAttribute("data-status")).toBe("idle")
+
+    dispose()
+    releaseChat()
+  })
+
   test("AC-6 : la bascule List / Map ne change pas de session et ne relit pas le fil affiché", async () => {
-    clearSubagentHistory()
+
     const { root, dispose } = mountThread()
     await settle()
     const turns = root.querySelectorAll(".thread-body .turn").length

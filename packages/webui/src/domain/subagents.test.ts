@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import type { AgentNode } from "./agents"
-import { dominantSources, producedTokens, rowState, rowStateLabel, subagentRow, subagentRows } from "./subagents"
+import { contextTokens, contextVolume, dominantSources, edgePairs, keepRows, rowState, rowStateLabel, subagentRow, subagentRows } from "./subagents"
 import { currentSession, pathTo, popSession, pushSession, recallScroll, rememberScroll } from "../screens/thread/navigation"
 import type { StreamMessage } from "./stream"
 
@@ -90,12 +90,32 @@ const assistant = (id: string, input: Partial<StreamMessage> = {}): StreamMessag
 })
 
 describe("D-0027 — données de la carte C, seulement si dérivables", () => {
-  test("le volume de contexte somme les jetons produits, et reste absent sans mesure", () => {
-    expect(producedTokens([])).toBeUndefined()
-    expect(producedTokens([assistant("m1")])).toBeUndefined()
+  /**
+   * `F-01` : le volume de contexte est `input + cache.read + cache.write` du **dernier tour**, jamais
+   * `output + reasoning`. Une production sans mesure d'entrée ne s'affiche pas comme un contexte.
+   */
+  test("le contexte lit input + cache, jamais la production", () => {
+    expect(contextTokens([])).toBeUndefined()
+    expect(contextTokens([assistant("m1", { tokens: { output: 1200, reasoning: 300 } })])).toBeUndefined()
     expect(
-      producedTokens([assistant("m1", { tokens: { output: 1200, reasoning: 300 } }), assistant("m2", { tokens: { output: 500, reasoning: 0 } })]),
-    ).toBe(2000)
+      contextTokens([
+        assistant("m1", { tokens: { output: 100, reasoning: 10, input: 800, cacheRead: 200, cacheWrite: 50 } }),
+        assistant("m2", { tokens: { output: 100, reasoning: 10, input: 900, cacheRead: 0, cacheWrite: 0 } }),
+      ]),
+    ).toBe(900)
+    // Un `input` à zéro avec des mesures de cache reste une mesure positive.
+    expect(contextTokens([assistant("m3", { tokens: { output: 0, reasoning: 0, input: 0, cacheRead: 300 } })])).toBe(300)
+    // Un contexte mesuré à zéro n'est pas une donnée : on n'affiche pas « 0 context ».
+    expect(contextTokens([assistant("m4", { tokens: { output: 5, reasoning: 0, input: 0 } })])).toBeUndefined()
+  })
+
+  test("le volume lisible n'invente pas de zéro et change d'unité", () => {
+    expect(contextVolume(undefined)).toBe("")
+    expect(contextVolume(0)).toBe("")
+    expect(contextVolume(847)).toBe("847")
+    expect(contextVolume(1_200)).toBe("1.2k")
+    expect(contextVolume(1_000)).toBe("1k")
+    expect(contextVolume(3_400_000)).toBe("3.4M")
   })
 
   test("les sources dominantes ne retiennent que des lectures réelles, classées et bornées", () => {
@@ -118,5 +138,25 @@ describe("D-0027 — données de la carte C, seulement si dérivables", () => {
     ])
     expect(dominantSources(messages, 1)).toEqual([{ name: "a.ts", count: 2 }])
     expect(dominantSources([])).toEqual([])
+  })
+
+  test("les rangées inchangées gardent leur identité ; une arête par couple parent→enfant", () => {
+    const rows = subagentRows([node("a", [node("a1")]), node("b")])
+    expect(keepRows([], rows)).toEqual(rows)
+
+    const same = keepRows(rows, rows.map((row) => ({ ...row })))
+    // Même contenu : les objets d'origine sont rendus, donc `<For>` ne remplace pas le DOM.
+    expect(same.map((row, index) => row === rows[index])).toEqual([true, true, true])
+
+    const changed = keepRows(rows, rows.map((row) => (row.id === "a1" ? { ...row, title: "new" } : { ...row })))
+    expect(changed[0]).toBe(rows[0])
+    expect(changed[1]).not.toBe(rows[1])
+    expect(changed[1].title).toBe("new")
+
+    // `from` est le parent réel, y compris la racine qui n'est pas une ligne.
+    expect(edgePairs(subagentRows([node("a", [node("a1")])]))).toEqual([
+      { from: "a", to: "a1" },
+    ])
+    expect(edgePairs(rows)).toEqual([{ from: "a", to: "a1" }])
   })
 })

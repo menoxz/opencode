@@ -1,14 +1,12 @@
 import { Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
-import type { ChatState } from "../../domain/stream"
 import { listStreamMessages } from "../../transport/session"
 import { listFileNodes } from "../../transport/files"
 import { listAgents, type AgentSummary } from "../../transport/agents"
 import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
-import { bindThreadKeys, createThreadClock, createTurns, lastSessionSeed, nearBottomAt, promptTexts, scrollBodyToEnd } from "./runtime"
-import { chatState, hydrateChat, patchChat } from "../../shell/live"
+import { bindThreadKeys, lastSessionSeed, promptTexts } from "./runtime"
+import { hydrateChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
-import { threadResume, threadSender } from "./sending"
 import { Logs } from "../logs/Logs"
 import { ThreadBody } from "./parts/ThreadBody"
 import { ThreadHead } from "./parts/ThreadHead"
@@ -20,29 +18,21 @@ import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
 import { createAgentsState } from "./agents-state"
-import { threadAnswers } from "./answers"
-import { createThreadActivity } from "./activity"
 import { nextView, type ThreadView } from "./views"
 import { createSubagentNav } from "./display"
-import { trackShownSession } from "./attach"
+import { createThreadView } from "./view"
 
 /**
  * `Thread` — le fil d'une session, **en direct** (ADR-016).
  *
- * Ce que l'écran possède : l'accrochage à l'état vivant, la lecture initiale de l'historique, l'envoi,
- * l'arrêt, la reprise, la résolution des contrôles, et — depuis D-0027 — la **session affichée** quand
- * l'utilisateur ouvre un sous-agent. Ce qu'il ne possède pas : la connexion (elle appartient à la
- * coquille, `shell/live.ts`), la forme des événements (`domain/stream.ts`), ni ce qui s'affiche
- * (`domain/thread.ts`).
+ * Ce que l'écran possède : la hiérarchie ouverte, la session affichée, le compositeur, l'en-tête, et
+ * les deux vues de session (racine, enfant). Ce qu'il ne possède pas : la connexion (`shell/live.ts`),
+ * la forme des événements (`domain/stream.ts`), ni ce qui s'affiche (`domain/thread.ts`).
  *
- * Quatre comportements qui font la différence entre « ça marche » et « c'est maniable » :
- *  - **le défilement suit le fil** tant qu'on est en bas ; remonté, on n'est pas arraché à sa lecture ;
- *  - **un échec d'envoi ne vide pas la saisie** (`Composer` ne l'efface qu'après un `true`) ;
- *  - **la décision de permission sort du fil** vers le tiroir droit (`shell/PermissionDrawer`, ADR-017 §H L3) ;
- *  - **la reprise est une frontière dans le fil** (ADR-017 §H L4b) : rien n'est annoncé avant la réponse.
  * **Un seul fil, tous les agents** (D-0027). Ouvrir un sous-agent ne monte pas un second chat : la
- * session affichée change (`shown`), tout le reste — compositeur, contrôles, envoi, arrêt — la suit ;
- * le retour retrouve l'état du store et son défilement, sans relecture REST.
+ * session affichée change, le compositeur et l'en-tête la suivent. Le corps du parent reste **monté et
+ * masqué** pendant la lecture de l'enfant — c'est ce qui conserve ses `.turn` (mêmes nœuds DOM) et son
+ * défilement, sans relecture REST (`AC-2`). Une vue sans identifiant ne sonde rien.
  */
 export function Thread(props: {
   sessionId: string
@@ -64,18 +54,27 @@ export function Thread(props: {
     rootTitle: () => props.title,
   })
   const shown = nav.shown
+  const isChild = () => shown() !== props.sessionId
 
-  const [state, setState] = createSignal<ChatState>(chatState(shown()))
+  /** La vue enfant n'existe qu'ouverte ; la racine reste toujours montée. */
+  const root = createThreadView({
+    id: () => props.sessionId,
+    active: () => !isChild(),
+    notify: props.onActivity,
+  })
+  const child = createThreadView({
+    id: () => (isChild() ? shown() : undefined),
+    active: isChild,
+    notify: props.onActivity,
+  })
+  const active = createMemo(() => (isChild() ? child : root))
+  const body = () => active().body()
+
   const [agents, setAgents] = createSignal<AgentSummary[]>([])
   // Le compositeur charge ses listes comme l'accueil : commandes, entrées du dossier, fournisseurs.
   const [commands] = createResource(() => listCommands())
   const [folders] = createResource(() => listFileNodes("."))
   const [providers] = createResource(() => listProviders())
-
-  const [failure, setFailure] = createSignal<string>()
-  // Faux au montage sauf si le cache porte des messages : « pas encore chargé » ≠ « session vide ».
-  const [ready, setReady] = createSignal(state().order.length > 0)
-  let body: HTMLDivElement | undefined
 
   /** La vue du panneau principal (ADR-017 §H L2) : un état d'écran, pas une route. */
   const [view, setView] = createSignal<ThreadView>("conversation")
@@ -83,69 +82,30 @@ export function Thread(props: {
   // La borne est la place que le fil laisse à son bloc : `body.parentElement` est le cadre (dont la
   // largeur est ce qu'on règle — s'y borner interdisait de s'agrandir), son parent est le fil.
   const threadWidth = useThreadWidth(
-    () => body?.parentElement?.parentElement?.clientWidth ?? window.innerWidth,
+    () => body()?.parentElement?.parentElement?.clientWidth ?? window.innerWidth,
   )
 
-  // Horloge des durées et suivi du bas : `runtime.ts` (le temps et le défilement, hors du composant).
-  const clock = createThreadClock(state)
-
-  // Projection avec partage de structure : seul le tour qui bouge est recréé (voir `runtime.ts`).
-  const turns = createTurns(state)
-
   /** Ce que cette session a réellement employé au dernier message (agent, modèle, variante). */
-  const sessionSeed = createMemo(() => lastSessionSeed(state()))
-
-  const nearBottom = () => nearBottomAt(body)
-  const scrollToEnd = () => scrollBodyToEnd(body)
-
-  /** L'accrochage de la session affichée, son chargement conditionnel et son défilement (`attach.ts`). */
-  trackShownSession({ shown, body: () => body, state, setState, setReady, setFailure, nearBottom, scrollToEnd, remember: nav.remember, recall: nav.recall, setRestore: nav.setRestore })
+  const sessionSeed = createMemo(() => lastSessionSeed(active().state()))
 
   // Les agents ne dépendent pas de la session : une seule lecture pour la vie de l'écran.
   onMount(() => {
     void listAgents()
       .then(setAgents)
       .catch(() => setAgents([]))
-    onCleanup(bindThreadKeys(() => body))
+    onCleanup(bindThreadKeys(body))
   })
 
-  const { activity, busy } = createThreadActivity(shown, () => state().status, props.onActivity)
-
-  /** Écrire, arrêter et reprendre vivent dans `sending.ts` ; l'écran ne garde que le chemin de l'échec. */
-  const sender = threadSender({
-    sessionId: shown,
-    fail: setFailure,
-    scrollToEnd,
-    run: (work) => activity.run(work),
-    /** Après un arrêt réussi seulement : c'est le dernier message assistant qui a été coupé. */
-    stopped: () => resume.interrupted(),
-  })
-
+  /** Écrire : la vue active choisit la session, le chemin d'échec et la frontière de reprise. */
   const send = (payload: StartPayload, mode?: "queue" | "steer"): Promise<void> => {
-    setFailure()
+    const current = active()
+    current.setFailure()
     // Un prompt rend la parole : la frontière d'interruption n'a plus lieu d'être.
-    resume.settled()
-    return sender.send(payload, mode).catch((cause: unknown) => {
-      setFailure(`Could not send — ${sender.reason(cause)}`)
+    current.resume.settled()
+    return current.sender.send(payload, mode).catch((cause: unknown) => {
+      current.setFailure(`Could not send — ${current.sender.reason(cause)}`)
     })
   }
-
-  // Les contrôles du fil (permission, question) sont sortis dans `answers.ts`.
-  const answers = threadAnswers(shown, (cause: unknown) => setFailure(sender.reason(cause)))
-
-  /**
-   * La frontière de reprise : un arrêt garde la sortie partielle, un retour arrière marque les tours.
-   * La séquence des gestes appartient à `threadResume` ; l'écran lui prête l'état et le patch.
-   */
-  const resume = threadResume({
-    sessionId: shown,
-    state,
-    turns,
-    patch: (change) => patchChat(shown(), change),
-    fail: setFailure,
-    /** Le geste de reprise passe par le même chemin qu'un envoi, sans pièce jointe. */
-    send: (text) => send({ text, attachments: [] }),
-  })
 
   return (
     <div
@@ -163,7 +123,7 @@ export function Thread(props: {
         onRefresh={() => {
           void listStreamMessages(shown())
             .then((history) => hydrateChat(shown(), history))
-            .catch((cause: unknown) => setFailure(`Could not load this session — ${sender.reason(cause)}`))
+            .catch((cause: unknown) => active().setFailure(`Could not load this session — ${active().sender.reason(cause)}`))
         }}
         agents={{ count: subagents.count(), open: subagents.open(), onToggle: subagents.toggle }}
       />
@@ -173,31 +133,48 @@ export function Thread(props: {
       </Show>
 
       <div class="thread-stage">
-        {/* Le corps reste **monté** sous `Logs` : masqué, il garde son état et son défilement. */}
+        {/* La racine reste montée sous l'enfant et sous `Logs` : masquée, elle garde ses nœuds et son
+            défilement. C'est `ThreadBody` qui capture/rend la position, comme pour la vue Audit. */}
         <ThreadBody
-          hidden={view() !== "conversation"}
-          onRef={(element) => {
-            body = element
-          }}
-          failure={failure()}
-          ready={ready()}
-          turns={turns()}
-          now={clock}
-          sessionRunning={busy()}
-          status={state().status}
-          body={() => body}
-          questions={state().questions}
-          onAnswer={answers.answer}
-          onDismiss={answers.dismiss}
-          resume={resume}
-          interruptedAt={state().interruptedAt}
-          restore={nav.restore()}
+          hidden={isChild() || view() !== "conversation"}
+          onRef={(element) => root.setBody(element)}
+          failure={root.failure()}
+          ready={root.ready()}
+          turns={root.turns()}
+          now={root.clock}
+          sessionRunning={root.busy()}
+          status={root.state().status}
+          body={root.body}
+          questions={root.state().questions}
+          onAnswer={root.answers.answer}
+          onDismiss={root.answers.dismiss}
+          resume={root.resume}
+          interruptedAt={root.state().interruptedAt}
         />
+
+        <Show when={isChild()}>
+          <ThreadBody
+            hidden={view() !== "conversation"}
+            onRef={(element) => child.setBody(element)}
+            failure={child.failure()}
+            ready={child.ready()}
+            turns={child.turns()}
+            now={child.clock}
+            sessionRunning={child.busy()}
+            status={child.state().status}
+            body={child.body}
+            questions={child.state().questions}
+            onAnswer={child.answers.answer}
+            onDismiss={child.answers.dismiss}
+            resume={child.resume}
+            interruptedAt={child.state().interruptedAt}
+          />
+        </Show>
 
         {/* Aucun panneau d'audit au repos : la vue n'existe que lorsqu'elle est choisie. La source est
             la projection du fil, donc l'audit est celui de **cette** session (D-0025). */}
         <Show when={view() === "logs"}>
-          <Logs turns={turns()} />
+          <Logs turns={active().turns()} />
         </Show>
 
       {/* Les poignées vivent **hors** du corps : dans le corps défilant, elles n'étaient atteignables
@@ -205,16 +182,16 @@ export function Thread(props: {
       <ThreadGrip
         side="left"
         dragging={threadWidth.dragging()}
-        onDrag={(event, side) => threadWidth.startResize(event, side, body)}
+        onDrag={(event, side) => threadWidth.startResize(event, side, body())}
         onReset={threadWidth.reset}
-        onNudge={(side, direction) => threadWidth.nudge(side, direction, body)}
+        onNudge={(side, direction) => threadWidth.nudge(side, direction, body())}
       />
       <ThreadGrip
         side="right"
         dragging={threadWidth.dragging()}
-        onDrag={(event, side) => threadWidth.startResize(event, side, body)}
+        onDrag={(event, side) => threadWidth.startResize(event, side, body())}
         onReset={threadWidth.reset}
-        onNudge={(side, direction) => threadWidth.nudge(side, direction, body)}
+        onNudge={(side, direction) => threadWidth.nudge(side, direction, body())}
       />
       </div>
 
@@ -225,14 +202,14 @@ export function Thread(props: {
         map={() => <SubagentMap rows={nav.rows()} current={shown()} onOpen={nav.openSession} />}
       />
       <TodoStrip sessionId={shown()} />
-      <ThreadLive live={{ status: state().status, working: busy(), retry: state().retry }} />
+      <ThreadLive live={{ status: active().state().status, working: active().busy(), retry: active().state().retry }} />
 
       <Composer
         variant="chat"
         sessionId={shown()}
         sessionSeed={sessionSeed()}
-        busy={busy()}
-        sendBlocked={shown() !== props.sessionId && busy()}
+        busy={active().busy()}
+        sendBlocked={isChild() && active().busy()}
         agents={agents()}
         providers={providers()}
         providersLoading={providers.loading}
@@ -241,8 +218,8 @@ export function Thread(props: {
         workspaces={[]}
         onScope={() => {}}
         onSend={send}
-        onStop={sender.stop}
-        history={promptTexts(turns())}
+        onStop={active().sender.stop}
+        history={promptTexts(active().turns())}
       />
     </div>
   )

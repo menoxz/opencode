@@ -29,8 +29,11 @@ export function createSessionRunning(sessionId: () => string, onChange?: (active
   onMount(() => {
     const check = () => {
       if (document.hidden) return
+      const id = sessionId()
+      // Une vue sans session (enfant refermé) n'a rien à demander : pas d'appel pour un identifiant vide.
+      if (!id) return
       void fetchBusySessionIds()
-        .then((ids) => setPolled(ids.has(sessionId())))
+        .then((ids) => setPolled(ids.has(id)))
         // Un statut illisible ne doit pas faire croire à une exécution : mieux vaut pas de bouton
         // d'arrêt qu'un bouton qui ne peut rien arrêter.
         .catch(() => setPolled(false))

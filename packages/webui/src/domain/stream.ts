@@ -94,10 +94,9 @@ export type StreamMessage = {
   /** Fin du tour (`info.time.completed`). Absent tant que le tour n'est pas fini. */
   completed?: number
   /**
-   * Les jetons **produits** par le tour (`info.tokens`) : sortie et raisonnement.
-   *
-   * `input` n'y est pas : il décrit ce qui a été lu, pas ce qui a été écrit, et le rapport à la durée
-   * d'un tour n'a de sens que pour la production (le débit affiché en pied de tour).
+   * Les compteurs **produits** par le tour (`info.tokens`) : sortie et raisonnement, plus le contexte
+   * du tour (`input`, `cache`) quand le serveur le donne. `domain/subagents.ts#contextTokens` lit le
+   * contexte ; le pied de tour ne lit que la production.
    */
   tokens?: StreamTokens
   /**
@@ -134,27 +133,50 @@ export type StreamError = {
   data?: { message?: string }
 }
 
-/** Les jetons produits par un tour. Lus dans `info.tokens`, jamais devinés depuis le texte. */
+/** Les jetons d'un tour. Lus dans `info.tokens`, jamais devinés depuis le texte. */
 export type StreamTokens = {
   /** Jetons de réponse visibles. */
   output: number
   /** Jetons de raisonnement : produits eux aussi, donc comptés dans le débit. */
   reasoning: number
+  /**
+   * Le **contexte** du tour, quand le serveur le donne : ce qui est entré dans la fenêtre. Distinct de
+   * la production — `D-0027` interdit de présenter l'un comme l'autre. Absent = non dérivable.
+   */
+  input?: number
+  /** Contexte relu depuis le cache fournisseur (`cache.read`). */
+  cacheRead?: number
+  /** Contexte écrit dans le cache fournisseur (`cache.write`). */
+  cacheWrite?: number
 }
 
 /**
  * Projette `info.tokens` — la même forme côté REST et côté flux (`message-v2.ts`).
  *
  * Un tour sans compteur n'affiche pas de débit : mieux vaut rien qu'un zéro qui se lirait comme une
- * mesure. Les deux champs sont indépendants, un serveur peut n'en donner qu'un.
+ * mesure. Les champs sont indépendants, un serveur peut n'en donner qu'un — y compris `input` seul,
+ * que le volume de contexte utilise même quand aucune sortie n'a encore été produite.
  */
 export function streamTokens(raw: unknown): StreamTokens | undefined {
   if (typeof raw !== "object" || raw === null) return undefined
-  const tokens = raw as { output?: unknown; reasoning?: unknown }
-  const output = typeof tokens.output === "number" && Number.isFinite(tokens.output) ? tokens.output : 0
-  const reasoning = typeof tokens.reasoning === "number" && Number.isFinite(tokens.reasoning) ? tokens.reasoning : 0
-  if (output === 0 && reasoning === 0) return undefined
-  return { output, reasoning }
+  const tokens = raw as { output?: unknown; reasoning?: unknown; input?: unknown; cache?: unknown }
+  const cache = typeof tokens.cache === "object" && tokens.cache !== null ? (tokens.cache as Record<string, unknown>) : {}
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined)
+  const output = count(tokens.output) ?? 0
+  const reasoning = count(tokens.reasoning) ?? 0
+  const input = count(tokens.input)
+  const cacheRead = count(cache.read)
+  const cacheWrite = count(cache.write)
+  if (output === 0 && reasoning === 0 && input === undefined && cacheRead === undefined && cacheWrite === undefined) {
+    return undefined
+  }
+  return {
+    output,
+    reasoning,
+    ...(input === undefined ? {} : { input }),
+    ...(cacheRead === undefined ? {} : { cacheRead }),
+    ...(cacheWrite === undefined ? {} : { cacheWrite }),
+  }
 }
 
 export type ChatStatus = "idle" | "busy" | "retry"

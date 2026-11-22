@@ -25,8 +25,6 @@ export function TurnWindow(props: {
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
   interruptedAt?: string
-  /** La position à rendre à la session affichée : elle gagne sur le collage au bas, une fois. */
-  restore?: { key: string; top: number }
 }) {
   /** La position **réelle** du corps dès sa construction (D-0011) : à `0`, la fenêtre partait du haut, la
    *  lecture du fond en faisait l'union `0 .. fond`, et le tour envoyé tombait hors de `window().end`. */
@@ -221,21 +219,6 @@ export function TurnWindow(props: {
        * vraie, donc le collage se relâchait au premier scroll programmé (2026-11-11).
        */
       anchoredAt = body.scrollTop
-    })
-  })
-
-  // Le retour sur une session déjà visitée **rend sa position** : `sticky` est relâché avant la frame,
-  // donc le collage au bas sort sur son garde — c'est l'ordre des effets qui décide.
-  createEffect(() => {
-    const restore = props.restore
-    const body = props.body()
-    if (!restore || !body) return
-    setSticky(false)
-    requestAnimationFrame(() => {
-      body.scrollTop = restore.top
-      anchoredAt = restore.top
-      setScrollTop(restore.top)
-      setSticky(nearBottomAt(body))
     })
   })
 

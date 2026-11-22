@@ -857,7 +857,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     // Le journal n'est monté que sous condition : hors de la vue, aucun panneau.
     expect(source).toContain('view() === "logs"')
     // D-0025 : la piste d'audit reçoit les tours de la session, plus un journal du transport.
-    expect(source).toContain("<Logs turns={turns()} />")
+    expect(source).toContain("<Logs turns={active().turns()} />")
     expect(source).not.toContain("props.events")
   })
 

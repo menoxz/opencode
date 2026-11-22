@@ -47,8 +47,6 @@ export function ThreadBody(props: {
    * il traverse la fenêtre jusqu'à la liste, qui compare cette valeur à l'identifiant de chaque tour.
    */
   interruptedAt?: string
-  /** La position à rendre à la session affichée — `undefined` pour une session jamais visitée. */
-  restore?: { key: string; top: number }
 }) {
   /**
    * Le défilement du fil, gardé ici parce que l'élément est ici.
@@ -159,7 +157,6 @@ export function ThreadBody(props: {
         reverted={props.resume.reverted()}
         liveId={liveId()}
         interruptedAt={props.interruptedAt}
-        restore={props.restore}
       />
 
       {/* La frontière se lit **après le dernier tour**, là où le regard est déjà : ni panneau, ni badge

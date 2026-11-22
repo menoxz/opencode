@@ -22,8 +22,14 @@ export type SubagentRow = {
   parentId?: string
 }
 
-/** Les descendants, parents avant enfants — l'ordre de lecture d'un arbre déplié. */
-export function subagentRows(nodes: readonly AgentNode[]): SubagentRow[] {
+/**
+ * Les descendants, parents avant enfants — l'ordre de lecture d'un arbre déplié.
+ *
+ * `rootId` est le parent **réel** des nœuds de profondeur 0 : sans lui, une arête racine→enfant
+ * n'aurait pas de `from` et la carte perdrait le premier couple de chaque branche. Absent = pas de
+ * racine connue (projection pure d'un sous-arbre).
+ */
+export function subagentRows(nodes: readonly AgentNode[], rootId?: string): SubagentRow[] {
   const rows: SubagentRow[] = []
   const walk = (list: readonly AgentNode[], depth: number, parentId?: string) => {
     for (const node of list) {
@@ -31,7 +37,7 @@ export function subagentRows(nodes: readonly AgentNode[]): SubagentRow[] {
       walk(node.children, depth + 1, node.id)
     }
   }
-  walk(nodes, 0, undefined)
+  walk(nodes, 0, rootId)
   return rows
 }
 
@@ -75,16 +81,52 @@ export function rowStateLabel(state: RowState): string {
   return ""
 }
 
-/** Le total des jetons produits par un fil, ou `undefined` quand le serveur n'en a donné aucun. */
-export function producedTokens(messages: readonly StreamMessage[]): number | undefined {
-  let total = 0
-  let seen = false
-  for (const message of messages) {
-    if (!message.tokens) continue
-    seen = true
-    total += message.tokens.output + message.tokens.reasoning
+/**
+ * Le **contexte** du dernier tour assistant : ce qui est entré dans la fenêtre du modèle, et non ce qui
+ * en est sorti. `input + cache.read + cache.write`, lu sur le dernier message qui porte ces mesures.
+ *
+ * `undefined` quand le serveur ne les donne pas : la carte omet alors le volume. Afficher `output +
+ * reasoning` sous le mot « context » serait un faux chiffre — c'est exactement le défaut corrigé.
+ */
+export function contextTokens(messages: readonly StreamMessage[]): number | undefined {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]
+    if (message.role !== "assistant" || !message.tokens) continue
+    const { input, cacheRead, cacheWrite } = message.tokens
+    if (input === undefined && cacheRead === undefined && cacheWrite === undefined) continue
+    const total = (input ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0)
+    return total > 0 ? total : undefined
   }
-  return seen && total > 0 ? total : undefined
+  return undefined
+}
+
+/**
+ * L'identité des rangées survit à une recomposition de l'arbre.
+ *
+ * `agentTree`/`subagentRows` recréent chaque objet à chaque sondage (4 s) ; `<For>` de Solid compare
+ * par **référence**, donc toutes les rangées seraient remplacées — et une rangée qui n'a pas changé
+ * perdrait son nœud DOM. On rend l'ancien objet quand ses champs sont identiques.
+ */
+export function keepRows(previous: readonly SubagentRow[], next: readonly SubagentRow[]): SubagentRow[] {
+  const known = new Map(previous.map((row) => [row.id, row]))
+  return next.map((row) => {
+    const old = known.get(row.id)
+    return old &&
+      old.agent === row.agent &&
+      old.title === row.title &&
+      old.depth === row.depth &&
+      old.parentId === row.parentId
+      ? old
+      : row
+  })
+}
+
+/** Un couple parent→enfant de la carte, matérialisé par une arête réelle (pas seulement `data-parent`). */
+export type EdgePair = { from: string; to: string }
+
+/** Une arête par nœud : `from` est son `parentID` réel, y compris la racine qui n'est pas un nœud. */
+export function edgePairs(rows: readonly SubagentRow[]): EdgePair[] {
+  return rows.flatMap((row) => (row.parentId ? [{ from: row.parentId, to: row.id }] : []))
 }
 
 /** Un volume lisible sans mot interne : `847`, `1.2k`, `3.4M`. Une mesure absente ne s'affiche pas. */

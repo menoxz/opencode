@@ -62,17 +62,36 @@ export function trackSession(id: string, track: SessionTrack): () => void {
 
   /**
    * Les contrôles **déjà en attente** au chargement. Le flux ne rejoue pas le passé : sans ces deux
-   * lectures, une page ouverte sur un agent bloqué n'afficherait rien.
+   * lectures, une page ouverte sur un agent bloqué n'afficherait rien. La vue des sous-agents les
+   * demande aussi pour ses descendants (`F-06`), par la même fonction.
    */
-  void Promise.all([listPermissions(), listQuestions()])
+  void loadSessionControls(id)
+
+  return stop
+}
+
+/**
+ * Charge les permissions et questions **déjà en attente** d'une session, et les fusionne dans son état.
+ *
+ * Même lecture que `trackSession`, exposée parce que la liste des sous-agents doit connaître l'état
+ * `blocked` d'un enfant **avant** qu'il soit affiché : sans cela, un enfant déjà bloqué s'affichait
+ * `idle` jusqu'à la première trame. Aucun endpoint nouveau : `listPermissions`/`listQuestions` sont
+ * les routes existantes, filtrées sur `sessionID`.
+ */
+export function loadSessionControls(id: string): Promise<void> {
+  return Promise.all([listPermissions(), listQuestions()])
     .then(([permissions, questions]) => {
       patchChat(id, (current) => ({
         ...current,
-        permissions: merge(current.permissions, permissions),
-        questions: merge(current.questions, questions),
+        permissions: merge(
+          current.permissions,
+          permissions.filter((entry) => entry.sessionID === id),
+        ),
+        questions: merge(
+          current.questions,
+          questions.filter((entry) => entry.sessionID === id),
+        ),
       }))
     })
     .catch(() => undefined)
-
-  return stop
 }

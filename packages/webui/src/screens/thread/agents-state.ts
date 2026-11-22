@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createResource, createSignal, on, onCleanup } from "solid-js"
 import { agentCount, agentTree } from "../../domain/agents"
 import { listChildSessions } from "../../transport/session"
+import { loadSessionControls } from "./session"
 
 /**
  * L'état de la vue des sous-agents : la hiérarchie, l'ouverture du panneau et sa largeur.
@@ -41,6 +42,21 @@ export function createAgentsState(rootId: () => string) {
     }),
   )
 
+  /**
+   * Un enfant peut être **déjà bloqué** avant l'ouverture du panneau : `trackSession` ne charge les
+   * contrôles que de la session affichée. On les demande pour chaque descendant, une fois par
+   * identifiant — c'est ce qui fait apparaître `blocked` sans attendre une trame.
+   */
+  const loaded = new Set<string>()
+  createEffect(() => {
+    if (!open()) return
+    for (const id of flatIds(nodes())) {
+      if (loaded.has(id)) continue
+      loaded.add(id)
+      void loadSessionControls(id)
+    }
+  })
+
   /** Redimensionnement par le bord gauche du panneau, borné. */
   const startResize = (event: PointerEvent) => {
     event.preventDefault()
@@ -59,4 +75,8 @@ export function createAgentsState(rootId: () => string) {
   }
 
   return { open, setOpen, toggle: () => setOpen((value) => !value), width, startResize, nodes, count }
+}
+
+function flatIds(nodes: ReturnType<typeof agentTree>): string[] {
+  return nodes.flatMap((node) => [node.id, ...flatIds(node.children)])
 }

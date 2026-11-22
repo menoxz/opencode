@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, type Accessor } from "solid-js"
 import type { AgentNode } from "../../domain/agents"
-import { subagentRow, subagentRows, type SubagentRow } from "../../domain/subagents"
-import { currentSession, pathTo, popSession, recallScroll, rememberScroll, type NavPath } from "./navigation"
+import { keepRows, subagentRow, subagentRows, type SubagentRow } from "../../domain/subagents"
+import { currentSession, pathTo, popSession, type NavPath } from "./navigation"
 
 /**
  * La **session affichée** sous la session racine : la pile des sous-agents ouverts, le chemin réel
@@ -17,19 +17,18 @@ export function createSubagentNav(options: {
   rootTitle: Accessor<string | undefined>
 }) {
   const [path, setPath] = createSignal<NavPath>([])
-  const rows = createMemo(() => subagentRows(options.nodes()))
+  /** L'ancien objet est rendu quand la ligne n'a pas changé : `<For>` de Solid compare par référence. */
+  let previousRows: SubagentRow[] = []
+  const rows = createMemo(() =>
+    (previousRows = keepRows(previousRows, subagentRows(options.nodes(), options.rootId()))),
+  )
   const shown = createMemo(() => currentSession(options.rootId(), path()))
-
-  /** Le défilement de chaque session visitée, restauré au retour (jamais `0` écrit sur une inconnue). */
-  const scrolls = new Map<string, number>()
-  /** La position à rendre à la session affichée : consommée par le corps, après la mise en page. */
-  const [restore, setRestore] = createSignal<{ key: string; top: number }>()
 
   /** La session racine a changé (rail, accueil) : la hiérarchie ouverte n'a plus de sens. */
   createEffect(
     on(options.rootId, () => {
       setPath([])
-      scrolls.clear()
+      previousRows = []
     }),
   )
 
@@ -50,13 +49,9 @@ export function createSubagentNav(options: {
   return {
     rows,
     shown,
-    restore,
-    setRestore,
     openSession,
     backToParent,
     crumb,
-    remember: (id: string, top: number) => rememberScroll(scrolls, id, top),
-    recall: (id: string) => recallScroll(scrolls, id),
     /** Typé à part : un sous-agent de la liste, tel que la vue le rend. */
     rowOf: (id: string): SubagentRow | undefined => subagentRow(rows(), id),
   }
