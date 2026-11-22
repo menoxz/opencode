@@ -2023,3 +2023,97 @@ describe("D-0017 — une ligne en cours quand la session est interrompue", () =>
     }
   })
 })
+
+/**
+ * D-0019 — l'abandon du tour **survit au rechargement**.
+ *
+ * Après un refetch, `interruptedAt` n'existe plus : il vivait dans l'état de session, pas dans
+ * l'historique. Le message, lui, porte encore `MessageAbortedError`. Ce qui est donc monté ici est un
+ * tour projeté **sans aucun signal local** — exactement ce que l'écran reçoit au rechargement. La
+ * seule chose qui puisse le dire `Stopped` est l'abandon lu sur le message.
+ */
+describe("D-0019 — l'abandon du tour survit au rechargement", () => {
+  const ABORT = { name: "MessageAbortedError", message: "stopped by the operator" }
+  /** La part que le serveur a **terminalisée** à l'arrêt : `executed`, sans aucune sortie (D-0018). */
+  const cut = step("s3", "executed")
+
+  test("rechargé sans interruptedAt, la part terminalisée dit Stopped et rien ne s'anime", () => {
+    const [turn] = threadTurns(
+      [{ id: "m2", role: "assistant", completed: 2100, error: ABORT, parts: [step("s1", "executed"), cut] }],
+      2200,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    expect(root.querySelector('[data-part="s3"] .step-state')?.textContent).toBe("Stopped")
+    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    expect(root.querySelector(".turn.is-live")).toBeNull()
+    // Un abandon n'est pas un échec : rien n'a raté, le tour a été coupé sur ordre.
+    expect(root.querySelector(".thread-error")).toBeNull()
+    // Le pas déjà terminé avant la coupe garde son état réel : une interruption ne réécrit pas le passé.
+    expect(root.querySelector('[data-part="s1"] .step-state')?.textContent).toBe("done")
+
+    dispose()
+  })
+
+  test("une part restée running dans un tour abandonné n'anime plus et dit Stopped", () => {
+    const [turn] = threadTurns(
+      [{ id: "m2", role: "assistant", error: ABORT, parts: [step("s1", "executed"), step("s9", "running")] }],
+      2200,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    expect(root.querySelector('[data-part="s9"] .step-state')?.textContent).toBe("Stopped")
+    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    // La vivacité du tour exclut l'abandon : ni en-tête vivant, ni classe `is-live`, même si une part
+    // se dit encore `running` côté serveur.
+    expect(root.querySelector(".turn.is-live")).toBeNull()
+    expect(root.querySelector(".turn-head")).toBeNull()
+
+    dispose()
+  })
+
+  test("un tour abandonné n'a pas de pied : la reponse n'est pas finie", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          id: "m2",
+          role: "assistant",
+          created: 1000,
+          completed: 2100,
+          error: ABORT,
+          parts: [{ kind: "text", id: "t1", text: "réponse partielle" }],
+        },
+      ],
+      2200,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    // Le tour est bien daté fini : c'est l'abandon, pas `done`, qui retire la copie du texte tronqué.
+    expect(turn.done).toBe(true)
+    expect(root.querySelector(".turn-foot")).toBeNull()
+    expect(root.textContent).toContain("réponse partielle")
+
+    dispose()
+  })
+
+  test("une erreur generique reste une erreur : la ligne s'affiche, rien ne dit Stopped", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          id: "m2",
+          role: "assistant",
+          error: { name: "APIError", data: { message: "no credits" } },
+          parts: [step("s1", "executed")],
+        },
+      ],
+      2200,
+    )
+    const { root, dispose } = mount(() => <Turn turn={turn} />)
+
+    expect(root.querySelector(".thread-error")?.textContent).toBe("no credits")
+    expect(root.querySelector(".step-state")?.textContent).toBe("done")
+    expect(root.textContent).not.toContain("Stopped")
+
+    dispose()
+  })
+})

@@ -80,8 +80,17 @@ export function Turn(props: {
     return <TurnUser id={view().id} text={view().text} at={view().at} reverted={props.reverted} fresh={firstSeen} />
 
   const streaming = createMemo(() => view().streaming)
+  /**
+   * L'abandon **lu sur le message** (D-0019). `props.interrupted` vient du geste local
+   * (`interruptedAt`), qui vit dans l'état de session : un rechargement le perd, et le tour relu
+   * redevenait ordinaire — la ligne terminalisée s'affichait `done`. Le message, lui, porte encore
+   * `MessageAbortedError` après un refetch.
+   */
+  const aborted = () => view().aborted === true
   /** Le tour ne travaille plus s'il a été interrompu : même un pas resté `running` côté serveur. */
-  const live = createMemo(() => streaming() && !props.interrupted)
+  const live = createMemo(() => streaming() && !props.interrupted && !aborted())
+  /** L'interruption tient du geste ou du message : les deux disent la même chose, une seule survit. */
+  const interrupted = () => props.interrupted === true || aborted()
   /** Marqué comme derrière la frontière d'un retour arrière — sans jamais quitter le fil. */
   const marked = () => props.reverted === true
 
@@ -132,11 +141,14 @@ export function Turn(props: {
         </header>
       </Show>
 
-      <Show when={view().error}>
+      {/* Un abandon n'est pas un échec : le message porte une erreur, mais rien n'a raté — le tour a
+          été coupé sur ordre. La ligne n'apparaît donc pas (D-0019). La condition rend le **texte** ou
+          rien : `error && !aborted()` vaudrait `true` et le paragraphe se rendrait vide. */}
+      <Show when={aborted() ? undefined : view().error}>
         {(failure) => <p class="thread-error">{failure()}</p>}
       </Show>
 
-      <TraceList entries={view().entries} now={props.now} streaming={live()} interrupted={props.interrupted} liveId={props.liveId} fresh={freshPart} />
+      <TraceList entries={view().entries} now={props.now} streaming={live()} interrupted={interrupted()} liveId={props.liveId} fresh={freshPart} />
 
       {/* Le pied n'apparaît que sur une session **au repos** (correctif du 2026-11-11, deuxième mesure).
           `done` ne suffit pas et ne suffira pas : le serveur date la fin d'un message même quand la
@@ -144,7 +156,9 @@ export function Turn(props: {
           réponse en cours. Deux conditions ensemble : ce message est daté fini, et **rien ne travaille**
           dans la session. Tant que la session produit, aucun pied nulle part ; au repos, tous les
           messages finis portent le leur. */}
-      <Show when={view().done && !(props.last === true && props.sessionRunning === true)}>
+      {/* Un tour abandonné n'a pas de pied : la réponse n'a pas été rendue, et la copie proposerait un
+          texte tronqué comme s'il était fini (D-0019). */}
+      <Show when={view().done && !aborted() && !(props.last === true && props.sessionRunning === true)}>
         <TurnFoot text={view().text} label={threadCopy().copyAnswer} at={view().at} />
       </Show>
     </article>

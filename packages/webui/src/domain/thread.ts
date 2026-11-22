@@ -73,6 +73,15 @@ export type ThreadTurn = {
    * 2026-11-11 sur une session réelle, `APIError` / « insufficient credits »).
    */
   error?: string
+  /**
+   * Le tour a été **coupé par un abandon** (D-0019), lu sur le message et non sur un signal local.
+   *
+   * L'interruption posée par le geste (`ChatState.interruptedAt`) disparaît au rechargement : elle vit
+   * dans l'état de session, pas dans l'historique. Le seul fait qui survive est l'erreur du message
+   * lui-même (`MessageAbortedError`, « stopped by the operator »). Sans ce champ, un tour abandonné se
+   * relisait comme un tour ordinaire et la ligne terminalisée revenait `done` après un refetch.
+   */
+  aborted?: boolean
 }
 
 /** Une chose qui s'est passée dans un tour, dans l'ordre du serveur. */
@@ -105,6 +114,20 @@ export function errorText(error: StreamError | undefined): string | undefined {
   if (!error) return undefined
   const value = (error.data?.message ?? error.message ?? error.name)?.trim()
   return value && value.length > 0 ? value : undefined
+}
+
+/**
+ * L'erreur du message est-elle un **abandon** ? (D-0019)
+ *
+ * Le serveur écrit l'abandon sur le message (`MessageAbortedError`, « stopped by the operator »), et
+ * c'est la seule trace qui survive à un rechargement. Une erreur générique — fournisseur, crédits —
+ * reste une erreur : elle s'affiche, elle ne se lit pas comme un arrêt volontaire.
+ */
+export function isAborted(error: StreamError | undefined): boolean {
+  if (!error) return false
+  if (error.name === "MessageAbortedError") return true
+  const text = `${error.message ?? ""}\n${error.data?.message ?? ""}`.toLowerCase()
+  return text.includes("stopped by the operator")
 }
 
 function elapsed(step: StepPart, now: number): number | undefined {
@@ -182,6 +205,8 @@ export function threadTurns(messages: readonly StreamMessage[], now = Date.now()
 
     /** Le texte de l'échec, s'il y en a un : il survit à l'absence de toute partie. */
     const failure = errorText(message.error)
+    /** L'abandon, lu sur le message : la seule trace qui survive à un rechargement (D-0019). */
+    const aborted = isAborted(message.error)
 
     // Un tour vide n'informe de rien ; un tour qui ne porte que du raisonnement, si — c'est le moment
     // où l'agent réfléchit avant d'agir. Un tour qui porte un **échec** en informe aussi, même sans une
@@ -219,6 +244,11 @@ ${text}` : previous.text || text
         )
       previous.done = message.completed !== undefined
       if (failure) previous.error = failure
+      /**
+       * L'abandon est **collant** comme l'échec : si un message de la réponse a été coupé, le tour
+       * entier l'est. `interruptedAt` ne dit qu'un identifiant ; un tour fusionné en porte plusieurs.
+       */
+      previous.aborted = previous.aborted === true || aborted
       continue
     }
 
@@ -234,6 +264,7 @@ ${text}` : previous.text || text
       ),
       compaction: message.compaction === true,
       error: failure,
+      aborted: aborted || undefined,
       done: message.completed !== undefined,
     })
   }
@@ -304,6 +335,9 @@ function sameTurn(a: ThreadTurn, b: ThreadTurn): boolean {
     // Un tour qui reçoit son échec après coup doit re-rendre : sans cette comparaison, le fil gardait
     // la version sans erreur et l'explication n'apparaissait qu'au rechargement.
     a.error === b.error &&
+    // L'abandon change ce qui s'affiche (`Stopped`, pas de pied de tour) : deux projections qui ne
+    // diffèrent que par lui ne montrent pas la même chose.
+    a.aborted === b.aborted &&
     a.entries.length === b.entries.length &&
     a.entries.every((entry, index) => sameEntry(entry, b.entries[index]))
   )

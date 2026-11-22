@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { formatDuration, lastIsAssistant, reuseTurns, threadTurns } from "./thread"
+import { formatDuration, isAborted, lastIsAssistant, reuseTurns, threadTurns, turnsEqual } from "./thread"
 import type { ThreadTurn } from "./thread"
 import type { StreamMessage } from "./stream"
 
@@ -196,5 +196,80 @@ describe("threadTurns — fusion des messages d'une réponse", () => {
     ])
     expect(turns.length).toBe(3)
     expect(turns.map((turn) => turn.role)).toEqual(["assistant", "user", "assistant"])
+  })
+})
+
+/**
+ * D-0019 — l'abandon du tour, lu **sur le message**.
+ *
+ * L'interruption posée par le geste vit dans l'état de session (`interruptedAt`) et ne survit pas à un
+ * rechargement. Le seul fait qui reste est l'erreur du message (`MessageAbortedError`, « stopped by the
+ * operator »). Deux choses distinctes se tiennent ici : la reconnaissance de l'abandon, puis sa
+ * propagation jusqu'au comparateur qui décide d'un re-rendu.
+ */
+describe("isAborted", () => {
+  test("le nom de l'erreur suffit", () => {
+    expect(isAborted({ name: "MessageAbortedError" })).toBe(true)
+  })
+
+  test("le texte du serveur suffit, sans tenir compte de la casse", () => {
+    expect(isAborted({ message: "Stopped by the operator" })).toBe(true)
+    expect(isAborted({ name: "UnknownError", data: { message: "stopped by the operator" } })).toBe(true)
+  })
+
+  test("une erreur générique n'est pas un abandon", () => {
+    expect(isAborted(undefined)).toBe(false)
+    expect(isAborted({})).toBe(false)
+    expect(isAborted({ name: "APIError", data: { message: "You have insufficient credits" } })).toBe(false)
+    // Un `AbortError` de `fetch` est une coupure technique, pas un arrêt demandé : le nom seul ne suffit pas.
+    expect(isAborted({ name: "AbortError", message: "The operation was aborted" })).toBe(false)
+  })
+})
+
+describe("threadTurns — l'abandon", () => {
+  const abortError = { name: "MessageAbortedError", message: "stopped by the operator" }
+  const assistant = (id: string, error?: StreamMessage["error"]): StreamMessage => ({
+    id,
+    role: "assistant",
+    created: 10,
+    completed: 20,
+    parts: [{ id: `p-${id}`, kind: "text", text: "réponse partielle" }],
+    ...(error === undefined ? {} : { error }),
+  })
+
+  test("un message abandonné marque son tour", () => {
+    const [turn] = threadTurns([assistant("m1", abortError)])
+    expect(turn.aborted).toBe(true)
+  })
+
+  test("une erreur générique ne marque aucun abandon, et reste lisible", () => {
+    const [turn] = threadTurns([assistant("m1", { name: "APIError", data: { message: "boom" } })])
+    expect(turn.aborted === true).toBe(false)
+    expect(turn.error).toBe("boom")
+  })
+
+  test("un abandon sur un message fusionné marque le tour entier", () => {
+    const turns = threadTurns([assistant("m1"), assistant("m2", abortError)])
+    expect(turns).toHaveLength(1)
+    expect(turns[0].id).toBe("m1")
+    expect(turns[0].aborted).toBe(true)
+  })
+
+  test("turnsEqual distingue un tour abandonné d'un tour identique qui ne l'est pas", () => {
+    // Construits à la main : la projection ne peut pas produire deux tours qui ne diffèrent que par
+    // `aborted` — la marque vient d'une erreur, qui change aussi `error`. Ce qui se vérifie ici est le
+    // comparateur lui-même, celui qui décide de reconstruire ou non le nœud.
+    const plain = (aborted?: boolean): ThreadTurn => ({
+      id: "t1",
+      role: "assistant",
+      text: "x",
+      entries: [],
+      at: 0,
+      streaming: false,
+      done: true,
+      ...(aborted === undefined ? {} : { aborted }),
+    })
+    expect(turnsEqual([plain()], [plain(true)])).toBe(false)
+    expect(turnsEqual([plain(true)], [plain(true)])).toBe(true)
   })
 })
