@@ -220,7 +220,9 @@ export function StepLine(props: {
    */
   return (
     <Show when={audit()} fallback={line()}>
-      {(id) => <Tooltip label={auditLabel(id())}>{line()}</Tooltip>}
+      {/* `follow` (`D-0022`) : ces identifiants ne servent qu'à être recopiés, et une bulle ancrée à la
+          fin d'une ligne large sortait de la fenêtre. Elle suit donc le curseur, et reste dans la vue. */}
+      {(id) => <Tooltip label={auditLabel(id())} follow>{line()}</Tooltip>}
     </Show>
   )
 }

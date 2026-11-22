@@ -106,7 +106,9 @@ export function ReasoningLine(props: {
   /** Même raison que `StepLine` : l'infobulle enveloppe la ligne, le `summary` reste enfant du pli. */
   return (
     <Show when={audit()} fallback={line()}>
-      {(id) => <Tooltip label={auditLabel(id())}>{line()}</Tooltip>}
+      {/* Même règle que `StepLine` (`D-0022`) : la bulle d'audit suit le curseur au lieu de partir du
+          bord de la ligne, où elle se faisait couper. */}
+      {(id) => <Tooltip label={auditLabel(id())} follow>{line()}</Tooltip>}
     </Show>
   )
 }

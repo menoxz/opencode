@@ -28,19 +28,54 @@ export function Tooltip(props: {
   label: string
   /** `right` pour une colonne de navigation (la place est à droite), `bottom` pour une barre d'outils. */
   side?: "right" | "bottom"
+  /**
+   * La bulle suit le curseur (`D-0022`).
+   *
+   * Une ligne du fil est large : ancrée à sa **fin**, la bulle d'audit sortait par le bord droit et se
+   * faisait couper — un identifiant tronqué ne se recopie pas, or c'est la seule raison d'ouvrir cette
+   * bulle. Le pointeur sait où l'on regarde ; la bulle s'y met, à 12 px, et reste dans la fenêtre.
+   *
+   * Le clavier n'a pas de curseur : il retombe sur le rectangle de l'élément, comme avant.
+   */
+  follow?: boolean
   children: JSX.Element
 }) {
   const [anchor, setAnchor] = createSignal<{ top: number; left: number }>()
   let host: HTMLSpanElement | undefined
   let timer: number | undefined
+  /** La dernière position connue du pointeur. Lue au survol, mise à jour au déplacement. */
+  let pointer: { x: number; y: number } | undefined
+  /** La bulle ouverte est-elle ancrée au curseur ? Un focus garde son rectangle, lui. */
+  let atCursor = false
 
   const target = () => (host?.firstElementChild as HTMLElement | null) ?? null
   const menuOpen = () => document.querySelector('[role="menu"]') !== null
 
   const close = () => {
     window.clearTimeout(timer)
+    atCursor = false
     setAnchor()
   }
+
+  /**
+   * La bulle au pointeur, décalée de 12 px et **ramenée dans la fenêtre**.
+   *
+   * `280` est le plafond de largeur de `.ui-tip` et `80` la hauteur qu'elle prend sur deux lignes : on
+   * borne sur la place qu'elle occupe, pas sur zéro, sinon la bulle resterait collée au bord et
+   * déborderait encore. Rien de ce calcul ne remonte au fil — c'est une position, pas un état de l'écran.
+   */
+  const followAt = (x: number, y: number) => {
+    setAnchor({
+      left: Math.max(8, Math.min(x + 12, window.innerWidth - 280)),
+      top: Math.max(8, Math.min(y + 12, window.innerHeight - 80)),
+    })
+  }
+
+  /** Le repli sans curseur : sous l'élément ou à sa droite. Le clavier, sur une bulle qui suit, va dessous. */
+  const rectAt = (rect: DOMRect) =>
+    props.follow === true || props.side === "bottom"
+      ? { top: rect.bottom + 6, left: rect.left }
+      : { top: rect.top, left: rect.right + 8 }
 
   const open = (fromFocus = false, focused?: Element | null) => {
     if (menuOpen()) return
@@ -65,16 +100,25 @@ export function Tooltip(props: {
     // `details`, cas des lignes du fil). Mesuré le 2026-11-20 : `details.matches(':focus-visible')`
     // vaut `false` quand c'est son `summary` qui a le focus, et `true` sur le `summary`.
     if (fromFocus && !(focused ?? element).matches(":focus-visible")) return
-    const rect = element.getBoundingClientRect()
-    if (rect.width === 0 && rect.height === 0) return
+    /**
+     * Le rectangle n'est lu **qu'une fois**, ici, et seulement s'il sert.
+     *
+     * Une bulle qui suit le curseur n'a pas besoin de la géométrie de la ligne : la relire à chaque
+     * `mousemove` ferait payer une mesure de mise en page par pixel parcouru. Et un élément sans boîte
+     * (`width` et `height` à zéro) ne se positionne pas — sauf au curseur, où la position existe.
+     */
+    const cursor = !fromFocus && props.follow === true && pointer !== undefined
+    const rect = cursor ? undefined : element.getBoundingClientRect()
+    if (rect && rect.width === 0 && rect.height === 0) return
     timer = window.setTimeout(() => {
       if (menuOpen()) return
       if (fromFocus && focusWasRestored()) return
-      setAnchor(
-        props.side === "bottom"
-          ? { top: rect.bottom + 6, left: rect.left }
-          : { top: rect.top, left: rect.right + 8 },
-      )
+      if (cursor && pointer) {
+        atCursor = true
+        followAt(pointer.x, pointer.y)
+      } else if (rect) {
+        setAnchor(rectAt(rect))
+      }
     }, 350)
   }
 
@@ -84,7 +128,20 @@ export function Tooltip(props: {
     <span
       ref={host}
       class="ui-tip-host"
-      onMouseEnter={() => open(false)}
+      onMouseEnter={(event) => {
+        pointer = { x: event.clientX, y: event.clientY }
+        open(false)
+      }}
+      /**
+       * Avant l'ouverture, un déplacement ne réveille rien : il ne fait que mettre la position à jour,
+       * pour que la bulle naisse là où le pointeur s'est arrêté. Après, elle le suit (`D-0022`), et
+       * seules les bulles ouvertes **au curseur** suivent — une bulle ouverte au clavier garde son
+       * rectangle, sinon le premier frémissement de la souris la déplacerait sans qu'on l'ait demandé.
+       */
+      onMouseMove={(event) => {
+        pointer = { x: event.clientX, y: event.clientY }
+        if (atCursor) followAt(pointer.x, pointer.y)
+      }}
       onMouseLeave={close}
       onFocusIn={(event) => open(true, event.target instanceof Element ? event.target : null)}
       onFocusOut={close}
