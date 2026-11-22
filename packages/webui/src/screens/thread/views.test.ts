@@ -43,7 +43,8 @@ describe("views — deux états, jamais trois", () => {
   test("les deux libellés sont visibles et lisibles", () => {
     const copy = viewCopy()
     expect(copy.conversation).toBe("Chat")
-    expect(copy.logs).toBe("Logs")
+    // D-0025 : la vue n'est plus un journal d'événements mais la piste d'audit de la session.
+    expect(copy.logs).toBe("Audit")
     expect(copy.group.length).toBeGreaterThan(0)
   })
 })

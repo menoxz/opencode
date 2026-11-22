@@ -11,7 +11,6 @@ import { chatState, hydrateChat, patchChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
 import { threadResume, threadSender } from "./sending"
 import { Logs } from "../logs/Logs"
-import type { LogInput } from "../logs/model"
 import { ThreadBody } from "./parts/ThreadBody"
 import { ThreadHead } from "./parts/ThreadHead"
 import { ThreadLive } from "./parts/ThreadLive"
@@ -46,8 +45,6 @@ export function Thread(props: {
   title?: string
   onBack: () => void
   onActivity?: (active: boolean) => void
-  /** Le journal borné des événements reçus, possédé par la coque : le fil le passe à `Logs`. */
-  events?: readonly LogInput[]
 }) {
   const [state, setState] = createSignal<ChatState>(chatState(props.sessionId))
   const [agents, setAgents] = createSignal<AgentSummary[]>([])
@@ -201,9 +198,10 @@ export function Thread(props: {
           interruptedAt={state().interruptedAt}
         />
 
-        {/* Aucun panneau de journal au repos : la vue n'existe que lorsqu'elle est choisie. */}
+        {/* Aucun panneau d'audit au repos : la vue n'existe que lorsqu'elle est choisie. La source est
+            la projection du fil, donc l'audit est celui de **cette** session (D-0025). */}
         <Show when={view() === "logs"}>
-          <Logs entries={props.events ?? []} />
+          <Logs turns={turns()} />
         </Show>
 
       {/* Les poignées vivent **hors** du corps : dans le corps défilant, elles n'étaient atteignables

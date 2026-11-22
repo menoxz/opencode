@@ -1,18 +1,18 @@
-/* La vue `Logs` — le journal des événements reçus (ADR-017 §H L2).
+/* La vue `Audit` — la piste d'audit de la session (D-0025).
 
    Deux règles, et tout le fichier en découle :
 
-   1. **la rangée fermée est une ligne** : libellé, résumé, heure. Rien qui batte, rien qui compte ;
-   2. **l'ouverture est une surface**, pas une carte : un fond, un retrait, un défilement — pas de
-      bordure de panneau, pas d'ombre.
+   1. **la rangée fermée est une ligne** : ce qui a été fait, son état, son heure. Rien qui batte,
+      rien qui compte ;
+   2. **l'ouverture est une surface**, pas une carte : les identifiants, la demande et la sortie.
 
    Le fichier ne vise aucune classe d'un autre écran (`packages/webui/AGENTS.md`) : il ne définit que
    `.logs*`, et les jetons viennent de `tokens.css` — aucune valeur littérale de couleur, de rayon ou
    de taille de police. */
 
-/* Le journal occupe la place du corps de conversation dans `.thread-stage` : même largeur, même
-   hauteur, et c'est lui qui défile. Un `padding` déclaré (règle du 2026-11-07) parce que la liste
-   touche les bords dès qu'une ligne déplie du texte. */
+/* La piste occupe la place du corps de conversation dans `.thread-stage` : même largeur, même hauteur,
+   et c'est elle qui défile. Un `padding` déclaré (règle du 2026-11-07) parce que la liste touche les
+   bords dès qu'une ligne déplie du texte. */
 .logs {
   display: flex;
   flex-direction: column;
@@ -21,7 +21,7 @@
   min-width: 0;
   min-height: 0;
   /* Pas de `padding-top` : l'en-tête collant porte le sien, sinon une bande de lignes passerait
-     au-dessus de lui quand le journal défile. */
+     au-dessus de lui quand la piste défile. */
   padding: 0 var(--space-2) var(--space-4);
   overflow-y: auto;
   overflow-x: hidden;
@@ -108,7 +108,7 @@
 }
 
 /* Une rangée = une ligne lisible. Le filet est le seul séparateur : pas de fond alterné, qui
-   transformerait un flux en tableau. */
+   transformerait une piste en tableau. */
 .logs-row {
   margin: 0;
   padding: 0;
@@ -156,7 +156,9 @@
   font-weight: 500;
 }
 
-.logs-row-summary {
+/* L'état et la durée : la seule colonne qui distingue deux appels du même outil. Elle cède la place
+   en dernier — un libellé tronqué ne se reconnaît plus, un état tronqué se devine. */
+.logs-row-detail {
   flex: 1 1 auto;
   margin: 0;
   padding: 0;
@@ -170,6 +172,50 @@
   margin: 0 0 0 var(--space-2);
   padding: 0;
   color: var(--text-3);
+}
+
+/* Les identifiants : une ligne de registre, pas de la prose. Ils ne sont pas tronqués — un identifiant
+   coupé ne se recopie pas, et c'est précisément ce qu'on vient chercher ici. `overflow` horizontal
+   plutôt qu'un `nowrap` qui pousserait le bouton hors de la ligne. */
+.logs-row-ids {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2) var(--space-5);
+  padding: 0;
+}
+
+.logs-row-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.logs-row-copy {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  background: transparent;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-chip);
+  cursor: pointer;
+}
+
+.logs-row-copy:hover {
+  color: var(--text-1);
+  background: var(--wash-3);
+}
+
+.logs-row-copy:focus-visible {
+  outline: 2px solid var(--line-2);
+  outline-offset: 1px;
 }
 
 /* Le payload déplié : une surface par son fond et son retrait. `overflow` borné en hauteur par la

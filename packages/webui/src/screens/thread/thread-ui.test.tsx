@@ -654,11 +654,26 @@ describe("L3 — la décision de permission vit dans le tiroir", () => {
  */
 const VIEW_SESSION = "ses_l2_view"
 
-const ENTRY = {
-  seq: 2,
-  at: new Date(2026, 10, 20, 9, 5, 3).getTime(),
-  type: "status",
-  event: { type: "status", sessionID: VIEW_SESSION, status: "idle" },
+/**
+ * Un pas réel de la session : c'est lui que la piste d'audit doit montrer, avec ses identifiants
+ * (D-0025). Aucun événement de transport n'entre plus dans la vue.
+ */
+const auditedTurn = {
+  id: "msg_l2",
+  role: "assistant" as const,
+  parts: [
+    {
+      kind: "step" as const,
+      id: "prt_l2",
+      callID: "call_l2",
+      tool: "bash",
+      state: "executed" as const,
+      title: "npm test",
+      output: "1 passed",
+      startedAt: 1000,
+      endedAt: 1600,
+    },
+  ],
 }
 
 const settle = async () => {
@@ -670,7 +685,7 @@ function mountThread() {
   const root = document.createElement("div")
   document.body.appendChild(root)
   const dispose = render(
-    () => <Thread sessionId={VIEW_SESSION} title="Session" events={[ENTRY]} onBack={() => undefined} />,
+    () => <Thread sessionId={VIEW_SESSION} title="Session" onBack={() => undefined} />,
     root,
   )
   return {
@@ -724,27 +739,37 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
 
     expect(root.querySelector(".logs")).toBeNull()
     expect(viewButton(root, "Chat")?.getAttribute("aria-pressed")).toBe("true")
-    expect(viewButton(root, "Logs")?.getAttribute("aria-pressed")).toBe("false")
+    expect(viewButton(root, "Audit")?.getAttribute("aria-pressed")).toBe("false")
 
     dispose()
     releaseChat()
   })
 
-  test("cliquer Logs monte le journal et masque la conversation sans la demonter", async () => {
+  test("cliquer Audit monte la piste et masque la conversation sans la demonter", async () => {
+    hydrateChat(VIEW_SESSION, [
+      { id: "m1", role: "user", parts: [{ kind: "text", id: "p1", text: "hello" }] },
+      auditedTurn,
+    ])
     const { root, dispose } = mountThread()
     await settle()
 
-    viewButton(root, "Logs")?.click()
+    viewButton(root, "Audit")?.click()
     await settle()
 
     const logs = root.querySelector(".logs")
     expect(logs).not.toBeNull()
-    expect(viewButton(root, "Logs")?.getAttribute("aria-pressed")).toBe("true")
+    expect(viewButton(root, "Audit")?.getAttribute("aria-pressed")).toBe("true")
 
-    // Une entrée reçue apparaît, avec son type et son identifiant stable.
-    expect(logs?.querySelector('[data-event="status"][data-seq="2"]')).not.toBeNull()
-    expect(logs?.textContent).toContain("Session state")
-    expect(logs?.textContent).toContain("Idle")
+    // Le pas de la session apparaît, avec ses identifiants d'audit — et rien du transport.
+    const row = logs?.querySelector('.logs-row[data-call="call_l2"]')
+    expect(row).not.toBeNull()
+    expect(row?.getAttribute("data-part")).toBe("prt_l2")
+    expect(row?.getAttribute("data-message")).toBe("msg_l2")
+    expect(row?.textContent).toContain("bash · npm test")
+    expect(row?.textContent).toContain("done")
+    expect(logs?.querySelector("[data-event]")).toBeNull()
+    expect(logs?.textContent).not.toContain("Connection")
+    expect(logs?.textContent).not.toContain("Streaming text")
 
     // La conversation est **masquée** (`display: none`), pas démontée : son contenu est encore là.
     const body = root.querySelector(".thread-body") as HTMLElement | null
@@ -760,7 +785,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     const { root, dispose } = mountThread()
     await settle()
 
-    viewButton(root, "Logs")?.click()
+    viewButton(root, "Audit")?.click()
     await settle()
     vi.mocked(listStreamMessages).mockClear()
 
@@ -804,7 +829,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     body.scrollTop = 512
     expect(body.scrollTop).toBe(512)
 
-    viewButton(root, "Logs")?.click()
+    viewButton(root, "Audit")?.click()
     await settle()
     expect(body.style.display).toBe("none")
     expect(body.scrollTop).toBe(0)
@@ -831,6 +856,9 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(source).toContain("createSignal<ThreadView>")
     // Le journal n'est monté que sous condition : hors de la vue, aucun panneau.
     expect(source).toContain('view() === "logs"')
+    // D-0025 : la piste d'audit reçoit les tours de la session, plus un journal du transport.
+    expect(source).toContain("<Logs turns={turns()} />")
+    expect(source).not.toContain("props.events")
   })
 
   test("la barre de navigation ne porte plus que les vues, le goal est ailleurs (D-0013, D-0015)", async () => {
@@ -843,7 +871,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     // D-0013 : le retour a quitté la barre pour ouvrir l'en-tête. D-0015 : le goal l'a quittée à son
     // tour — la barre ne garde que ce qui change **ce que l'écran montre**.
     const items = [...(nav?.querySelectorAll(".thread-nav-item") ?? [])].map((node) => node.textContent?.trim())
-    expect(items).toEqual(["Chat", "Logs"])
+    expect(items).toEqual(["Chat", "Audit"])
     expect(nav?.textContent ?? "").not.toContain("Home")
     expect(nav?.querySelector(".goal-trigger")).toBeNull()
     // Le titre reste un repère hors de la barre : elle ne contient que des commandes.
@@ -879,7 +907,7 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     const order = [...(head?.querySelectorAll(".thread-nav-item, .thread-title") ?? [])].map((node) =>
       node.classList.contains("thread-title") ? "title" : (node.textContent?.trim() ?? ""),
     )
-    expect(order).toEqual(["", "title", "Chat", "Logs", ""])
+    expect(order).toEqual(["", "title", "Chat", "Audit", ""])
 
     // D-0016 : le goal est le dernier `.thread-nav-item`, en icône seule, avec le pictogramme « goal ».
     const navItems = [...(head?.querySelectorAll(".thread-nav-item") ?? [])] as HTMLElement[]
@@ -914,12 +942,12 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     expect(width).not.toContain('"68ch"')
   })
 
-  test("cliquer Logs dans la barre bascule la vue et monte le journal", async () => {
+  test("cliquer Audit dans la barre bascule la vue et monte la piste", async () => {
     const { root, dispose } = mountThread()
     await settle()
 
     const navLogs = [...root.querySelectorAll(".thread-nav button")].find(
-      (node) => node.textContent?.trim() === "Logs",
+      (node) => node.textContent?.trim() === "Audit",
     ) as HTMLButtonElement | undefined
     navLogs?.click()
     await settle()

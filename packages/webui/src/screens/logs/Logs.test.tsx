@@ -1,17 +1,17 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { createSignal } from "solid-js"
 import { render } from "solid-js/web"
+import { threadTurns, type ThreadTurn } from "../../domain/thread"
 import { Logs } from "./Logs"
-import type { LogInput } from "./model"
 
 /**
- * La vue `Logs` sous jsdom (ADR-017 §H L2, D-0023).
+ * La vue `Audit` sous jsdom (D-0025).
  *
- * Ce qui se vérifie ici est **le geste**, pas une route : l'ordre de lecture (ancien → récent), le
- * compte de lignes visibles, le filtre `Significant`/`All`, et le contrat de suivi — `Follow` colle au
- * bas, remonter fige, un nouvel événement en pause ne déplace pas la lecture.
+ * Ce qui se vérifie ici est **le geste**, pas une route : ce que l'en-tête montre, le filtre
+ * `Actions`/`All`, les identifiants portés par la rangée, la copie d'un identifiant, et le contrat de
+ * suivi — `Follow` colle au bas, remonter fige, une nouvelle ligne en pause ne déplace pas la lecture.
  *
  * jsdom ne calcule aucune mise en page : `scrollHeight`/`clientHeight` sont posés par un accesseur, et
  * `scrollTop` reste une vraie propriété inscriptible — c'est la valeur **écrite** par l'écran qui est
@@ -20,18 +20,50 @@ import type { LogInput } from "./model"
 
 const flush = () => new Promise<void>((resolve) => queueMicrotask(resolve))
 
-/** 10 deltas + 2 événements significatifs : le cas de la décision, 2 en `Significant`, 12 en `All`. */
-function journal(): LogInput[] {
-  return [
-    ...Array.from({ length: 10 }, (_, index) => ({
-      seq: index + 1,
-      at: 1000 + index,
-      type: "delta",
-      event: { delta: `chunk ${index + 1}` },
-    })),
-    { seq: 11, at: 1011, type: "message", event: { role: "assistant", id: "m11", text: "hello" } },
-    { seq: 12, at: 1012, type: "message", event: { role: "user", id: "m12", text: "world" } },
-  ]
+const bash = {
+  kind: "step" as const,
+  id: "prt_1",
+  callID: "call_1",
+  tool: "bash",
+  state: "executed" as const,
+  title: "npm test",
+  input: "npm test",
+  output: "1 passed",
+  startedAt: 1000,
+  endedAt: 1600,
+}
+
+/**
+ * Une session de référence : une action, un raisonnement, un texte. Deux lignes sous `Actions`,
+ * trois sous `All` — c'est le cas de la décision, et il ne dépend d'aucun événement de transport.
+ */
+function session(): ThreadTurn[] {
+  return threadTurns(
+    [
+      {
+        id: "msg_1",
+        role: "assistant",
+        parts: [bash, { kind: "reasoning", id: "prt_2", text: "je reflechis" }, { kind: "text", id: "prt_3", text: "voila" }],
+      },
+    ],
+    2200,
+  )
+}
+
+/** Une ligne de plus, pour éprouver le suivi : une seconde action, arrivée après coup. */
+function extra(): ThreadTurn[] {
+  return threadTurns(
+    [
+      {
+        id: "msg_2",
+        role: "assistant",
+        parts: [{ ...bash, id: "prt_2b", callID: "call_2", startedAt: 1700, endedAt: 1900 }],
+        completed: 1900,
+        created: 1700,
+      },
+    ],
+    2200,
+  )
 }
 
 let dispose: (() => void) | undefined
@@ -41,12 +73,12 @@ afterEach(() => {
   document.body.innerHTML = ""
 })
 
-function mount(entries: LogInput[]) {
+function mount(turns: ThreadTurn[]) {
   const root = document.createElement("div")
   root.style.height = "600px"
   document.body.append(root)
-  const [source, setSource] = createSignal<readonly LogInput[]>(entries)
-  dispose = render(() => <Logs entries={source()} />, root)
+  const [source, setSource] = createSignal<readonly ThreadTurn[]>(turns)
+  dispose = render(() => <Logs turns={source()} />, root)
 
   const surface = root.querySelector(".logs") as HTMLElement
   expect(surface).not.toBeNull()
@@ -63,73 +95,93 @@ function mount(entries: LogInput[]) {
   return { root, surface, setSource, scrollTop: () => written }
 }
 
-describe("Logs — l'en-tête", () => {
+describe("Audit — l'en-tête", () => {
   test("le titre, le compte visible et les deux contrôles sont montés", () => {
-    const { root } = mount(journal())
+    const { root } = mount(session())
     const head = root.querySelector(".logs-head") as HTMLElement
     expect(head).not.toBeNull()
-    expect(head.querySelector(".logs-title")?.textContent).toBe("Events")
+    expect(head.querySelector(".logs-title")?.textContent).toBe("Audit")
+    // Deux lignes sous `Actions` : le pas et le raisonnement. Le texte est derrière `All`.
     expect(head.querySelector(".logs-count")?.textContent).toBe("2")
     const filter = head.querySelector(".logs-filter") as HTMLButtonElement
     const follow = head.querySelector(".logs-follow") as HTMLButtonElement
-    expect(filter.textContent).toBe("Significant")
+    expect(filter.textContent).toBe("Actions")
     expect(filter.getAttribute("aria-pressed")).toBe("false")
     expect(follow.textContent).toBe("Follow")
     expect(follow.getAttribute("aria-pressed")).toBe("true")
   })
 
-  test("All montre les douze lignes, dans l ordre ancien vers recent", () => {
-    const { root } = mount(journal())
+  test("All ajoute le texte : trois lignes, dans l ordre du serveur", () => {
+    const { root } = mount(session())
     const filter = root.querySelector(".logs-filter") as HTMLButtonElement
     filter.click()
 
     const rows = [...root.querySelectorAll(".logs-row")]
-    expect(rows).toHaveLength(12)
-    expect(rows.map((row) => row.getAttribute("data-seq"))).toEqual(
-      Array.from({ length: 12 }, (_, index) => String(index + 1)),
-    )
+    expect(rows).toHaveLength(3)
+    expect(rows.map((row) => row.getAttribute("data-kind"))).toEqual(["step", "reasoning", "text"])
+    expect(rows[2].querySelector(".logs-row-label")?.textContent).toBe("Assistant text")
     expect(filter.getAttribute("aria-pressed")).toBe("true")
-    expect(root.querySelector(".logs-count")?.textContent).toBe("12")
+    expect(root.querySelector(".logs-count")?.textContent).toBe("3")
   })
 
-  test("la rangee fermee ne montre aucun JSON", () => {
-    const { root } = mount(journal())
-    for (const row of root.querySelectorAll(".logs-row")) {
-      const head = row.querySelector(".logs-row-head") as HTMLElement
-      expect(head.textContent ?? "").not.toContain("{")
-      expect(head.textContent ?? "").not.toContain('"')
-      expect(row.hasAttribute("open")).toBe(false)
+  test("la rangee porte les identifiants du serveur, dans l ordre call puis part puis message", () => {
+    const { root } = mount(session())
+    const row = root.querySelector(".logs-row") as HTMLElement
+    expect(row.getAttribute("data-call")).toBe("call_1")
+    expect(row.getAttribute("data-part")).toBe("prt_1")
+    expect(row.getAttribute("data-message")).toBe("msg_1")
+    expect(row.textContent).toContain("call_1 · prt_1 · msg_1")
+    // Le raisonnement n'a pas d'appel : aucun attribut vide n'est fabriqué.
+    const reasoning = root.querySelectorAll(".logs-row")[1]
+    expect(reasoning.hasAttribute("data-call")).toBe(false)
+    expect(reasoning.getAttribute("data-part")).toBe("prt_2")
+  })
+
+  test("Copy met les identifiants dans le presse-papiers", async () => {
+    const spy = vi.fn().mockResolvedValue(undefined)
+    const before = Object.getOwnPropertyDescriptor(navigator, "clipboard")
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: spy } })
+    try {
+      const { root } = mount(session())
+      const copy = root.querySelector(".logs-row-copy") as HTMLButtonElement
+      expect(copy.textContent).toBe("Copy")
+      copy.click()
+      await flush()
+      expect(spy).toHaveBeenCalledWith("call_1 · prt_1 · msg_1")
+    } finally {
+      if (before) Object.defineProperty(navigator, "clipboard", before)
+      else delete (navigator as { clipboard?: unknown }).clipboard
     }
   })
 
-  test("sans evenement, le journal le dit et ne laisse aucun controle inerte", () => {
+  test("sans aucun tour, la piste le dit et ne laisse aucun controle inerte", () => {
     const { root } = mount([])
-    expect(root.querySelector(".logs-empty")?.textContent).toBe("No events yet")
+    expect(root.querySelector(".logs-empty")?.textContent).toBe("No actions yet")
     expect(root.querySelector(".logs-head")).toBeNull()
     expect(root.querySelector(".logs-filter")).toBeNull()
   })
 })
 
-describe("Logs — le suivi du bas", () => {
+describe("Audit — le suivi du bas", () => {
   test("Follow colle au bas a l ouverture", async () => {
-    const { scrollTop } = mount(journal())
+    const { scrollTop } = mount(session())
     await flush()
     expect(scrollTop()).toBe(2000)
   })
 
-  test("remonter fige : Paused, et un nouvel evenement ne deplace plus la lecture", async () => {
-    const { root, surface, setSource, scrollTop } = mount(journal())
+  test("remonter fige : Paused, et une nouvelle ligne ne deplace plus la lecture", async () => {
+    const { root, surface, setSource, scrollTop } = mount(session())
     await flush()
 
-    // L'utilisateur remonte : le journal n'est plus au bas.
+    // L'utilisateur remonte : la piste n'est plus au bas.
     surface.scrollTop = 0
     surface.dispatchEvent(new Event("scroll"))
     const follow = root.querySelector(".logs-follow") as HTMLButtonElement
     expect(follow.textContent).toBe("Paused")
     expect(follow.getAttribute("aria-pressed")).toBe("false")
 
-    // Un événement arrive : il s'ajoute en bas, la lecture ne bouge pas.
-    setSource([...journal(), { seq: 13, at: 1013, type: "message", event: { role: "user", id: "m13" } }])
+    // Une action arrive : elle s'ajoute en bas, la lecture ne bouge pas.
+    setSource([...session(), ...extra()])
     await flush()
     expect(scrollTop()).toBe(0)
     expect(root.querySelectorAll(".logs-row")).toHaveLength(3)
@@ -143,7 +195,7 @@ describe("Logs — le suivi du bas", () => {
   })
 
   test("un defilement vers le bas ne reactive pas le suivi tout seul", async () => {
-    const { root, surface, scrollTop } = mount(journal())
+    const { root, surface, scrollTop } = mount(session())
     await flush()
     surface.scrollTop = 0
     surface.dispatchEvent(new Event("scroll"))
@@ -157,7 +209,7 @@ describe("Logs — le suivi du bas", () => {
   })
 
   test("le bouton bascule : Follow fige, Paused recolle", async () => {
-    const { root, surface, setSource, scrollTop } = mount(journal())
+    const { root, surface, setSource, scrollTop } = mount(session())
     await flush()
     const follow = root.querySelector(".logs-follow") as HTMLButtonElement
     expect(follow.textContent).toBe("Follow")
@@ -169,12 +221,12 @@ describe("Logs — le suivi du bas", () => {
     expect(follow.textContent).toBe("Paused")
     expect(follow.getAttribute("aria-pressed")).toBe("false")
 
-    setSource([...journal(), { seq: 13, at: 1013, type: "message", event: { role: "user", id: "m13" } }])
+    setSource([...session(), ...extra()])
     await flush()
     expect(scrollTop()).toBe(2000)
     expect(root.querySelectorAll(".logs-row")).toHaveLength(3)
 
-    // Remonté dans le flux, c'est le bouton qui recolle au bas — `scrollHeight` est la cible.
+    // Remonté dans la piste, c'est le bouton qui recolle au bas — `scrollHeight` est la cible.
     surface.scrollTop = 300
     follow.click()
     await flush()
@@ -187,7 +239,7 @@ describe("Logs — le suivi du bas", () => {
 /**
  * La structure du défilement, lue dans les feuilles (F-1122-01). jsdom ne calcule aucune hauteur : ce
  * qu'il ne peut pas prouver par le calcul, il le prouve par la règle qui le décide — la scène est une
- * colonne, et c'est le journal qui porte le défilement, pas la page.
+ * colonne, et c'est la piste qui porte le défilement, pas la page.
  */
 function withoutComments(css: string) {
   return css.replace(/\/\*[\s\S]*?\*\//g, "")
@@ -216,10 +268,10 @@ function rules(css: string) {
   return out
 }
 
-describe("Logs — la structure du defilement (CSS)", () => {
+describe("Audit — la structure du defilement (CSS)", () => {
   const sheet = (path: string) => rules(readFileSync(resolve(process.cwd(), path), "utf8"))
 
-  test("la scene est une colonne et le journal y prend la hauteur, pas la page", () => {
+  test("la scene est une colonne et la piste y prend la hauteur, pas la page", () => {
     const thread = sheet("src/screens/thread/thread.css")
     const stage = thread.find((rule) => rule.selector === ".thread-stage")
     expect(stage?.body).toContain("flex-direction: column")
@@ -235,7 +287,7 @@ describe("Logs — la structure du defilement (CSS)", () => {
     expect(body?.body).toContain("overflow-y: auto")
   })
 
-  test("le journal est le conteneur qui defile", () => {
+  test("la piste est le conteneur qui defile", () => {
     const journal = sheet("src/screens/logs/logs.css").find((rule) => rule.selector === ".logs")
     expect(journal?.body).toContain("flex: 1 1 auto")
     expect(journal?.body).toContain("min-height: 0")

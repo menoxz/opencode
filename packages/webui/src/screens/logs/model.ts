@@ -1,241 +1,216 @@
+import type { StepView, ThreadTurn } from "../../domain/thread"
+import { formatDuration } from "../../domain/thread"
+
 /**
- * La projection de la vue `Logs` (ADR-017 §H L2) — **pure**, sans Solid ni DOM.
+ * La projection de la vue `Audit` (D-0025) — **pure**, sans Solid ni DOM.
  *
- * Ce qui se décide ici, et nulle part ailleurs : ce qu'une ligne **dit** (un libellé par type, un
- * résumé d'une ligne), l'ordre de lecture (du plus ancien au plus récent), et la borne du payload déplié.
- * Le composant ne calcule rien : il reçoit des lignes prêtes.
+ * La vue n'est plus le journal du transport : c'est la **piste d'audit de la session**, dérivée des
+ * tours que le fil affiche déjà (`domain/thread.ts`). Trois conséquences, et tout le fichier en découle :
  *
- * **Pourquoi une forme d'entrée structurelle et pas `LoggedEvent` de `transport/`.** Un écran ne
- * connaît pas le transport (`packages/webui/AGENTS.md`, tableau des couches). `LogInput` décrit les
- * quatre champs que cette projection lit ; le journal du transport les porte déjà, donc la coque passe
- * ses entrées sans conversion, et `screens/logs` n'importe aucune couche basse.
+ *  - **rien à écouter** : recharger la session recharge l'audit, parce que la source est l'historique
+ *    et non un tampon d'événements qui traverse les sessions ;
+ *  - **des identifiants, pas des types** : `messageID` / `partID` / `callID` rattachent chaque ligne à
+ *    l'objet du serveur (`AC-10`), là où un `seq` de flux ne se recoupait avec rien ;
+ *  - **aucune couche basse** : ce fichier n'importe ni `transport/` ni un autre écran — `domain/` fournit
+ *    les tours, et `formatDuration` évite d'inventer un second format de durée.
  */
 
-/** Les quatre champs lus sur une entrée du journal — la forme que le transport fournit déjà. */
-export type LogInput = {
-  seq: number
+/** Ce qu'une ligne d'audit rapporte : une action, un raisonnement, ou le texte du tour. */
+export type AuditKind = "step" | "reasoning" | "text"
+
+/**
+ * L'état d'une ligne, **en mots d'écran**. Les quatre états d'un outil plus l'arrêt (`stopped`, D-0018)
+ * et les deux temps du raisonnement : il n'y a pas de cinquième famille à inventer.
+ */
+export type AuditState =
+  | "running"
+  | "pending"
+  | "executed"
+  | "failed"
+  | "stopped"
+  | "thinking"
+  | "thought"
+
+export type AuditRow = {
+  /** Identité de rendu : `message:kind:partie`, stable d'une projection à l'autre. */
+  key: string
+  kind: AuditKind
+  /** Horodatage de la ligne, ms epoch ; `0` quand le serveur n'en donne pas. */
   at: number
-  type?: string
-  event?: unknown
+  /** Le message du serveur qui porte la ligne — toujours renseigné, c'est la moitié du rattachement. */
+  messageID: string
+  partID?: string
+  callID?: string
+  /** Ce que la ligne **dit**, à gauche : un outil et son objet, un temps du raisonnement, un texte. */
+  label: string
+  /** L'état et la durée, sur la même ligne : c'est ce qui distingue deux appels du même outil. */
+  detail: string
+  state?: AuditState
+  /** La demande et la sortie de l'outil, déjà bornées : ce que le dépliage montre. */
+  payload?: string
 }
 
-export type LogRow = {
-  /** Identifiant stable de la ligne : le `seq` monotone du journal. */
-  seq: number
-  /** Horodatage de réception, ms epoch. */
-  at: number
-  /** Le type **technique** normalisé — attribut `data-event`, jamais une phrase à l'écran. */
-  type: string
-  /** Le libellé lisible du type. C'est lui que la ligne affiche. */
-  label: string
-  /** Une ligne de contexte, sans JSON et sans vocabulaire interne. */
-  summary: string
-  /** Le payload brut, sérialisé et déjà borné : ce que le dépliage montre. */
-  payload: string
-}
+/** `Actions` (défaut) ne garde que ce qui a été **fait** ; `All` ajoute le texte produit. */
+export type AuditFilter = "actions" | "all"
 
 /** Le payload déplié est borné : au-delà, ce n'est plus une inspection, c'est un dump. */
-export const LOG_PAYLOAD_LINES = 20
-/** Une seule ligne géante (un texte de réponse entier) ne doit pas non plus remplir la page. */
-export const LOG_PAYLOAD_CHARS = 4096
+export const AUDIT_PAYLOAD_CHARS = 4096
+export const AUDIT_PAYLOAD_LINES = 20
 
-export function logsCopy(): { empty: string; title: string } {
-  return { empty: "No events yet", title: "Events" }
+export function logsCopy(): { title: string; empty: string } {
+  return { title: "Audit", empty: "No actions yet" }
+}
+
+/** Les mots d'écran d'un état d'outil. `queued` plutôt que `pending`, `done` plutôt que `executed`. */
+const STEP_WORD: Record<string, string> = {
+  pending: "queued",
+  running: "running",
+  executed: "done",
+  failed: "failed",
+  stopped: "stopped",
+}
+
+function stepDetail(state: AuditState, ms: number | undefined): string {
+  const word = STEP_WORD[state] ?? state
+  const duration = formatDuration(ms)
+  return duration.length > 0 ? `${word} · ${duration}` : word
+}
+
+/** Une sortie qui n'est faite que d'espaces n'est pas une sortie : elle ne terminalise rien. */
+function outputText(step: StepView): string | undefined {
+  const value = step.output?.trim()
+  return value && value.length > 0 ? value : undefined
+}
+
+/** Le libellé d'un pas : l'outil et son objet. `bash · bash` ne se lit pas, donc on ne le produit pas. */
+function stepLabel(step: StepView): string {
+  const tool = step.tool.trim()
+  const title = step.title.trim()
+  if (tool.length === 0) return title
+  if (title.length === 0 || title === tool) return tool
+  return `${tool} · ${title}`
 }
 
 /**
- * Le libellé d'un type d'événement.
- *
- * Les types du protocole ne sont pas des phrases : `part`, `part-removed`, `delta` ne veulent rien dire
- * pour qui supervise une session. Le libellé dit **ce qui est arrivé** ; le type technique reste
- * disponible (attribut, payload) pour qui en a besoin.
+ * La demande et la sortie, dans cet ordre — l'un sans l'autre reste lisible : un pas `running` n'a pas
+ * de sortie, et c'est justement ce que l'audit doit montrer sans laisser un bloc vide.
  */
-export function eventLabel(type: string): string {
-  switch (type) {
-    case "connection":
-      return "Connection"
-    case "message":
-      return "Message"
-    case "part":
-      return "Content"
-    case "delta":
-      return "Streaming text"
-    case "part-removed":
-      return "Content removed"
-    case "message-removed":
-      return "Message removed"
-    case "status":
-      return "Session state"
-    case "permission-added":
-      return "Permission asked"
-    case "permission-cleared":
-      return "Permission answered"
-    case "question-added":
-      return "Question asked"
-    case "question-cleared":
-      return "Question answered"
-    default:
-      return "Event"
-  }
-}
+function stepPayload(step: StepView): string | undefined {
+  const parts: string[] = []
+  const input = step.input?.trim()
+  if (input) parts.push(`Input\n${input}`)
+  const output = outputText(step)
+  if (output) parts.push(`Output\n${output}`)
+  if (parts.length === 0) return undefined
 
-function record(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined
-}
-
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim().length > 0 ? value : undefined
-}
-
-/** Une ligne, jamais deux : le résumé est ce qui tient sur la rangée fermée. */
-function oneLine(value: string, max = 120): string {
-  const flat = value.replace(/\s+/g, " ").trim()
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
-}
-
-/** Le premier morceau lisible d'un texte — le début d'un delta suffit à reconnaître ce qui arrive. */
-function snippet(value: string | undefined, max = 80): string | undefined {
-  if (!value) return undefined
-  const flat = value.replace(/\s+/g, " ").trim()
-  return flat.length === 0 ? undefined : oneLine(flat, max)
-}
-
-/**
- * L'état d'une session, en mots d'écran. `busy` est un mot du harnais : il ne s'affiche pas
- * (`packages/webui/AGENTS.md`, « aucun mot interne du harnais »).
- */
-function statusLabel(status: string): string {
-  if (status === "idle") return "Idle"
-  if (status === "retry") return "Retrying"
-  return "Working"
-}
-
-/**
- * Le résumé d'une entrée — **sans JSON**. Une ligne qui afficherait `{"sessionID":"ses_…"}` ne se lit
- * pas : elle prend la place du fait qu'elle prétend rapporter.
- */
-export function eventSummary(type: string, event: unknown): string {
-  const value = record(event)
-  if (!value) return ""
-
-  switch (type) {
-    case "connection":
-      return value.connected === true ? "Connected" : "Disconnected"
-
-    case "message": {
-      const who = value.role === "user" ? "You" : "Agent"
-      const tokens = record(value.tokens)
-      const produced = typeof tokens?.output === "number" ? tokens.output : undefined
-      const parts = [who, text(value.id)]
-      if (produced !== undefined) parts.push(`${produced} words written`)
-      if (record(value.error)) parts.push("failed")
-      return oneLine(parts.filter(Boolean).join(" · "))
-    }
-
-    case "part": {
-      const part = record(value.part)
-      if (!part) return ""
-      const kind = text(part.kind)
-      if (kind === "step") {
-        return oneLine([text(part.tool), text(part.title)].filter(Boolean).join(" · "))
-      }
-      if (kind === "reasoning") {
-        const chars = typeof part.text === "string" ? part.text.length : 0
-        return `Draft · ${chars} characters`
-      }
-      const body = snippet(text(part.text))
-      return body ? `Text · ${body}` : "Empty text"
-    }
-
-    case "delta": {
-      const body = snippet(text(value.delta))
-      if (body) return oneLine(body)
-      const size = typeof value.delta === "string" ? value.delta.length : 0
-      return `${size} characters`
-    }
-
-    case "part-removed":
-      return oneLine([text(value.messageID), text(value.partID)].filter(Boolean).join(" · "))
-
-    case "message-removed":
-      return text(value.messageID) ?? ""
-
-    case "status": {
-      const label = statusLabel(text(value.status) ?? "busy")
-      const detail = snippet(text(value.detail))
-      return detail ? `${label} · ${detail}` : label
-    }
-
-    case "permission-added": {
-      const request = record(value.request)
-      if (!request) return ""
-      const patterns = Array.isArray(request.patterns)
-        ? request.patterns.filter((entry): entry is string => typeof entry === "string")
-        : []
-      return oneLine([text(request.permission), patterns.join(" ")].filter(Boolean).join(" · "))
-    }
-
-    case "permission-cleared":
-      return text(value.requestID) ?? ""
-
-    case "question-added": {
-      const request = record(value.request)
-      const first = Array.isArray(request?.questions) ? record(request.questions[0]) : undefined
-      return snippet(text(first?.question)) ?? ""
-    }
-
-    case "question-cleared":
-      return text(value.requestID) ?? ""
-
-    default:
-      return ""
-  }
-}
-
-/** Sérialise le payload et le borne : 20 lignes, 4 096 caractères, un marqueur quand on coupe. */
-export function eventPayload(event: unknown): string {
-  if (event === undefined) return ""
-  let json: string
-  try {
-    json = JSON.stringify(event, null, 2)
-  } catch {
-    return ""
-  }
-  if (typeof json !== "string") return ""
-
-  const clipped = json.length > LOG_PAYLOAD_CHARS ? `${json.slice(0, LOG_PAYLOAD_CHARS)}\n…` : json
+  const joined = parts.join("\n\n")
+  const clipped =
+    joined.length > AUDIT_PAYLOAD_CHARS ? `${joined.slice(0, AUDIT_PAYLOAD_CHARS)}\n…` : joined
   const lines = clipped.split("\n")
-  if (lines.length <= LOG_PAYLOAD_LINES) return clipped
-  return [...lines.slice(0, LOG_PAYLOAD_LINES), "…"].join("\n")
+  return lines.length <= AUDIT_PAYLOAD_LINES
+    ? clipped
+    : [...lines.slice(0, AUDIT_PAYLOAD_LINES), "…"].join("\n")
+}
+
+/** L'index de la **dernière** étape du tour : seule elle peut être terminalisée par un abandon (D-0018). */
+function lastStepIndex(turn: ThreadTurn): number {
+  for (let index = turn.entries.length - 1; index >= 0; index -= 1) {
+    if (turn.entries[index].kind === "step") return index
+  }
+  return -1
 }
 
 /**
- * Le journal → les lignes affichables, **du plus ancien au plus récent** (le plus récent en bas).
- *
- * Une entrée sans `type` est **ignorée** : elle produirait « undefined » dans l'attribut et un libellé
- * qui ne correspond à rien. Le tri se fait ici, sur `seq`, et non à l'entrée du journal : la projection
- * reste correcte quel que soit l'ordre qu'on lui donne.
+ * Un tour **abandonné** terminalise sa dernière étape, si elle n'a rien rendu : la ligne dit `stopped`
+ * au lieu de rester `running` ou de se lire `done` (même règle que D-0018 dans le fil). Une étape qui a
+ * une sortie réelle reste `executed` — elle a bel et bien abouti avant l'arrêt.
  */
-export function logRows(entries: readonly LogInput[]): LogRow[] {
-  const rows: LogRow[] = []
-  for (const entry of entries) {
-    if (typeof entry.seq !== "number" || !Number.isFinite(entry.seq)) continue
-    if (typeof entry.type !== "string" || entry.type.trim().length === 0) continue
-    const at = typeof entry.at === "number" && Number.isFinite(entry.at) ? entry.at : 0
-    rows.push({
-      seq: entry.seq,
-      at,
-      type: entry.type,
-      label: eventLabel(entry.type),
-      summary: eventSummary(entry.type, entry.event),
-      payload: eventPayload(entry.event),
-    })
-  }
-  return rows.sort((left, right) => left.seq - right.seq)
+function stepState(turn: ThreadTurn, step: StepView, index: number, last: number): AuditState {
+  const terminal =
+    turn.aborted === true &&
+    index === last &&
+    (step.state === "running" || step.state === "pending" || step.state === "executed") &&
+    outputText(step) === undefined
+  return terminal ? "stopped" : step.state
 }
 
-/** L'heure de réception, en `HH:MM:SS` local — l'unité qui distingue deux rafales voisines. */
-export function logTime(at: number): string {
+/**
+ * Les tours → les lignes d'audit, dans l'ordre du serveur.
+ *
+ * L'ordre est celui des entrées du tour, jamais un tri : c'est la trajectoire réelle (réfléchir → agir →
+ * lire). Deux tours ne se mélangent pas — un abandon n'affecte que le tour qui le porte.
+ */
+export function auditRows(turns: readonly ThreadTurn[]): AuditRow[] {
+  const rows: AuditRow[] = []
+
+  for (const turn of turns) {
+    const last = lastStepIndex(turn)
+
+    for (let index = 0; index < turn.entries.length; index += 1) {
+      const entry = turn.entries[index]
+
+      if (entry.kind === "step") {
+        const step = entry.step
+        const messageID = step.messageID ?? turn.id
+        const partID = step.id.trim().length > 0 ? step.id : undefined
+        const callID = step.callID.trim().length > 0 ? step.callID : undefined
+        const state = stepState(turn, step, index, last)
+        rows.push({
+          key: `${messageID}:step:${partID ?? index}`,
+          kind: "step",
+          at: step.endedAt ?? step.startedAt ?? turn.at,
+          messageID,
+          partID,
+          callID,
+          label: stepLabel(step),
+          detail: stepDetail(state, step.elapsedMs),
+          state,
+          payload: stepPayload(step),
+        })
+        continue
+      }
+
+      if (entry.kind === "reasoning") {
+        const block = entry.block
+        const messageID = block.messageID ?? turn.id
+        const partID = block.id.trim().length > 0 ? block.id : undefined
+        // Un bloc encore écrit dans un tour coupé s'arrête : `Thinking` deviendrait un mensonge.
+        const state: AuditState = block.streaming ? (turn.aborted ? "stopped" : "thinking") : "thought"
+        rows.push({
+          key: `${messageID}:reasoning:${partID ?? index}`,
+          kind: "reasoning",
+          at: turn.at,
+          messageID,
+          partID,
+          label: block.streaming ? (turn.aborted ? "Stopped" : "Thinking") : "Thought",
+          detail: `${block.text.length} characters`,
+          state,
+        })
+        continue
+      }
+
+      // Un texte n'a pas d'identifiant propre : `turn.id` et l'index font la clé, et le rattachement
+      // s'arrête au message — c'est le seul registre où il existe.
+      rows.push({
+        key: `${turn.id}:text:${index}`,
+        kind: "text",
+        at: turn.at,
+        messageID: turn.id,
+        label: turn.role === "user" ? "Prompt text" : "Assistant text",
+        detail: `${entry.text.length} characters`,
+      })
+    }
+  }
+
+  return rows
+}
+
+export function filterAudit(rows: readonly AuditRow[], filter: AuditFilter): AuditRow[] {
+  return filter === "all" ? rows.slice() : rows.filter((row) => row.kind !== "text")
+}
+
+/** L'heure de la ligne, en `HH:MM:SS` local — l'unité qui distingue deux rafales voisines. */
+export function auditTime(at: number): string {
   if (!Number.isFinite(at) || at <= 0) return ""
   const date = new Date(at)
   const pad = (value: number) => String(value).padStart(2, "0")

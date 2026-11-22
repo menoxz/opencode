@@ -39,6 +39,6 @@ export function viewCopy(): ViewCopy {
   return {
     group: "View",
     conversation: "Chat",
-    logs: "Logs",
+    logs: "Audit",
   }
 }

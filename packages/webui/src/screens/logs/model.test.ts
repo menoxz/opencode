@@ -1,164 +1,315 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, test } from "vitest"
-import { filterRows } from "./filter"
-import {
-  LOG_PAYLOAD_LINES,
-  eventLabel,
-  eventSummary,
-  logRows,
-  logTime,
-  logsCopy,
-  type LogInput,
-} from "./model"
+import { threadTurns } from "../../domain/thread"
+import { AUDIT_PAYLOAD_LINES, auditRows, auditTime, filterAudit, logsCopy } from "./model"
 
 /**
- * La projection de la vue `Logs` (ADR-017 §H L2, D-0023).
+ * La projection de la vue `Audit` (D-0025).
  *
- * Cinq choses, chacune réfutable : l'ordre (du plus ancien au plus récent), le filtre de lecture, le
- * résumé (une ligne, pas de JSON), l'identifiant (`seq`, stable), l'entrée sans type (ignorée, jamais
- * « undefined »), et le payload (conservé pour le dépliage, borné).
+ * Ce qui se prouve ici, et nulle part ailleurs : la piste d'audit **dérive des tours de la session**,
+ * elle porte les identifiants du serveur (`AC-10`), elle n'affiche **ni `connection` ni `delta`**, et un
+ * abandon terminalise la dernière étape de *son* tour seulement. Les tours sont construits par la vraie
+ * projection du fil (`threadTurns`) : un faux tour écrit à la main prouverait que la fonction lit un
+ * objet, pas qu'elle lit ce que le fil produit.
  */
 
-const entry = (seq: number, type: string | undefined, event: unknown, at = 1000 + seq): LogInput => ({
-  seq,
-  at,
-  type,
-  event,
+type StepInput = {
+  id: string
+  callID?: string
+  tool?: string
+  state?: "pending" | "running" | "executed" | "failed"
+  title?: string
+  input?: string
+  output?: string
+  startedAt?: number
+  endedAt?: number
+}
+
+const step = (options: StepInput) => ({
+  kind: "step" as const,
+  id: options.id,
+  callID: options.callID ?? `call_${options.id}`,
+  tool: options.tool ?? "bash",
+  state: options.state ?? ("executed" as const),
+  title: options.title ?? "npm test",
+  input: options.input,
+  output: options.output,
+  startedAt: options.startedAt,
+  endedAt: options.endedAt,
 })
 
-describe("logRows — l'ordre de lecture", () => {
-  test("le plus recent est en bas, quel que soit l ordre recu", () => {
-    const rows = logRows([
-      entry(3, "status", { status: "idle" }),
-      entry(1, "connection", { connected: true }),
-      entry(2, "message", { role: "user", id: "m1" }),
-    ])
-    expect(rows.map((row) => row.seq)).toEqual([1, 2, 3])
-  })
+/** Le tour de référence : une action, un raisonnement, un texte — trois lignes, deux sous `Actions`. */
+function referenceTurn() {
+  const [turn] = threadTurns(
+    [
+      {
+        id: "msg_1",
+        role: "assistant",
+        parts: [
+          step({
+            id: "prt_step",
+            callID: "call_step",
+            input: "npm test",
+            output: "1 passed",
+            startedAt: 1000,
+            endedAt: 1600,
+          }),
+          { kind: "reasoning", id: "prt_think", text: "je reflechis" },
+          { kind: "text", id: "prt_text", text: "voila" },
+        ],
+      },
+    ],
+    2200,
+  )
+  return turn
+}
 
-  test("l identifiant stable est le seq, et il n est pas recalcule", () => {
-    const rows = logRows([entry(42, "connection", { connected: true }), entry(41, "connection", { connected: false })])
-    expect(rows.map((row) => row.seq)).toEqual([41, 42])
-    // Deux projections de la même entrée rendent le même identifiant : rien n'est tiré au hasard.
-    expect(logRows([entry(41, "connection", { connected: true })])[0].seq).toBe(41)
-  })
-
-  test("le type technique et le seq restent sur la ligne, stables d une projection a l autre", () => {
-    const [row] = logRows([entry(7, "permission-added", { request: { permission: "bash", patterns: ["npm test"] } })])
-    expect(row.type).toBe("permission-added")
-    expect(row.seq).toBe(7)
-    expect(logRows([entry(7, "permission-added", { request: { permission: "bash", patterns: ["npm test"] } })])[0]).toEqual(row)
-  })
-})
-
-describe("filterRows — ce que le filtre de l en-tete montre", () => {
-  const journal: LogInput[] = [
-    ...Array.from({ length: 10 }, (_, index) => entry(index + 1, "delta", { delta: `chunk ${index + 1}` })),
-    entry(11, "message", { role: "assistant", id: "m11" }),
-    entry(12, "message", { role: "user", id: "m12" }),
-  ]
-
-  test("Significant masque l echo de flux : 10 deltas + 2 messages -> 2 lignes", () => {
-    const rows = filterRows(logRows(journal), "significant")
-    expect(rows).toHaveLength(2)
-    expect(rows.map((row) => row.seq)).toEqual([11, 12])
-    expect(rows.every((row) => row.type !== "delta")).toBe(true)
-  })
-
-  test("All ne masque rien : les 12 lignes, toujours croissantes", () => {
-    const rows = filterRows(logRows(journal), "all")
-    expect(rows).toHaveLength(12)
-    expect(rows.map((row) => row.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
-  })
-
-  test("le filtre ne modifie aucune ligne et ne touche pas a l entree", () => {
-    const rows = logRows(journal)
-    const before = rows.map((row) => row.seq)
-    expect(filterRows(rows, "all").map((row) => row.seq)).toEqual(before)
-    expect(rows.map((row) => row.seq)).toEqual(before)
-  })
-})
-
-describe("logRows — ce que la ligne dit", () => {
-  test("une entree sans type est ignoree plutot que rendue undefined", () => {
-    const rows = logRows([
-      entry(1, undefined, { connected: true }),
-      entry(2, "", { connected: true }),
-      entry(3, "connection", { connected: true }),
-    ])
-    expect(rows.map((row) => row.seq)).toEqual([3])
-    expect(rows.every((row) => row.type.length > 0)).toBe(true)
-    expect(rows.some((row) => row.label.includes("undefined"))).toBe(false)
-  })
-
-  test("le resume tient sur une ligne et ne contient aucun JSON", () => {
-    const rows = logRows([
-      entry(1, "message", { role: "user", id: "msg_1" }),
-      entry(2, "part", { part: { kind: "text", text: "Bonjour\n\nle monde" } }),
-      entry(3, "part", { part: { kind: "step", tool: "bash", title: "npm test" } }),
-      entry(4, "status", { status: "busy" }),
-      entry(5, "permission-added", { request: { permission: "bash", patterns: ["npm test"] } }),
-    ])
-
-    for (const row of rows) {
-      expect(row.summary).not.toContain("{")
-      expect(row.summary).not.toContain("}")
-      expect(row.summary).not.toContain('"')
-      expect(row.summary).not.toContain("\n")
-    }
-    expect(rows.map((row) => row.summary)).toEqual([
-      "You · msg_1",
-      "Text · Bonjour le monde",
-      "bash · npm test",
-      "Working",
-      "bash · npm test",
+describe("auditRows — la piste d'audit dérive des tours", () => {
+  test("un pas, un raisonnement et un texte donnent trois lignes, dans l ordre du serveur", () => {
+    const rows = auditRows([referenceTurn()])
+    expect(rows.map((row) => row.kind)).toEqual(["step", "reasoning", "text"])
+    // L'ordre est celui des entrées du tour, jamais un tri sur l'heure : c'est la trajectoire réelle.
+    expect(rows.map((row) => row.key)).toEqual([
+      "msg_1:step:prt_step",
+      "msg_1:reasoning:prt_think",
+      "msg_1:text:2",
     ])
   })
 
-  test("le vocabulaire interne du harnais ne s affiche pas dans un resume", () => {
-    // `busy` est le mot du serveur, pas celui de l'écran : l'état doit se lire « Working ».
-    expect(eventSummary("status", { status: "busy" })).toBe("Working")
-    for (const type of ["connection", "message", "status", "delta"]) {
-      expect(eventLabel(type)).not.toMatch(/^(part|parts|token|tokens|busy|guard|injection)$/i)
-    }
+  test("les identifiants sont ceux du serveur, et le pas porte les trois registres", () => {
+    const [row] = auditRows([referenceTurn()])
+    expect(row.messageID).toBe("msg_1")
+    expect(row.partID).toBe("prt_step")
+    expect(row.callID).toBe("call_step")
+  })
+
+  test("un raisonnement n a pas d appel, un texte n a pas de partie", () => {
+    const rows = auditRows([referenceTurn()])
+    expect(rows[1].partID).toBe("prt_think")
+    expect(rows[1].callID).toBeUndefined()
+    // Un texte n'a pas d'identifiant propre : le rattachement s'arrête au message, rien n'est inventé.
+    expect(rows[2].messageID).toBe("msg_1")
+    expect(rows[2].partID).toBeUndefined()
+    expect(rows[2].callID).toBeUndefined()
+  })
+
+  test("un identifiant vide ne devient pas un identifiant", () => {
+    const [turn] = threadTurns(
+      [{ id: "msg_v", role: "assistant", parts: [step({ id: "", callID: "" })] }],
+      2200,
+    )
+    const [row] = auditRows([turn])
+    expect(row.partID).toBeUndefined()
+    expect(row.callID).toBeUndefined()
+  })
+
+  test("un pas executed dit son etat et sa duree, la ligne porte la fin reelle", () => {
+    const [row] = auditRows([referenceTurn()])
+    expect(row.detail).toBe("done · 600ms")
+    expect(row.at).toBe(1600)
+    expect(row.state).toBe("executed")
+  })
+
+  test("un pas en cours dit running et son temps ecoule, horodate de son debut", () => {
+    const [turn] = threadTurns(
+      [{ id: "msg_r", role: "assistant", parts: [step({ id: "prt_r", state: "running", startedAt: 1000 })] }],
+      2200,
+    )
+    const [row] = auditRows([turn])
+    expect(row.state).toBe("running")
+    expect(row.detail).toBe("running · 1s")
+    expect(row.at).toBe(1000)
   })
 })
 
-describe("logRows — le payload", () => {
-  test("le payload est conserve pour le depliage", () => {
-    const event = { type: "message", sessionID: "ses_1", id: "m1", role: "assistant" }
-    const [row] = logRows([entry(1, "message", event)])
-    expect(JSON.parse(row.payload)).toEqual(event)
+describe("auditRows — le filtre de lecture", () => {
+  test("Actions garde ce qui a ete fait, All ajoute le texte", () => {
+    const rows = auditRows([referenceTurn()])
+    const actions = filterAudit(rows, "actions")
+    const all = filterAudit(rows, "all")
+    expect(actions.map((row) => row.kind)).toEqual(["step", "reasoning"])
+    expect(actions).toHaveLength(2)
+    expect(all).toHaveLength(3)
+    expect(all.some((row) => row.kind === "text")).toBe(true)
   })
 
-  test("le payload est borne en lignes", () => {
-    const big = { part: { kind: "text", text: Array.from({ length: 400 }, (_, index) => `ligne ${index}`).join("\n") } }
-    const [row] = logRows([entry(1, "part", big)])
-    const lines = row.payload.split("\n")
-    expect(lines.length).toBeLessThanOrEqual(LOG_PAYLOAD_LINES + 1)
+  test("le filtre ne touche ni les lignes ni leur ordre", () => {
+    const rows = auditRows([referenceTurn()])
+    const keys = rows.map((row) => row.key)
+    expect(filterAudit(rows, "all").map((row) => row.key)).toEqual(keys)
+    expect(rows.map((row) => row.key)).toEqual(keys)
+    expect(filterAudit(rows, "actions")).not.toBe(rows)
+  })
+})
+
+describe("auditRows — un abandon terminalise la derniere etape de son tour (D-0018)", () => {
+  const aborted = { name: "MessageAbortedError", message: "stopped by the operator" }
+
+  test("la derniere etape qui n a rien rendu devient stopped", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          id: "msg_a",
+          role: "assistant",
+          parts: [
+            step({ id: "prt_ok", output: "1 passed", startedAt: 1000, endedAt: 1200 }),
+            step({ id: "prt_cut", startedAt: 1300 }),
+          ],
+          error: aborted,
+        },
+      ],
+      2200,
+    )
+    const rows = auditRows([turn])
+    expect(rows.map((row) => row.state)).toEqual(["executed", "stopped"])
+    // L'étape coupée garde le temps qu'elle a couru (2200 − 1300) : `stopped` remplace l'état, pas la durée.
+    expect(rows[1].detail).toBe("stopped · 900ms")
+    expect(rows[1].partID).toBe("prt_cut")
+  })
+
+  test("une etape avec une sortie reelle reste executed, meme coupee", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          id: "msg_b",
+          role: "assistant",
+          parts: [step({ id: "prt_done", output: "1 passed", startedAt: 1000, endedAt: 1200 })],
+          error: aborted,
+        },
+      ],
+      2200,
+    )
+    const [row] = auditRows([turn])
+    expect(row.state).toBe("executed")
+    expect(row.detail).toContain("done")
+  })
+
+  test("un abandon ne touche pas les autres tours de la session", () => {
+    const turns = threadTurns(
+      [
+        // Tour 1 : un pas sans sortie, mais **aucun** abandon — il reste `executed`.
+        { id: "msg_1", role: "assistant", parts: [step({ id: "prt_1", startedAt: 1000, endedAt: 1100 })] },
+        { id: "msg_u", role: "user", parts: [{ kind: "text", id: "prt_u", text: "encore" }] },
+        // Tour 2 : le même pas, abandonné — seule sa dernière étape est terminalisée.
+        {
+          id: "msg_2",
+          role: "assistant",
+          parts: [step({ id: "prt_2", startedAt: 1200 })],
+          error: aborted,
+        },
+      ],
+      2200,
+    )
+    const rows = auditRows(turns)
+    expect(rows.filter((row) => row.kind === "step").map((row) => row.state)).toEqual([
+      "executed",
+      "stopped",
+    ])
+  })
+
+  test("un raisonnement encore ecrit dans un tour coupe dit Stopped, pas Thinking", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          id: "msg_c",
+          role: "assistant",
+          parts: [{ kind: "reasoning", id: "prt_t", text: "je reflechis", startedAt: 2000 }],
+          error: aborted,
+        },
+      ],
+      2200,
+    )
+    const [row] = auditRows([turn])
+    expect(row.label).toBe("Stopped")
+    expect(row.state).toBe("stopped")
+  })
+
+  test("un raisonnement en cours dit Thinking, un raisonnement fini dit Thought", () => {
+    const [streaming] = threadTurns(
+      [{ id: "msg_d", role: "assistant", parts: [{ kind: "reasoning", id: "prt_s", text: "je reflechis", startedAt: 2000 }] }],
+      2200,
+    )
+    const [done] = threadTurns(
+      [
+        {
+          id: "msg_e",
+          role: "assistant",
+          parts: [{ kind: "reasoning", id: "prt_f", text: "je reflechis", startedAt: 1000, endedAt: 1500 }],
+        },
+      ],
+      2200,
+    )
+    expect(auditRows([streaming])[0]).toMatchObject({ label: "Thinking", state: "thinking" })
+    expect(auditRows([done])[0]).toMatchObject({ label: "Thought", state: "thought" })
+    expect(auditRows([done])[0].detail).toBe("12 characters")
+  })
+})
+
+describe("auditRows — le payload deplie", () => {
+  test("le payload porte la demande puis la sortie", () => {
+    const [row] = auditRows([referenceTurn()])
+    expect(row.payload).toContain("Input\nnpm test")
+    expect(row.payload).toContain("Output\n1 passed")
+  })
+
+  test("un pas sans demande ni sortie n a pas de payload, donc rien a deplier", () => {
+    const [turn] = threadTurns([{ id: "msg_p", role: "assistant", parts: [step({ id: "prt_p" })] }], 2200)
+    expect(auditRows([turn])[0].payload).toBeUndefined()
+  })
+
+  test("un payload enorme est borne plutot que rendu entier", () => {
+    const [turn] = threadTurns(
+      [
+        {
+          id: "msg_l",
+          role: "assistant",
+          parts: [
+            step({
+              id: "prt_l",
+              output: Array.from({ length: 400 }, (_, index) => `ligne ${index}`).join("\n"),
+              startedAt: 1000,
+              endedAt: 1100,
+            }),
+          ],
+        },
+      ],
+      2200,
+    )
+    const lines = (auditRows([turn])[0].payload ?? "").split("\n")
+    expect(lines.length).toBeLessThanOrEqual(AUDIT_PAYLOAD_LINES + 1)
     expect(lines.at(-1)).toBe("…")
   })
+})
 
-  test("un evenement absent ne produit pas un payload illisible", () => {
-    const [row] = logRows([entry(1, "connection", undefined)])
-    expect(row.payload).toBe("")
-    expect(row.summary).toBe("")
+describe("la piste d audit n est plus un journal de transport", () => {
+  test("aucune ligne n a la forme d un evenement de flux", () => {
+    const rows = auditRows([referenceTurn()])
+    for (const row of rows) {
+      expect(["step", "reasoning", "text"]).toContain(row.kind)
+      expect(row.label).not.toMatch(/connection|delta|streaming text/i)
+    }
+    expect(rows.some((row) => ["connection", "delta"].includes(row.kind))).toBe(false)
+  })
+
+  test("le modele n importe ni transport ni un autre ecran", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/screens/logs/model.ts"), "utf8")
+    const imports = source.split("\n").filter((line) => line.trimStart().startsWith("import"))
+    expect(imports.length).toBeGreaterThan(0)
+    expect(imports.some((line) => line.includes("transport/"))).toBe(false)
+    expect(imports.some((line) => line.includes("screens/"))).toBe(false)
+    expect(source).not.toContain("LogInput")
   })
 })
 
-describe("logTime", () => {
-  test("rend une heure HH:MM:SS lisible, et rien pour une date absente", () => {
-    expect(logTime(new Date(2026, 10, 20, 9, 5, 3).getTime())).toBe("09:05:03")
-    expect(logTime(0)).toBe("")
-    expect(logTime(Number.NaN)).toBe("")
-  })
-})
-
-describe("la copie", () => {
-  test("l etat vide se dit en anglais, sans jargon", () => {
-    expect(logsCopy().empty).toBe("No events yet")
+describe("la copie et l heure", () => {
+  test("le titre et l etat vide disent ce que la vue est devenue", () => {
+    expect(logsCopy()).toEqual({ title: "Audit", empty: "No actions yet" })
   })
 
-  test("un type inconnu garde un libelle neutre", () => {
-    expect(eventLabel("something-new")).toBe("Event")
+  test("l heure est lisible en HH:MM:SS, et vide quand il n y en a pas", () => {
+    expect(auditTime(new Date(2026, 10, 20, 9, 5, 3).getTime())).toBe("09:05:03")
+    expect(auditTime(0)).toBe("")
+    expect(auditTime(Number.NaN)).toBe("")
   })
 })
