@@ -97,9 +97,30 @@ export function StepLine(props: {
   const duration = () =>
     interruptedNow() ? stepDuration(props.step) : stepDuration(props.step, props.now?.())
 
-  /** Une interruption a coupé le fil : le pas cesse d'être « en cours » sans devenir « fini ». */
+  /**
+   * La raison pour laquelle un pas **terminalisé** ne prouve rien.
+   *
+   * `stepFailure` ne parle que d'un pas `failed` : sur un pas `executed` coupé, la raison peut venir de
+   * la sortie elle-même (`exit unknown`). Les deux sont lues, parce que la coupure ne choisit pas
+   * toujours la même des deux formes pour revenir.
+   */
+  const unknownResult = () =>
+    `${failure() ?? ""}\n${output()?.text ?? ""}`.toLowerCase().includes("unknown")
+
+  /**
+   * Une interruption a coupé le fil : le pas cesse d'être « en cours » sans devenir « fini ».
+   *
+   * D-0018 : le serveur **terminalise** ce qui était en cours au moment de l'arrêt, et le `bash` coupé
+   * revient `executed`, sans sortie ou avec `exit unknown`. Se fier au seul état laissait donc la
+   * dernière ligne du tour s'afficher `done` — un résultat qui n'a jamais eu lieu. Un pas `executed`
+   * qui a une vraie sortie n'est pas concerné : son état réel reste le sien.
+   */
   const interruptedNow = () =>
-    props.interrupted === true && (props.step.state === "running" || props.step.state === "pending")
+    props.interrupted === true &&
+    (props.step.state === "running" ||
+      props.step.state === "pending" ||
+      (props.step.state === "executed" &&
+        (output() === undefined || output()?.empty === true || unknownResult())))
 
   /**
    * La ligne anime-t-elle ? Oui dès qu'elle **travaille**.

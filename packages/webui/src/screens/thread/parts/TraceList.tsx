@@ -49,6 +49,15 @@ export function TraceList(props: {
 }) {
   const keys = createMemo(() => props.entries.map(keyOf))
   const byKey = createMemo(() => new Map(props.entries.map((entry, index) => [keyOf(entry, index), entry] as const)))
+  /**
+   * La clé du **dernier** élément du tour — le seul que la coupure a pu laisser sans résultat (D-0018).
+   *
+   * Le serveur terminalise quand même ce qui était en cours au moment de l'arrêt : le `bash` coupé
+   * revient `executed`, avec une sortie vide ou `exit unknown`. Sur toutes les lignes, `interrupted`
+   * aurait dit `Stopped` à des étapes finies bien avant la coupe ; sur les seules lignes `running`,
+   * il laissait ce pas-là afficher `done`. La frontière est donc la position dans le tour, pas l'état.
+   */
+  const lastKey = () => keys().at(-1) ?? ""
 
   return (
     <For each={keys()}>
@@ -68,10 +77,12 @@ export function TraceList(props: {
         const step = createMemo((): StepEntry | undefined => narrow("step"))
         const reasoning = createMemo((): ReasoningEntry | undefined => narrow("reasoning"))
         const text = createMemo((): TextEntry | undefined => narrow("text"))
+        /** Seule la dernière entrée reçoit la marque : les autres sont du passé, elles ne bougent plus. */
+        const interrupted = createMemo(() => props.interrupted === true && key === lastKey())
         return (
           <Switch>
-            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} liveId={props.liveId} interrupted={props.interrupted} fresh={fresh} />}</Match>
-            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} liveId={props.liveId} interrupted={props.interrupted} fresh={fresh} />}</Match>
+            <Match when={step()}>{(value) => <StepLine step={value().step} now={props.now} liveId={props.liveId} interrupted={interrupted()} fresh={fresh} />}</Match>
+            <Match when={reasoning()}>{(value) => <ReasoningLine block={value().block} liveId={props.liveId} interrupted={interrupted()} fresh={fresh} />}</Match>
             <Match when={text()}>
               {(value) => (
                 <TurnText text={value().text} role="assistant" streaming={props.streaming && !props.interrupted} />

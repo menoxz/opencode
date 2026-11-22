@@ -1812,28 +1812,53 @@ describe("D-0011 — un message envoyé au fond d un fil long entre dans le fil"
  */
 const INTERRUPT_SESSION = "ses_d0017_interrupt"
 
-/** Un tour assistant coupé : un pas en cours, un appel au modèle ouvert, et un pas déjà terminé. */
-function seedInterrupt(interruptedAt?: string) {
+/** Un tour assistant coupé. */
+type InterruptTail = "step" | "reasoning" | "empty" | "unknown" | "output"
+
+/**
+ * `tail` nomme **l'élément en dernière position** — et, depuis D-0018, seule cette ligne peut porter la
+ * marque d'interruption : chaque scénario place donc la sienne en fin de tour.
+ *
+ * Le tour contient toujours un pas déjà terminé **avec une vraie sortie** (`s2`) : c'est le témoin qui
+ * prouve qu'une coupure ne réécrit pas le passé, et que `done` reste `done`.
+ */
+function seedInterrupt(interruptedAt?: string, tail: InterruptTail = "step") {
+  const finished = {
+    kind: "step" as const,
+    id: "s2",
+    callID: "s2",
+    tool: "bash",
+    state: "executed" as const,
+    title: "npm test",
+    startedAt: 1_000,
+    endedAt: 1_600,
+    output: "4 tests passed",
+  }
+  /** Ce que la coupure a laissé : le serveur le **terminalise**, avec ou sans résultat (D-0018). */
+  const cut = (output?: string) => ({
+    kind: "step" as const,
+    id: "s3",
+    callID: "s3",
+    tool: "bash",
+    state: "executed" as const,
+    title: "bun test",
+    startedAt: 1_000,
+    endedAt: 1_600,
+    ...(output === undefined ? {} : { output }),
+  })
+  const parts: StreamMessage["parts"] =
+    tail === "step"
+      ? [finished, liveReasoningPart("r1"), liveStepPart("s1")]
+      : tail === "reasoning"
+        ? [finished, liveStepPart("s1"), liveReasoningPart("r1")]
+        : tail === "empty"
+          ? [finished, cut()]
+          : tail === "unknown"
+            ? [finished, cut("exit unknown")]
+            : [finished, cut("4 tests passed")]
   hydrateChat(INTERRUPT_SESSION, [
     { id: "u1", role: "user", parts: [{ kind: "text", id: "p1", text: "go" }] },
-    {
-      id: "m2",
-      role: "assistant",
-      parts: [
-        liveStepPart("s1"),
-        liveReasoningPart("r1"),
-        {
-          kind: "step",
-          id: "s2",
-          callID: "s2",
-          tool: "bash",
-          state: "executed",
-          title: "npm test",
-          startedAt: 1_000,
-          endedAt: 1_600,
-        },
-      ],
-    },
+    { id: "m2", role: "assistant", parts },
   ])
   patchChat(INTERRUPT_SESSION, (state) => withInterrupted(state, interruptedAt))
 }
@@ -1876,29 +1901,36 @@ describe("D-0017 — une ligne en cours quand la session est interrompue", () =>
     vi.mocked(listStreamMessages).mockResolvedValue([])
   })
 
-  test("le pas et l appel au modele en cours disent Stopped, sans aucun indicateur", async () => {
-    seedInterrupt("m2")
+  test("le pas en cours dit Stopped quand il ferme le tour", async () => {
+    seedInterrupt("m2", "step")
     const { root, dispose } = mountInterrupt()
     await settle()
 
-    // Aucun glyphe animé : ni l'arc du pas, ni le spinner du raisonnement.
+    // Aucun glyphe animé sur la ligne coupée, et le tour lui-même ne se dit plus vivant.
     expect(root.querySelectorAll(".step-live").length).toBe(0)
-    expect(root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(0)
-    // Le tour lui-même ne se dit plus vivant (D-0017, `is-live`).
     expect(root.querySelector(".turn.is-live")).toBeNull()
 
-    // L'état est dit par le mot, à la place de `running` / `Thinking`.
+    // L'état est dit par le mot, à la place de `running`.
     expect(root.querySelector(".step.is-running .step-state")?.textContent).toBe("Stopped")
-    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Stopped")
-
-    // Les deux lignes portent leur marque d'interruption : c'est elle qui les tient au repos.
-    expect(root.querySelector(".step.is-interrupted")).not.toBeNull()
     expect(root.querySelector(".step.is-running.is-interrupted")).not.toBeNull()
-    expect(root.querySelector(".turn-reasoning.is-interrupted")).not.toBeNull()
 
     // La part déjà terminée garde son état réel : une interruption ne réécrit pas le passé.
     expect(root.querySelector(".step.is-executed.is-interrupted")).toBeNull()
     expect(root.querySelector(".step.is-executed .step-state")?.textContent).toBe("done")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("l appel au modele en cours dit Stopped quand il ferme le tour", async () => {
+    seedInterrupt("m2", "reasoning")
+    const { root, dispose } = mountInterrupt()
+    await settle()
+
+    // Le raisonnement encore ouvert n'anime plus et dit `Stopped`, à la place de `Thinking`.
+    expect(root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(0)
+    expect(root.querySelector(".turn-reasoning-label")?.textContent).toBe("Stopped")
+    expect(root.querySelector(".turn-reasoning.is-interrupted")).not.toBeNull()
 
     dispose()
     releaseChat()
@@ -1923,6 +1955,58 @@ describe("D-0017 — une ligne en cours quand la session est interrompue", () =>
     expect(second.root.querySelectorAll(".turn-reasoning .ui-spinner").length).toBe(1)
 
     second.dispose()
+    releaseChat()
+  })
+
+  /**
+   * D-0018 — la ligne que le serveur a **terminalisée**.
+   *
+   * Le serveur ne laisse pas une partie `running` derrière lui quand la session est coupée : il la ferme.
+   * Le `bash` interrompu revient donc `executed`, sans sortie ou avec `exit unknown`. L'ancienne règle ne
+   * regardait que `running`/`pending` et affichait `done` sur cette ligne — le seul résultat qui n'a
+   * jamais eu lieu, au moment précis où l'on vient d'appuyer sur Stop.
+   */
+  test("le pas terminalisé sans sortie dit Stopped", async () => {
+    seedInterrupt("m2", "empty")
+    const { root, dispose } = mountInterrupt()
+    await settle()
+
+    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    expect(root.querySelector('[data-part="s3"]')?.classList.contains("is-interrupted")).toBe(true)
+    expect(root.querySelector('[data-part="s3"] .step-state')?.textContent).toBe("Stopped")
+
+    // Le pas antérieur, lui, a un vrai résultat : `done`, et aucune marque.
+    expect(root.querySelector('[data-part="s2"]')?.classList.contains("is-interrupted")).toBe(false)
+    expect(root.querySelector('[data-part="s2"] .step-state')?.textContent).toBe("done")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("le pas terminalisé sur exit unknown dit Stopped", async () => {
+    seedInterrupt("m2", "unknown")
+    const { root, dispose } = mountInterrupt()
+    await settle()
+
+    expect(root.querySelectorAll(".step-live").length).toBe(0)
+    expect(root.querySelector('[data-part="s3"]')?.classList.contains("is-interrupted")).toBe(true)
+    expect(root.querySelector('[data-part="s3"] .step-state')?.textContent).toBe("Stopped")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("le pas terminalisé avec une vraie sortie reste done", async () => {
+    seedInterrupt("m2", "output")
+    const { root, dispose } = mountInterrupt()
+    await settle()
+
+    // Une sortie réelle est un résultat : la coupure ne le transforme pas en `Stopped`.
+    expect(root.querySelector('[data-part="s3"]')?.classList.contains("is-interrupted")).toBe(false)
+    expect(root.querySelector('[data-part="s3"] .step-state')?.textContent).toBe("done")
+    expect(root.querySelectorAll(".step.is-interrupted").length).toBe(0)
+
+    dispose()
     releaseChat()
   })
 
