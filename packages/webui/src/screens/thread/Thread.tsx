@@ -14,6 +14,7 @@ import { ThreadBody } from "./parts/ThreadBody"
 import { ThreadHead } from "./parts/ThreadHead"
 import { ThreadLive } from "./parts/ThreadLive"
 import { SubagentsPanel } from "./parts/SubagentsPanel"
+import { SubagentMap } from "./parts/SubagentMap"
 import { ThreadCrumb } from "./parts/ThreadCrumb"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
@@ -146,8 +147,6 @@ export function Thread(props: {
     send: (text) => send({ text, attachments: [] }),
   })
 
-  /** L'enfant travaille : le client refuse l'envoi (`Q2=b`), il ne simule pas de file. */
-  const childBusy = () => shown() !== props.sessionId && busy()
   return (
     <div
       class="thread"
@@ -223,6 +222,7 @@ export function Thread(props: {
         state={subagents}
         current={shown()}
         onOpen={nav.openSession}
+        map={() => <SubagentMap rows={nav.rows()} current={shown()} onOpen={nav.openSession} />}
       />
       <TodoStrip sessionId={shown()} />
       <ThreadLive live={{ status: state().status, working: busy(), retry: state().retry }} />
@@ -232,7 +232,7 @@ export function Thread(props: {
         sessionId={shown()}
         sessionSeed={sessionSeed()}
         busy={busy()}
-        sendBlocked={childBusy()}
+        sendBlocked={shown() !== props.sessionId && busy()}
         agents={agents()}
         providers={providers()}
         providersLoading={providers.loading}

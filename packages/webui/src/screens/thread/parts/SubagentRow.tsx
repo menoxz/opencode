@@ -1,6 +1,6 @@
-import { Show, createSignal, onCleanup, onMount } from "solid-js"
-import { chatState, subscribeChat } from "../../../shell/live"
-import { rowState, rowStateLabel, type SubagentRow as Row } from "../../../domain/subagents"
+import { Show } from "solid-js"
+import type { SubagentRow as Row } from "../../../domain/subagents"
+import { useSubagentState } from "../subagent-state"
 
 /**
  * `SubagentRow` — une ligne de la vue Liste, et **son** état.
@@ -19,26 +19,16 @@ export function SubagentRow(props: {
   /** Le retour au parent : `true` pour le maillon le plus profond de la pile courante. */
   onOpen: (id: string) => void
 }) {
-  const [state, setState] = createSignal(chatState(props.row.id))
-
-  onMount(() => {
-    const stop = subscribeChat(props.row.id, setState)
-    onCleanup(stop)
-  })
-
-  /** Une permission ou une question en attente arrête le travail sur l'humain, pas sur le temps. */
-  const blocked = () => state().permissions.length > 0 || state().questions.length > 0
-  const status = () => rowState(state().status, blocked())
-  const label = () => rowStateLabel(status())
+  const agent = useSubagentState(props.row.id)
 
   return (
     <button
       type="button"
       class="agent-row subagent-row"
-      classList={{ "is-current": props.current, "is-busy": status() === "busy", "is-blocked": blocked() }}
+      classList={{ "is-current": props.current, "is-busy": agent.status() === "busy", "is-blocked": agent.blocked() }}
       data-session={props.row.id}
       data-depth={props.row.depth}
-      data-status={status()}
+      data-status={agent.status()}
       style={{ "--sub-depth": `${props.row.depth}` }}
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onOpen(props.row.id)}
@@ -46,8 +36,8 @@ export function SubagentRow(props: {
       <span class="agent-dot" aria-hidden="true" />
       <span class="agent-name">{props.row.agent}</span>
       <span class="agent-task">{props.row.title || "untitled task"}</span>
-      <Show when={label()}>
-        <span class="agent-state">{label()}</span>
+      <Show when={agent.label()}>
+        <span class="agent-state">{agent.label()}</span>
       </Show>
     </button>
   )

@@ -6,6 +6,8 @@ import { Thread } from "./Thread"
 import { chatState, hydrateChat, patchChat, releaseChat } from "../../shell/live"
 import { listChildSessions, listStreamMessages, sendPrompt } from "../../transport/session"
 import type { AgentSession } from "../../domain/agents"
+import type { StreamMessage } from "../../domain/stream"
+import { clearSubagentHistory } from "./parts/SubagentNode"
 
 /**
  * `D-0027` / `SA1` — la feuille Sub-agents, la navigation vers le fil enfant, le compositeur partagé
@@ -365,6 +367,91 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     expect(Number.parseInt(/--row-h:\s*(\d+)px/.exec(measures)?.[1] ?? "0", 10)).toBeLessThanOrEqual(
       2 * 14 * 1.25 + 8,
     )
+
+    dispose()
+    releaseChat()
+  })
+
+  test("AC-6 : la carte rend un nœud par descendant, avec volume et sources seulement s'ils sont dérivables", async () => {
+    clearSubagentHistory()
+    const step = (id: string, tool: string, title: string) => ({
+      kind: "step" as const,
+      id,
+      callID: id,
+      tool,
+      state: "executed" as const,
+      title,
+    })
+    const history: Record<string, StreamMessage[]> = {
+      [CHILD]: [
+        {
+          id: "c1",
+          role: "assistant",
+          tokens: { output: 1200, reasoning: 0 },
+          parts: [step("s1", "read", "a.ts"), step("s2", "read", "a.ts"), step("s3", "grep", "b.ts")],
+        },
+      ],
+      // Aucun jeton, aucune lecture : le nœud reste neutre, il n'invente pas un zéro.
+      [GRAND]: [],
+      [OTHER]: [],
+    }
+    vi.mocked(listStreamMessages).mockImplementation(async (id: string) => history[id] ?? [])
+
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    ;(panel?.querySelector('.agents-tab[aria-label="Map"]') as HTMLButtonElement).click()
+    await settle()
+    await settle()
+
+    const map = root.querySelector(".subagents-map")
+    expect(map).not.toBeNull()
+    const nodes = [...(map?.querySelectorAll("[data-session]") ?? [])]
+    expect(nodes.map((node) => node.getAttribute("data-session"))).toEqual([CHILD, GRAND, OTHER])
+    // L'arête dit le parent réel du petit-enfant ; un frère d'un autre arbre n'a aucun nœud.
+    expect(map?.querySelector(`[data-session="${GRAND}"]`)?.getAttribute("data-parent")).toBe(CHILD)
+    expect(map?.querySelector(`[data-session="${STRANGER}"]`)).toBeNull()
+
+    const child = map?.querySelector(`[data-session="${CHILD}"]`)
+    expect(child?.querySelector(".map-context")?.textContent).toBe("1.2k context")
+    expect([...(child?.querySelectorAll(".map-source") ?? [])].map((node) => node.textContent)).toEqual(["a.ts", "b.ts"])
+    // Rien n'est encore lu pour ce nœud : aucune source, aucun volume — pas de « 0 ».
+    expect(map?.querySelector(`[data-session="${GRAND}"] .map-context`)).toBeNull()
+    expect(map?.querySelector(`[data-session="${GRAND}"] .map-source`)).toBeNull()
+
+    // Le clic d'un nœud est celui de la liste : il ouvre le fil de l'enfant dans le Thread principal.
+    ;(child as HTMLButtonElement).click()
+    await settle()
+    expect((root.querySelector(".thread") as HTMLElement).getAttribute("data-session")).toBe(CHILD)
+    expect(root.querySelector(".thread-crumb-current")?.textContent).toContain("qa")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("AC-6 : la bascule List / Map ne change pas de session et ne relit pas le fil affiché", async () => {
+    clearSubagentHistory()
+    const { root, dispose } = mountThread()
+    await settle()
+    const turns = root.querySelectorAll(".thread-body .turn").length
+    const panel = await openPanel(root)
+    vi.mocked(listStreamMessages).mockClear()
+
+    ;(panel?.querySelector('.agents-tab[aria-label="Map"]') as HTMLButtonElement).click()
+    await settle()
+
+    expect(root.querySelector(".subagents-map")).not.toBeNull()
+    expect(root.querySelector(".agents-list")).toBeNull()
+    expect((root.querySelector(".thread") as HTMLElement).getAttribute("data-session")).toBe(ROOT)
+    expect(root.querySelectorAll(".thread-body .turn").length).toBe(turns)
+    // Seuls les nœuds lisent leur fil : la session affichée, elle, n'est pas rechargée.
+    expect(vi.mocked(listStreamMessages).mock.calls.some((call) => call[0] === ROOT)).toBe(false)
+
+    ;(panel?.querySelector('.agents-tab[aria-label="List"]') as HTMLButtonElement).click()
+    await settle()
+    expect(root.querySelector(".agents-list")).not.toBeNull()
+    expect(root.querySelector(".subagents-map")).toBeNull()
+    expect((root.querySelector(".thread") as HTMLElement).getAttribute("data-session")).toBe(ROOT)
 
     dispose()
     releaseChat()

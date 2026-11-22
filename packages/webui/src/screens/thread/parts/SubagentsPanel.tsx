@@ -23,8 +23,8 @@ export function SubagentsPanel(props: {
   /** La session affichée dans le fil, pour marquer sa ligne. */
   current?: string
   onOpen: (id: string) => void
-  /** La vue Carte, absente tant que le lot qui la porte n'est pas livré. */
-  map?: JSX.Element
+  /** La vue Carte, en **rendu paresseux** : elle n'est construite que lorsqu'elle est choisie. */
+  map?: () => JSX.Element
 }) {
   const [view, setView] = createSignal<SubagentsView>("list")
   const rows = createMemo(() => subagentRows(props.state.nodes()))
@@ -77,7 +77,7 @@ export function SubagentsPanel(props: {
             <Show when={view() === "list" || !props.map}>
               <SubagentList rows={rows()} current={props.current} onOpen={props.onOpen} />
             </Show>
-            <Show when={view() === "map" && props.map}>{props.map}</Show>
+            <Show when={view() === "map" && props.map}>{props.map?.()}</Show>
           </Show>
         </div>
       </aside>

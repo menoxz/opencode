@@ -1758,3 +1758,95 @@
 .turn-reasoning.is-interrupted .turn-reasoning-label {
   color: var(--text-2);
 }
+
+/* ---- carte C : DAG vertical (`D-0027`, AC-6) ---------------------------------------------------
+   Une liste suffit à la topologie réelle (un seul `parentID` par session) : la profondeur devient la
+   couche verticale, et le rail gauche dit l'arête parent→enfant. Aucun placement, aucun zoom, aucun
+   mouvement : une carte qui bouge sans que la donnée change serait du bruit. */
+.subagents-map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  list-style: none;
+}
+
+.map-node {
+  --sub-depth: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 0 calc(var(--sub-depth) * var(--space-5));
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-2);
+  background: var(--wash-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-node:hover,
+.map-node.is-current {
+  background: var(--wash-2);
+}
+
+.map-node.is-blocked {
+  border-color: var(--warn);
+}
+
+/* L'arête parent→enfant : un rail vertical qui entre par le haut du nœud. */
+.map-node:not([data-depth="0"])::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-4) * -1);
+  bottom: 50%;
+  left: calc(var(--space-4) * -1);
+  width: var(--space-4);
+  border-left: 1px solid var(--line-1);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.map-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.map-agent {
+  color: var(--text-1);
+  font-size: var(--fs-meta);
+}
+
+.map-state,
+.map-context {
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+
+.map-title {
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+}
+
+.map-source {
+  padding: 0 var(--space-1);
+  color: var(--text-3);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+}

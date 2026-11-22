@@ -87,6 +87,14 @@ export function producedTokens(messages: readonly StreamMessage[]): number | und
   return seen && total > 0 ? total : undefined
 }
 
+/** Un volume lisible sans mot interne : `847`, `1.2k`, `3.4M`. Une mesure absente ne s'affiche pas. */
+export function contextVolume(value: number | undefined): string {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return ""
+  if (value < 1000) return String(Math.round(value))
+  if (value < 1_000_000) return `${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`
+  return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
+}
+
 /**
  * Les sources qu'un fil a réellement **lues** — dérivées des parts d'outil déjà projetées.
  *
