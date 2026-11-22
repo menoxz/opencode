@@ -25,6 +25,8 @@ export function TurnWindow(props: {
   /** La clé du seul indicateur vivant de la session — voir `StepLine.liveId`, même contrat. */
   liveId?: string
   interruptedAt?: string
+  /** Le corps est masqué (vue enfant active ou `Logs`) : le collage au bas doit s'abstenir. */
+  hidden?: boolean
 }) {
   /** La position **réelle** du corps dès sa construction (D-0011) : à `0`, la fenêtre partait du haut, la
    *  lecture du fond en faisait l'union `0 .. fond`, et le tour envoyé tombait hors de `window().end`. */
@@ -209,9 +211,10 @@ export function TurnWindow(props: {
     shown()
     revision()
     const body = props.body()
-    if (!body || !sticky()) return
+    // Un corps masqué ne se colle pas au bas : il perdrait la position que `ThreadBody` doit rendre.
+    if (props.hidden || !body || !sticky()) return
     requestAnimationFrame(() => {
-      if (!sticky()) return
+      if (props.hidden || !sticky()) return
       body.scrollTop = body.scrollHeight
       /**
        * On retient le défilement **réellement atteint**, pas la hauteur du contenu : `scrollHeight` est

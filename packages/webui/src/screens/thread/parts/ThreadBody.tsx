@@ -157,6 +157,7 @@ export function ThreadBody(props: {
         reverted={props.resume.reverted()}
         liveId={liveId()}
         interruptedAt={props.interruptedAt}
+        hidden={props.hidden}
       />
 
       {/* La frontière se lit **après le dernier tour**, là où le regard est déjà : ni panneau, ni badge

@@ -58,6 +58,19 @@
   min-height: 0;
 }
 
+/* En-tête et fil d'Ariane : **un seul enfant de la grille**. Sans ce regroupement, le fil d'Ariane
+   occupait la rangée `1fr` et le corps pouvait passer dessous (QA : `elementFromPoint` rendait
+   `p.md-p`, le bouton retour était incliquable). L'empilement est une ceinture, pas la correction :
+   la cause est la place prise dans la grille. */
+.thread-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-self: stretch;
+  min-width: 0;
+}
+
 /* ---- en-tête ---- */
 
 .thread-head {
@@ -230,6 +243,7 @@
    `1fr` ne donne pas de hauteur résolue à un enfant vide, et il n'y avait donc rien à saisir. */
 .thread-stage {
   position: relative;
+  z-index: 1;
   display: flex;
   /* **Une colonne**, et c'était le défaut F-1122-01 (D-0023). Sans `flex-direction`, la valeur par
      défaut est `row` : les deux vues de la scène — le corps de conversation et le journal — se
@@ -1775,6 +1789,7 @@
 .map-node {
   --sub-depth: 0;
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -1850,10 +1865,10 @@
   border-radius: var(--radius-chip);
   font-size: var(--fs-meta);
 }
-/* La couche d'arêtes : un élément par couple parent→enfant, pour que le dessin ne soit pas confondu
-   avec un simple attribut de nœud. La géométrie exacte se mesure au navigateur ; ici le rail dit le
-   sens de la flèche et la profondeur du nœud visé. */
-.map-edges {
+/* La couche d'arêtes : un SVG réel, une `<line>` par couple parent→enfant. Le trait est mesuré sur les
+   rectangles des nœuds (bas du parent → haut de l'enfant) ; le calque est inerte, les nœuds sont
+   au-dessus. */
+.map-edges-layer {
   position: absolute;
   top: 0;
   right: 0;
@@ -1865,10 +1880,17 @@
   pointer-events: none;
 }
 
-.map-edge {
-  --edge-depth: 1;
+.map-edges {
   display: block;
-  height: var(--space-2);
-  margin-left: calc(var(--space-3) + (var(--edge-depth, 1) - 1) * var(--space-5));
-  border-left: 1px solid var(--line-1);
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.map-edge {
+  stroke: var(--line-1);
+  stroke-width: 1;
+  fill: none;
+  pointer-events: none;
 }

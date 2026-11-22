@@ -90,7 +90,13 @@ export function nearBottomAt(body: HTMLElement | null | undefined, margin = 160)
  * encore mesuré, donc `scrollHeight` est périmé et on s'arrête avant le bas.
  */
 export function scrollBodyToEnd(body: HTMLElement | null | undefined): void {
-  queueMicrotask(() => body?.scrollTo({ top: body.scrollHeight }))
+  queueMicrotask(() => {
+    // Un corps masqué perd sa position et ignore une écriture : le coller au bas pendant qu'on lit un
+    // enfant écraserait la position du parent. `ThreadBody` la restaure, mais seulement si on ne l'a
+    // pas d'abord poussée à `scrollHeight`.
+    if (!body || body.style.display === "none") return
+    body.scrollTo({ top: body.scrollHeight })
+  })
 }
 
 /**

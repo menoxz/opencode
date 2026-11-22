@@ -138,6 +138,10 @@ function stubScroll(body: HTMLElement, initial = 0) {
     set: (next: number) => {
       value = next
     },
+    /** Simule la perte de position d'un conteneur passé en `display: none`. */
+    force: (next: number) => {
+      value = next
+    },
   }
 }
 
@@ -340,6 +344,44 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     releaseChat()
   })
 
+  test("AC-2 : le fil d'Ariane est hors du corps, cliquable et au-dessus dans l'empilement", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
+    await settle()
+
+    const crumb = root.querySelector(".thread-crumb") as HTMLElement | null
+    const back = crumb?.querySelector(".thread-crumb-back") as HTMLButtonElement | null
+    expect(back).not.toBeNull()
+    expect(back?.disabled).toBe(false)
+    // Il n'est pas dans la zone qui défile : aucun texte du corps ne peut le recouvrir par le flux.
+    expect(back?.closest(".thread-stage")).toBeNull()
+    expect(crumb?.parentElement?.classList.contains("thread-top")).toBe(true)
+    const stage = root.querySelector(".thread-stage") as HTMLElement
+    const top = root.querySelector(".thread-top") as HTMLElement
+    expect(top.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // L'empilement déclaré place l'en-tête/fil d'Ariane au-dessus du corps (QA : clic refusé).
+    const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+    const zIndex = (selector: string) => {
+      const start = css.indexOf(`\n${selector} {`)
+      if (start < 0) throw new Error(`règle absente : ${selector}`)
+      const open = css.indexOf("{", start)
+      const close = css.indexOf("}", open)
+      return Number(/z-index:\s*(\d+)/.exec(css.slice(open, close))?.[1] ?? 0)
+    }
+    expect(zIndex(".thread-top")).toBeGreaterThan(zIndex(".thread-stage"))
+
+    // Le geste réel remonte au parent.
+    ;(back as HTMLButtonElement).click()
+    await settle()
+    expect((root.querySelector(".thread") as HTMLElement).getAttribute("data-session")).toBe(ROOT)
+
+    dispose()
+    releaseChat()
+  })
+
   test("AC-2 : le retour au parent garde les mêmes nœuds .turn et restaure son défilement", async () => {
     hydrateChat(ROOT, [
       { id: "r1", role: "user", parts: [{ kind: "text", id: "rq1", text: "root question" }] },
@@ -348,7 +390,17 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     const { root, dispose } = mountThread()
     await settle()
     const rootBody = root.querySelector(".thread-body") as HTMLElement
+    // Un fil qui **déborde** : sans ça, la QA a raison, la position 0 est indistinguable d'une
+    // restauration. jsdom ne calcule pas de mise en page : on pose les mesures réelles du conteneur.
+    Object.defineProperty(rootBody, "scrollHeight", { configurable: true, value: 2_000 })
+    Object.defineProperty(rootBody, "clientHeight", { configurable: true, value: 600 })
     const scroll = stubScroll(rootBody, 321)
+    // Le fil est ouvert sur son contenu : on relâche le suivi (`sticky`) par un geste de défilement
+    // réel. Sans cela, un collage planifié par `TurnWindow` peut écrire `scrollHeight` (2000) avant
+    // l'ouverture et rendre le test dépendant de l'ordre des frames.
+    rootBody.dispatchEvent(new Event("scroll"))
+    await settle()
+    expect(scroll.value).toBe(321)
     const before = [...rootBody.querySelectorAll(".turn")]
     expect(before.length).toBe(2)
     vi.mocked(listStreamMessages).mockClear()
@@ -357,12 +409,15 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
     await settle()
 
-    // Le parent est **masqué, pas démonté** : son corps est encore là, et son défilement aussi.
+    // Le parent est masqué, pas démonté : on simule ce que fait le navigateur à un conteneur caché —
+    // il perd sa position. Sans la restitution de `ThreadBody`, la valeur resterait 0 au retour.
     expect(rootBody.style.display).toBe("none")
-    expect(scroll.value).toBe(321)
+    // Simule la perte de position du navigateur sur un conteneur caché : sans la restitution de
+    // `ThreadBody`, la valeur resterait 0 au retour.
+    scroll.force(0)
     const childBody = visibleBody(root)
     expect(childBody?.isSameNode(rootBody)).toBe(false)
-    // Une position sur l'enfant ne doit pas contaminer le parent (et n'est pas lue pendant le masquage).
+    // Une position sur l'enfant ne doit pas contaminer le parent.
     if (childBody) childBody.scrollTop = 999
 
     ;(root.querySelector(".thread-crumb-back") as HTMLButtonElement).click()
@@ -377,6 +432,7 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     expect(after.length).toBe(2)
     // Identité DOM : les mêmes nœuds, jamais recréés (AC-2d).
     expect(after.every((node, index) => node.isSameNode(before[index]))).toBe(true)
+    // Restauration réelle : le test échoue si l'effet de `ThreadBody` est retiré.
     expect(scroll.value).toBe(321)
     // Aucune relecture REST : le store par session suffit, et le retour ne rejoue pas l'historique.
     expect(vi.mocked(listStreamMessages)).not.toHaveBeenCalled()
@@ -392,10 +448,19 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
     await settle()
 
+    // L'agent de la session enfant est celui du nœud (`qa` dans la fixture), pas le défaut `build` :
+    // sans cette graine, le serveur réécrivait l'agent de la session (dérive constatée en QA).
+    const titleBefore = root.querySelector(".thread-title")?.textContent
+    expect(titleBefore).toContain("qa")
+    expect(titleBefore).not.toContain("build")
+
     await send(root, "hello child")
 
     expect(vi.mocked(sendPrompt)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(sendPrompt).mock.calls[0][0]).toBe(CHILD)
+    expect(vi.mocked(sendPrompt).mock.calls[0][2]).toMatchObject({ agent: "qa" })
+    // L'envoi ne déplace pas le libellé de la session enfant.
+    expect(root.querySelector(".thread-title")?.textContent).toBe(titleBefore)
     // Le message envoyé arrive par le flux : on applique la réponse du serveur à la **bonne** session.
     patchChat(CHILD, (state) => ({
       ...state,
@@ -571,14 +636,28 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     expect(map?.querySelector(`[data-session="${GRAND}"]`)?.getAttribute("data-parent")).toBe(CHILD)
     expect(map?.querySelector(`[data-session="${STRANGER}"]`)).toBeNull()
 
-    // Une arête **réelle** par couple parent→enfant, y compris la racine qui n'est pas un nœud.
-    const edges = [...(map?.querySelectorAll(".map-edge") ?? [])]
+    // Une arête **réelle** par couple parent→enfant : une `<line>` SVG, pas un `span` décoratif.
+    const svg = map?.querySelector("svg.map-edges")
+    expect(svg).not.toBeNull()
+    const edges = [...(map?.querySelectorAll("svg.map-edges line.map-edge") ?? [])]
     expect(edges.map((edge) => [edge.getAttribute("data-from"), edge.getAttribute("data-to")])).toEqual([
       [ROOT, CHILD],
       [CHILD, GRAND],
       [ROOT, OTHER],
     ])
     expect(edges.length).toBe(3)
+    // Chaque coordonnée est finie : en jsdom le repli est déterministe, pas un `NaN`.
+    for (const edge of edges) {
+      for (const attribute of ["x1", "y1", "x2", "y2"]) {
+        expect(Number.isFinite(Number(edge.getAttribute(attribute)))).toBe(true)
+      }
+    }
+    // Deux nœuds sans relation n'ont pas d'arête (seuls les couples parent→enfant en ont une).
+    expect(
+      edges.some(
+        (edge) => edge.getAttribute("data-from") === CHILD && edge.getAttribute("data-to") === OTHER,
+      ),
+    ).toBe(false)
 
     const child = map?.querySelector(`[data-session="${CHILD}"]`)
     expect(child?.querySelector(".map-context")?.textContent).toBe("800 context")

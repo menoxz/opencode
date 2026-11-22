@@ -89,8 +89,17 @@ export function Thread(props: {
     () => body()?.parentElement?.parentElement?.clientWidth ?? window.innerWidth,
   )
 
-  /** Ce que cette session a réellement employé au dernier message (agent, modèle, variante). */
-  const sessionSeed = createMemo(() => lastSessionSeed(active().state()))
+  /**
+   * Ce que cette session a réellement employé au dernier message. Pour un sous-agent, l'agent de la
+   * **session enfant** prime : sans message utilisateur dans son fil, le compositeur retombait sur le
+   * défaut `build` et le serveur réécrivait l'agent de la session (dérive constatée en QA).
+   */
+  const sessionSeed = createMemo(() => {
+    const seed = lastSessionSeed(active().state())
+    if (!isChild()) return seed
+    const agent = nav.rowOf(shown())?.agent ?? seed?.agent
+    return { agent, model: seed?.model, variant: seed?.variant }
+  })
 
   // Les agents ne dépendent pas de la session : une seule lecture pour la vie de l'écran.
   onMount(() => {
@@ -118,23 +127,28 @@ export function Thread(props: {
       classList={{ "is-agents-open": subagents.open() }}
       style={Object.assign({}, threadWidth.style(), { "--agents-width": `${subagents.width()}px` })}
     >
-      <ThreadHead
-        sessionId={shown()}
-        title={nav.crumb()?.child ?? props.title}
-        onBack={() => props.onBack()}
-        view={view()}
-        onView={(next) => setView(nextView(view(), next))}
-        onRefresh={() => {
-          void listStreamMessages(shown())
-            .then((history) => hydrateChat(shown(), history))
-            .catch((cause: unknown) => active().setFailure(`Could not load this session — ${active().sender.reason(cause)}`))
-        }}
-        agents={{ count: subagents.count(), open: subagents.open(), onToggle: subagents.toggle }}
-      />
+      {/* En-tête et fil d'Ariane forment **un seul** enfant de la grille : sans cela, le fil d'Ariane
+          devenait la rangée `1fr` (ou une rangée implicite) et le corps pouvait passer dessous — le
+          bouton retour recevait alors les clics du texte (`elementFromPoint` → `p.md-p`, QA). */}
+      <div class="thread-top">
+        <ThreadHead
+          sessionId={shown()}
+          title={nav.crumb()?.child ?? props.title}
+          onBack={() => props.onBack()}
+          view={view()}
+          onView={(next) => setView(nextView(view(), next))}
+          onRefresh={() => {
+            void listStreamMessages(shown())
+              .then((history) => hydrateChat(shown(), history))
+              .catch((cause: unknown) => active().setFailure(`Could not load this session — ${active().sender.reason(cause)}`))
+          }}
+          agents={{ count: subagents.count(), open: subagents.open(), onToggle: subagents.toggle }}
+        />
 
-      <Show when={nav.crumb()}>
-        {(entry) => <ThreadCrumb parent={entry().parent} child={entry().child} onBack={nav.backToParent} />}
-      </Show>
+        <Show when={nav.crumb()}>
+          {(entry) => <ThreadCrumb parent={entry().parent} child={entry().child} onBack={nav.backToParent} />}
+        </Show>
+      </div>
 
       <div class="thread-stage">
         {/* La racine reste montée sous l'enfant et sous `Logs` : masquée, elle garde ses nœuds et son
