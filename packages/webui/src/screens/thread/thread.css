@@ -1814,16 +1814,21 @@
   border-color: var(--warn);
 }
 
-/* L'arête parent→enfant : un rail vertical qui entre par le haut du nœud. */
-.map-node:not([data-depth="0"])::before {
-  content: "";
-  position: absolute;
-  top: calc(var(--space-4) * -1);
-  bottom: 50%;
-  left: calc(var(--space-4) * -1);
-  width: var(--space-4);
-  border-left: 1px solid var(--line-1);
-  border-bottom: 1px solid var(--line-1);
+/* L'ancre de la session courante : unique, hors `.map-node`, donc hors du compte d'AC-6(b). Elle se
+   distingue par la surface et le trait, pas par un accent : c'est un sommet, pas une alerte. */
+.map-root {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-1);
+  background: var(--wash-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  font-size: var(--fs-meta);
 }
 
 .map-head {
@@ -1890,7 +1895,7 @@
 }
 
 .map-edge {
-  stroke: var(--line-1);
+  stroke: var(--line-2);
   stroke-width: 1;
   fill: none;
   pointer-events: none;

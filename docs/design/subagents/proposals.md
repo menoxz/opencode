@@ -88,6 +88,8 @@ locale qu'il faudrait assumer à l'écran. Aucune maquette ne simule un endpoint
 - **Coût** : le plus bas des trois pour un résultat fidèle ; aucune capacité nouvelle.
 - **Limite à dire** : deux pastilles + « +n » ne remplacent pas la liste des sources ; la fiche les
   donne, la carte ne les prétend pas.
+- **Ancre de racine** : la session courante est un sommet distinct (`.map-root`, hors du compte des
+  sous-agents, `D-0028`) ; elle relie ses enfants directs et porte titre, agent et statut.
 
 ## 5. Recommandation
 

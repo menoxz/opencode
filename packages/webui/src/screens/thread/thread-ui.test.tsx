@@ -827,6 +827,9 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
       },
     })
     body.scrollTop = 512
+    // Un vrai geste de défilement : `ThreadBody` retient la position pendant le `scroll`, pas seulement
+    // au masquage (sinon la capture dépendait de l'ordre des effets sous charge).
+    body.dispatchEvent(new Event("scroll"))
     expect(body.scrollTop).toBe(512)
 
     viewButton(root, "Audit")?.click()

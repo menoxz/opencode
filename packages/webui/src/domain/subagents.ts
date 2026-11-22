@@ -1,5 +1,5 @@
 import type { AgentNode } from "./agents"
-import type { ChatStatus, StreamMessage } from "./stream"
+import type { ChatState, ChatStatus, StreamMessage } from "./stream"
 
 /**
  * Ce que la vue **Sub-agents** projette d'un arbre déjà construit (`domain/agents.ts`).
@@ -162,4 +162,22 @@ export function dominantSources(messages: readonly StreamMessage[], limit = 2): 
     .map(([name, count]) => ({ name, count }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .slice(0, Math.max(0, limit))
+}
+
+/** L'ancre de la carte : la session courante, distincte des sous-agents (`D-0028`). */
+export type MapRoot = { id: string; agent?: string; title?: string; status?: string }
+
+/**
+ * Le sommet racine d'une carte : identifiant, agent réellement employé, titre et statut.
+ *
+ * Le statut est calculé **ici**, pas dans `Thread` : la règle de permission appartient au tiroir
+ * (ADR-017 §H L3), et l'écran ne doit pas relire `permissions`/`questions` pour colorer une ancre.
+ */
+export function mapAnchor(id: string, title: string | undefined, state: ChatState, busy: boolean): MapRoot {
+  const lastUser = [...state.order]
+    .reverse()
+    .map((key) => state.messages[key])
+    .find((message) => message?.role === "user")
+  const status = busy ? "working" : state.permissions.length > 0 || state.questions.length > 0 ? "blocked" : ""
+  return { id, title, agent: lastUser?.agent, status }
 }

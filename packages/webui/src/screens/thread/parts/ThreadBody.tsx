@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createRenderEffect, on } from "solid-js"
+import { For, Show, createEffect, createMemo, createRenderEffect, on, onCleanup, onMount } from "solid-js"
 import type { ChatStatus, QuestionRequest } from "../../../domain/stream"
 import type { ThreadTurn } from "../../../domain/thread"
 import type { ThreadResume } from "../sending"
@@ -66,6 +66,22 @@ export function ThreadBody(props: {
   let savedScroll = 0
 
   /**
+   * La position est retenue **pendant** le défilement, pas seulement au masquage.
+   *
+   * Sous charge, l'effet de capture pouvait s'exécuter après l'application du `display: none` et lire
+   * `0` (QA-2 : `512 → 0` en suite complète, alors que le test isolé passait). Un listener passif
+   * garde la dernière position réelle ; la capture au masquage ne l'écrase plus si le corps est déjà
+   * caché.
+   */
+  onMount(() => {
+    const track = () => {
+      if (element) savedScroll = element.scrollTop
+    }
+    element?.addEventListener("scroll", track, { passive: true })
+    onCleanup(() => element?.removeEventListener("scroll", track))
+  })
+
+  /**
    * La vivacité est calculée **une fois** pour tout le fil, pas par ligne.
    *
    * C'est la règle même du lot : deux lignes ne peuvent pas décider chacune qu'elles animent. La clé
@@ -82,7 +98,8 @@ export function ThreadBody(props: {
     on(
       () => props.hidden,
       (hidden) => {
-        if (hidden && element) savedScroll = element.scrollTop
+        // Un corps déjà masqué répond `0` : ne pas écraser la dernière position réelle (QA-2).
+        if (hidden && element && element.style.display !== "none") savedScroll = element.scrollTop
       },
     ),
   )

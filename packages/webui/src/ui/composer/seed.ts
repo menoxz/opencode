@@ -25,10 +25,13 @@ export function bindSessionSeed(input: {
       (id) => {
         seededSession = id
         seedApplied = false
-        if (hasSeed(input.seed())) {
-          input.apply(input.seed())
-          seedApplied = true
-        }
+        /**
+         * Au changement de session, on applique **toujours** : une graine si elle existe, sinon
+         * `undefined`. Conditionner l'appel à `hasSeed` laissait le brouillon, les pièces jointes et
+         * l'agent de la session précédente dans une session sans message utilisateur (`F-23`).
+         */
+        input.apply(hasSeed(input.seed()) ? input.seed() : undefined)
+        seedApplied = true
       },
       { defer: true },
     ),

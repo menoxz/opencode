@@ -8,6 +8,7 @@ import { SubagentList } from "./parts/SubagentList"
 import { chatState, hydrateChat, patchChat, releaseChat } from "../../shell/live"
 import { listChildSessions, listStreamMessages, sendPrompt } from "../../transport/session"
 import { listPermissions, listQuestions } from "../../transport/interactions"
+import { listAgents } from "../../transport/agents"
 import type { AgentSession } from "../../domain/agents"
 
 import { keepRows, subagentRows } from "../../domain/subagents"
@@ -565,6 +566,106 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     releaseChat()
   })
 
+  test("D-0027 SA4 / F-23 : une session sans graine ne garde pas le brouillon précédent", async () => {
+    // La racine n'a ni agent ni modèle : sa graine est vide, donc l'ancien code ne resetait pas.
+    hydrateChat(ROOT, [{ id: "rns1", role: "user", parts: [{ kind: "text", id: "rns1t", text: "root no seed" }] }])
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
+    await settle()
+
+    const field = root.querySelector(".start-input") as HTMLElement
+    field.textContent = "draft-a"
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+    await settle()
+    expect(field.textContent).toBe("draft-a")
+
+    ;(root.querySelector(".thread-crumb-back") as HTMLButtonElement).click()
+    await settle()
+
+    // Aucun report : champ vide, agent de la racine (pas celui de l'enfant), aucune pièce jointe.
+    expect(field.textContent).toBe("")
+    expect(root.querySelector(".start-chip")?.textContent).not.toContain("qa")
+    expect(root.querySelectorAll(".start-attach").length).toBe(0)
+
+    // Retour à l'enfant : le brouillon du parent n'a pas fui non plus (reset, jamais copie croisée).
+    ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
+    await settle()
+    expect(field.textContent).not.toBe("draft-a")
+
+    dispose()
+    releaseChat()
+  })
+
+  test("D-0027 SA4 / F-26 : le choix du picker survit aux trames et part dans le payload", async () => {
+    vi.mocked(listAgents).mockResolvedValue([
+      { name: "qa", description: "", mode: "primary" },
+      { name: "build", description: "", mode: "primary" },
+      { name: "general", description: "", mode: "primary" },
+    ])
+    hydrateChat(ROOT, [
+      { id: "rpick", role: "user", agent: "general", parts: [{ kind: "text", id: "rpickt", text: "root" }] },
+    ])
+    // `withHistory` peut placer l'historique avant les messages déjà connus : on ajoute explicitement
+    // le dernier prompt utilisateur en fin d'ordre pour que la graine racine soit bien `general`.
+    patchChat(ROOT, (state) => ({
+      ...state,
+      order: [...state.order, "rpick2"],
+      messages: {
+        ...state.messages,
+        rpick2: {
+          id: "rpick2",
+          role: "user",
+          agent: "general",
+          parts: [{ kind: "text", id: "rpick2t", text: "root latest" }],
+        },
+      },
+    }))
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    ;(panel?.querySelector(`[data-session="${CHILD}"]`) as HTMLButtonElement).click()
+    await settle()
+
+    const chip = root.querySelector(".start-chip") as HTMLButtonElement
+    expect(chip.textContent).toContain("qa")
+    chip.click()
+    await settle()
+    const build = [...root.querySelectorAll(".start-option")].find((option) =>
+      option.textContent?.includes("build"),
+    ) as HTMLButtonElement | undefined
+    expect(build).toBeTruthy()
+    ;(build as HTMLButtonElement).click()
+    await settle()
+    expect(chip.textContent).toContain("build")
+
+    // Une trame ne réapplique pas la graine : le choix de l'utilisateur reste.
+    patchChat(CHILD, (state) => ({ ...state, status: "busy" }))
+    await settle()
+    expect(chip.textContent).toContain("build")
+    patchChat(CHILD, (state) => ({ ...state, status: "idle" }))
+    await settle()
+
+    await send(root, "chosen agent")
+    expect(vi.mocked(sendPrompt).mock.calls[0][2]).toMatchObject({ agent: "build" })
+
+    ;(root.querySelector(".thread-crumb-back") as HTMLButtonElement).click()
+    await settle()
+    expect((root.querySelector(".thread") as HTMLElement).getAttribute("data-session")).toBe(ROOT)
+    const rootState = chatState(ROOT)
+    const lastRootUser = rootState.order
+      .map((id) => rootState.messages[id])
+      .filter((message) => message?.role === "user")
+      .at(-1)
+    expect(lastRootUser?.agent).toBe("general")
+    expect(root.querySelector(".start-chip")?.textContent).toContain("general")
+    expect(root.querySelector(".start-chip")?.textContent).not.toContain("build")
+
+    dispose()
+    releaseChat()
+  })
+
   test("AC-3 : un enfant occupé refuse l'envoi avec un message près de la saisie (Q2=b)", async () => {
     const { root, dispose } = mountThread()
     await settle()
@@ -714,6 +815,9 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
 
     const map = root.querySelector(".subagents-map")
     expect(map).not.toBeNull()
+    // `D-0028` : un seul ancre racine, hors du compte des sous-agents.
+    expect(map?.querySelectorAll(".map-root").length).toBe(1)
+    expect(map?.querySelectorAll(".map-node").length).toBe(3)
     const nodes = [...(map?.querySelectorAll("[data-session]") ?? [])]
     expect(nodes.map((node) => node.getAttribute("data-session"))).toEqual([CHILD, GRAND, OTHER])
     // L'arête dit le parent réel du petit-enfant ; un frère d'un autre arbre n'a aucun nœud.

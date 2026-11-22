@@ -13,6 +13,7 @@ import { ThreadHead } from "./parts/ThreadHead"
 import { ThreadLive } from "./parts/ThreadLive"
 import { SubagentsPanel } from "./parts/SubagentsPanel"
 import { SubagentMap } from "./parts/SubagentMap"
+import { mapAnchor } from "../../domain/subagents"
 import { ThreadCrumb } from "./parts/ThreadCrumb"
 import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
@@ -25,14 +26,10 @@ import { createThreadView } from "./view"
 /**
  * `Thread` — le fil d'une session, **en direct** (ADR-016).
  *
- * Ce que l'écran possède : la hiérarchie ouverte, la session affichée, le compositeur, l'en-tête, et
- * les deux vues de session (racine, enfant). Ce qu'il ne possède pas : la connexion (`shell/live.ts`),
- * la forme des événements (`domain/stream.ts`), ni ce qui s'affiche (`domain/thread.ts`).
+ * L'écran assemble les deux vues ; connexion, événements et rendu appartiennent à shell/domain.
  *
- * **Un seul fil, tous les agents** (D-0027). Ouvrir un sous-agent ne monte pas un second chat : la
- * session affichée change, le compositeur et l'en-tête la suivent. Le corps du parent reste **monté et
- * masqué** pendant la lecture de l'enfant — c'est ce qui conserve ses `.turn` (mêmes nœuds DOM) et son
- * défilement, sans relecture REST (`AC-2`). Une vue sans identifiant ne sonde rien.
+ * **Un seul fil, tous les agents** (D-0027) : ouvrir un sous-agent change la session affichée, pas le
+ * chat. Le corps du parent reste monté et masqué — mêmes `.turn`, même défilement, zéro relecture REST.
  */
 export function Thread(props: {
   sessionId: string
@@ -217,7 +214,14 @@ export function Thread(props: {
         state={subagents}
         current={shown()}
         onOpen={nav.openSession}
-        map={() => <SubagentMap rows={nav.rows()} current={shown()} onOpen={nav.openSession} />}
+        map={() => (
+          <SubagentMap
+            rows={nav.rows()}
+            current={shown()}
+            onOpen={nav.openSession}
+            root={mapAnchor(props.sessionId, props.title, root.state(), root.busy())}
+          />
+        )}
       />
       <TodoStrip sessionId={shown()} />
       <ThreadLive live={{ status: active().state().status, working: active().busy(), retry: active().state().retry }} />
