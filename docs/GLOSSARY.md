@@ -47,10 +47,18 @@ Date d'ouverture : 2026-11-20. Bloc d'origine : `docs/NEED.md#B-0001`.
 | **préférence de mouvement réduit** (`prefers-reduced-motion`) | Réglage système demandant de **supprimer, réduire ou remplacer** les animations non essentielles. Lu ici comme : aucune animation ne tourne dans le fil, mais le signal d'état est **remplacé** par une marque statique — jamais supprimé. | `https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion` (consulté 2026-11-21) ; `ADR-013:157-158` ; `ADR-017:552` (non vérifié) | 2026-11-21 |
 | **décalage de mise en page (CLS)** | Déplacement d'un élément visible entre deux frames, rapporté par la **Layout Instability API** (`layout-shift`) ; l'entrée porte `hadRecentInput` quand elle suit une saisie discrète. Lu ici comme : aucune entrée non `hadRecentInput` ne cite un nœud du fil pendant le stream ; animer par `transform`/`opacity`, pas par `height`/`top`. | `https://web.dev/articles/cls` (consulté 2026-11-21 : Layout Instability API, `hadRecentInput`, seuil « bon » 0,1) ; `CIBLE.md:127-128` | 2026-11-21 |
 | **Thinking** | Libellé de la ligne de raisonnement **dans le fil**, pendant le stream. Réservé au fil : le compositeur garde `Analysis` comme réglage de variante. `thinking` en minuscule (ancien libellé `model.ts:106-107`) n'est plus admis. Conflit `K-5`. | arbitrage utilisateur 2026-11-21 ; `docs/context/webui-agentic-ux-gap.md:254` (F51) ; test de copie `docs/web-ui/PROGRESS.md:4428` ; `docs/NEED.md#B-0002` AC-6/AC-10 | 2026-11-21 |
+| **sous-agent de la session** | Session **enfant** dont `parentID` désigne la session courante — les **enfants directs** ; une délégation `task` crée une session enfant réelle, adressable comme une session. La **récursivité** (petits-enfants) n'est **pas** établie : `session.children(parentID)` est une lecture d'un niveau (`Q3`). | `ADR-012:24-25` (`session.children(parentID)`, `session/session.ts:597`) ; route `children` : `groups/session.ts:86` citée en `docs/context/webui-agentic-ux-gap.md:297` ; `docs/DECISIONS.md:350` (D-0024) ; `docs/NEED.md#B-0003` AC-1 | 2026-11-22 |
+| **liste hiérarchisée** | Arbre parent→enfant rendu **en lignes** : une ligne par session enfant, indentée d'un niveau par profondeur, portant agent + statut + accès au chat ; ni carte, ni panneau permanent. Remplace le panneau `AgentsPanel` monté hors du corps défilant. | « ligne vs carte », `docs/GLOSSARY.md:21` (`CIBLE.md:37`, `:138`, `:510`) ; état actuel `webui-agentic-ux-gap.md:285` (F60, `Thread.tsx:221`) ; `docs/NEED.md#B-0003` AC-1/AC-8 | 2026-11-22 |
+| **chat du sous-agent** | Fil de la session enfant rendu par le **même composant** `Thread` que la session principale, dans le même écran, avec un **fil d'Ariane** vers le parent. | `ADR-012:91-92` (« Open a child like a session, in the same thread, with a breadcrumb back to its parent ») ; `packages/webui/AGENTS.md:40` (écran = nom du domaine) ; arbitrage `A-1`, `docs/NEED.md#B-0003` AC-3 | 2026-11-22 |
+| **piloter** (un sous-agent) | Envoyer un prompt à la session enfant **sélectionnée** depuis le compositeur, sans changer d'écran ; le message apparaît dans le fil de cet enfant et **pas** dans celui du parent. Cas « enfant occupé » : `Q2` de `B-0003`, hors AC-4. | arbitrage `A-1` ; `ADR-012:121` (statut par session) ; `packages/webui/AGENTS.md:40` (`Composer`) ; `docs/NEED.md#B-0003` AC-4 | 2026-11-22 |
+| **même thread** | Le **composant de rendu** est partagé, pas le contenu : un fil par agent, chaque fil n'affiche que les messages de sa session. Aucune **timeline unifiée** entrelaçant deux agents. | arbitrage utilisateur 2026-11-22 ; `docs/DECISIONS.md:363` (D-0026 : « aucune timeline unifiée entrelacée ») ; `docs/NEED.md#B-0003` AC-3/AC-7 | 2026-11-22 |
+| **carte RAG** | **Non résolu.** Aucune définition au dépôt : trois lectures candidates en `Q1` de `B-0003` (flux de contexte / carte sémantique des agents / graphe d'orchestration augmenté). Aucun critère non conditionné ne s'y appuie ; `AC-6` est inactif jusqu'à arbitrage après maquettes. | `docs/DECISIONS.md:363` (« le terme RAG n'a aucune définition au dépôt ») ; recherche `RAG\|retrieval` dans `docs/` : 0 occurrence de définition | 2026-11-22 |
+| **statut d'un agent** (par session) | Vocabulaire **fermé** `idle` / `busy` / `retry` côté serveur, plus `blocked` **dérivé** côté client (permission ou question en attente), lu **par session** : un changement d'état d'un enfant ne réécrit que sa ligne. | `ADR-012:48-59`, `:119-120` (`GET /session/status` → toutes les sessions ; `session.status` / `session.idle`) ; `docs/NEED.md#B-0003` AC-5 | 2026-11-22 |
+| **profondeur** (d'un sous-agent) | Nombre de sauts `parentID` entre la session courante et une session descendante ; 1 = enfant direct. Détermine l'indentation de la liste ; valeur retenue = `Q3` de `B-0003`. | `ADR-012:24-25` (un niveau cité) ; `docs/NEED.md#B-0003` AC-1, `Q3` | 2026-11-22 |
 
 ## 2. Conflits résolus (le texte source et le dépôt ne disent pas la même chose)
 
-Ces points (K-1 à K-4 au 2026-11-20 ; K-5 et K-6 ajoutés le 2026-11-21) ne sont pas des nuances : si on les laisse implicites, un lot implémentera
+Ces points (K-1 à K-4 au 2026-11-20 ; K-5 et K-6 ajoutés le 2026-11-21 ; K-7 le 2026-11-22) ne sont pas des nuances : si on les laisse implicites, un lot implémentera
 l'inverse de la cible. La convention du dépôt l'emporte, parce qu'elle est datée, mesurée et
 outillée ; le désaccord est enregistré ici plutôt que dissous.
 
@@ -89,6 +97,14 @@ outillée ; le désaccord est enregistré ici plutôt que dissous.
   `running`** ; le rail et le compositeur restent à une animation ; « rien n'anime au repos » et
   « l'animation meurt avec son état » (`ADR-013:24-28`, `:38-39`) sont **conservées**. Mesuré par
   `docs/NEED.md#B-0002` AC-5 et AC-9.
+- **K-7 · « panneau de sous-agents » vs « vue en lignes »** — Aujourd'hui les sous-agents ont un
+  **panneau séparé**, monté hors du corps défilant (`webui-agentic-ux-gap.md:285`, F60 :
+  `Thread.tsx:221` — `<AgentsPanel state={subagents} />`), donc un chrome qui coexiste avec le fil ;
+  la cible du dépôt dit « une ligne, jamais une carte » (`l. 21`) et « le panneau de journal est
+  interdit » (`l. 29`). Le 2026-11-22, l'utilisateur demande une **liste hiérarchisée** et une
+  **carte** comme **vues** de l'écran, plus un accès en un clic au chat. → **Retenu : la liste et la
+  carte sont des vues** (bascule), pas un panneau permanent ; le panneau actuel est **remplacé**,
+  pas doublé. Mesuré par `docs/NEED.md#B-0003` AC-1, AC-6 et AC-8 (aucun chrome permanent au repos).
 
 ## 3. Remplacements
 

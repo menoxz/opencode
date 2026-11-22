@@ -469,3 +469,223 @@ Deux, fermées, aucune ne bloque un `AC-n`.
 - Relevé d'écart : `docs/context/webui-agentic-ux-gap.md` ne couvre pas ces quatre objets comme
   défauts mesurés (le scroll y figure en `CIBLE.md:131-134` comme fait de conception, pas comme
   verdict). Un relevé dédié n'est pas produit ici.
+
+## B-0003 · Gestion des sous-agents de session : liste, carte, chat, pilotage
+
+- **Statut**: prêt à décider: oui
+  - Portée du `oui` : `AC-1` … `AC-8` décidables — chacun nomme l'observation qui le contredit. Seule
+    réserve : `AC-6` (Carte) **conditionné à `Q1`** (maquettes, `D-0026` point 3), inactif jusque-là ;
+    `Q2` ne touche qu'un cas exclu d'`AC-4` ; `Q3` étend `AC-1` sans en changer l'observation. Aucune
+    des trois ne bloque un AC non conditionné.
+  - Ce bloc **exécute le point (1) de `D-0026`** ; il ne décide ni priorité, ni lot, ni architecture
+    de la vue Carte.
+
+- **Demande** (verbatim, 2026-11-22) : « j'ai besoin maintenant de quoi gérer les agents de mes
+  sessions. Depuis la session principales qui orchestre, je veux pouvoir:
+  - accéder la liste hiérarchisé des sous agents de la session (vue liste)
+  - accéder à la carte RAG des sous agents de la session (vue RAG)
+  - accéder en un clic au chat du sous agent deuis la liste ou la carte RAG
+  - Disposé du même composant de saisie de prompt que celui de l'agent principal pour piloter moi
+    même les sous agents quand je veux
+  - utiliser le même thread pour tous les agents »
+  - Reformulation falsifiable (≤ 2 lignes) : depuis le fil de la session qui orchestre, (a) lister les
+    sous-agents **en lignes hiérarchisées**, (b) ouvrir le fil d'un sous-agent **en un clic**, (c) y
+    **envoyer** un prompt avec le compositeur du fil principal, (d) rendre ce fil par le **même
+    composant** — un fil par agent, jamais un fil fusionné. La « carte RAG » n'a pas de définition au
+    dépôt : elle reste une question, pas un critère actif.
+
+### Termes levés
+
+Ordre de résolution : convention du dépôt (`ADR-012`, `webui-agentic-ux-gap.md`, `sorties/agents.md`,
+`GLOSSARY.md`, `packages/webui/AGENTS.md`), puis arbitrage utilisateur (`A-1`) ; aucune référence
+externe n'a été nécessaire — le dépôt tranche six termes, sauf « RAG ». Lexique : `docs/GLOSSARY.md`.
+
+| Terme | Définition retenue | Source | Mesure / observation |
+|---|---|---|---|
+| « sous-agent de la session » | Session **enfant** dont `parentID` désigne la session courante — donc les **enfants directs** ; une délégation `task` crée une session enfant réelle et adressable comme une session. La **récursivité** (petits-enfants) n'est pas établie : `session.children(parentID)` est une lecture d'un niveau. Profondeur = `Q3`. | `ADR-012:24-25` (`session.children(parentID)`, `session/session.ts:597`) ; route `groups/session.ts:86` citée en `gap:297` ; `D-0024:350` (« chaque étape reste une session enfant réelle ») | `GET /session/{id}/children` → `Info[]` avec `parentID` (`ADR-012:121`) |
+| « liste hiérarchisée » | Arbre parent→enfant rendu **en lignes** : une ligne par session enfant, indentée d'un niveau par profondeur, portant agent + statut + accès au chat ; ni carte, ni panneau permanent. Remplace le panneau actuel. | `GLOSSARY:21` (« ligne vs carte », `CIBLE.md:37`, `:138`, `:510`) ; état actuel `gap:285` (F60 : `AgentsPanel` monté hors du corps défilant, `Thread.tsx:221`) | compte de rangées = compte d'enfants ; hauteur de rangée ≤ 2 lignes (AC-1, AC-8) |
+| « chat du sous-agent » | Fil de la session enfant rendu par le **même composant** `Thread` que la session principale, dans le même écran, avec un fil d'Ariane vers le parent. | `ADR-012:91-92` (« Open a child like a session, in the same thread, with a breadcrumb back to its parent ») ; `packages/webui/AGENTS.md:40` (écran = nom du domaine, `Thread`) ; arbitrage `A-1` | même racine DOM / même module que le fil principal (AC-3) |
+| « piloter » | Envoyer un prompt à la session enfant **sélectionnée** depuis le compositeur, sans changer d'écran ; le message apparaît dans le fil de cet enfant et **pas** dans celui du parent. Cas « enfant occupé » : `Q2`, **hors** `AC-4`. | arbitrage `A-1` ; `ADR-012:121` (statut par session) ; `packages/webui/AGENTS.md:40` (`Composer`) | messages du fil enfant +1, messages du fil parent inchangés (AC-4) |
+| « même thread » | Le **composant de rendu** est partagé, pas le contenu : un fil par agent, chaque fil n'affiche que les messages de sa session. Aucune timeline unifiée entrelaçant deux agents. | arbitrage `A-1` (2026-11-22) ; `D-0026:363` (« aucune timeline unifiée entrelacée ») | un seul `sessionID` par fil (AC-3, AC-7) |
+| « carte RAG » | **Non résolu — aucune définition au dépôt.** Trois lectures candidates en `Q1` (flux de contexte / carte sémantique des agents / graphe d'orchestration augmenté). Aucun `AC-n` non conditionné ne s'y appuie. | `D-0026:363` (« le terme RAG n'a aucune définition au dépôt ») ; recherche `RAG\|retrieval` dans `docs/` : 0 occurrence de définition | — (Q1) |
+| **statut d'un agent** | Vocabulaire **fermé** `idle` / `busy` / `retry` côté serveur, plus `blocked` **dérivé** côté client (permission ou question en attente), lu **par session**. | `ADR-012:48-59`, `:119-120` (`GET /session/status` → toutes les sessions ; `session.status` / `session.idle`) | texte de rangée + identité DOM des autres rangées (AC-5) |
+| « hiérarchisé » (densité) | Une ligne par fait, pas une carte : ce qui vaut pour une action d'outil vaut pour une délégation. Zéro jargon de harnais à l'écran. | `GLOSSARY:21`, `:23` (jargon), `:30` (piste d'audit) ; `docs/web-ui/sorties/agents.md:24-26` (états `queued/running/executed/failed`) | `innerText` de la vue (AC-8) |
+
+### Arbitrages utilisateur
+
+Fixé, à traiter comme une décision et non comme une question.
+
+- **A-1 · 2026-11-22 — un fil par agent** : « un fil par agent, rendu par le même composant que l'agent
+  principal » ; **aucune timeline unifiée entrelacée**. Conséquence : `AC-3`/`AC-7` imposent l'isolement
+  des messages, `AC-4` cible une session précise ; la timeline unifiée passe en hors-périmètre.
+
+### Critères d'acceptation
+
+Convention de lecture : « réfuté si » nomme l'observation **contraire**, seule chose qui compte
+(`D-0001:13`). Une observation se prend au navigateur (DOM, texte visible, styles, capture,
+`MutationObserver`) ou par un test nommé du paquet `packages/webui` ; aucun seuil n'est inventé.
+
+- **AC-1** (liste hiérarchisée) : depuis le fil de la session courante, la vue Liste affiche **une
+  ligne par session enfant** retournée par `GET /session/{id}/children`, indentée d'un niveau par
+  profondeur, chaque ligne portant l'agent, la description courte de la délégation et son statut ;
+  aucune ligne pour une session non enfant ; le clic sur une ligne ouvre le chat de cet enfant.
+  — réfuté si (a) le compte de rangées diffère du compte d'enfants retourné par la route ;
+  (b) une carte ou un bloc multi-lignes tient lieu de rangée (hauteur > 2 × `line-height`) ;
+  (c) deux enfants de même profondeur n'ont pas la même indentation, ou un enfant n'est pas indenté
+  sous son parent ; (d) une session sans `parentID` égal à la session courante apparaît ;
+  (e) cliquer une rangée ne change pas le fil affiché.
+  Vérification : navigateur — compte de rangées vs réponse de la route (panneau réseau), styles
+  calculés d'indentation, clic ; test nommé de projection (arbre → rangées, indentation = profondeur).
+
+- **AC-2** (accès en un clic, retour au parent) : **un seul** clic primaire sur une rangée (ou un
+  nœud de la carte, cf. `AC-6`) ouvre le chat de cet enfant **dans le même écran** ; un fil d'Ariane
+  visible nomme la session affichée et son parent ; un clic sur le parent ramène à son fil et la
+  liste retrouve son état antérieur.
+  — réfuté si (a) plus d'un clic est nécessaire pour atteindre le chat de l'enfant ;
+  (b) le chat s'ouvre dans un autre écran ou un onglet plein, sans chemin de retour visible ;
+  (c) aucun fil d'Ariane, ou il ne nomme pas le parent (on ne peut pas dire quelle session on lit) ;
+  (d) le retour au parent recharge son fil (nœuds `.turn` recréés) ou remet son défilement à 0 ;
+  (e) le chemin de retour exige de rouvrir l'enfant depuis le rail des sessions de travail — les
+  enfants en sont exclus par construction (`ADR-012:24`, `session/session.ts:959,999`).
+  Vérification : navigateur — un clic, capture avant/après, identité DOM des `.turn` du parent au
+  retour, `scrollTop` avant/après.
+
+- **AC-3** (même composant de fil, pas de contamination) : le fil d'un enfant est rendu par le
+  **même composant** que le fil de la session principale (même racine DOM, même module) ; il
+  n'affiche que les messages de la session enfant ; passer de l'enfant A à l'enfant B ne laisse
+  aucun message de A.
+  — réfuté si (a) la racine DOM du fil enfant diffère de celle du fil principal (composant dédié aux
+  sous-agents) ; (b) un tour affiché dans le fil enfant porte un `sessionID` autre que celui de
+  l'enfant ; (c) après bascule A→B, le compte de messages du fil ≠ compte des parts de B, ou un
+  message de A subsiste ; (d) le fil enfant n'affiche ni en-tête de session ni statut — ce n'est
+  alors pas le même lecteur.
+  Vérification : navigateur — comparaison de racine/classes entre les deux fils, `sessionID` par
+  tour, comptes après bascule ; test nommé (le même composant rend deux sessions sans fuite d'état).
+
+- **AC-4** (piloter avec le même compositeur) : dans le fil d'un enfant sélectionné, le compositeur
+  est **le même composant** que celui du fil principal et il est actif (focus, saisie, envoi) ;
+  l'envoi **cible la session enfant** : le message apparaît dans le fil de l'enfant et le compte de
+  messages du fil parent est inchangé. Le cas « enfant occupé » est hors de cet AC (`Q2`).
+  — réfuté si (a) le compositeur est absent, désactivé ou en lecture seule dans le fil enfant ;
+  (b) l'envoi atterrit dans le fil parent, ou crée une nouvelle session au lieu d'écrire dans
+  l'enfant ; (c) le message envoyé n'apparaît dans aucun fil ; (d) le compositeur du fil enfant est
+  un composant distinct (racine DOM / `data-testid` ≠ celui du principal) ; (e) l'envoi modifie le
+  fil parent (message ou compteur).
+  Vérification : navigateur — saisie clavier directe puis Entrée, comptes des deux fils avant/après ;
+  test nommé avec transport espionné : l'appel porte le `sessionID` de l'enfant, pas celui du parent.
+
+- **AC-5** (statut vivant, par enfant) : chaque rangée porte le statut de **sa** session
+  (`idle` / `busy` / `retry`, plus `blocked` si une permission ou une question attend) ; quand un
+  enfant change d'état, sa rangée change et **les autres restent identiques** (nœud et texte).
+  — réfuté si (a) une rangée n'expose aucun statut, ou toutes les rangées affichent le même statut
+  (statut global de la session courante) ; (b) un changement d'état sur l'enfant A modifie le texte
+  ou remplace le nœud d'une rangée B ; (c) la liste entière est recréée à chaque événement (toutes
+  les rangées remplacées) ; (d) `blocked` n'est pas distinguable de `idle` à l'écran.
+  Vérification : navigateur — `MutationObserver` sur le conteneur de liste pendant un changement
+  d'état d'un seul enfant (mutations attribuées à une seule rangée), capture des trois états ;
+  test nommé de projection (statut par session, `blocked` dérivé).
+
+- **AC-6** (vue Carte — **conditionné à `Q1`**) : une bascule Liste/Carte existe et ne quitte pas
+  l'écran ; la vue Carte rend **un nœud par sous-agent**, un clic sur un nœud ouvre le chat de cet
+  enfant, et **au repos** aucun panneau ni chrome permanent n'est affiché à côté du fil (une vue,
+  pas un panneau).
+  — réfuté si (a) la bascule change d'écran ou recharge le fil ; (b) le compte de nœuds diffère du
+  compte d'enfants ; (c) un clic sur un nœud ne mène pas au chat de l'enfant ; (d) la carte reste
+  montée en permanence à côté du fil au repos.
+  — **Tant que `Q1` n'est pas tranchée**, `AC-6` est réfuté par une seule observation : un lot
+  implémente une carte sans maquette relue (`D-0026:363`, point 3) ; il est alors **inactif**.
+  Vérification : après `Q1` — navigateur (bascule, comptes de nœuds, clic, capture au repos) ; avant
+  `Q1` — `docs/design/subagents/` contient trois maquettes relues et `Q1` porte sa réponse.
+
+- **AC-7** (aucune timeline unifiée) : aucun fil n'affiche les messages de deux sessions : chaque
+  tour rendu porte un seul `sessionID`, celui de la session du fil ; le fil du parent n'insère aucun
+  tour d'enfant.
+  — réfuté si (a) deux `sessionID` distincts apparaissent parmi les tours d'un même fil ;
+  (b) un tour d'enfant est rendu dans le fil du parent (entrelacement, même replié) ;
+  (c) une vue « fil global » agrégeant plusieurs sessions existe, fût-elle optionnelle.
+  Vérification : navigateur — relevé du `sessionID` de chaque tour des deux fils ; test nommé
+  (le rendu d'un fil refuse les messages d'une autre session).
+
+- **AC-8** (densité : une ligne par sous-agent, zéro jargon) : la vue Liste tient **une ligne par
+  sous-agent** (nom ou description courte + agent + statut) sans carte ni panneau permanent au
+  repos ; le texte visible ne contient aucun jeton de harnais (`parentID`, `subtask`,
+  `HIDDEN_TYPES`, `step-start`, `step-finish`, identifiant de session présenté comme un titre).
+  — réfuté si (a) le compte de rangées diffère du compte d'enfants, ou une rangée en regroupe
+  plusieurs ; (b) une rangée dépasse 2 × `line-height` au repos ; (c) `innerText` de la vue contient
+  l'un des jetons listés ; (d) le panneau de sous-agents actuel (`gap:285`, `Thread.tsx:221`) reste
+  monté visiblement hors de la vue Liste/Carte.
+  Vérification : navigateur — `getBoundingClientRect().height` par rangée vs `line-height`,
+  `innerText` de la vue, capture ; `grep -c` des jetons sur le texte capturé → 0.
+
+### Hypothèses
+
+- **H-1** · la profondeur d'usage est **un niveau** · réfutation : si la majorité des enfants d'une
+  session réelle a elle-même des enfants, `AC-1` indente sur N niveaux et `Q3` devient bloquante ;
+  mesure : `GET /session/{id}/children` rejoué sur chaque enfant.
+- **H-2** · l'envoi vers un enfant passe par **la même** opération que pour la principale, avec le
+  `sessionID` en paramètre · réfutation : sans envoi adressable, `AC-4` est **impossible** et doit
+  être retiré, pas simulé (`D-0026:366`) ; mesure : appel réel sur une session enfant, message rendu.
+
+### Dépendances de capacité
+
+**Aucune n'est affirmée existante** : les indices sont des citations documentaires (`ADR-012` est
+*Proposed*), pas une vérification de code. Le relevé `docs/context/webui-subagents-gap.md` existe au 2026-11-22
+(statique, HEAD `e3917f291`, aucune exécution) et ne lève aucun de ces états ; cité en abrégé `subagents-gap:`.
+
+| # | Capacité nécessaire | AC concerné | État | Indice documentaire (non vérifié) |
+|---|---|---|---|---|
+| C-15 | Route listant les enfants d'une session (`GET /session/{id}/children` → `Info[]`) | AC-1, AC-8 | **à établir** — jamais consommée par la webui | `subagents-gap:27-31` (F7-F11 : `groups/session.ts:86`, handlers `:110`, `:482`) ; `:155` (M3 : client en `?roots=false`, `transport/session.ts:235`) |
+| C-16 | Récursivité : obtenir les enfants d'un enfant, ou la descendance complète | AC-1 (Q3-b) | **à établir** — prédicat = égalité stricte, un niveau | `subagents-gap:26` (F6 : `session.ts:619`, `eq(parent_id, parentID)`) ; `:156` (M4) |
+| C-17 | Envoi d'un prompt **adressé** à une session enfant depuis le client | AC-4 | **à établir** | `subagents-gap:56` (F24 : `prompt: /:sessionID/message`) ; `:171` (A3 : 0 `Composer\|onSend` dans `AgentChat.tsx`) ; hypothèse `H-2` |
+| C-18 | Flux d'événements **par session** (`session.status`, `session.idle`, parts) souscriptible pour un enfant ouvert | AC-3, AC-5 | **à établir** | `ADR-012:120`, `:146-147` (le store ne doit pas s'abonner aux deltas) ; question ouverte `ADR-012:192-195` |
+| C-19 | Statut par session côté client (magasin `activity: Map<sessionID, State>`) | AC-5 | **à établir** | `ADR-012:132-135` (conception, non mesurée) |
+| C-20 | Réutilisation du composant de fil et du compositeur pour une session non courante | AC-3, AC-4 | **à établir** | `packages/webui/AGENTS.md:40` (nommage `Thread`, `Composer`) ; aucun fait d'usage multi-session |
+| C-21 | Navigation retour vers la session parente sans perte d'état du fil | AC-2 | **à établir** | `ADR-012:91-92` (fil d'Ariane, conception) ; `gap:285` (`AgentsPanel` monté dans `Thread`) |
+
+### Hors périmètre
+
+- **Priorité, ordonnancement, découpage en lots** : décision de l'orchestrateur.
+- **Définition de « RAG »** : `Q1` et les maquettes `docs/design/subagents/` ; aucun AC non conditionné ne s'y appuie.
+- **Timeline unifiée entrelacée** : rejetée par `A-1`, ce n'est pas une option ; **enfants dans le rail** :
+  exclusion maintenue (`ADR-012:24`, `:94`).
+- **Enfant occupé** (mise en file / refus / steer) : `Q2`, hors `AC-4`.
+- **Interruption, annulation, permissions et questions d'un enfant** : portées par le fil et `B-0001`
+  (`AC-7`), non rouvertes ici.
+- **Choix d'implémentation** (technologie de la carte, virtualisation, jetons CSS, forme de la bascule) ;
+  **coût, jetons, durée** d'un sous-agent déjà traités par `docs/web-ui/sorties/agents.md:32-36`.
+- **Grille UI** : `docs/design/UI-GRID.md` absent du dépôt (vérifié par `glob`) ⇒ chaque AC nomme son
+  décideur dans sa vérification, aucune ligne de grille n'est citée.
+
+### Questions ouvertes
+
+Trois, fermées. **Aucune ne bloque un `AC-n` non conditionné** ; seule `Q1` gèle `AC-6`.
+
+- **Q1 · Que désigne la « carte RAG » ?** — aucune définition au dépôt (`D-0026:363`) ; à trancher après
+  trois maquettes relues, aucune option n'étant un simple graphe hiérarchique (= la liste redessinée, `D-0026:365`).
+  - **Q1-a — flux de contexte** : *ce que chaque sous-agent a reçu* (documents, extraits, outils, contexte
+    du parent). Conséquence : traçabilité des sources à établir ; `AC-6` gagne une assertion sur la donnée.
+  - **Q1-b — carte sémantique des agents** : *les agents et leurs proximités* (rôle, périmètre, recouvrement).
+    Conséquence : aucune traçabilité requise, mais le rôle doit être exposé ; `AC-6` porte sur les nœuds.
+  - **Q1-c — graphe d'orchestration augmenté** : l'arbre *plus* les liens de dépendance et de données.
+    Conséquence : couvre a et b, au prix d'une source de liens à établir (C-16) ; risque de redevenir la liste.
+  - réponse: —
+- **Q2 · Que faire quand l'enfant sélectionné est déjà `busy` ?**
+  - **Q2-a — mettre en file** : le prompt part à la fin du tour en cours ; état d'attente à afficher, capacité de file à établir.
+  - **Q2-b — refuser** : envoi bloqué avec message près du compositeur ; aucune capacité nouvelle, attente sans fin visible.
+  - **Q2-c — steer** : insertion dans le tour en cours ; dépend entièrement du serveur, l'option tombe sans lui (`D-0026:366`).
+  - réponse: —
+- **Q3 · Quelle profondeur la liste couvre-t-elle ?**
+  - **Q3-a — enfants directs** : une génération, indentation d'un niveau, `C-15` seul ; un petit-enfant reste invisible.
+  - **Q3-b — tous les descendants** : indentation = profondeur, `C-16` requis ; vue complète, liste plus longue.
+  - réponse: —
+
+### Suite
+
+- Décision de mise en œuvre à ouvrir **après** `D-0026` (qui ordonne ce bloc), portant sur
+  `AC-1` … `AC-8` et sur `Q1`-`Q3`.
+- Relevé de capacité : `docs/context/webui-subagents-gap.md` (2026-11-22) laisse C-15 … C-21 `à établir`
+  — il manque la preuve d'exécution et la consommation de la route `children` (`D-0026` point 4).
+- Maquettes : `docs/design/subagents/` existe (`index.html`, `a-context-flow.html`, `proposals.md`) ;
+  `Q1` reste non tranchée, donc `AC-6` inactif.
+- Lexique : `docs/GLOSSARY.md` — sept termes ajoutés (dont `carte RAG`, non résolue) et un conflit
+  (`K-7`, panneau de sous-agents vs vue en lignes).
