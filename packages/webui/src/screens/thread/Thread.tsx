@@ -120,7 +120,8 @@ export function Thread(props: {
       class="thread"
       data-session={shown()}
       classList={{ "is-agents-open": subagents.open() }}
-      style={Object.assign({}, threadWidth.style(), { "--agents-width": `${subagents.width()}px` })}
+      // Spread : `style()` rend un objet ; `Object.assign` sur une chaîne ne posait aucune variable (D-0030).
+      style={{ ...threadWidth.style(), "--agents-width": `${subagents.width()}px` }}
     >
       {/* En-tête et fil d'Ariane forment **un seul** enfant de la grille : sans cela, le fil d'Ariane
           devenait la rangée `1fr` (ou une rangée implicite) et le corps pouvait passer dessous — le

@@ -1053,13 +1053,15 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
   })
 
   test("la largeur de lecture par defaut vaut 80ch (CSS et repli du reglage, D-0016)", () => {
-    // Le jeton CSS et le repli du réglage doivent dire la même chose : le second s'applique tant que
-    // `localStorage` ne porte pas de valeur choisie, et `reset()` y revient.
+    // D-0030 : le repli n'est plus une valeur **du code**, c'est le jeton de la feuille — une seule
+    // source. Le réglage ne pose donc rien en ligne tant qu'aucune largeur n'est choisie, et `reset()`
+    // y revient en retirant la propriété (`width.test.ts`, AC-3).
     const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
     expect(css).toContain("--thread-copy: 80ch;")
     const width = readFileSync(resolve(process.cwd(), "src/screens/thread/width.ts"), "utf8")
-    expect(width).toContain('? "80ch" :')
-    expect(width).not.toContain('"68ch"')
+    expect(width).toContain("width() === undefined ? {} :")
+    // L'ancien repli de chaîne a disparu : le défaut de lecture vit dans la feuille seule.
+    expect(width).not.toContain('? "80ch" :')
   })
 
   test("cliquer Audit dans la barre bascule la vue et monte la piste", async () => {

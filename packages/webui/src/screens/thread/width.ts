@@ -63,8 +63,16 @@ export function useThreadWidth(room: () => number) {
     return next
   }
 
-  /** Ce que le conteneur porte : une seule variable, puisque la position est celle du centrage. */
-  const style = () => `--thread-copy: ${width() === undefined ? "80ch" : `${width()}px`}`
+  /**
+   * Ce que le conteneur porte : une seule variable, puisque la position est celle du centrage.
+   *
+   * **Objet, jamais chaîne** : la valeur est fusionnée avec d'autres clés sur `.thread`, et une chaîne
+   * fusionnée par `Object.assign` ne produit que des clés numériques (`"0"`, `"1"`, …) — la variable
+   * n'atteignait donc pas le DOM et le fil restait à `80ch` (D-0030). Vide quand rien n'est réglé : le
+   * repli est celui de la feuille (`:root { --thread-copy: 80ch }`, `thread.css:13`), une seule source.
+   */
+  const style = (): Record<string, string> =>
+    width() === undefined ? {} : { "--thread-copy": `${width()}px` }
 
   const reset = () => {
     setWidth(undefined)
@@ -84,9 +92,13 @@ export function useThreadWidth(room: () => number) {
     if (!element) return
     event.preventDefault()
     const handle = event.currentTarget
-    const rect = element.getBoundingClientRect()
     const startX = event.clientX
-    const startWidth = Math.round(rect.width)
+    // La mesure porte sur la **scène** (`.thread-stage`, parent du corps), toujours visible. Mesuré sur
+    // le corps racine, il valait 0 dès que celui-ci était masqué (`display: none` en vue enfant ou
+    // `Logs`) et tout glissement repartait du plancher de 320 px (D-0030). Le repli `room()` couvre une
+    // scène elle-même non mesurable, plutôt que de repartir de zéro.
+    const stage = element.parentElement?.clientWidth ?? 0
+    const startWidth = Math.round(stage > 0 ? stage : room())
     handle.setPointerCapture(event.pointerId)
     setDragging(side)
 
