@@ -400,3 +400,22 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Preuve d'acceptation**: tests : `.map-node` = enfants, `.map-root` unique, une arête par couple, contraste par jeton ; QA : capture de la carte avec l'ancre et les liens visibles.
 - **Exécution**: agent=`executor` · mission=`SA4-fix` + `SA5-fix` · état=`rendue` ; code=`32617d242` + `a3e3daf41` + `750aa5013`.
 - **Résultat**: `.map-root` unique hors `.map-node`, arêtes `<polyline>` en gouttière, `stroke-width: 2` sur `--line-2` ; QA `BA1` : `.map-root` 1, `.map-node` 2 = compteur, 2 polylines, 0 croisement, contraste descente +24 ; vérificateur `AC-6` accepté. Résidu : `EDGES-SHARED-EXIT-RUN` (segment de sortie commun, low) ; petit-enfant non observé en QA.
+
+## D-0029 · 2026-11-23 · Refermer les résidus prouvés, classer les non définis
+
+- **Statut**: décidée
+- **Question**: Que reste-t-il à corriger sur les écrans sous-agents après l'acceptation des huit `AC` de `B-0003`, et que faire des résidus cités dans `D-0027`/`D-0028` dont aucun fichier ne porte la définition ?
+- **Décision**:
+  - **Classement** : `F-07`, `F-08`, `F-12`, `F-14`…`F-18`, `F-21`, `F-22`, `F-34`, `F-36`, `SESSION-BOUNCE` sont **non actionnables** — zéro définition au dépôt (`docs/context/subagents-residuals-state.md`, Q4/Q5). Ils sortent de la liste des résidus et ne seront ni corrigés ni re-cités sans un fait `chemin:ligne`. `SESSION-BOUNCE` reste une observation QA non reproduite, pas un correctif.
+  - **Trois résidus prouvés au HEAD sont corrigés** :
+    - **R1 — handles** : `ThreadBody.tsx:132` programme un `setTimeout` récursif sans poignée et `TurnWindow.tsx:186` une frame sans poignée ; les deux doivent être annulés au démontage/au masquage, comme les sept autres du périmètre déjà corrects.
+    - **R2 — `EDGES-SHARED-EXIT-RUN`** : toutes les arêtes partagent le même segment vertical de gouttière (`SubagentMap.tsx:67`, `:78`, `:79`) ; deux arêtes distinctes ne doivent plus se superposer sur un intervalle vertical.
+    - **R3 — profondeur 2** : la liste et la carte traitent un petit-enfant (`domain/subagents.ts:34-37`, `:127`) mais aucun test n'exerce `depth: 2` ; un test nommé le prouve (indentation, nœud, arête du parent réel).
+  - **Non traités, déclarés** : `AC-2` en navigateur (limite de méthode QA, pas un défaut) ; `UI-GRID` absent (`NEED.md:656` le sort du périmètre) ; captures QA non suivies (hors lot).
+- **Critère**: un résidu sans définition est une opinion, pas un travail ; à l'inverse les trois restants sont établis par `chemin:ligne` au HEAD et falsifiables par test. Réversible, borné à `packages/webui/src/screens/thread/**`, aucun endpoint, aucune capacité nouvelle.
+- **Alternatives écartées**: corriger les douze identifiants non définis (cible inventée, aucun test possible) · fermer sans rien corriger (deux handles survivent au démontage, un segment partagé reste visible) · traiter `AC-2` navigateur ici (le lot ne peut pas produire une capture) · élargir à `UI-GRID` (document absent, hors `B-0003`).
+- **Réfutation**: si le test R2 ne distingue pas l'ancien routage du nouveau (pas de rouge avant), R2 est abandonné et le segment partagé redevient un résidu déclaré ; si l'annulation des handles casse la restauration du défilement ou le collage des tours (`AC-2`), R1 est retiré et les handles restent gardés par `disposed` ; si un identifiant classé non défini reçoit une définition citée, il est rouvert explicitement par une décision qui le nomme.
+- **Périmètre**: `packages/webui/src/screens/thread/parts/ThreadBody.tsx` · `parts/TurnWindow.tsx` · `parts/SubagentMap.tsx` · `parts/SubagentMap.test.tsx` · `subagents.test.tsx` · `thread-ui.test.tsx` (si R1 l'exige) · `docs/context/subagents-residuals-state.md` · `docs/web-ui/PROGRESS.md` · `docs/DECISIONS.md`
+- **Preuve d'acceptation**: `AC-R1` test à faux timers : démontage en cours d'écriture puis avance de l'horloge ⇒ 0 écriture supplémentaire et 0 callback de frame ; `AC-R2` test géométrique : aucune paire de segments verticaux colinéaires ne se recouvre entre deux arêtes, A/B rouge avant / vert après ; `AC-R3` test nommé : `data-depth="2"` en liste, `.map-node` à `--sub-depth: 2` et arête depuis le parent réel en carte ; `bun run test` et `bun run typecheck` du paquet `packages/webui` = exit 0 ; note de résidus et ligne `PROGRESS.md` commitées.
+- **Exécution**: agent=`executor` · mission=`subagents-residuals` · état=`à lancer`
+- **Résultat**: —
