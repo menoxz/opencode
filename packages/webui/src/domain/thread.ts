@@ -135,43 +135,52 @@ function elapsed(step: StepPart, now: number): number | undefined {
   return Math.max(0, (step.endedAt ?? now) - step.startedAt)
 }
 
-/**
- * L'instant de départ d'un travail en cours (D-0032).
- *
- * Deux sources serveur, dans l'ordre de disponibilité : le `created` du dernier message **utilisateur**
- * (il existe dès l'envoi optimiste et date la demande), sinon le `startedAt` du premier pas du dernier
- * message assistant. Rien d'autre : quand les deux manquent, `undefined` est rendu et l'appelant retombe
- * sur l'instant où le travail a commencé côté client. Aucune horloge n'est lue ici — `now` reste un
- * paramètre des projections.
- *
- * Le repli ne remonte **pas** à un tour assistant antérieur : la demande en cours est la dernière, et
- * dater le travail d'une réponse déjà finie afficherait une durée qui n'a pas commencé.
- */
-export function workingSince(messages: readonly StreamMessage[]): number | undefined {
-  const lastUser = [...messages]
-    .reverse()
-    .find((message) => message.role === "user" && message.created !== undefined)
-  if (lastUser?.created !== undefined) return lastUser.created
-  const assistant = [...messages].reverse().find((message) => message.role === "assistant")
-  if (!assistant) return undefined
-  const step = assistant.parts.find((part) => part.kind === "step" && part.startedAt !== undefined)
+/** Le dernier message du fil qui porte ce rôle. */
+function lastOf(messages: readonly StreamMessage[], role: "user" | "assistant"): StreamMessage | undefined {
+  return [...messages].reverse().find((message) => message.role === role)
+}
+
+/** La première borne serveur d'un message quand `created` manque : le départ de son premier pas. */
+function firstStepStart(message: StreamMessage): number | undefined {
+  const step = message.parts.find((part) => part.kind === "step" && part.startedAt !== undefined)
   return step?.kind === "step" ? step.startedAt : undefined
 }
 
 /**
- * Le départ à afficher pour l'**épisode de travail en cours** (D-0033).
+ * Le début du **tour en cours** (D-0035) — la seule horloge de la ligne d'état.
  *
- * `workingSince` date la *demande*, pas l'épisode : sur un run neuf après un long repos, le dernier
- * message utilisateur appartient à un tour antérieur et la ligne affichait « Working for 40m 53s » à
- * la première milliseconde (mesuré en QA le 2026-11-23). Le passage à `busy` est donc un **plancher** :
- * aucune durée ne peut commencer avant lui.
+ * Trois cas, dans cet ordre : une réponse est en cours (dernier message assistant sans `completed`) et
+ * c'est **sa** date qui date le tour, `startedAt` de son premier pas prenant le relais si `created`
+ * manque ; sinon la demande en cours (dernier message utilisateur) ; sinon rien.
  *
- * Le `max` n'écrase pas une date *postérieure* au flip — le message d'un envoi optimiste arrive après
- * que le travail a commencé, et sa date est alors la plus juste des deux. Aucune horloge n'est lue ici :
- * `flip` est fourni par l'appelant, ce qui garde la fonction pure et testable sans faux minuteur.
+ * Le front `busy` n'entre pas dans le calcul, et c'est le correctif : il bat plus vite que le tour
+ * (statut de flux + sondage, `activity.ts:20`), donc s'en servir comme plancher faisait reculer la
+ * durée (`42m 09s → 2s`) et repartait de la date d'un tour antérieur (`40m 53s` au départ d'un run
+ * neuf, mesurés en QA le 2026-11-23). Une date de tour antérieur n'est **jamais** reprise comme début
+ * du tour courant : c'est précisément la durée qui n'a pas commencé.
  */
-export function liveSince(flip: number, messages: readonly StreamMessage[]): number {
-  return Math.max(flip, workingSince(messages) ?? flip)
+export function turnStartedAt(messages: readonly StreamMessage[]): number | undefined {
+  const assistant = lastOf(messages, "assistant")
+  if (assistant && assistant.completed === undefined) return assistant.created ?? firstStepStart(assistant)
+  return lastOf(messages, "user")?.created
+}
+
+/**
+ * Le tour est-il **en cours** ? (D-0035)
+ *
+ * Oui tant que le dernier message assistant n'a pas `completed` — y compris pendant un run d'outil, où
+ * aucune réponse n'est encore écrite (`F-QA-23` : la ligne restait vide) — ou tant que le dernier
+ * message est un envoi utilisateur sans réponse (envoi optimiste, `AC-4`).
+ *
+ * `completed` ferme le tour : la ligne disparaît alors même si un `busy` tardif traîne encore
+ * (`F-QA-21`). Pure, sans horloge : le fait vient du fil, pas du temps.
+ */
+export function turnInProgress(messages: readonly StreamMessage[]): boolean {
+  const last = messages[messages.length - 1]
+  if (!last) return false
+  const assistant = lastOf(messages, "assistant")
+  if (assistant && assistant.completed === undefined) return true
+  return last.role === "user"
 }
 
 /**

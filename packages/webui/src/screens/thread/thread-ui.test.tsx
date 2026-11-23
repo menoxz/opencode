@@ -1508,10 +1508,15 @@ const liveReasoningPart = (id: string) => ({
   startedAt: 1_000,
 })
 
+/**
+ * Le fil de référence, et son **état de tour** (D-0035) : une session au repos a reçu son
+ * `time.completed`, puisque la ligne d'état se ferme sur ce fait et plus sur `busy`. Un `idle` dont le
+ * message assistant resterait ouvert décrirait un flux interrompu, pas le repos.
+ */
 function seedLive(status: "idle" | "busy" | "retry", parts: StreamMessage["parts"]) {
   hydrateChat(LIVE_SESSION, [
     { id: "m1", role: "user", parts: [{ kind: "text", id: "p1", text: "go" }] },
-    { id: "m2", role: "assistant", parts },
+    { id: "m2", role: "assistant", parts, ...(status === "idle" ? { completed: 2_000 } : {}) },
   ])
   patchChat(LIVE_SESSION, (state) => ({ ...state, status }))
 }
@@ -1694,7 +1699,13 @@ describe("L7 — la vivacité est bornée", () => {
     expect(before).toBe(2)
     expect(indicators(root)).toBe(1)
 
-    patchChat(LIVE_SESSION, (state) => ({ ...state, status: "idle" }))
+    // Le serveur date la fin du tour en même temps qu'il repasse `idle` (`info.time.completed`) : c'est
+    // ce fait, et non le statut, qui ferme la ligne d'état depuis D-0035.
+    patchChat(LIVE_SESSION, (state) => ({
+      ...state,
+      status: "idle",
+      messages: { ...state.messages, m2: { ...state.messages.m2, completed: 2_000 } },
+    }))
     await settle()
 
     // D-0015 : le pas est toujours `running` côté flux ; son animation ne dépend plus du statut de

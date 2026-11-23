@@ -3,15 +3,15 @@ import { createSignal } from "solid-js"
 import { render } from "solid-js/web"
 import { ThreadLive } from "./parts/ThreadLive"
 import { createLiveClock, createLiveFeed } from "./runtime"
-import { liveSince, workingSince } from "../../domain/thread"
+import { turnInProgress, turnStartedAt } from "../../domain/thread"
 import { emptyChatState, type ChatState, type StreamMessage } from "../../domain/stream"
 
 /**
- * D-0032 — la ligne d'état affiche une durée vécue.
+ * D-0032 puis D-0035 — la ligne d'état affiche une durée vécue.
  *
- * Le point testé est la **chaîne** : `workingSince` choisit le départ, `createLiveClock` bat la
- * seconde, `ThreadLive` n'affiche « Working… » que sous la seconde. Les faux minuteries sont
- * nécessaires : sans elles, « 12 s » demanderait d'attendre douze secondes.
+ * Le point testé est la **chaîne** : l'ancre vient du tour en cours, `createLiveClock` bat la seconde,
+ * `ThreadLive` n'affiche « Working… » que sous la seconde. Les faux minuteries sont nécessaires : sans
+ * elles, « 12 s » demanderait d'attendre douze secondes.
  */
 function mount(node: () => unknown) {
   const root = document.createElement("div")
@@ -53,8 +53,15 @@ const step = (startedAt?: number) => ({
   ...(startedAt === undefined ? {} : { startedAt }),
 })
 
-const user = (created?: number): StreamMessage => ({ id: "u1", role: "user", created, parts: [] })
-const assistant = (startedAt?: number): StreamMessage => ({ id: "a1", role: "assistant", parts: [step(startedAt)] })
+/** Un message du fil : `created` date le tour, `completed` le ferme, les parts portent les pas. */
+const user = (id: string, created?: number): StreamMessage => ({ id, role: "user", created, parts: [] })
+const assistant = (id: string, created?: number, patch: Partial<StreamMessage> = {}): StreamMessage => ({
+  id,
+  role: "assistant",
+  created,
+  parts: [step(created)],
+  ...patch,
+})
 
 /** Le montage réel : `Thread` passe un état, et la ligne reçoit `working`, `since` et `now`. */
 function Probe(props: { busy: () => boolean; state: () => ChatState }) {
@@ -72,7 +79,7 @@ describe("D-0032 — feedback d'exécution horodaté", () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
     const [busy] = createSignal(true)
-    const state = chat({ status: "busy" })
+    const state = chat({ status: "busy", order: ["u1"], messages: { u1: user("u1", 0) } })
     const probe = mount(() => <Probe busy={busy} state={() => state} />)
 
     expect(text(probe.root)).toBe("Working…")
@@ -116,34 +123,6 @@ describe("D-0032 — feedback d'exécution horodaté", () => {
     probe.dispose()
   })
 
-  test("AC-3 ancrage : dernier message utilisateur, sinon premier pas, sinon passage à busy", () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(10_000)
-
-    const withUser = chat({ status: "busy", order: ["u1", "a1"], messages: { u1: user(5_000), a1: assistant(4_000) } })
-    const a = mount(() => <Probe busy={() => true} state={() => withUser} />)
-    expect(text(a.root)).toBe("Working for 5s")
-    a.dispose()
-
-    const noUser = chat({ status: "busy", order: ["a1"], messages: { a1: assistant(7_000) } })
-    const b = mount(() => <Probe busy={() => true} state={() => noUser} />)
-    expect(text(b.root)).toBe("Working for 3s")
-    b.dispose()
-
-    const neither = chat({ status: "busy" })
-    const c = mount(() => <Probe busy={() => true} state={() => neither} />)
-    expect(text(c.root)).toBe("Working…")
-    vi.advanceTimersByTime(4_000)
-    expect(text(c.root)).toBe("Working for 4s")
-    c.dispose()
-
-    // La projection est pure : aucune horloge n'est lue, le départ se déduit des seules données.
-    expect(workingSince([user(5_000), assistant(4_000)])).toBe(5_000)
-    expect(workingSince([assistant(7_000)])).toBe(7_000)
-    expect(workingSince([assistant(undefined)])).toBeUndefined()
-    expect(workingSince([])).toBeUndefined()
-  })
-
   test("AC-5 la ligne reste une seule annonce", () => {
     const probe = mount(() => <ThreadLive live={{ status: "busy", working: true, since: 0, now: 12_000 }} />)
 
@@ -158,165 +137,149 @@ describe("D-0032 — feedback d'exécution horodaté", () => {
 })
 
 /**
- * D-0033 — la durée repart du **run courant** et ne recule pas pendant un épisode.
+ * D-0035 — la durée et la visibilité viennent du **tour en cours**, plus du front `busy`.
  *
- * Défaut d'origine (QA du 2026-11-23) : sur un run neuf, la ligne affichait `Working for 40m 53s` à la
- * première milliseconde, puis `2s` quelques secondes plus tard. L'ancre prenait le dernier message
- * utilisateur — celui du tour *précédent* — et changeait quand un message arrivait en cours d'épisode.
+ * Défauts mesurés en QA le 2026-11-23 : `40m 53s` au départ d'un run neuf (ancre prise sur le tour
+ * précédent), `42m 09s → 2s` (recul quand `busy` bat), `1m 03s` figé avec une ligne persistante après
+ * la fin du tour, et ligne **vide** pendant un run d'outil (`F-QA-23`).
  */
-describe("D-0033 — l'ancre de la ligne repart du run courant", () => {
-  const minutes = (n: number) => n * 60_000
-
-  test("AC-1 un run neuf ne reprend pas l'ancre d'un tour antérieur (‑40 min)", () => {
+describe("D-0035 — la durée part du tour en cours", () => {
+  test("AC-1 un message assistant en cours daté de 12 s affiche 12 s, busy faux comme vrai", () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    const [busy, setBusy] = createSignal(false)
-    // L'état du repos : l'unique message utilisateur date d'un tour terminé il y a quarante minutes.
-    const state = chat({ status: "idle", order: ["u0"], messages: { u0: user(-minutes(40)) } })
-    const probe = mount(() => <Probe busy={busy} state={() => state} />)
+    const state = chat({ status: "idle", order: ["a1"], messages: { a1: assistant("a1", -12_000) } })
 
-    setBusy(true)
-    const first = text(probe.root)
-    vi.advanceTimersByTime(1_000)
-    const second = text(probe.root)
-
-    expect(first).not.toContain("40m")
-    expect(elapsedMs(first)).toBeLessThanOrEqual(2_000)
-    expect(elapsedMs(second)).toBeLessThanOrEqual(2_000)
-
-    probe.dispose()
+    for (const busy of [false, true]) {
+      const probe = mount(() => <Probe busy={() => busy} state={() => state} />)
+      expect(text(probe.root)).toBe("Working for 12s")
+      probe.dispose()
+    }
   })
 
-  test("AC-2 dix relevés espacés de 400 ms : aucune durée ne décroît", () => {
+  test("AC-2 busy battant dans le même tour : aucune décroissance, aucun redémarrage", () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    const [busy] = createSignal(true)
-    const old = user(-minutes(40))
-    const [state, setState] = createSignal(
-      chat({ status: "busy", order: ["u0"], messages: { u0: old } }),
-    )
-    const probe = mount(() => <Probe busy={busy} state={state} />)
+    const [busy, setBusy] = createSignal(true)
+    const state = chat({ status: "busy", order: ["a1"], messages: { a1: assistant("a1", 0) } })
+    const probe = mount(() => <Probe busy={busy} state={() => state} />)
 
     const seen: number[] = []
-    for (let i = 1; i <= 10; i++) {
-      vi.advanceTimersByTime(400)
-      // Un message arrive au milieu de l'épisode : c'est ce qui faisait reculer la durée (QA).
-      if (i === 4) {
-        setState(chat({ status: "busy", order: ["u0", "u1"], messages: { u0: old, u1: user(Date.now()) } }))
-      }
-      const value = elapsedMs(text(probe.root))
-      expect(value).not.toBeUndefined()
-      seen.push(value ?? -1)
+    for (const value of [true, false, true, false, false, true, false, true]) {
+      setBusy(value)
+      vi.advanceTimersByTime(1_000)
+      seen.push(elapsedMs(text(probe.root)) ?? -1)
     }
     probe.dispose()
 
     for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1])
+    // Aucun redémarrage : huit secondes vécues, la dernière valeur les porte.
+    expect(seen[seen.length - 1]).toBeGreaterThanOrEqual(7_000)
   })
 
-  test("AC-3 deux épisodes successifs : la seconde durée repart de zéro", () => {
+  test("AC-3 completed posé : ligne absente même si busy reste vrai ; un nouveau tour repart de zéro", () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
-    const [busy, setBusy] = createSignal(true)
-    const state = chat({ status: "busy", order: ["u1"], messages: { u1: user(0) } })
+    const [busy] = createSignal(true)
+    const done = chat({
+      status: "busy",
+      order: ["u1", "a1"],
+      messages: { u1: user("u1", -20_000), a1: assistant("a1", -10_000, { completed: -9_000 }) },
+    })
+    const closed = mount(() => <Probe busy={busy} state={() => done} />)
+    expect(text(closed.root)).toBe("")
+    closed.dispose()
+
+    const fresh = chat({
+      status: "busy",
+      order: ["u1", "a1", "u2", "a2"],
+      messages: { ...done.messages, u2: user("u2", 0), a2: assistant("a2", 0) },
+    })
+    const probe = mount(() => <Probe busy={busy} state={() => fresh} />)
+    expect(text(probe.root)).toBe("Working…")
+    vi.advanceTimersByTime(5_000)
+    expect(text(probe.root)).toBe("Working for 5s")
+    probe.dispose()
+  })
+
+  test("AC-4 envoi optimiste sans message assistant : ligne présente, durée depuis l'utilisateur", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const [busy] = createSignal(true)
+    const state = chat({ status: "idle", order: ["u1"], messages: { u1: user("u1", 0) } })
     const probe = mount(() => <Probe busy={busy} state={() => state} />)
 
-    vi.advanceTimersByTime(60_000)
-    expect(text(probe.root)).toBe("Working for 1m 00s")
-
-    setBusy(false)
-    vi.advanceTimersByTime(5_000)
-    expect(text(probe.root)).toBe("")
-
-    setBusy(true)
-    expect(elapsedMs(text(probe.root))).toBeLessThanOrEqual(2_000)
-    vi.advanceTimersByTime(1_000)
-    expect(text(probe.root)).toBe("Working for 1s")
-
+    expect(text(probe.root)).toBe("Working…")
+    vi.advanceTimersByTime(3_000)
+    expect(text(probe.root)).toBe("Working for 3s")
     probe.dispose()
   })
 
-  test("AC-4 envoi optimiste : démarre sous 2 s, puis avance d'une seconde par seconde", () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(0)
-    const [busy, setBusy] = createSignal(false)
-    const [state, setState] = createSignal(chat({ status: "idle" }))
-    const probe = mount(() => <Probe busy={busy} state={state} />)
-
-    // Le message part daté de maintenant ; le passage à `busy` arrive deux secondes plus tard, après
-    // le sondage — c'est le délai qui rendait l'ancrage sur `busy` seul insuffisant.
-    setState(chat({ status: "busy", order: ["u1"], messages: { u1: user(0) } }))
-    vi.advanceTimersByTime(2_000)
-    setBusy(true)
-    const first = elapsedMs(text(probe.root)) ?? -1
-    vi.advanceTimersByTime(1_000)
-    const second = elapsedMs(text(probe.root)) ?? -1
-    vi.advanceTimersByTime(1_000)
-    const third = elapsedMs(text(probe.root)) ?? -1
-    probe.dispose()
-
-    expect(first).toBeLessThanOrEqual(2_000)
-    // Pas de saut : chaque seconde affichée vaut une seconde de temps réel.
-    expect(second - first).toBeGreaterThanOrEqual(900)
-    expect(third - second).toBeGreaterThanOrEqual(900)
-    expect(third - second).toBeLessThan(1_500)
-  })
-
-  test("AC-5 unitaires : plancher du flip, message en cours d'épisode, remise à zéro", () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(0)
-    // La fonction est pure : le départ ne peut pas précéder le passage à `busy`.
-    expect(liveSince(1_000, [user(0)])).toBe(1_000)
-    expect(liveSince(1_000, [user(5_000)])).toBe(5_000)
-    expect(liveSince(1_000, [])).toBe(1_000)
-    expect(liveSince(1_000, [assistant(4_000)])).toBe(4_000)
-
-    const [busy, setBusy] = createSignal(true)
-    const [state, setState] = createSignal<ChatState>(chat({ status: "busy" }))
-    const probe = mount(() => <Probe busy={busy} state={state} />)
-
-    vi.advanceTimersByTime(4_000)
-    expect(text(probe.root)).toBe("Working for 4s")
-
-    // Un message daté de maintenant arrive pendant l'épisode : l'ancre posée ne bouge pas.
-    setState(chat({ status: "busy", order: ["u1"], messages: { u1: user(9_000) } }))
-    expect(text(probe.root)).toBe("Working for 4s")
-    vi.advanceTimersByTime(1_000)
-    expect(text(probe.root)).toBe("Working for 5s")
-
-    // La retombée efface l'ancre : l'épisode suivant ne peut pas hériter de celui-ci.
-    setBusy(false)
-    vi.advanceTimersByTime(10_000)
-    setBusy(true)
-    expect(elapsedMs(text(probe.root))).toBeLessThanOrEqual(2_000)
-
-    probe.dispose()
-  })
-
-  test("AC-6 battement : dix secondes de run calme produisent dix valeurs distinctes", () => {
+  test("AC-5 aucun horodatage : le mot seul, jamais 0ms ni durée inventée", () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
     const [busy] = createSignal(true)
     const state = chat({ status: "busy" })
     const probe = mount(() => <Probe busy={busy} state={() => state} />)
 
-    const seen: string[] = []
-    for (let i = 0; i < 10; i++) {
-      vi.advanceTimersByTime(1_000)
-      seen.push(text(probe.root))
-    }
+    expect(text(probe.root)).toBe("Working…")
+    vi.advanceTimersByTime(10_000)
+    expect(text(probe.root)).toBe("Working…")
+    expect(text(probe.root)).not.toContain("ms")
     probe.dispose()
-
-    expect(new Set(seen).size).toBeGreaterThanOrEqual(6)
   })
 
-  /**
-   * Le gel mesuré en QA : `1m 08s` affiché pendant ~11 s, puis `1m 26s` d'un coup.
-   *
-   * Cause reproduite : `createLiveClock` recrée son intervalle à chaque passage de `busy` à vrai
-   * (`runtime.ts:83-89`) ; quand `busy` bat plus vite que la seconde — statut de flux et sondage
-   * composent (`activity.ts:20`) — le minuteur meurt avant d'avoir tiré, et l'heure rendue reste celle
-   * du dernier tick. L'heure relue est donc en retard de tout le battement, puis saute.
-   */
+  test("AC-6 run d'outil sans texte assistant : la ligne est présente (F-QA-23)", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    // `busy` est faux : c'est le flux qui ne dit rien pendant l'outil, pas le tour qui s'arrête.
+    const state = chat({
+      status: "idle",
+      order: ["u1", "a1"],
+      messages: { u1: user("u1", -8_000), a1: assistant("a1", -4_000) },
+    })
+    const probe = mount(() => <Probe busy={() => false} state={() => state} />)
+
+    expect(text(probe.root)).toBe("Working for 4s")
+    probe.dispose()
+  })
+})
+
+/**
+ * Les deux projections sont **pures** : aucune horloge lue, l'ancre et la visibilité se déduisent des
+ * seules données du fil. C'est ce qui rend `AC-1`…`AC-6` rejouables sans faux minuteur.
+ */
+describe("D-0035 — projections pures du tour", () => {
+  test("turnStartedAt : réponse en cours, sinon demande en cours, sinon rien", () => {
+    // (a) une réponse est en cours : sa date, jamais celle de la demande précédente.
+    expect(turnStartedAt([user("u1", -60_000), assistant("a1", -12_000)])).toBe(-12_000)
+    // Le repli `startedAt` prend le relais quand `created` manque sur le message assistant.
+    expect(turnStartedAt([user("u1", -60_000), assistant("a1", undefined)])).toBe(undefined)
+    const stepOnly = { id: "a1", role: "assistant" as const, parts: [step(-7_000)] }
+    expect(turnStartedAt([user("u1", -60_000), stepOnly])).toBe(-7_000)
+    // (b) tour pas encore répondu : la demande en cours.
+    expect(turnStartedAt([user("u1", -3_000)])).toBe(-3_000)
+    // Un tour **fini** ne se date pas de sa propre demande : c'est la durée qui n'a pas commencé.
+    expect(turnStartedAt([user("u1", -60_000), assistant("a1", -50_000, { completed: -40_000 })])).toBe(-60_000)
+    // (c) rien : aucune invention.
+    expect(turnStartedAt([])).toBeUndefined()
+    expect(turnStartedAt([assistant("a1", undefined, { completed: -40_000 })])).toBeUndefined()
+  })
+
+  test("turnInProgress : ouvert tant que la réponse n'a pas completed, ou sur envoi utilisateur", () => {
+    expect(turnInProgress([user("u1", 0), assistant("a1", 0)])).toBe(true)
+    expect(turnInProgress([user("u1", 0)])).toBe(true)
+    expect(turnInProgress([user("u1", 0), assistant("a1", 0, { completed: 5 })])).toBe(false)
+    expect(turnInProgress([])).toBe(false)
+  })
+})
+
+/**
+ *
+ * Cause reproduite : `createLiveClock` recrée son intervalle à chaque passage de `active` à vrai
+ * (`runtime.ts:83-89`) ; quand il bat plus vite que la seconde, le minuteur meurt avant d'avoir tiré.
+ * L'heure relue est donc en retard de tout le battement, puis saute.
+ */
+describe("horloge — le ticker survit au battement", () => {
   test("AC-6b gel : l'horloge relit l'heure à chaque reprise, pas celle d'il y a 11 s", () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)

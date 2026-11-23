@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ChatState, ChatStatus, StreamMessage } from "../../domain/stream"
 import type { ThreadTurn } from "../../domain/thread"
-import { liveSince, reuseTurns, threadTurns, turnsEqual, workingSince } from "../../domain/thread"
+import { reuseTurns, threadTurns, turnInProgress, turnStartedAt, turnsEqual } from "../../domain/thread"
 
 /**
  * Le **côté vivant** du fil : ce qui n'est ni une projection ni un rendu — le temps qui passe et le
@@ -107,42 +107,31 @@ export type LiveLine = {
 }
 
 /**
- * Alimente la ligne d'état (D-0032) : l'horloge, l'ancrage du départ et l'état de session, en un seul
- * accesseur pour que `Thread` reste sous le plafond de 250 lignes.
+ * Alimente la ligne d'état (D-0032, D-0035) : l'horloge, l'ancre du tour et l'état de session, en un
+ * seul accesseur pour que `Thread` reste sous le plafond de 250 lignes.
  *
- * L'ancre est posée **une seule fois par épisode** (D-0033), au passage `busy` faux→vrai, et effacée à
- * la retombée. Recalculer `since` à chaque message rendait la durée instable : le départ suivait le
- * dernier message utilisateur, donc un run neuf après un long repos affichait « Working for 40m 53s » à
- * la première milliseconde, puis la durée *reculait* quand un message arrivait en cours d'épisode (QA
- * du 2026-11-23). `liveSince` plafonne le départ au flip, ce qui suffit à rendre la durée monotone.
+ * `since` et `working` viennent du **fil** — `turnStartedAt` / `turnInProgress` — et plus du front
+ * `busy`. C'est le correctif de trois défauts mesurés : la durée repartait de la date d'un tour
+ * antérieur (`40m 53s`), reculait quand `busy` battait (`42m 09s → 2s`), et la ligne restait affichée
+ * après la fin du tour (`1m 03s`) ou restait vide pendant un outil (`F-QA-23`). Rien n'est mémorisé :
+ * un `busy` qui bat ne peut donc ni poser ni effacer l'ancre, `since` se déduit à chaque lecture.
+ *
+ * La seule fenêtre où `busy` décide encore est celle de l'**envoi optimiste** : le geste est parti mais
+ * le fil ne porte encore aucune date — sans cela la ligne se tairait au moment précis où l'utilisateur
+ * vient d'envoyer. Dès qu'une date existe, c'est le tour qui commande, `completed` compris.
  */
 export function createLiveFeed(
   active: () => { busy: () => boolean; state: () => ChatState },
 ): () => LiveLine {
-  const now = createLiveClock(() => active().busy())
-  const [since, setSince] = createSignal<number | undefined>(undefined)
-  createEffect(
-    on(
-      () => active().busy(),
-      (busy, before) => {
-        if (!busy) return setSince(undefined)
-        const messages = orderedMessages(active().state())
-        /**
-         * Deux cas (D-0033) : **première évaluation** (`before` indéfini) — aucun flip observé, la
-         * date serveur est la seule vraie (page rouverte en plein run) ; **flip faux→vrai** —
-         * `liveSince` empêche l'ancre de venir d'un tour antérieur.
-         */
-        setSince(
-          before === undefined
-            ? (workingSince(messages) ?? Date.now())
-            : liveSince(Date.now(), messages),
-        )
-      },
-    ),
-  )
+  const messages = () => orderedMessages(active().state())
+  const since = createMemo(() => turnStartedAt(messages()))
+  /** Le geste a démarré et le fil ne porte encore aucune date : fenêtre d'envoi, pas un état de tour. */
+  const sending = createMemo(() => active().busy() && since() === undefined)
+  const working = createMemo(() => turnInProgress(messages()) || sending())
+  const now = createLiveClock(working)
   return () => {
     const state = active().state()
-    return { status: state.status, working: active().busy(), retry: state.retry, since: since(), now: now() }
+    return { status: state.status, working: working(), retry: state.retry, since: since(), now: now() }
   }
 }
 
