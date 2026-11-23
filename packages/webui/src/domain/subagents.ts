@@ -208,6 +208,56 @@ export function dominantSources(messages: readonly StreamMessage[], limit = 2): 
     .slice(0, Math.max(0, limit))
 }
 
+/** Les messages d'un agent, indexés par identifiant — ce que la carte reçoit déjà digéré. */
+export type AgentMessages = ReadonlyMap<string, readonly StreamMessage[]>
+
+/**
+ * Un **sommet source** de la carte RAG (`D-0034`) : identité stable, libellé, usages cumulés.
+ *
+ * L'identité est le libellé préfixé : c'est la seule clé dont dispose une source
+ * (`SourceCount` n'a pas d'identifiant), et la préfixer évite qu'un nom de fichier heurte un
+ * identifiant de session dans une table de positions commune. `agents` nomme les agents qui l'ont
+ * lue, dans l'ordre des rangées : une source partagée se place près du premier d'entre eux, sans
+ * dupliquer le sommet — un libellé, un sommet.
+ */
+export type SourceNode = { id: string; label: string; count: number; agents: readonly string[] }
+
+const SOURCE_PREFIX = "source:"
+
+export function sourceNodeId(name: string): string {
+  return SOURCE_PREFIX + name
+}
+
+export function sourceNodes(rows: readonly SubagentRow[], messages: AgentMessages, limit = 4): SourceNode[] {
+  const byLabel = new Map<string, { count: number; agents: string[] }>()
+  for (const row of rows) {
+    for (const source of dominantSources(messages.get(row.id) ?? [], limit)) {
+      const entry = byLabel.get(source.name) ?? { count: 0, agents: [] }
+      entry.count += source.count
+      if (!entry.agents.includes(row.id)) entry.agents.push(row.id)
+      byLabel.set(source.name, entry)
+    }
+  }
+  return [...byLabel.entries()]
+    .map(([label, entry]) => ({ id: sourceNodeId(label), label, count: entry.count, agents: entry.agents }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/**
+ * Une arête de **récupération** par couple (agent, source) : ce que l'agent a réellement lu.
+ *
+ * `limit` borne les sources par agent, comme `dominantSources` : la carte affiche les sources qu'elle
+ * nomme, et une arête vers un sommet non affiché serait une arête fantôme.
+ */
+export function retrievalEdges(rows: readonly SubagentRow[], messages: AgentMessages, limit = 4): EdgePair[] {
+  return rows.flatMap((row) =>
+    dominantSources(messages.get(row.id) ?? [], limit).map((source) => ({
+      from: row.id,
+      to: sourceNodeId(source.name),
+    })),
+  )
+}
+
 /** L'ancre de la carte : la session courante, distincte des sous-agents (`D-0028`). */
 export type MapRoot = { id: string; agent?: string; title?: string; status?: string }
 

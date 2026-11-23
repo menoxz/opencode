@@ -2,35 +2,30 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { render } from "solid-js/web"
-import { releaseChat } from "../../../shell/live"
-import type { MapRoot, SubagentRow } from "../../../domain/subagents"
+import { hydrateChat, releaseChat } from "../../../shell/live"
+import { edgePairs, type MapRoot, type SubagentRow } from "../../../domain/subagents"
+import {
+  AGENT_BOX,
+  MAP_GROWTH,
+  clampPosition,
+  initialLayout,
+  type MapPositions,
+} from "../map-layout"
+import { clearPositions, loadPositions, mergePositions, savePositions, positionsKey } from "../map-positions"
 import { SubagentMap } from "./SubagentMap"
 
 /**
- * Géométrie des arêtes et ancre de racine (`D-0027` `AC-6`, `D-0028`).
+ * Canevas RAG (`D-0034`) : nœuds déplaçables, positions par session, arêtes depuis les centres réels.
  *
- * Le calque est enfant de la carte. Le test mocke donc une géométrie **cohérente** (calque dans la
- * carte) **avec un offset réel** : carte `top=100`, calque `top=110` — un repère mesuré depuis la
- * carte donnerait 10 px de trop. Il vérifie aussi que les arêtes sortent par une gouttière gauche :
- * aucune ne traverse la boîte d'un nœud qui n'est pas son extrémité.
+ * Les quatre tests de coordonnées mesurées (`:112/113/115/116` de l'ancien fichier) sont remplacés :
+ * il n'y a plus de `getBoundingClientRect` ni de couloir de voies, donc plus d'ordonnée à figer. Ce
+ * qui reste vérifié est ce que la décision promet : delta exact, seuil de clic, arêtes qui suivent,
+ * persistance, orphelins, clamp, reset, clavier, familles d'arêtes.
  */
 
 vi.mock("../../../transport/session", () => ({
   listStreamMessages: vi.fn(() => Promise.resolve([])),
 }))
-
-const rect = (top: number, left: number, width: number, height: number): DOMRect =>
-  ({
-    top,
-    left,
-    width,
-    height,
-    bottom: top + height,
-    right: left + width,
-    x: left,
-    y: top,
-    toJSON: () => ({}),
-  }) as DOMRect
 
 const rows: SubagentRow[] = [
   { id: "a", agent: "qa", title: "A", depth: 0, parentId: "root" },
@@ -43,11 +38,26 @@ const settle = async () => {
   await new Promise((ready) => setTimeout(ready, 0))
 }
 
+/** Les points d'une `<polyline>` : `[x1,y1, x2,y2]` — deux sommets, une arête entre deux centres. */
+const points = (edge: Element): number[] =>
+  (edge.getAttribute("points") ?? "")
+    .trim()
+    .split(/\s+/)
+    .flatMap((pair) => pair.split(",").map(Number))
+
+const at = (node: HTMLElement) => ({
+  x: Number.parseInt(node.style.left, 10),
+  y: Number.parseInt(node.style.top, 10),
+})
+
 let dispose: (() => void) | undefined
 let host: HTMLDivElement
+let opened: string[]
 
 beforeEach(() => {
   releaseChat()
+  window.localStorage.clear()
+  opened = []
   host = document.createElement("div")
   host.className = "agents-body"
   document.body.appendChild(host)
@@ -55,15 +65,17 @@ beforeEach(() => {
 
 afterEach(() => {
   dispose?.()
+  dispose = undefined
   host.remove()
   releaseChat()
+  window.localStorage.clear()
 })
 
 const mount = async (current: MapRoot = root) => {
   dispose = render(
     () => (
       <div class="agents-panel">
-        <SubagentMap rows={rows} root={current} onOpen={() => undefined} />
+        <SubagentMap rows={rows} root={current} onOpen={(id) => opened.push(id)} />
       </div>
     ),
     host,
@@ -74,212 +86,248 @@ const mount = async (current: MapRoot = root) => {
   return { map, layer }
 }
 
-/** Les points d'une `<polyline>` : `[x1,y1, x2,y2, …]`. */
-const points = (edge: Element): number[] =>
-  (edge.getAttribute("points") ?? "")
-    .trim()
-    .split(/\s+/)
-    .flatMap((pair) => pair.split(",").map(Number))
-
-/** Une boîte et un chemin orthogonal : y a-t-il une intersection avec l'intérieur de la boîte ? */
-function crosses(pointsValue: number[], box: { left: number; right: number; top: number; bottom: number }) {
-  for (let index = 0; index + 3 < pointsValue.length; index += 2) {
-    const [x1, y1] = [pointsValue[index], pointsValue[index + 1]]
-    const [x2, y2] = [pointsValue[index + 2], pointsValue[index + 3]]
-    const vertical = x1 === x2
-    if (vertical) {
-      if (x1 > box.left && x1 < box.right && Math.max(y1, y2) > box.top && Math.min(y1, y2) < box.bottom) return true
-    } else if (y1 === y2) {
-      if (y1 > box.top && y1 < box.bottom && Math.max(x1, x2) > box.left && Math.min(x1, x2) < box.right) return true
-    }
-  }
-  return false
+const unmount = () => {
+  dispose?.()
+  dispose = undefined
 }
 
-describe("D-0027 AC-6 / D-0028 — carte, ancre et arêtes", () => {
-  test("un seul .map-root, un .map-node par sous-agent, le calque est dans la carte", async () => {
+const gesture = (node: HTMLElement, from: [number, number], to: [number, number]) => {
+  node.dispatchEvent(new MouseEvent("pointerdown", { clientX: from[0], clientY: from[1], bubbles: true }))
+  node.dispatchEvent(new MouseEvent("pointermove", { clientX: to[0], clientY: to[1], bubbles: true }))
+  node.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }))
+}
+
+describe("D-0034 — sommets, arêtes et canevas", () => {
+  test("un seul .map-root, un .map-node par sous-agent, calque enfant de la carte", async () => {
     const { map, layer } = await mount()
 
     expect(host.querySelectorAll(".map-root").length).toBe(1)
     expect(host.querySelectorAll(".map-node").length).toBe(3)
     expect(host.querySelectorAll("[data-session]").length).toBe(3)
     expect(layer.parentElement?.isSameNode(map)).toBe(true)
-    expect(layer.closest(".subagents-map")?.isSameNode(map)).toBe(true)
+    expect(map.classList.contains("subagents-map")).toBe(true)
 
     const anchor = host.querySelector(".map-root") as HTMLElement
     expect(anchor.querySelector(".map-agent")?.textContent).toBe("general")
     expect(anchor.querySelector(".map-title")?.textContent).toBe("Orchestrator")
-    expect(anchor.querySelector(".map-state")?.textContent).toBe("working")
     expect(anchor.hasAttribute("data-session")).toBe(false)
+    // L'ancre est un sommet placé, pas une ligne de liste.
+    expect(at(anchor)).toEqual(initialLayout([{ id: "root", depth: 0 }], [])["root"])
   })
 
-  test("F-28 : l'ancre affiche blocked et retombe sur « agent » sans message utilisateur", async () => {
-    await mount({ id: "root", status: "blocked" })
-    const anchor = host.querySelector(".map-root") as HTMLElement
-    expect(anchor.querySelector(".map-agent")?.textContent).toBe("agent")
-    expect(anchor.querySelector(".map-state")?.textContent).toBe("blocked")
-    expect(anchor.querySelector(".map-title")?.textContent).toBe("Session")
-  })
-
-  test("une arête par couple racine→direct et parent→enfant, aucune entre non-parents", async () => {
+  test("une arête de délégation par couple parent→enfant, aucune entre non-parents", async () => {
     await mount()
 
-    const edges = [...host.querySelectorAll("svg.map-edges polyline.map-edge")]
-    expect(edges.map((edge) => [edge.getAttribute("data-from"), edge.getAttribute("data-to")])).toEqual([
-      ["root", "a"],
-      ["a", "a1"],
-      ["root", "b"],
-    ])
-    expect(edges.some((edge) => edge.getAttribute("data-from") === "a" && edge.getAttribute("data-to") === "b")).toBe(
-      false,
+    const edges = [...host.querySelectorAll("svg.map-edges polyline.map-edge:not(.is-retrieval)")]
+    expect(edges.map((edge) => [edge.getAttribute("data-from"), edge.getAttribute("data-to")])).toEqual(
+      edgePairs(rows).map((edge) => [edge.from, edge.to]),
     )
+    expect(
+      edges.some((edge) => edge.getAttribute("data-from") === "a" && edge.getAttribute("data-to") === "b"),
+    ).toBe(false)
     for (const edge of edges) {
       const values = points(edge)
-      expect(values.length).toBe(8)
+      expect(values.length).toBe(4)
       expect(values.every((value) => Number.isFinite(value))).toBe(true)
     }
   })
 
-  test("F-24 : coordonnées mesurées dans le repère du calque (offset 110), gouttière hors des nœuds", async () => {
-    const { map, layer } = await mount()
-    const anchor = host.querySelector(".map-root") as HTMLElement
+  test("les extrémités d'une arête sont les centres des boîtes positionnées", async () => {
+    await mount()
     const a = host.querySelector('[data-session="a"]') as HTMLElement
-    const a1 = host.querySelector('[data-session="a1"]') as HTMLElement
-    const b = host.querySelector('[data-session="b"]') as HTMLElement
-
-    // Le calque a un padding : il commence 10 px sous la carte. Mesurer depuis la carte décalerait tout.
-    map.getBoundingClientRect = () => rect(100, 0, 300, 400)
-    layer.getBoundingClientRect = () => rect(110, 0, 300, 380)
-    anchor.getBoundingClientRect = () => rect(128, 20, 260, 40)
-    a.getBoundingClientRect = () => rect(180, 40, 220, 40)
-    a1.getBoundingClientRect = () => rect(280, 80, 180, 40)
-    b.getBoundingClientRect = () => rect(180, 40, 220, 40)
-    window.dispatchEvent(new Event("resize"))
-    await settle()
-
-    const edge = (from: string, to: string) => host.querySelector(`polyline[data-from="${from}"][data-to="${to}"]`)!
-    const rootToA = points(edge("root", "a"))
-    const aToA1 = points(edge("a", "a1"))
-
-    // Racine (top 128, bas 168) → a (top 180), soustrait du calque (110) : 58 → 70.
-    expect([rootToA[1], rootToA[5], rootToA[7]]).toEqual([58, 70, 70])
-    // a (bas 220) → a1 (top 280) : 110 → 170.
-    expect([aToA1[1], aToA1[5], aToA1[7]]).toEqual([110, 170, 170])
-    // La gouttière est à gauche de tous les nœuds, les abscisses des extrémités sont centrées.
-    expect(rootToA[0]).toBe(150)
-    expect(rootToA[2]).toBe(8)
-    expect(aToA1[6]).toBe(170)
-
-    // Aucune arête ne traverse un nœud non extrémité (root→b passe à côté de a, même colonne).
-    const boxA = { left: 40, right: 260, top: 70, bottom: 110 }
-    // Boîte distincte de `a` : sans cela, le test ne prouve pas qu'une gouttière évite un **autre**
-    // nœud que ses extrémités (F-30).
-    const boxB = { left: 80, right: 260, top: 170, bottom: 210 }
-    expect(crosses(points(edge("root", "b")), boxA)).toBe(false)
-    expect(crosses(points(edge("root", "a")), boxB)).toBe(false)
-
-    for (const line of host.querySelectorAll("polyline.map-edge")) {
-      for (const value of points(line)) {
-        expect(value).toBeGreaterThanOrEqual(0)
-        expect(value).toBeLessThanOrEqual(380)
-      }
-    }
+    const pos = at(a)
+    const edge = host.querySelector('polyline[data-from="root"][data-to="a"]')!
+    const values = points(edge)
+    expect(values).toEqual([
+      16 + AGENT_BOX.width / 2,
+      16 + AGENT_BOX.height / 2,
+      pos.x + AGENT_BOX.width / 2,
+      pos.y + AGENT_BOX.height / 2,
+    ])
   })
 
-  test("R2 : deux arêtes distinctes n'ont aucun segment vertical colinéaire qui se recouvre", async () => {
-    const { map, layer } = await mount()
-    const anchor = host.querySelector(".map-root") as HTMLElement
+  test("glissement pointeur : delta exact (+40, +24), l'arête suit le centre déplacé", async () => {
+    await mount()
     const a = host.querySelector('[data-session="a"]') as HTMLElement
-    const a1 = host.querySelector('[data-session="a1"]') as HTMLElement
-    const b = host.querySelector('[data-session="b"]') as HTMLElement
-
-    // `b` est **plus bas** que `a` : les deux descentes racine→enfant se recouvrent alors réellement.
-    // Avec `b` à la même hauteur que `a` (géométrie du test F-24), les deux descentes seraient de
-    // longueur nulle et le recouvrement disparaîtrait par accident — le test ne prouverait rien.
-    map.getBoundingClientRect = () => rect(100, 0, 300, 400)
-    layer.getBoundingClientRect = () => rect(110, 0, 300, 380)
-    anchor.getBoundingClientRect = () => rect(128, 20, 260, 40)
-    a.getBoundingClientRect = () => rect(180, 40, 220, 40)
-    a1.getBoundingClientRect = () => rect(280, 80, 180, 40)
-    b.getBoundingClientRect = () => rect(340, 40, 220, 40)
-    window.dispatchEvent(new Event("resize"))
+    const before = at(a)
+    gesture(a, [100, 100], [140, 124])
     await settle()
 
-    /** Les segments verticaux d'une arête : abscisse, et intervalle `[haut, bas]` qu'elle couvre. */
-    const verticals = (edge: Element) => {
-      const values = points(edge)
-      const lanes: { x: number; top: number; bottom: number }[] = []
-      for (let index = 0; index + 3 < values.length; index += 2) {
-        if (values[index] !== values[index + 2]) continue
-        lanes.push({
-          x: values[index],
-          top: Math.min(values[index + 1], values[index + 3]),
-          bottom: Math.max(values[index + 1], values[index + 3]),
-        })
-      }
-      return lanes
-    }
+    const moved = host.querySelector('[data-session="a"]') as HTMLElement
+    expect(at(moved)).toEqual({ x: before.x + 40, y: before.y + 24 })
 
-    const edges = [...host.querySelectorAll("polyline.map-edge")].map((edge) => ({
-      name: `${edge.getAttribute("data-from")}→${edge.getAttribute("data-to")}`,
-      lanes: verticals(edge),
-    }))
-    // Contrôle positif : chaque arête descend bien par exactement un segment vertical.
-    expect(edges.map((edge) => edge.name)).toEqual(["root→a", "a→a1", "root→b"])
-    for (const edge of edges) expect(edge.lanes.length).toBe(1)
-
-    const shared: string[] = []
-    for (let one = 0; one < edges.length; one++) {
-      for (let two = one + 1; two < edges.length; two++) {
-        for (const left of edges[one].lanes) {
-          for (const right of edges[two].lanes) {
-            // Colinéaire = même abscisse ; recouvrement = intersection d'intervalle de longueur > 0.
-            if (left.x !== right.x) continue
-            if (Math.min(left.bottom, right.bottom) > Math.max(left.top, right.top)) {
-              shared.push(`${edges[one].name} / ${edges[two].name} partagent x=${left.x}`)
-            }
-          }
-        }
-      }
-    }
-    expect(shared).toEqual([])
-
-    // Les voies restent dans le couloir, à gauche de la boîte la plus à gauche : aucune ne traverse
-    // un nœud, ce qui est la contrainte de `D-0027` que le routage ne doit pas perdre.
-    for (const edge of edges) {
-      for (const lane of edge.lanes) {
-        expect(lane.x).toBeLessThan(40)
-        expect(lane.x).toBeGreaterThanOrEqual(0)
-      }
-    }
+    const edge = host.querySelector('polyline[data-from="root"][data-to="a"]')!
+    expect(points(edge)[2]).toBe(moved.style.left ? Number.parseInt(moved.style.left, 10) + AGENT_BOX.width / 2 : 0)
+    expect(points(edge)[3]).toBe(Number.parseInt(moved.style.top, 10) + AGENT_BOX.height / 2)
+    // Le nœud voisin n'a pas bougé : la position est par sommet, pas une translation de carte.
+    expect(at(host.querySelector('[data-session="b"]') as HTMLElement).x).toBe(before.x)
   })
 
-  test("recalcule au scroll du panneau qui contient la carte", async () => {
-    const { layer } = await mount()
-    const anchor = host.querySelector(".map-root") as HTMLElement
+  test("seuil de clic : < 3 px ouvre le chat, ≥ 3 px ne l'ouvre pas", async () => {
+    await mount()
     const a = host.querySelector('[data-session="a"]') as HTMLElement
-    const a1 = host.querySelector('[data-session="a1"]') as HTMLElement
-    layer.getBoundingClientRect = () => rect(110, 0, 300, 380)
-    anchor.getBoundingClientRect = () => rect(128, 20, 260, 40)
-    a.getBoundingClientRect = () => rect(180, 40, 220, 40)
-    a1.getBoundingClientRect = () => rect(280, 80, 180, 40)
-    window.dispatchEvent(new Event("resize"))
+    gesture(a, [100, 100], [101, 100])
+    a.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await settle()
+    expect(opened).toEqual(["a"])
 
-    const edge = () => host.querySelector('polyline[data-from="a"][data-to="a1"]')!
-    expect(points(edge())[7]).toBe(170)
-
-    a1.getBoundingClientRect = () => rect(360, 80, 180, 40)
-    host.dispatchEvent(new Event("scroll"))
+    gesture(a, [100, 100], [110, 100])
+    a.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     await settle()
-
-    expect(points(edge())[7]).toBe(250)
+    expect(opened).toEqual(["a"])
   })
 
-  test("le contraste des arêtes vient d'un jeton, pas d'un rgba littéral", () => {
+  test("persistance : les positions sont relues au remontage, par session", async () => {
+    await mount()
+    const a = host.querySelector('[data-session="a"]') as HTMLElement
+    const before = at(a)
+    gesture(a, [100, 100], [140, 124])
+    await settle()
+    unmount()
+
+    await mount()
+    expect(at(host.querySelector('[data-session="a"]') as HTMLElement)).toEqual({
+      x: before.x + 40,
+      y: before.y + 24,
+    })
+    const stored = JSON.parse(window.localStorage.getItem(positionsKey("root")) ?? "{}") as MapPositions
+    expect(stored["a"]).toEqual({ x: before.x + 40, y: before.y + 24 })
+    expect(loadPositions("root")).toEqual(stored)
+    expect(loadPositions("autre-session")).toBeUndefined()
+  })
+
+  test("orphelins ignorés, position hors aire ramenée, clé vidée au reset", async () => {
+    savePositions("root", { ghost: { x: 40, y: 40 }, a: { x: -30, y: -12 } })
+    await mount()
+
+    expect(host.querySelector('[data-session="ghost"]')).toBeNull()
+    expect(host.querySelectorAll(".map-node").length).toBe(3)
+    const a = host.querySelector('[data-session="a"]') as HTMLElement
+    expect(at(a)).toEqual({ x: 0, y: 0 })
+
+    clearPositions("root")
+    expect(loadPositions("root")).toBeUndefined()
+  })
+
+  test("clamp : un glissement extrême reste dans l'aire de geste, jamais négatif", async () => {
+    const { map } = await mount()
+    const a = host.querySelector('[data-session="a"]') as HTMLElement
+    gesture(a, [0, 0], [5000, -5000])
+    await settle()
+
+    const moved = host.querySelector('[data-session="a"]') as HTMLElement
+    const pos = at(moved)
+    expect(pos.y).toBe(0)
+    expect(pos.x + AGENT_BOX.width).toBe(320 + MAP_GROWTH)
+    const svg = map.querySelector("svg.map-edges") as SVGSVGElement
+    expect(pos.x + AGENT_BOX.width).toBeLessThanOrEqual(Number(svg.getAttribute("width")))
+    expect(clampPosition({ x: -9, y: 99999 }, AGENT_BOX, { width: 320, height: 200 })).toEqual({ x: 0, y: 124 })
+  })
+
+  test("double-clic sur le fond : placement calculé et clé supprimée", async () => {
+    const { map } = await mount()
+    const a = host.querySelector('[data-session="a"]') as HTMLElement
+    const before = at(a)
+    gesture(a, [100, 100], [140, 124])
+    await settle()
+    expect(at(host.querySelector('[data-session="a"]') as HTMLElement)).toEqual({
+      x: before.x + 40,
+      y: before.y + 24,
+    })
+
+    map.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))
+    await settle()
+    expect(at(host.querySelector('[data-session="a"]') as HTMLElement)).toEqual(before)
+    expect(window.localStorage.getItem(positionsKey("root"))).toBeNull()
+  })
+
+  test("clavier : flèches 8 px, Shift+flèches 24 px, Entrée ouvre, position persistée", async () => {
+    await mount()
+    const a = host.querySelector('[data-session="a"]') as HTMLElement
+    const before = at(a)
+
+    a.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
+    await settle()
+    expect(at(host.querySelector('[data-session="a"]') as HTMLElement).x).toBe(before.x + 8)
+
+    a.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", shiftKey: true, bubbles: true }))
+    await settle()
+    const moved = host.querySelector('[data-session="a"]') as HTMLElement
+    expect(at(moved).y).toBe(before.y + 24)
+    expect(a.hasAttribute("aria-grabbed")).toBe(false)
+
+    const stored = JSON.parse(window.localStorage.getItem(positionsKey("root")) ?? "{}") as MapPositions
+    expect(stored["a"]).toEqual({ x: before.x + 8, y: before.y + 24 })
+
+    moved.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await settle()
+    expect(opened).toEqual(["a"])
+  })
+
+  test("sources : un .map-source par libellé distinct, compteur agrégé, .map-node inchangé", async () => {
+    const step = (id: string, tool: string, title: string) => ({
+      kind: "step" as const,
+      id,
+      callID: id,
+      tool,
+      state: "executed" as const,
+      title,
+    })
+    hydrateChat("a", [
+      {
+        id: "m1",
+        role: "assistant",
+        parts: [step("s1", "read", "a.ts"), step("s2", "read", "a.ts"), step("s3", "grep", "b.ts")],
+      },
+    ])
+    hydrateChat("b", [{ id: "m2", role: "assistant", parts: [step("s4", "read", "a.ts")] }])
+    await mount()
+
+    const sources = [...host.querySelectorAll("button.map-source")] as HTMLElement[]
+    expect(sources.map((node) => node.dataset.source)).toEqual(["a.ts", "b.ts"])
+    expect(sources.map((node) => node.querySelector(".map-source-count")?.textContent)).toEqual(["3", "1"])
+    // AC-6(b) : les sources ne portent jamais `.map-node` — le compte d'enfants reste 3.
+    expect(host.querySelectorAll(".map-node").length).toBe(3)
+    expect(sources.every((node) => !node.classList.contains("map-node"))).toBe(true)
+    // Clic sans cible : focusable et déplaçable, mais aucun `onClick`.
+    sources[0].dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    await settle()
+    expect(opened).toEqual([])
+
+    const retrieval = [...host.querySelectorAll("polyline.map-edge.is-retrieval")]
+    expect(retrieval.map((edge) => `${edge.getAttribute("data-from")}→${edge.getAttribute("data-to")}`)).toEqual([
+      "a→source:a.ts",
+      "a→source:b.ts",
+      "b→source:a.ts",
+    ])
+    for (const edge of retrieval) expect(points(edge).length).toBe(4)
+  })
+
+  test("deux familles d'arêtes : délégation pleine, récupération pointillée, même jeton", () => {
     const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
-    const rule = css.slice(css.indexOf(".map-edge {"), css.indexOf("}", css.indexOf(".map-edge {")))
-    expect(rule).toContain("stroke: var(--line-2)")
+    const rule = (selector: string) => {
+      const start = css.indexOf(`${selector} {`)
+      expect(start).toBeGreaterThan(-1)
+      return css.slice(start, css.indexOf("}", start))
+    }
+    expect(rule(".map-edge")).toContain("stroke: var(--line-2)")
+    expect(rule(".map-edge")).not.toContain("stroke-dasharray")
+    expect(rule(".map-edge.is-retrieval")).toContain("stroke-dasharray")
+    expect(rule(".map-edge.is-retrieval")).not.toContain("stroke:")
     expect(css).not.toContain("rgba(255,255,255,0.06)")
+    // `AC-7` : aucun `@keyframes` **dans la carte** — le fichier en porte ailleurs, c'est permis.
+    const section = css.slice(css.indexOf(".subagents-map {"))
+    expect(section).not.toContain("@keyframes")
+    expect(section).not.toContain("zoom")
+    expect(section).not.toContain("transform: translate")
+  })
+
+  test("mergePositions : ids inconnus ignorés, coordonnées négatives ramenées", () => {
+    const known: MapPositions = { a: { x: 16, y: 108 }, b: { x: 16, y: 292 } }
+    const merged = mergePositions({ a: { x: 40, y: 60 }, ghost: { x: 1, y: 1 } }, known)
+    expect(Object.keys(merged).sort()).toEqual(["a", "b"])
+    expect(merged["a"]).toEqual({ x: 40, y: 60 })
+    expect(mergePositions({ b: { x: -4, y: -8 } }, known)["b"]).toEqual({ x: 0, y: 0 })
+    expect(mergePositions(undefined, known)).toEqual(known)
   })
 })

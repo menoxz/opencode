@@ -1796,28 +1796,35 @@
   color: var(--text-2);
 }
 
-/* ---- carte C : DAG vertical (`D-0027`, AC-6) ---------------------------------------------------
-   Une liste suffit à la topologie réelle (un seul `parentID` par session) : la profondeur devient la
-   couche verticale, et le rail gauche dit l'arête parent→enfant. Aucun placement, aucun zoom, aucun
-   mouvement : une carte qui bouge sans que la donnée change serait du bruit. */
+/* ---- carte RAG : canevas à nœuds libres (`D-0034`) ---------------------------------------------
+   Chaque sommet porte une **position libre**, posée par l'utilisateur à la souris (seuil de 3 px)
+   ou au clavier (8 px, 24 px avec `Shift`), et rangée par session. Les arêtes sont recalculées
+   depuis les centres réels : délégation pleine, récupération en pointillés. Le canevas défile sur
+   deux axes et **ne zoome pas, ne panne pas** : le mouvement n'existe que celui qu'on donne à un
+   nœud, et le double-clic sur le fond revient au placement calculé. */
 .subagents-map {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: block;
+  overflow: auto;
   margin: 0;
-  padding: var(--space-3);
+  padding: 0;
   list-style: none;
+}
+
+.map-root,
+.map-node,
+.map-source {
+  position: absolute;
 }
 
 .map-node {
   --sub-depth: 0;
-  position: relative;
   z-index: 1;
+  width: calc(var(--space-8) * 5);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: 0 0 0 calc(var(--sub-depth) * var(--space-5));
+  margin: 0;
   padding: var(--space-2) var(--space-3);
   color: var(--text-2);
   background: var(--wash-1);
@@ -1840,8 +1847,8 @@
 /* L'ancre de la session courante : unique, hors `.map-node`, donc hors du compte d'AC-6(b). Elle se
    distingue par la surface et le trait, pas par un accent : c'est un sommet, pas une alerte. */
 .map-root {
-  position: relative;
   z-index: 1;
+  width: calc(var(--space-8) * 5);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -1887,21 +1894,60 @@
   padding: 0;
 }
 
-.map-source {
+/* Les pastilles internes d'un nœud agent gardent leur forme de chip : elles disent ce que le nœud a
+   lu, sans être des sommets. Le **sommet** source est le `button.map-source` ci-dessous, hors
+   `.map-node` — un libellé, un carré. */
+span.map-source {
   padding: 0 var(--space-1);
   color: var(--text-3);
   border: 1px solid var(--line-1);
   border-radius: var(--radius-chip);
   font-size: var(--fs-meta);
 }
-/* La couche d'arêtes : un SVG réel, une `<line>` par couple parent→enfant. Le trait est mesuré sur les
-   rectangles des nœuds (bas du parent → haut de l'enfant) ; le calque est inerte, les nœuds sont
-   au-dessus. */
+
+button.map-source {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-1);
+  width: calc(var(--space-8) * 2);
+  height: calc(var(--space-8) * 2);
+  padding: var(--space-2);
+  color: var(--text-3);
+  background: var(--wash-1);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-meta);
+  text-align: left;
+  cursor: grab;
+}
+
+button.map-source:hover,
+button.map-source:focus-visible {
+  background: var(--wash-2);
+}
+
+.map-source-label {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-source-count {
+  color: var(--text-3);
+}
+/* La couche d'arêtes : un SVG réel, une `<polyline>` par arête. Le calque prend la taille du canevas
+   et reste inerte ; les nœuds, positionnés au-dessus, gardent le pointeur. Deux familles, distinguées
+   par le trait seul — délégation pleine (`parent→enfant`), récupération pointillée
+   (`agent→source`) : aucune couleur nouvelle, le trait reste `--line-2`. */
 .map-edges-layer {
+  z-index: 0;
   position: absolute;
   top: 0;
-  right: 0;
-  bottom: 0;
   left: 0;
   margin: 0;
   padding: 0;
@@ -1922,4 +1968,11 @@
   stroke-width: 2;
   fill: none;
   pointer-events: none;
+}
+
+/* Récupération `agent→source` : même jeton, trait plus fin et pointillé. Une famille se lit au trait,
+   pas à la couleur — sinon deux sens partageraient une teinte et l'accent d'erreur serait dilué. */
+.map-edge.is-retrieval {
+  stroke-width: 1;
+  stroke-dasharray: var(--space-2) var(--space-2);
 }

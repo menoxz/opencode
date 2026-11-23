@@ -894,7 +894,9 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     // Une arête **réelle** par couple parent→enfant : une `<line>` SVG, pas un `span` décoratif.
     const svg = map?.querySelector("svg.map-edges")
     expect(svg).not.toBeNull()
-    const edges = [...(map?.querySelectorAll("svg.map-edges polyline.map-edge") ?? [])]
+    // `D-0034` : deux familles d'arêtes. Cette assertion porte sur la **délégation** ; les arêtes de
+    // récupération (`is-retrieval`) sont vérifiées dans `SubagentMap.test.tsx`.
+    const edges = [...(map?.querySelectorAll("svg.map-edges polyline.map-edge:not(.is-retrieval)") ?? [])]
     expect(edges.map((edge) => [edge.getAttribute("data-from"), edge.getAttribute("data-to")])).toEqual([
       [ROOT, CHILD],
       [CHILD, GRAND],

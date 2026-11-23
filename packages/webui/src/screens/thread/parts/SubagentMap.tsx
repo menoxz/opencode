@@ -1,20 +1,47 @@
-import { For, createEffect, createSignal, on, onCleanup, onMount } from "solid-js"
-import { edgePairs, type MapRoot, type SubagentRow } from "../../../domain/subagents"
+import { For, createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js"
+import {
+  edgePairs,
+  retrievalEdges,
+  sourceNodes,
+  sourceNodeId,
+  type AgentMessages,
+  type MapRoot,
+  type SubagentRow,
+} from "../../../domain/subagents"
+import { chatState, subscribeChat } from "../../../shell/live"
+import {
+  MAP_GROWTH,
+  boxOf,
+  canvasSize,
+  clampPosition,
+  initialLayout,
+  type MapBox,
+  type MapPosition,
+  type MapPositions,
+} from "../map-layout"
+import { clearPositions, loadPositions, mergePositions, savePositions } from "../map-positions"
+import { orderedMessages } from "../runtime"
+import { ensureSubagentHistory } from "../subagent-history"
+import { MapSourceNode } from "./MapSourceNode"
 import { SubagentNode } from "./SubagentNode"
 
 /**
- * `SubagentMap` — le DAG vertical de la carte C (`D-0027`, `AC-6`, `D-0028`).
+ * `SubagentMap` — le canevas RAG de la carte (`D-0034`).
  *
- * Deux sommets distincts : `.map-root`, unique (session courante), et `.map-node`, un par sous-agent.
- * Les arêtes sont une couche SVG mesurée dans le repère du calque, une `<polyline>` par couple
- * racine→direct ou parent→enfant. Chaque trait sort par une **gouttière gauche** avant de descendre,
- * donc aucune arête ne traverse la boîte d'un nœud qui n'est pas son extrémité.
+ * Les sommets sont des **agents** (`button.map-node`, un par sous-agent) et des **sources**
+ * (`button.map-source`, un par libellé distinct, hors du compte de `.map-node`). Les arêtes sont
+ * recalculées à chaque déplacement depuis les centres réels : deux familles, délégation
+ * `parent→enfant` et récupération `agent→source`, différenciées par `stroke-dasharray`.
+ *
+ * Il n'y a **plus de gouttière, de couloir ni de pas de voie** : ces trois calculs mesuraient les
+ * nœuds pour router les arêtes autour d'eux, et c'est ce qui produisait le couloir de 4 px
+ * (`F-QA-02`). Un nœud est à une position ; l'arête relie deux centres. Conséquence assumée : deux
+ * arêtes peuvent croiser un nœud qui n'est pas leur extrémité, ce que `D-0034` acte explicitement.
+ *
+ * Le canevas défile sur deux axes et ne zoome pas. Les positions sont propres à la session et
+ * relues au montage ; un double-clic sur le fond revient au placement calculé et efface la clé.
  */
-type EdgeLine = { from: string; to: string; points: string }
-
-const ROW = 56
-const NODE = 48
-const GUTTER = 12
+type EdgeLine = { from: string; to: string; points: string; retrieval: boolean }
 
 export function SubagentMap(props: {
   rows: readonly SubagentRow[]
@@ -22,133 +49,153 @@ export function SubagentMap(props: {
   current?: string
   onOpen: (id: string) => void
 }) {
-  let map: HTMLUListElement | undefined
-  let layer: HTMLLIElement | undefined
-  const [lines, setLines] = createSignal<EdgeLine[]>([])
-  const [size, setSize] = createSignal({ width: 320, height: 0 })
+  const [stored, setStored] = createSignal<MapPositions>(loadPositions(props.root.id) ?? {})
+  const [tick, setTick] = createSignal(0)
 
-  const measure = () => {
-    if (!map) return
-    const frame = (layer ?? map).getBoundingClientRect?.()
-    const box = map.getBoundingClientRect()
-    const origin = frame && (frame.width > 0 || frame.height > 0) ? frame : box
-    const nodes = new Map<string, HTMLElement>()
-    for (const node of map.querySelectorAll<HTMLElement>("[data-session]")) {
-      if (node.dataset.session) nodes.set(node.dataset.session, node)
-    }
-    const anchor = map.querySelector<HTMLElement>(".map-root")
-    if (anchor) nodes.set(props.root.id, anchor)
-    const index = new Map(props.rows.map((row, position) => [row.id, position]))
+  const messages = createMemo<AgentMessages>(() => {
+    tick()
+    return new Map(props.rows.map((row) => [row.id, orderedMessages(chatState(row.id))]))
+  })
+  const sources = createMemo(() => sourceNodes(props.rows, messages()))
+  const base = createMemo(() => initialLayout([{ id: props.root.id, depth: 0 }, ...props.rows], sources()))
 
-    type Box = { x: number; left: number; top: number; bottom: number }
-    const fallback = (id: string): Box => {
-      if (id === props.root.id) return { x: 80, left: 20, top: 8, bottom: 8 + NODE }
-      const position = index.get(id) ?? 0
-      const top = 12 + ROW + position * ROW
-      return { x: 80 + (props.rows[position]?.depth ?? 0) * 24, left: 40, top, bottom: top + NODE }
-    }
+  /** Le placement effectif : le calculé, recouvert des positions rangées — ids inconnus ignorés. */
+  const positions = createMemo<MapPositions>(() => mergePositions(stored(), base()))
 
-    const rect = (id: string): Box => {
-      const node = nodes.get(id)
-      const measured = node?.getBoundingClientRect()
-      if (measured && measured.height > 0) {
-        return {
-          x: measured.left - origin.left + measured.width / 2,
-          left: measured.left - origin.left,
-          top: measured.top - origin.top,
-          bottom: measured.top - origin.top + measured.height,
-        }
-      }
-      return fallback(id)
-    }
+  const boxes = createMemo(() => {
+    const out: Record<string, MapBox> = {}
+    for (const id of Object.keys(positions())) out[id] = boxOf(id)
+    return out
+  })
+  const size = createMemo(() => canvasSize(positions(), boxes()))
 
-    const boxes = [...nodes.keys()].map(rect)
-    // Gouttière à gauche de tous les sommets : les segments verticaux ne traversent aucune boîte.
-    const gutter = boxes.length > 0 ? Math.max(2, Math.min(...boxes.map((entry) => entry.left)) - GUTTER) : 2
+  /**
+   * L'aire de geste : l'étendue rendue plus une réserve. Sans réserve, le nœud le plus éloigné ne
+   * pourrait jamais reculer le bord, et le canevas resterait figé à sa première étendue.
+   */
+  const reach = () => ({ width: size().width + MAP_GROWTH, height: size().height + MAP_GROWTH })
 
-    /**
-     * **Une voie verticale par arête** (`R2`, résidu `EDGES-SHARED-EXIT-RUN`) : toutes les arêtes
-     * descendaient le long de la même abscisse, donc deux descentes de même intervalle se
-     * superposaient exactement. Les voies se répartissent dans le couloir qui sépare la gouttière de
-     * la boîte la plus à gauche — elles restent donc hors de toute boîte, y compris celle d'un nœud
-     * qui n'est pas l'extrémité de l'arête.
-     */
-    const edges = edgePairs(props.rows).filter((edge) => nodes.has(edge.from) && nodes.has(edge.to))
-    const corridor = boxes.length > 0 ? Math.min(...boxes.map((entry) => entry.left)) - 2 : gutter
-    const laneStep = edges.length > 1 ? Math.max(0, corridor - gutter) / (edges.length - 1) : 0
-    const next = edges.map((edge, lane) => {
-      const parent = rect(edge.from)
-      const child = rect(edge.to)
-      const laneX = gutter + lane * laneStep
-      return {
-        ...edge,
-        points: [
-          `${parent.x},${parent.bottom}`,
-          `${laneX},${parent.bottom}`,
-          `${laneX},${child.top}`,
-          `${child.x},${child.top}`,
-        ].join(" "),
-      }
-    })
-
-    setLines(next)
-    setSize({
-      width: origin.width || 320,
-      height: origin.height || props.rows.length * ROW + NODE * 2 + 24,
-    })
+  const move = (id: string, next: MapPosition) => {
+    setStored({ ...stored(), [id]: clampPosition(next, boxOf(id), reach()) })
+  }
+  const commit = () => savePositions(props.root.id, mergePositions(stored(), base()))
+  const reset = () => {
+    setStored({})
+    clearPositions(props.root.id)
   }
 
+  const line = (from: string, to: string, retrieval: boolean): EdgeLine => {
+    const start = positions()[from]
+    const end = positions()[to]
+    const a = boxOf(from)
+    const b = boxOf(to)
+    return {
+      from,
+      to,
+      retrieval,
+      points: `${start.x + a.width / 2},${start.y + a.height / 2} ${end.x + b.width / 2},${end.y + b.height / 2}`,
+    }
+  }
+
+  const edges = createMemo<EdgeLine[]>(() => {
+    const known = (id: string) => Boolean(positions()[id])
+    return [
+      ...edgePairs(props.rows)
+        .filter((edge) => known(edge.from) && known(edge.to))
+        .map((edge) => line(edge.from, edge.to, false)),
+      ...retrievalEdges(props.rows, messages())
+        .filter((edge) => known(edge.from) && known(edge.to))
+        .map((edge) => line(edge.from, edge.to, true)),
+    ]
+  })
+
+  // Un seul abonnement par sous-agent : une trame met à jour ses sources sans reconstruire la carte.
   onMount(() => {
-    measure()
-    const observer =
-      typeof ResizeObserver === "function" ? new ResizeObserver(() => measure()) : undefined
-    const target: Element | undefined = layer ?? map
-    if (observer && target) observer.observe(target)
-    const scroller = map?.closest(".agents-body")
-    window.addEventListener("resize", measure)
-    scroller?.addEventListener("scroll", measure, { passive: true })
+    const stops = new Map<string, () => void>()
+    const sync = () => {
+      for (const row of props.rows) {
+        if (stops.has(row.id)) continue
+        ensureSubagentHistory(row.id)
+        stops.set(row.id, subscribeChat(row.id, () => setTick((value) => value + 1)))
+      }
+    }
+    sync()
+    createEffect(on(() => props.rows.map((row) => row.id).join("\u0000"), () => sync()))
     onCleanup(() => {
-      observer?.disconnect()
-      window.removeEventListener("resize", measure)
-      scroller?.removeEventListener("scroll", measure)
+      for (const stop of stops.values()) stop()
+      stops.clear()
     })
   })
 
-  createEffect(on(() => [props.rows, props.root] as const, () => queueMicrotask(measure)))
-
   return (
-    <ul class="subagents-map" aria-label="Sub-agent orchestration map" ref={map}>
-      <li class="map-edges-layer" aria-hidden="true" ref={layer}>
+    <div
+      class="subagents-map"
+      aria-label="Sub-agent orchestration map"
+      onDblClick={(event) => {
+        if ((event.target as Element).closest?.(".map-node, .map-source, .map-root")) return
+        reset()
+      }}
+    >
+      <div
+        class="map-edges-layer"
+        aria-hidden="true"
+        style={{ width: `${size().width}px`, height: `${size().height}px` }}
+      >
         <svg
           class="map-edges"
           width={size().width}
           height={size().height}
           viewBox={`0 0 ${size().width} ${size().height}`}
         >
-          <For each={lines()}>
-            {(line) => (
+          <For each={edges()}>
+            {(edge) => (
               <polyline
                 class="map-edge"
-                data-from={line.from}
-                data-to={line.to}
-                points={line.points}
+                classList={{ "is-retrieval": edge.retrieval }}
+                data-from={edge.from}
+                data-to={edge.to}
+                points={edge.points}
               />
             )}
           </For>
         </svg>
-      </li>
+      </div>
 
-      <li class="map-root" data-root={props.root.id}>
+      <div
+        class="map-root"
+        data-root={props.root.id}
+        style={{ left: `${positions()[props.root.id]?.x ?? 0}px`, top: `${positions()[props.root.id]?.y ?? 0}px` }}
+      >
         <span class="map-head">
           <span class="map-agent">{props.root.agent ?? "agent"}</span>
           {props.root.status ? <span class="map-state">{props.root.status}</span> : null}
         </span>
         <span class="map-title">{props.root.title ?? "Session"}</span>
-      </li>
+      </div>
 
       <For each={props.rows}>
-        {(row) => <SubagentNode row={row} current={props.current === row.id} onOpen={props.onOpen} />}
+        {(row) => (
+          <SubagentNode
+            row={row}
+            current={props.current === row.id}
+            position={positions()[row.id] ?? { x: 0, y: 0 }}
+            onMove={(next) => move(row.id, next)}
+            onCommit={commit}
+            onOpen={props.onOpen}
+          />
+        )}
       </For>
-    </ul>
+
+      <For each={sources()}>
+        {(source) => (
+          <MapSourceNode
+            source={source}
+            position={positions()[sourceNodeId(source.label)] ?? { x: 0, y: 0 }}
+            onMove={(next) => move(source.id, next)}
+            onCommit={commit}
+          />
+        )}
+      </For>
+    </div>
   )
 }
