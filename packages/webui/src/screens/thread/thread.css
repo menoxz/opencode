@@ -1561,6 +1561,9 @@
   background: none;
   color: var(--text-2);
   font-size: var(--fs-base);
+  /* La teinte du nom vient de la configuration de l'agent (`D-0031`), posée en inline sur la rangée.
+     Le repli est le texte secondaire : sans couleur configurée, aucune teinte n'est inventée. */
+  --agent-hue: var(--text-2);
   text-align: left;
   cursor: pointer;
 }
@@ -1640,15 +1643,27 @@
 
 .agent-name {
   flex: 0 0 auto;
-  color: var(--text-3);
+  color: var(--agent-hue, var(--text-2));
   font-size: var(--fs-meta);
 }
 
+/* Le libellé de session se lit au même niveau que le nom : blanc simple, ni graisse ni teinte. */
 .agent-task {
   flex: 1 1 auto;
   overflow: hidden;
+  color: var(--text-1);
+  font-weight: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* L'emplacement de tête : une icône qui donne du volume, remplie par le spinner pendant un tour. */
+.agent-head {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
 }
 
 .agent-kids {

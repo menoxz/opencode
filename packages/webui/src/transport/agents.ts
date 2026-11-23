@@ -23,6 +23,13 @@ export type AgentSummary = {
   mode: string
   /** Le modèle que l'agent applique s'il n'est pas contredit par le compositeur. */
   model?: { providerID: string; modelID: string }
+  /**
+   * La couleur déclarée par la configuration de l'agent (`#RRGGBB` ou un nom de thème).
+   *
+   * `GET /agent` la sert (`Agent.Info.color`), `Session.Info` ne la porte pas : c'est la seule source
+   * qui permette à une rangée de sous-agent de peindre son nom sans inventer une teinte (D-0031).
+   */
+  color?: string
 }
 
 function narrow(raw: unknown): AgentSummary | undefined {
@@ -40,6 +47,9 @@ function narrow(raw: unknown): AgentSummary | undefined {
     // default » même quand l'agent en imposait un (mesuré le 2026-11-07 : `build` déclare
     // `commandcode/deepseek/deepseek-v4.1-flash`).
     model: parseModel(value.model),
+    // Une couleur vide n'est pas une couleur : `color: ""` ferait échouer le test de forme hex et
+    // masquerait le repli, donc on ne garde que les chaînes non vides.
+    color: typeof value.color === "string" && value.color.length > 0 ? value.color : undefined,
   }
 }
 
@@ -51,4 +61,23 @@ export async function listAgents(signal?: AbortSignal): Promise<AgentSummary[]> 
     .map(narrow)
     .filter((agent): agent is AgentSummary => agent !== undefined)
     .filter((agent) => agent.mode !== "subagent")
+}
+
+/** Un agent et sa couleur configurée, sous-agents compris. */
+export type AgentColor = { name: string; color?: string }
+
+/**
+ * La couleur configurée de **chaque** agent, sous-agents compris (`D-0031`).
+ *
+ * `listAgents` filtre `mode === "subagent"` pour le compositeur — or ce sont précisément ces agents
+ * qu'une rangée de sous-agent affiche. Les déduire du même filtre viderait la seule vue qui en a
+ * besoin ; la lecture reste bornée à `name`/`color`, le reste de la réponse n'est pas recopié.
+ */
+export async function listAgentColors(signal?: AbortSignal): Promise<AgentColor[]> {
+  const raw = await getJSON<unknown>("/agent", signal)
+  if (!Array.isArray(raw)) return []
+  return raw.flatMap((entry) => {
+    const agent = narrow(entry)
+    return agent ? [{ name: agent.name, color: agent.color }] : []
+  })
 }

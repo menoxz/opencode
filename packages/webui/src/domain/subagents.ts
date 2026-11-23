@@ -1,5 +1,7 @@
 import type { AgentNode } from "./agents"
 import type { ChatState, ChatStatus, StreamMessage } from "./stream"
+// Type seulement : `domain/` ne dépend pas de `ui/` à l'exécution, l'import est effacé à la compilation.
+import type { IconName } from "../ui/icons"
 
 /**
  * Ce que la vue **Sub-agents** projette d'un arbre déjà construit (`domain/agents.ts`).
@@ -79,6 +81,48 @@ export function rowStateLabel(state: RowState): string {
   if (state === "busy") return "working"
   if (state === "retry") return "retrying"
   return ""
+}
+
+/**
+ * L'icône de tête d'une rangée d'agent (`D-0031`).
+ *
+ * Une table **mot-clé → icône**, bornée à l'union `IconName` : aucun dessin nouveau, aucun nom
+ * inventé. L'ordre de la table est la précédence — `web-explorer` se lit comme une recherche, pas
+ * comme un bâtisseur. Un nom qui ne dit rien retombe sur `bot` : une rangée sans icône casserait
+ * l'alignement de la liste, et l'absence n'est pas une information ici.
+ */
+const AGENT_ICONS: ReadonlyArray<readonly [readonly string[], IconName]> = [
+  [["explor", "search", "inspect", "grep", "scout"], "search"],
+  [["verif", "qa", "review", "test", "audit", "check"], "shield"],
+  [["build", "executor", "implement", "coder", "engineer", "fix"], "square-terminal"],
+  [["plan", "spec", "orchestr", "architect", "design"], "workflow"],
+  [["doc", "writ", "prose", "report"], "file-text"],
+  [["map", "diagram", "graph"], "grid"],
+]
+
+export function agentIcon(agent: string): IconName {
+  const name = agent.toLowerCase()
+  for (const [keywords, icon] of AGENT_ICONS) {
+    if (keywords.some((keyword) => name.includes(keyword))) return icon
+  }
+  return "bot"
+}
+
+/**
+ * La teinte d'un agent, **si** la configuration en porte une couleur CSS.
+ *
+ * La configuration accepte deux formes (`config/agent.ts` : `#RRGGBB` ou `primary`, `success`, …).
+ * Seule la première est une couleur : un littéral de thème n'est pas une valeur CSS, et l'écrire
+ * dans `--agent-hue` remplacerait le repli par une valeur invalide. Tout le reste rend `undefined`,
+ * donc le nom garde `--text-2` — aucune teinte n'est inventée (`D-0031`, `AC-4`).
+ */
+const AGENT_HEX = /^#[0-9a-fA-F]{6}$/
+
+export type AgentColorSource = { name: string; color?: string }
+
+export function agentHue(agents: readonly AgentColorSource[], agent: string): string | undefined {
+  const color = agents.find((entry) => entry.name === agent)?.color
+  return color && AGENT_HEX.test(color) ? color : undefined
 }
 
 /**

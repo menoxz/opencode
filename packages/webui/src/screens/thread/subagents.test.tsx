@@ -36,7 +36,11 @@ vi.mock("../../transport/revert", () => ({
   unrevertSession: vi.fn(() => Promise.resolve({})),
 }))
 vi.mock("../../transport/files", () => ({ listFileNodes: vi.fn(() => Promise.resolve([])) }))
-vi.mock("../../transport/agents", () => ({ listAgents: vi.fn(() => Promise.resolve([])) }))
+vi.mock("../../transport/agents", () => ({
+  listAgents: vi.fn(() => Promise.resolve([])),
+  // `D-0031` : la rangée lit l'annuaire des couleurs au montage — un double incomplet ferait jeter.
+  listAgentColors: vi.fn(() => Promise.resolve([])),
+}))
 vi.mock("../../transport/providers", () => ({ listProviders: vi.fn(() => Promise.resolve({ providers: [], fallback: {} })) }))
 vi.mock("../../transport/todos", () => ({ listTodos: vi.fn(() => Promise.resolve([])) }))
 vi.mock("../../transport/commands", async (importOriginal) => ({

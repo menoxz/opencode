@@ -1,5 +1,8 @@
-import { Show } from "solid-js"
-import type { SubagentRow as Row } from "../../../domain/subagents"
+import { Show, type JSX } from "solid-js"
+import { agentIcon, type SubagentRow as Row } from "../../../domain/subagents"
+import { GlyphSpinner } from "../../../ui/glyph-spinner"
+import { Icon } from "../../../ui/icons"
+import { agentColor } from "../agents-state"
 import { useSubagentState } from "../subagent-state"
 
 /**
@@ -11,6 +14,10 @@ import { useSubagentState } from "../subagent-state"
  *
  * La clé de rendu est l'identifiant de session (`<For>` garde l'objet de ligne), donc l'état d'une
  * ligne ne fuit jamais sur sa voisine : la liaison est `id → état`, pas `index → état`.
+ *
+ * L'ordre suit la règle « la gauche parle » (`D-0031`) : icône, nom, libellé, pastille d'état, statut.
+ * L'état vivant occupe **le même** emplacement que l'icône — il la remplace pendant `busy`, il ne
+ * s'ajoute pas à côté.
  */
 export function SubagentRow(props: {
   row: Row
@@ -21,6 +28,14 @@ export function SubagentRow(props: {
 }) {
   const agent = useSubagentState(props.row.id)
 
+  /** Seule la couleur **hex** devient une variable : un nom de thème n'est pas une valeur CSS. */
+  const style = (): JSX.CSSProperties => {
+    const hue = agentColor(props.row.agent)
+    return hue
+      ? { "--sub-depth": `${props.row.depth}`, "--agent-hue": hue }
+      : { "--sub-depth": `${props.row.depth}` }
+  }
+
   return (
     <button
       type="button"
@@ -29,13 +44,18 @@ export function SubagentRow(props: {
       data-session={props.row.id}
       data-depth={props.row.depth}
       data-status={agent.status()}
-      style={{ "--sub-depth": `${props.row.depth}` }}
+      style={style()}
       aria-current={props.current ? "true" : undefined}
       onClick={() => props.onOpen(props.row.id)}
     >
-      <span class="agent-dot" aria-hidden="true" />
+      <span class="agent-head">
+        <Show when={agent.status() === "busy"} fallback={<Icon name={agentIcon(props.row.agent)} size={14} />}>
+          <GlyphSpinner label={`${props.row.agent} — in progress`} />
+        </Show>
+      </span>
       <span class="agent-name">{props.row.agent}</span>
       <span class="agent-task">{props.row.title || "untitled task"}</span>
+      <span class="agent-dot" aria-hidden="true" />
       <Show when={agent.label()}>
         <span class="agent-state">{agent.label()}</span>
       </Show>

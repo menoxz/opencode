@@ -1,5 +1,7 @@
-import { createEffect, createMemo, createResource, createSignal, on, onCleanup } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from "solid-js"
 import { agentCount, agentTree } from "../../domain/agents"
+import { agentHue } from "../../domain/subagents"
+import { listAgentColors, type AgentColor } from "../../transport/agents"
 import { listChildSessions } from "../../transport/session"
 import { loadSessionControls } from "./session"
 
@@ -22,9 +24,35 @@ export const AGENTS_MAX = 640
 /** 560 px : la carte C tient sa hiérarchie et sa prose courte sans devenir un tableau (`proposals.md` §5). */
 export const AGENTS_DEFAULT = 560
 
+/**
+ * L'annuaire des couleurs d'agent (`D-0031`), lu **une fois** par vie de module.
+ *
+ * `listAgentColors` et non `listAgents` : ce dernier filtre `mode === "subagent"`, exactement les
+ * agents qu'une rangée de sous-agent affiche. La lecture est déclenchée au montage de l'écran ; la
+ * rangée ne fait que lire un signal, elle ne demande rien.
+ */
+const [agentColors, setAgentColors] = createSignal<readonly AgentColor[]>([])
+let colorsRequested = false
+
+function requestAgentColors() {
+  if (colorsRequested) return
+  colorsRequested = true
+  void Promise.resolve()
+    .then(() => listAgentColors())
+    .then(setAgentColors)
+    .catch(() => setAgentColors([]))
+}
+
+/** La teinte configurée d'un agent — `undefined` si elle manque ou n'est pas un hex `#RRGGBB`. */
+export function agentColor(agent: string): string | undefined {
+  return agentHue(agentColors(), agent)
+}
+
 export function createAgentsState(rootId: () => string, busy: () => boolean = () => false) {
   const [open, setOpen] = createSignal(false)
   const [width, setWidth] = createSignal(AGENTS_DEFAULT)
+
+  onMount(requestAgentColors)
 
   /**
    * La liste est **scopée à la session** : `listChildSessions(rootId)` descend `/children`, donc une
