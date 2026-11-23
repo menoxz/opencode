@@ -75,7 +75,9 @@ export function ThreadBody(props: {
    */
   onMount(() => {
     const track = () => {
-      if (element) savedScroll = element.scrollTop
+      // Même prédicat que la capture : un corps masqué répond `0`, et ce zéro écraserait la position
+      // réelle (F-27 : `512 → 0` sur un `scroll` après masquage).
+      if (element && element.style.display !== "none") savedScroll = element.scrollTop
     }
     element?.addEventListener("scroll", track, { passive: true })
     onCleanup(() => element?.removeEventListener("scroll", track))
@@ -93,23 +95,38 @@ export function ThreadBody(props: {
     return live ? liveKey(live) : ""
   })
 
-  /** Capture : effet de rendu, donc **avant** que le `style` du même cycle ne masque l'élément. */
+  /**
+   * Capture de secours **seulement** si le listener n'a encore rien retenu : il est la source de
+   * vérité. La capture ne doit jamais écraser une position réelle par le `0` d'un corps masqué ou
+   * d'un collage programmatique (F-27 / QA-2).
+   */
   createRenderEffect(
     on(
       () => props.hidden,
       (hidden) => {
-        // Un corps déjà masqué répond `0` : ne pas écraser la dernière position réelle (QA-2).
-        if (hidden && element && element.style.display !== "none") savedScroll = element.scrollTop
+        if (hidden && element && element.style.display !== "none" && savedScroll === 0) {
+          savedScroll = element.scrollTop
+        }
       },
     ),
   )
 
-  /** Restitution : effet utilisateur, donc **après** le retour à `display` normal. */
+  /**
+   * Restitution : immédiate, puis **après la frame**. Si le premier écrit tombe avant que `display`
+   * redevienne visible, il est ignoré ; la frame suivante le réapplique une fois le corps mesurable.
+   */
   createEffect(
     on(
       () => props.hidden,
       (hidden, previous) => {
-        if (!hidden && previous && element) element.scrollTop = savedScroll
+      if (hidden || !previous || !element) return
+      const top = savedScroll
+      element.scrollTop = top
+      // Après le style de ce cycle : si le premier écrit a été ignoré (corps encore masqué), le
+      // microtask le réapplique. Plus déterministe qu'une frame, et sans dépendre du rendu visuel.
+      queueMicrotask(() => {
+        if (element && element.style.display !== "none") element.scrollTop = top
+      })
       },
     ),
   )

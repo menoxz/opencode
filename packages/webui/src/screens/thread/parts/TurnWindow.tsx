@@ -201,19 +201,31 @@ export function TurnWindow(props: {
   })
 
   /**
-   * Collage au bas, **après** la mise en page : deux déclencheurs, un contenu qui grandit (le stream) et
-   * une mesure qui change la hauteur réservée par les espaceurs — dans les deux cas la hauteur réelle
-   * n'existe qu'après la frame, d'où le `requestAnimationFrame` de `scrollBodyToEnd`.
-   *
-   * Il se relâche de lui-même : `sticky` faux, on ne touche plus à la position de lecture.
+   * Collage au bas, **après** la mise en page : le stream et une mesure changent la hauteur réservée ;
+   * la hauteur réelle n'existe qu'après la frame. Il se relâche de lui-même quand `sticky` est faux.
    */
+  let snapFrame: number | undefined
+  // Une frame planifiée avant le masquage écraserait la position rendue au retour (QA-2).
+  createEffect(
+    on(
+      () => props.hidden,
+      (hidden) => {
+        if (hidden && snapFrame !== undefined) {
+          cancelAnimationFrame(snapFrame)
+          snapFrame = undefined
+        }
+      },
+    ),
+  )
+
   createEffect(() => {
     shown()
     revision()
     const body = props.body()
     // Un corps masqué ne se colle pas au bas : il perdrait la position que `ThreadBody` doit rendre.
     if (props.hidden || !body || !sticky()) return
-    requestAnimationFrame(() => {
+    snapFrame = requestAnimationFrame(() => {
+      snapFrame = undefined
       if (props.hidden || !sticky()) return
       body.scrollTop = body.scrollHeight
       /**

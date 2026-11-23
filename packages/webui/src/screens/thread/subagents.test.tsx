@@ -321,6 +321,36 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     releaseChat()
   })
 
+  test("CHILD-THREAD-EMPTY : un enfant froid affiche son historique dès la première ouverture", async () => {
+    const COLD = "ses_cold"
+    vi.mocked(listChildSessions).mockResolvedValue([session(COLD, ROOT, "qa", "Cold child")])
+    vi.mocked(listStreamMessages).mockImplementation(async (id: string) =>
+      id === COLD
+        ? [
+            {
+              id: "cold1",
+              role: "assistant" as const,
+              parts: [{ kind: "text" as const, id: "coldt", text: "cold answer" }],
+            },
+          ]
+        : [],
+    )
+
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+    ;(panel?.querySelector(`[data-session="${COLD}"]`) as HTMLButtonElement).click()
+    await settle()
+    await settle()
+
+    expect(visibleBody(root)?.textContent).toContain("cold answer")
+    expect(visibleBody(root)?.textContent).not.toContain("Nothing here yet")
+    expect(vi.mocked(listStreamMessages).mock.calls.some((call) => call[0] === COLD)).toBe(true)
+
+    dispose()
+    releaseChat()
+  })
+
   test("AC-2 : un clic ouvre le fil de l'enfant dans le Thread principal, avec un fil d'Ariane", async () => {
     const { root, dispose } = mountThread()
     await settle()
@@ -827,7 +857,7 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     // Une arête **réelle** par couple parent→enfant : une `<line>` SVG, pas un `span` décoratif.
     const svg = map?.querySelector("svg.map-edges")
     expect(svg).not.toBeNull()
-    const edges = [...(map?.querySelectorAll("svg.map-edges line.map-edge") ?? [])]
+    const edges = [...(map?.querySelectorAll("svg.map-edges polyline.map-edge") ?? [])]
     expect(edges.map((edge) => [edge.getAttribute("data-from"), edge.getAttribute("data-to")])).toEqual([
       [ROOT, CHILD],
       [CHILD, GRAND],
