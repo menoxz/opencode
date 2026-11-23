@@ -186,6 +186,74 @@ describe("D-0027 AC-6 / D-0028 — carte, ancre et arêtes", () => {
     }
   })
 
+  test("R2 : deux arêtes distinctes n'ont aucun segment vertical colinéaire qui se recouvre", async () => {
+    const { map, layer } = await mount()
+    const anchor = host.querySelector(".map-root") as HTMLElement
+    const a = host.querySelector('[data-session="a"]') as HTMLElement
+    const a1 = host.querySelector('[data-session="a1"]') as HTMLElement
+    const b = host.querySelector('[data-session="b"]') as HTMLElement
+
+    // `b` est **plus bas** que `a` : les deux descentes racine→enfant se recouvrent alors réellement.
+    // Avec `b` à la même hauteur que `a` (géométrie du test F-24), les deux descentes seraient de
+    // longueur nulle et le recouvrement disparaîtrait par accident — le test ne prouverait rien.
+    map.getBoundingClientRect = () => rect(100, 0, 300, 400)
+    layer.getBoundingClientRect = () => rect(110, 0, 300, 380)
+    anchor.getBoundingClientRect = () => rect(128, 20, 260, 40)
+    a.getBoundingClientRect = () => rect(180, 40, 220, 40)
+    a1.getBoundingClientRect = () => rect(280, 80, 180, 40)
+    b.getBoundingClientRect = () => rect(340, 40, 220, 40)
+    window.dispatchEvent(new Event("resize"))
+    await settle()
+
+    /** Les segments verticaux d'une arête : abscisse, et intervalle `[haut, bas]` qu'elle couvre. */
+    const verticals = (edge: Element) => {
+      const values = points(edge)
+      const lanes: { x: number; top: number; bottom: number }[] = []
+      for (let index = 0; index + 3 < values.length; index += 2) {
+        if (values[index] !== values[index + 2]) continue
+        lanes.push({
+          x: values[index],
+          top: Math.min(values[index + 1], values[index + 3]),
+          bottom: Math.max(values[index + 1], values[index + 3]),
+        })
+      }
+      return lanes
+    }
+
+    const edges = [...host.querySelectorAll("polyline.map-edge")].map((edge) => ({
+      name: `${edge.getAttribute("data-from")}→${edge.getAttribute("data-to")}`,
+      lanes: verticals(edge),
+    }))
+    // Contrôle positif : chaque arête descend bien par exactement un segment vertical.
+    expect(edges.map((edge) => edge.name)).toEqual(["root→a", "a→a1", "root→b"])
+    for (const edge of edges) expect(edge.lanes.length).toBe(1)
+
+    const shared: string[] = []
+    for (let one = 0; one < edges.length; one++) {
+      for (let two = one + 1; two < edges.length; two++) {
+        for (const left of edges[one].lanes) {
+          for (const right of edges[two].lanes) {
+            // Colinéaire = même abscisse ; recouvrement = intersection d'intervalle de longueur > 0.
+            if (left.x !== right.x) continue
+            if (Math.min(left.bottom, right.bottom) > Math.max(left.top, right.top)) {
+              shared.push(`${edges[one].name} / ${edges[two].name} partagent x=${left.x}`)
+            }
+          }
+        }
+      }
+    }
+    expect(shared).toEqual([])
+
+    // Les voies restent dans le couloir, à gauche de la boîte la plus à gauche : aucune ne traverse
+    // un nœud, ce qui est la contrainte de `D-0027` que le routage ne doit pas perdre.
+    for (const edge of edges) {
+      for (const lane of edge.lanes) {
+        expect(lane.x).toBeLessThan(40)
+        expect(lane.x).toBeGreaterThanOrEqual(0)
+      }
+    }
+  })
+
   test("recalcule au scroll du panneau qui contient la carte", async () => {
     const { layer } = await mount()
     const anchor = host.querySelector(".map-root") as HTMLElement

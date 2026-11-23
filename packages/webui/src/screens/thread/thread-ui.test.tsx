@@ -855,6 +855,100 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     releaseChat()
   })
 
+  /**
+   * `R1` (`D-0029`) : les reprises différées. Deux poignées existent dans le corps — une reprise de
+   * restitution (`setTimeout` récursif) et une frame de mesure. Sans annulation, elles survivent au
+   * démontage : l'une planifie encore un tour, l'autre lit un corps détaché.
+   *
+   * La course est **rejouée**, pas contournée : le `style.display` du corps répond `none` pendant que
+   * la restitution s'exécute, ce qui est la condition même pour laquelle la boucle existe (QA-2).
+   * Sans cela `write` réussit du premier coup, aucune poignée n'existe, et le test ne prouverait rien :
+   * d'où le contrôle positif sur le nombre de reprises planifiées.
+   */
+  test("R1 : le démontage annule la restitution différée et les frames en vol", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+
+    const body = root.querySelector(".thread-body") as HTMLElement
+    expect(body).not.toBeNull()
+
+    // (1) Tant que la restitution tourne, le style n'est pas encore appliqué : elle réessaie.
+    Object.defineProperty(body.style, "display", {
+      configurable: true,
+      get: () => "none",
+      set: () => undefined,
+    })
+    // (2) Une écriture après le démontage serait une écriture dans un élément détaché.
+    let writes = 0
+    Object.defineProperty(body, "scrollTop", {
+      configurable: true,
+      get: () => 0,
+      set: () => {
+        writes += 1
+      },
+    })
+
+    const nativeSetTimeout = globalThis.setTimeout
+    const nativeClearTimeout = globalThis.clearTimeout
+    const scheduled: number[] = []
+    const cancelled: number[] = []
+    const setTimer = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...rest: unknown[]
+    ) => {
+      const handle = nativeSetTimeout(handler, timeout, ...rest)
+      scheduled.push(handle)
+      return handle
+    }) as typeof setTimeout)
+    const clearTimer = vi.spyOn(globalThis, "clearTimeout").mockImplementation(((
+      handle?: number,
+    ) => {
+      if (handle !== undefined) cancelled.push(handle)
+      nativeClearTimeout(handle)
+    }) as typeof clearTimeout)
+
+    const frames = new Map<number, FrameRequestCallback>()
+    let nextFrame = 0
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      nextFrame += 1
+      frames.set(nextFrame, callback)
+      return nextFrame
+    })
+    const unframe = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((handle) => {
+      frames.delete(handle)
+    })
+
+    try {
+      viewButton(root, "Audit")?.click()
+      const timersBefore = scheduled.length
+      const framesBefore = nextFrame
+
+      viewButton(root, "Chat")?.click()
+      // Aucun `await` : la reprise ne doit pas avoir le temps d'aboutir avant le démontage.
+      const restore = scheduled.slice(timersBefore)
+      expect(restore.length).toBeGreaterThan(0)
+      expect(writes).toBe(0)
+
+      dispose()
+
+      // La poignée en vol est annulée, et aucune frame du corps démonté ne reste planifiée.
+      expect(restore.some((handle) => cancelled.includes(handle))).toBe(true)
+      expect([...frames.keys()].filter((handle) => handle > framesBefore)).toEqual([])
+
+      // Avancer l'horloge ne réveille plus rien : ni écriture, ni callback de frame.
+      await new Promise((ready) => nativeSetTimeout(ready, 0))
+      await new Promise((ready) => nativeSetTimeout(ready, 0))
+      expect(writes).toBe(0)
+      expect([...frames.keys()].filter((handle) => handle > framesBefore)).toEqual([])
+    } finally {
+      setTimer.mockRestore()
+      clearTimer.mockRestore()
+      frame.mockRestore()
+      unframe.mockRestore()
+    }
+  })
+
   test("la vue est un etat d ecran, pas une route", () => {
     const source = readFileSync(resolve(process.cwd(), "src/screens/thread/Thread.tsx"), "utf8")
     // `domain/route.ts` n'est pas touché et aucune route de vue n'existe : la bascule est un signal.

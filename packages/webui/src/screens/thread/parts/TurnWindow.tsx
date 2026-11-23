@@ -177,13 +177,18 @@ export function TurnWindow(props: {
     part: (key) => freshIds(seenParts, [key]).size > 0,
   }
 
-  // Mesure après la frame : sinon `getBoundingClientRect` rend la hauteur de la veille. Les prompts
-  // portent `data-turn-id` depuis D-0011 : sans lui, vingt et un tours n'avaient aucune hauteur.
+  // Mesure après la frame : `getBoundingClientRect` rend la hauteur de la veille (prompts `data-turn-id`, D-0011).
+  /** Poignée de la frame de mesure (`R1`) : une frame planifiée avant le masquage ou le démontage
+   *  lisait un corps invisible, donc des hauteurs nulles. */
+  let measureFrame: number | undefined
   createEffect(() => {
     shown()
     const body = props.body()
-    if (!body) return
-    requestAnimationFrame(() => {
+    // Un corps masqué ne se mesure pas : il rend des hauteurs nulles, donc une estimation fausse.
+    if (props.hidden || !body) return
+    if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
+    measureFrame = requestAnimationFrame(() => {
+      measureFrame = undefined
       let changed = false
       for (const node of body.querySelectorAll<HTMLElement>("[data-turn-id]")) {
         const id = node.dataset.turnId
@@ -202,21 +207,15 @@ export function TurnWindow(props: {
 
   /** Collage au bas **après** la frame ; il se relâche quand `sticky` est faux. */
   let snapFrame: number | undefined
-  // Une frame planifiée avant le masquage écraserait la position rendue au retour (QA-2).
-  onCleanup(() => {
+  /** Les frames en vol : ni le masquage ni le démontage ne doivent en laisser une (QA-2, `R1`). */
+  const cancelFrames = () => {
     if (snapFrame !== undefined) cancelAnimationFrame(snapFrame)
-  })
-  createEffect(
-    on(
-      () => props.hidden,
-      (hidden) => {
-        if (hidden && snapFrame !== undefined) {
-          cancelAnimationFrame(snapFrame)
-          snapFrame = undefined
-        }
-      },
-    ),
-  )
+    if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
+    snapFrame = undefined
+    measureFrame = undefined
+  }
+  onCleanup(cancelFrames)
+  createEffect(on(() => props.hidden, (hidden) => { if (hidden) cancelFrames() }))
 
   createEffect(() => {
     shown()

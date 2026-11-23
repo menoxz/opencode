@@ -68,8 +68,17 @@ export function ThreadBody(props: {
   let savedScroll = 0
   /** Posé au démontage : une écriture différée ne doit pas toucher un élément détaché (F-32). */
   let disposed = false
+  /**
+   * La poignée de la restitution différée (`R1`) : un `setTimeout` récursif sans poignée survivait au
+   * démontage — `disposed` empêchait l'écriture, pas la boucle de reprise.
+   */
+  let writeTimer: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => {
     disposed = true
+    if (writeTimer !== undefined) {
+      clearTimeout(writeTimer)
+      writeTimer = undefined
+    }
   })
 
   /**
@@ -125,11 +134,22 @@ export function ThreadBody(props: {
         if (hidden || !previous || !element) return
         // La valeur de `Thread` (capturée avant masquage) prime ; `savedScroll` n'est qu'un repli.
         const top = props.restore?.() ?? savedScroll
+        // Une transition qui en remplace une autre annule la précédente : deux boucles écriraient deux
+        // positions différentes dans le même corps.
+        if (writeTimer !== undefined) {
+          clearTimeout(writeTimer)
+          writeTimer = undefined
+        }
         // Le style peut être appliqué après cet effet : on réessaie jusqu'à ce que le corps soit visible.
         const write = (left: number) => {
           if (disposed || !element) return
           if (element.style.display !== "none") { element.scrollTop = top; return }
-          if (left > 0) setTimeout(() => write(left - 1), 0)
+          if (left > 0) {
+            writeTimer = setTimeout(() => {
+              writeTimer = undefined
+              write(left - 1)
+            }, 0)
+          }
         }
         write(5)
       },

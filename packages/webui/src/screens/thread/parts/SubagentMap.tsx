@@ -66,21 +66,30 @@ export function SubagentMap(props: {
     // Gouttière à gauche de tous les sommets : les segments verticaux ne traversent aucune boîte.
     const gutter = boxes.length > 0 ? Math.max(2, Math.min(...boxes.map((entry) => entry.left)) - GUTTER) : 2
 
-    const next = edgePairs(props.rows)
-      .filter((edge) => nodes.has(edge.from) && nodes.has(edge.to))
-      .map((edge) => {
-        const parent = rect(edge.from)
-        const child = rect(edge.to)
-        return {
-          ...edge,
-          points: [
-            `${parent.x},${parent.bottom}`,
-            `${gutter},${parent.bottom}`,
-            `${gutter},${child.top}`,
-            `${child.x},${child.top}`,
-          ].join(" "),
-        }
-      })
+    /**
+     * **Une voie verticale par arête** (`R2`, résidu `EDGES-SHARED-EXIT-RUN`) : toutes les arêtes
+     * descendaient le long de la même abscisse, donc deux descentes de même intervalle se
+     * superposaient exactement. Les voies se répartissent dans le couloir qui sépare la gouttière de
+     * la boîte la plus à gauche — elles restent donc hors de toute boîte, y compris celle d'un nœud
+     * qui n'est pas l'extrémité de l'arête.
+     */
+    const edges = edgePairs(props.rows).filter((edge) => nodes.has(edge.from) && nodes.has(edge.to))
+    const corridor = boxes.length > 0 ? Math.min(...boxes.map((entry) => entry.left)) - 2 : gutter
+    const laneStep = edges.length > 1 ? Math.max(0, corridor - gutter) / (edges.length - 1) : 0
+    const next = edges.map((edge, lane) => {
+      const parent = rect(edge.from)
+      const child = rect(edge.to)
+      const laneX = gutter + lane * laneStep
+      return {
+        ...edge,
+        points: [
+          `${parent.x},${parent.bottom}`,
+          `${laneX},${parent.bottom}`,
+          `${laneX},${child.top}`,
+          `${child.x},${child.top}`,
+        ].join(" "),
+      }
+    })
 
     setLines(next)
     setSize({

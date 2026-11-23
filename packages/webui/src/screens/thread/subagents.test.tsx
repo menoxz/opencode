@@ -1005,6 +1005,53 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     releaseChat()
   })
 
+  test("R3 : la profondeur 2 est indentée en liste et reliée à son parent réel en carte", async () => {
+    // Chaîne ROOT → D0 → D1 → D2 : la profondeur 2 est celle du petit-enfant, jamais observée jusqu'ici.
+    const D0 = "ses_r3_a"
+    const D1 = "ses_r3_ab"
+    const D2 = "ses_r3_abc"
+    vi.mocked(listChildSessions).mockResolvedValue([
+      session(D0, ROOT, "qa", "Depth one"),
+      session(D1, D0, "qa", "Depth two"),
+      session(D2, D1, "qa", "Depth three"),
+    ])
+
+    const { root, dispose } = mountThread()
+    await settle()
+    const panel = await openPanel(root)
+
+    // (a) Liste : trois rangées, `data-depth` et `--sub-depth` = 0, 1, 2.
+    const rows = [...(panel?.querySelectorAll(".agents-list [data-session]") ?? [])] as HTMLElement[]
+    expect(rows.map((row) => row.getAttribute("data-session"))).toEqual([D0, D1, D2])
+    expect(rows.map((row) => row.getAttribute("data-depth"))).toEqual(["0", "1", "2"])
+    expect(rows.map((row) => row.style.getPropertyValue("--sub-depth"))).toEqual(["0", "1", "2"])
+
+    // (b) Carte : le petit-enfant porte `--sub-depth: 2` et son arête part de son **parent réel**,
+    // pas de la racine — l'accrocher à la racine inventerait une délégation directe.
+    ;(panel?.querySelector('.agents-tab[aria-label="Map"]') as HTMLButtonElement).click()
+    await settle()
+    await settle()
+
+    const map = root.querySelector(".subagents-map")
+    expect(map).not.toBeNull()
+    const grand = map?.querySelector(`[data-session="${D2}"]`) as HTMLElement | null
+    expect(grand).not.toBeNull()
+    expect(grand?.classList.contains("map-node")).toBe(true)
+    expect(grand?.getAttribute("data-depth")).toBe("2")
+    expect(grand?.style.getPropertyValue("--sub-depth")).toBe("2")
+
+    const edges = [...(map?.querySelectorAll("polyline.map-edge") ?? [])].map(
+      (edge) => `${edge.getAttribute("data-from")}→${edge.getAttribute("data-to")}`,
+    )
+    expect(edges).toContain(`${D1}→${D2}`)
+    expect(edges).not.toContain(`${ROOT}→${D2}`)
+    expect(edges).toContain(`${ROOT}→${D0}`)
+    expect(edges).toContain(`${D0}→${D1}`)
+
+    dispose()
+    releaseChat()
+  })
+
   test("AC-6 : la bascule List / Map ne change pas de session et ne relit pas le fil affiché", async () => {
 
     const { root, dispose } = mountThread()
