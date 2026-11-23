@@ -863,9 +863,11 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
    * La course est **rejouée**, pas contournée : le `style.display` du corps répond `none` pendant que
    * la restitution s'exécute, ce qui est la condition même pour laquelle la boucle existe (QA-2).
    * Sans cela `write` réussit du premier coup, aucune poignée n'existe, et le test ne prouverait rien :
-   * d'où le contrôle positif sur le nombre de reprises planifiées.
+   * d'où les contrôles positifs, un par poignée — une reprise **réellement** planifiée, une frame de
+   * mesure **réellement** demandée. Retirer l'annulation correspondante rend le test rouge (A/B consigné
+   * dans `docs/web-ui/PROGRESS.md`).
    */
-  test("R1 : le démontage annule la restitution différée et les frames en vol", async () => {
+  test("R1 : le masquage et le demontage annulent la restitution differee et les frames en vol", async () => {
     const { root, dispose } = mountThread()
     await settle()
 
@@ -919,28 +921,46 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
       frames.delete(handle)
     })
 
+    const inFlight = (since: number) => [...frames.keys()].filter((handle) => handle > since)
+
     try {
       viewButton(root, "Audit")?.click()
-      const timersBefore = scheduled.length
-      const framesBefore = nextFrame
+      let timersBefore = scheduled.length
+      let framesBefore = nextFrame
 
       viewButton(root, "Chat")?.click()
       // Aucun `await` : la reprise ne doit pas avoir le temps d'aboutir avant le démontage.
-      const restore = scheduled.slice(timersBefore)
+      let restore = scheduled.slice(timersBefore)
+      // Contrôle positif des deux poignées : une reprise est planifiée, une frame de mesure est demandée.
       expect(restore.length).toBeGreaterThan(0)
+      expect(nextFrame).toBeGreaterThan(framesBefore)
       expect(writes).toBe(0)
+
+      // Masquage : la poignée en vol **et** les frames sont annulées, sinon la reprise écrirait une
+      // position périmée au retour (clause « annulés au démontage **et** au masquage »).
+      viewButton(root, "Audit")?.click()
+      expect(restore.some((handle) => cancelled.includes(handle))).toBe(true)
+      expect(inFlight(framesBefore)).toEqual([])
+
+      // Le retour réarme la restitution : l'annulation au masquage ne la supprime pas.
+      timersBefore = scheduled.length
+      framesBefore = nextFrame
+      viewButton(root, "Chat")?.click()
+      restore = scheduled.slice(timersBefore)
+      expect(restore.length).toBeGreaterThan(0)
+      expect(nextFrame).toBeGreaterThan(framesBefore)
 
       dispose()
 
-      // La poignée en vol est annulée, et aucune frame du corps démonté ne reste planifiée.
+      // Démontage : la poignée en vol est annulée, et aucune frame du corps démonté ne reste planifiée.
       expect(restore.some((handle) => cancelled.includes(handle))).toBe(true)
-      expect([...frames.keys()].filter((handle) => handle > framesBefore)).toEqual([])
+      expect(inFlight(framesBefore)).toEqual([])
 
       // Avancer l'horloge ne réveille plus rien : ni écriture, ni callback de frame.
       await new Promise((ready) => nativeSetTimeout(ready, 0))
       await new Promise((ready) => nativeSetTimeout(ready, 0))
       expect(writes).toBe(0)
-      expect([...frames.keys()].filter((handle) => handle > framesBefore)).toEqual([])
+      expect(inFlight(framesBefore)).toEqual([])
     } finally {
       setTimer.mockRestore()
       clearTimer.mockRestore()

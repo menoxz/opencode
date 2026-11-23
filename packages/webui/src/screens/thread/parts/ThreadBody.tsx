@@ -131,7 +131,14 @@ export function ThreadBody(props: {
     on(
       () => props.hidden,
       (hidden, previous) => {
-        if (hidden || !previous || !element) return
+        // Masquer annule la reprise en vol : sur `display: none` elle ne peut pas aboutir, et au retour
+        // l'effet la réarme. La laisser tourner écrirait une position périmée (R1).
+        if (hidden) {
+          if (writeTimer !== undefined) clearTimeout(writeTimer)
+          writeTimer = undefined
+          return
+        }
+        if (!previous || !element) return
         // La valeur de `Thread` (capturée avant masquage) prime ; `savedScroll` n'est qu'un repli.
         const top = props.restore?.() ?? savedScroll
         // Une transition qui en remplace une autre annule la précédente : deux boucles écriraient deux
