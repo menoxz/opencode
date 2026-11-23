@@ -7,6 +7,7 @@ import { edgePairs, type MapRoot, type SubagentRow } from "../../../domain/subag
 import {
   AGENT_BOX,
   MAP_GROWTH,
+  MAP_MIN,
   canvasSize,
   clampPosition,
   initialLayout,
@@ -72,11 +73,11 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
-const mount = async (current: MapRoot = root) => {
+const mount = async (current: MapRoot = root, list: SubagentRow[] = rows) => {
   dispose = render(
     () => (
       <div class="agents-panel">
-        <SubagentMap rows={rows} root={current} onOpen={(id) => opened.push(id)} />
+        <SubagentMap rows={list} root={current} onOpen={(id) => opened.push(id)} />
       </div>
     ),
     host,
@@ -124,6 +125,67 @@ describe("D-0034 — sommets, arêtes et canevas", () => {
     expect(svg.getAttribute("width")).toBe(String(expected.width))
     expect(svg.getAttribute("height")).toBe(String(expected.height))
     expect(svg.getAttribute("viewBox")).toBe(`0 0 ${expected.width} ${expected.height}`)
+  })
+
+  test("canevas : hauteur déclarée par `canvasSize()`, jamais 0, sans mesure après le montage", async () => {
+    const { map } = await mount()
+
+    const boxes: Record<string, typeof AGENT_BOX> = {}
+    for (const id of ["root", "a", "a1", "b"]) boxes[id] = AGENT_BOX
+    const expected = canvasSize(initialLayout([{ id: "root", depth: 0 }, ...rows], []), boxes)
+
+    // La cause mesurée le 2026-11-23 : les sommets sont hors flux, le conteneur n'avait donc aucune
+    // hauteur (`w=521 h=0`, `clientHeight=0`, `scrollHeight=2176`) et `overflow: auto` découpait tout.
+    expect(map.style.height).toBe(`${expected.height}px`)
+    expect(Number.parseInt(map.style.height, 10)).toBeGreaterThan(0)
+
+    // jsdom n'applique aucune mise en page : `clientHeight` y vaut 0 par construction. S'il devenait
+    // calculé, il devrait valoir la hauteur déclarée — c'est la cohérence demandée (`AC-6`).
+    if (map.clientHeight !== 0) expect(map.clientHeight).toBe(expected.height)
+
+    // La hauteur ne dépend d'aucune mesure post-mount : c'est un mémo pur, donc le canevas se peint
+    // sans interaction après `Ctrl+R` (feuille vide mesurée avant correctif).
+    const source = readFileSync(resolve(process.cwd(), "src/screens/thread/parts/SubagentMap.tsx"), "utf8")
+    expect(source).not.toContain("new ResizeObserver")
+    expect(source).not.toContain(".getBoundingClientRect(")
+    expect(source).not.toContain(".offsetHeight")
+  })
+
+  test("canevas sans nœud : le plancher `--map-min-h` donne une hauteur non nulle", async () => {
+    const { map } = await mount(root, [])
+
+    expect(host.querySelectorAll(".map-node").length).toBe(0)
+    expect(map.style.height).toBe(`${MAP_MIN.height}px`)
+    expect(MAP_MIN.height).toBeGreaterThan(0)
+  })
+
+  test("AC-6 : sommets enfants du canevas, en position absolue au-dessus d'un calque inerte", async () => {
+    const { map, layer } = await mount()
+
+    const nodes = [...map.querySelectorAll(".map-node, .map-source, .map-root")]
+    expect(nodes.length).toBeGreaterThan(0)
+    for (const node of nodes) expect(node.parentElement?.isSameNode(map)).toBe(true)
+    expect(layer.parentElement?.isSameNode(map)).toBe(true)
+
+    const css = readFileSync(resolve(process.cwd(), "src/screens/thread/thread.css"), "utf8")
+    const flat = css.replace(/\s+/g, " ")
+    const rule = (selector: string) => {
+      const start = flat.indexOf(`${selector} {`)
+      expect(start).toBeGreaterThan(-1)
+      return flat.slice(start, flat.indexOf("}", start))
+    }
+
+    // Le canevas porte le défilement deux axes et le plancher de hauteur qui le garde d'un `h: 0`.
+    expect(rule(".subagents-map")).toContain("overflow: auto")
+    expect(rule(".subagents-map")).toContain("min-height: var(--map-min-h)")
+    expect(rule(".subagents-map")).toContain("position: relative")
+    // Hors flux ⇒ la hauteur est une déclaration (l'inline testé ci-dessus), pas une conséquence.
+    expect(rule(".map-root, .map-node, .map-source")).toContain("position: absolute")
+    // Le calque reste sous les nœuds et ne capte jamais le pointeur.
+    expect(rule(".map-edges-layer")).toContain("pointer-events: none")
+    expect(rule(".map-edges-layer")).toContain("z-index: 0")
+    expect(rule(".map-node")).toContain("z-index: 1")
+    expect(css).toMatch(/--map-min-h:\s*\d+px;/)
   })
 
   test("une arête de délégation par couple parent→enfant, aucune entre non-parents", async () => {

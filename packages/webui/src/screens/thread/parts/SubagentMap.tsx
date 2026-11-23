@@ -40,6 +40,12 @@ import { SubagentNode } from "./SubagentNode"
  *
  * Le canevas défile sur deux axes et ne zoome pas. Les positions sont propres à la session et
  * relues au montage ; un double-clic sur le fond revient au placement calculé et efface la clé.
+ *
+ * **Sa hauteur est déclarée**, pas déduite de ses enfants : tous les sommets sont en
+ * `position: absolute`, donc hors flux, et un canevas sans hauteur mesurait `clientHeight = 0` — avec
+ * `overflow: auto`, toute la carte était découpée et `elementFromPoint` rendait le parent pour 0/20
+ * nœuds (QA 2026-11-23). La valeur vient du même `canvasSize()` que les arêtes, donc elle est juste
+ * au premier rendu, sans mesure post-mount ni `ResizeObserver`.
  */
 type EdgeLine = { from: string; to: string; points: string; retrieval: boolean }
 
@@ -131,6 +137,7 @@ export function SubagentMap(props: {
     <div
       class="subagents-map"
       aria-label="Sub-agent orchestration map"
+      style={{ height: `${size().height}px` }}
       onDblClick={(event) => {
         if ((event.target as Element).closest?.(".map-node, .map-source, .map-root")) return
         reset()

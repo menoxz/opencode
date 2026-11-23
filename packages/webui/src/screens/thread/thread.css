@@ -25,6 +25,9 @@
   --reasoning-accent: #fab283;
   /* La hauteur de la zone de saisie : deux lignes, redimensionnable à la main. */
   --composer-h: 64px;
+  /* Le plancher du canevas de la carte : 200 px = `MAP_MIN.height` de `map-layout.ts`. La hauteur
+     réelle est posée en inline par `canvasSize()` ; ce plancher couvre le canevas sans nœud. */
+  --map-min-h: 200px;
 }
 
 /* Le fil n'est pas un texte : il porte des tableaux, des traces d'outil et des blocs de code côte à
@@ -1805,6 +1808,13 @@
 .subagents-map {
   position: relative;
   display: block;
+  /* La hauteur est **déclarée**, jamais déduite du contenu : les sommets sont en
+     `position: absolute`, donc hors flux, et le conteneur n'a aucune hauteur propre. Mesuré avant :
+     `w=521 h=0`, `clientHeight=0`, `scrollHeight=2176` — une boîte nulle avec `overflow: auto`
+     découpe tout le canevas, et `document.elementFromPoint` rendait `.agents-body` pour 0/20 nœuds,
+     le glissement déplaçant alors la carte au lieu du nœud. `canvasSize()` pose la valeur juste ;
+     `--map-min-h` est la garde quand aucun nœud n'existe encore. */
+  min-height: var(--map-min-h);
   overflow: auto;
   margin: 0;
   padding: 0;
