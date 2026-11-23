@@ -45,7 +45,7 @@ se discute dans l'ADR, pas dans un import.
 - **Densité par défaut : une ligne.** Ce qui s'est passé est gris, tronqué, silencieux ; ce qui en
   résulte est lisible. Un cadre, un fond ou une bordure doivent être justifiés, pas décoratifs.
 - **Un seul accent** : une couleur chromatique sur du texte — l'erreur. Les familles d'outils teintent
-  des icônes, jamais des mots. Les rôles d'état sont `--info`, `--ok`, `--warn`, `--danger`.
+  des icônes, jamais des mots. Exception : nom d'agent teinté par sa `color` de configuration (`--agent-hue`). Les rôles d'état sont `--info`, `--ok`, `--warn`, `--danger`.
 - **Silence au repos** : rien n'anime quand rien ne se passe ; une animation est liée à un état qui
   doit finir (ADR-013 §1).
 - **Aucune valeur nue** : couleur, rayon, taille de police, espacement passent par un jeton.
