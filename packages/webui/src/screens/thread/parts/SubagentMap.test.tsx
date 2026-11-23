@@ -7,6 +7,7 @@ import { edgePairs, type MapRoot, type SubagentRow } from "../../../domain/subag
 import {
   AGENT_BOX,
   MAP_GROWTH,
+  canvasSize,
   clampPosition,
   initialLayout,
   type MapPositions,
@@ -113,6 +114,16 @@ describe("D-0034 — sommets, arêtes et canevas", () => {
     expect(anchor.hasAttribute("data-session")).toBe(false)
     // L'ancre est un sommet placé, pas une ligne de liste.
     expect(at(anchor)).toEqual(initialLayout([{ id: "root", depth: 0 }], [])["root"])
+
+    // `AC-6` : la couche est décorative et inerte, et le SVG fait exactement la taille du canevas.
+    expect(layer.getAttribute("aria-hidden")).toBe("true")
+    const boxes: Record<string, typeof AGENT_BOX> = {}
+    for (const id of ["root", "a", "a1", "b"]) boxes[id] = AGENT_BOX
+    const expected = canvasSize(initialLayout([{ id: "root", depth: 0 }, ...rows], []), boxes)
+    const svg = host.querySelector("svg.map-edges") as SVGSVGElement
+    expect(svg.getAttribute("width")).toBe(String(expected.width))
+    expect(svg.getAttribute("height")).toBe(String(expected.height))
+    expect(svg.getAttribute("viewBox")).toBe(`0 0 ${expected.width} ${expected.height}`)
   })
 
   test("une arête de délégation par couple parent→enfant, aucune entre non-parents", async () => {
@@ -320,6 +331,10 @@ describe("D-0034 — sommets, arêtes et canevas", () => {
     expect(section).not.toContain("@keyframes")
     expect(section).not.toContain("zoom")
     expect(section).not.toContain("transform: translate")
+    // `AC-6` : le calque reste sous les nœuds et ne capte pas le pointeur.
+    expect(rule(".map-edges-layer")).toContain("pointer-events: none")
+    expect(rule(".map-edges-layer")).toContain("z-index: 0")
+    expect(rule(".map-node")).toContain("z-index: 1")
   })
 
   test("mergePositions : ids inconnus ignorés, coordonnées négatives ramenées", () => {
