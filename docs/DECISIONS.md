@@ -371,7 +371,7 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 
 ## D-0027 · 2026-11-22 · Implémenter la gestion des sous-agents (liste, chat, pilote, carte C)
 
-- **Statut**: non prouvée
+- **Statut**: exécutée
 - **Question**: Comment exécuter `B-0003` (`AC-1`…`AC-8`) et que répondre à `Q1`, `Q2`, `Q3` sans dupliquer le fil ni inventer de capacité ?
 - **Décision**:
   - **`Q1` = c** — la carte est le **graphe d'orchestration augmenté** (proposition C de `docs/design/subagents/proposals.md`) : DAG parent→enfant, nœud = agent + statut + volume de contexte + sources dominantes **seulement si dérivables** ; clic = chat de l'enfant. A (flux de contexte) est différée en seconde lentille « Evidence » ; B (carte sémantique) est écartée tant qu'aucune similarité serveur n'existe.
@@ -385,12 +385,12 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Réfutation**: si `GET /session?roots=false` ne contient pas les petits-enfants ou si `domain/agents.ts` ne filtre pas par session courante, revenir à `/children` récursif ; si le `Thread` principal ne peut pas changer de session sans perdre le défilement du parent, `AC-2` est déclaré non prouvé et la navigation est revue ; si le serveur refuse l'envoi vers une session enfant, `AC-4` est retiré et déclaré impossible.
 - **Périmètre**: `packages/webui/src/**` (thread, app, transport, agents-state, tests) · `docs/web-ui/PROGRESS.md` · `docs/DECISIONS.md`
 - **Preuve d'acceptation**: `AC-1`…`AC-8` rejoués par tests nommés ; suite `packages/webui` + typecheck exit 0 ; QA navigateur (liste, clic, retour, envoi à un enfant, bascule carte) avec captures.
-- **Exécution**: agent=`executor` · mission=`subagents-SA1-SA2` + `SA2-fix` + `SA1-entrypoint` + `SA3-fix` + `SA4-fix` · état=`rendues` ; code=`e91589cf2` + `931fa2167` + `13d8e580b` + `72175aad7` + `a89336473` + `a6f3e846a` ; vérificateur=`refusé F-23` ; QA=`AC-2/AC-6 PASS partiel` ; reprise=`SA4-fix`.
-- **Résultat**: 7 commits `c3c1481f4` (docs), `e91589cf2` (SA1, 30 fichiers), `931fa2167` (SA2, 10 fichiers), `13d8e580b` (SA2-fix, 19 fichiers, +681/−277), `72175aad7` (entrée, 6 fichiers), `a89336473` (SA3, 8 fichiers, +267/−69), `a6f3e846a` (SA4, 7 fichiers, +311/−10) ; tests 72/859+1 et typecheck 0 (2×). QA sur `a6f3e846a` : Entrée, AC-2 crumb, AC-4 agent, AC-4 brouillon, F5, AC-1/3/5/7/8 **PASS** ; AC-2 scroll et AC-6 scroll **NON OBSERVÉ** (fils non débordants) ; carte : `svg.map-edges` + 2 lignes touchant les nœuds, mais première arête à `y=0` dans une zone vide (aucun nœud racine) et contraste 6 % (+7/+13 niveaux) → `D-0028`. Vérificateur : F-13/F-19 **fermés**, `AC-3/4/5/7` acceptés ; **F-23 ouvert** — `seed.ts` ne reset pas une session sans graine, brouillon/agent de A fuit vers B ; `AC-1/2/6/8` non prouvés. Reprise `SA4-fix` : F-23, ancre racine, contraste, F-24/F-26, EOL.
+- **Exécution**: agent=`executor` · mission=`subagents-SA1-SA2` + `SA2-fix` + `SA1-entrypoint` + `SA3-fix` + `SA4-fix` + `SA4-fix-2` + `SA5-fix` + `SA5-fix-2` · état=`rendues` ; code=`e91589cf2` + `931fa2167` + `13d8e580b` + `72175aad7` + `a89336473` + `a6f3e846a` + `32617d242` + `a3e3daf41` + `750aa5013` + `3875d9d45` ; vérificateur=`accepté` 8/8 ; QA=`AC-2 scroll non observé (fixture)` ; reprise=`—`.
+- **Résultat**: 11 commits docs+code, dernier `3875d9d45` ; tests 72/867+1, typecheck 0, deux passes complètes vertes ; vérificateur `accepté` 8/8 `AC` (2026-11-23). QA : liste 2 lignes/40 px, crumb cliqué, enfant froid historique au premier affichage, carte `.map-root` + 2 `<polyline>` en gouttière avec 0 croisement et contraste +24, F-23/F-26, AC-1/3/5/7/8 **PASS** ; scroll navigateur **non observé** (`.thread-body` 691=691) mais test display-aware `321→321` discriminant. Résidus : F-34 sans test dédié, F-36 timers non annulés, F-07/F-08/F-12/F-14–F-18/F-21/F-22, `UI-GRID` absent, `SESSION-BOUNCE` non reproduit.
 
 ## D-0028 · 2026-11-22 · Ancrer la carte sur la session racine
 
-- **Statut**: décidée
+- **Statut**: exécutée
 - **Question**: Comment corriger les arêtes de la carte C qui partent d'une zone vide (pas de nœud parent) et restent à 6 % d'opacité, sans violer « un nœud par sous-agent » (`B-0003` AC-6) ?
 - **Décision**: Ajouter un **ancre de racine** distinct (`.map-root`, pas `.map-node`) représentant la session courante (titre, agent, statut), et dessiner une arête de l'ancre vers chaque enfant direct ; conserver `.map-node` = un par sous-agent, donc le compte d'AC-6 est inchangé. Relever le contraste des arêtes avec un jeton de ligne (`--line-2`/`--text-3`) pour qu'elles soient visibles sur le fond, sans devenir un accent. Les arêtes entre sous-agents restent. Le test AC-6 assert `.map-node` = enfants, `.map-root` unique, une arête par couple racine→direct et parent→enfant, aucune arête vers un non-nœud.
 - **Critère**: `Q1=c` (DAG) ; AC-6(b) « compte de nœuds = compte d'enfants » — l'ancre est hors `.map-node` ; la QA a mesuré la première arête à `y=0` dans une zone vide et un contraste de +7/+13 niveaux seulement.
@@ -398,5 +398,5 @@ Registre initialisé le 2026-11-20 ; aucun bloc antérieur.
 - **Réfutation**: si l'ancre est comptée comme un sous-agent par un test ou l'écran, AC-6(b) est faux ; si le contraste devient un accent, la règle « un seul accent » est violée ; si la carte devient un tableau, la densité est perdue.
 - **Périmètre**: `packages/webui/src/screens/thread/parts/SubagentMap.tsx` · `SubagentNode.tsx` · `thread.css` · `subagents.test.tsx` · `SubagentMap.test.tsx` · `docs/design/subagents/proposals.md` · `docs/DECISIONS.md`
 - **Preuve d'acceptation**: tests : `.map-node` = enfants, `.map-root` unique, une arête par couple, contraste par jeton ; QA : capture de la carte avec l'ancre et les liens visibles.
-- **Exécution**: agent=`executor` · mission=`SA4-fix` · état=`à lancer`
-- **Résultat**: —
+- **Exécution**: agent=`executor` · mission=`SA4-fix` + `SA5-fix` · état=`rendue` ; code=`32617d242` + `a3e3daf41` + `750aa5013`.
+- **Résultat**: `.map-root` unique hors `.map-node`, arêtes `<polyline>` en gouttière, `stroke-width: 2` sur `--line-2` ; QA `BA1` : `.map-root` 1, `.map-node` 2 = compteur, 2 polylines, 0 croisement, contraste descente +24 ; vérificateur `AC-6` accepté. Résidu : `EDGES-SHARED-EXIT-RUN` (segment de sortie commun, low) ; petit-enfant non observé en QA.
