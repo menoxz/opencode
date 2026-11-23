@@ -1896,7 +1896,7 @@
 
 .map-edge {
   stroke: var(--line-2);
-  stroke-width: 1;
+  stroke-width: 2;
   fill: none;
   pointer-events: none;
 }

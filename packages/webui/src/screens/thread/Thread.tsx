@@ -24,12 +24,8 @@ import { createSubagentNav } from "./display"
 import { createThreadView } from "./view"
 
 /**
- * `Thread` — le fil d'une session, **en direct** (ADR-016).
- *
- * L'écran assemble les deux vues ; connexion, événements et rendu appartiennent à shell/domain.
- *
- * **Un seul fil, tous les agents** (D-0027) : ouvrir un sous-agent change la session affichée, pas le
- * chat. Le corps du parent reste monté et masqué — mêmes `.turn`, même défilement, zéro relecture REST.
+ * `Thread` — le fil d'une session, **en direct** (ADR-016). Un seul fil, tous les agents (D-0027) :
+ * ouvrir un sous-agent change la session affichée, pas le chat.
  */
 export function Thread(props: {
   sessionId: string
@@ -133,7 +129,7 @@ export function Thread(props: {
           title={nav.crumb()?.child ?? props.title}
           onBack={() => props.onBack()}
           view={view()}
-          onView={(next) => setView(nextView(view(), next))}
+          onView={(next) => { if (next !== "conversation") nav.rememberScroll(shown(), body()?.scrollTop); setView(nextView(view(), next)) }}
           onRefresh={() => {
             void listStreamMessages(shown())
               .then((history) => hydrateChat(shown(), history))
@@ -143,7 +139,7 @@ export function Thread(props: {
         />
 
         <Show when={nav.crumb()}>
-          {(entry) => <ThreadCrumb parent={entry().parent} child={entry().child} onBack={nav.backToParent} />}
+          {(entry) => <ThreadCrumb parent={entry().parent} child={entry().child} onBack={() => { nav.rememberScroll(shown(), body()?.scrollTop); nav.backToParent() }} />}
         </Show>
       </div>
 
@@ -165,6 +161,7 @@ export function Thread(props: {
           onDismiss={root.answers.dismiss}
           resume={root.resume}
           interruptedAt={root.state().interruptedAt}
+          restore={() => nav.restoreScroll(props.sessionId)}
         />
 
         <Show when={isChild()}>
@@ -183,6 +180,7 @@ export function Thread(props: {
             onDismiss={child.answers.dismiss}
             resume={child.resume}
             interruptedAt={child.state().interruptedAt}
+            restore={() => nav.restoreScroll(shown())}
           />
         </Show>
 
@@ -218,7 +216,10 @@ export function Thread(props: {
           <SubagentMap
             rows={nav.rows()}
             current={shown()}
-            onOpen={nav.openSession}
+        onOpen={(id) => {
+          nav.rememberScroll(shown(), body()?.scrollTop)
+          nav.openSession(id)
+        }}
             root={mapAnchor(props.sessionId, props.title, root.state(), root.busy())}
           />
         )}

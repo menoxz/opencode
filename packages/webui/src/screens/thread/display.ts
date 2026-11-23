@@ -19,6 +19,12 @@ export function createSubagentNav(options: {
   const [path, setPath] = createSignal<NavPath>([])
   /** L'ancien objet est rendu quand la ligne n'a pas changé : `<For>` de Solid compare par référence. */
   let previousRows: SubagentRow[] = []
+  /** La dernière position de lecture par session, capturée **avant** tout masquage (`F-27`). */
+  const scrolls = new Map<string, number>()
+  const rememberScroll = (id: string, top: number | undefined) => {
+    if (typeof top === "number" && Number.isFinite(top)) scrolls.set(id, top)
+  }
+  const restoreScroll = (id: string) => scrolls.get(id)
   const rows = createMemo(() =>
     (previousRows = keepRows(previousRows, subagentRows(options.nodes(), options.rootId()))),
   )
@@ -52,6 +58,8 @@ export function createSubagentNav(options: {
     openSession,
     backToParent,
     crumb,
+    rememberScroll,
+    restoreScroll,
     /** Typé à part : un sous-agent de la liste, tel que la vue le rend. */
     rowOf: (id: string): SubagentRow | undefined => subagentRow(rows(), id),
   }

@@ -172,7 +172,9 @@ describe("D-0027 AC-6 / D-0028 — carte, ancre et arêtes", () => {
 
     // Aucune arête ne traverse un nœud non extrémité (root→b passe à côté de a, même colonne).
     const boxA = { left: 40, right: 260, top: 70, bottom: 110 }
-    const boxB = { left: 40, right: 260, top: 70, bottom: 110 }
+    // Boîte distincte de `a` : sans cela, le test ne prouve pas qu'une gouttière évite un **autre**
+    // nœud que ses extrémités (F-30).
+    const boxB = { left: 80, right: 260, top: 170, bottom: 210 }
     expect(crosses(points(edge("root", "b")), boxA)).toBe(false)
     expect(crosses(points(edge("root", "a")), boxB)).toBe(false)
 

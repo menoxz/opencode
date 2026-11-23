@@ -47,6 +47,8 @@ export function ThreadBody(props: {
    * il traverse la fenêtre jusqu'à la liste, qui compare cette valeur à l'identifiant de chaque tour.
    */
   interruptedAt?: string
+  /** Position capturée par `Thread` **avant** le masquage : elle prime sur toute valeur locale. */
+  restore?: () => number | undefined
 }) {
   /**
    * Le défilement du fil, gardé ici parce que l'élément est ici.
@@ -64,6 +66,11 @@ export function ThreadBody(props: {
    */
   let element: HTMLDivElement | undefined
   let savedScroll = 0
+  /** Posé au démontage : une écriture différée ne doit pas toucher un élément détaché (F-32). */
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
 
   /**
    * La position est retenue **pendant** le défilement, pas seulement au masquage.
@@ -75,9 +82,16 @@ export function ThreadBody(props: {
    */
   onMount(() => {
     const track = () => {
-      // Même prédicat que la capture : un corps masqué répond `0`, et ce zéro écraserait la position
-      // réelle (F-27 : `512 → 0` sur un `scroll` après masquage).
-      if (element && element.style.display !== "none") savedScroll = element.scrollTop
+      // Le listener n'est **pas** la source de vérité : il ne met à jour la position que sur un corps
+      // réellement visible (F-27). Un corps masqué répond `0` et écraserait la capture de `Thread`.
+      if (
+        element &&
+        !props.hidden &&
+        element.offsetParent !== null &&
+        getComputedStyle(element).display !== "none"
+      ) {
+        savedScroll = element.scrollTop
+      }
     }
     element?.addEventListener("scroll", track, { passive: true })
     onCleanup(() => element?.removeEventListener("scroll", track))
@@ -119,14 +133,16 @@ export function ThreadBody(props: {
     on(
       () => props.hidden,
       (hidden, previous) => {
-      if (hidden || !previous || !element) return
-      const top = savedScroll
-      element.scrollTop = top
-      // Après le style de ce cycle : si le premier écrit a été ignoré (corps encore masqué), le
-      // microtask le réapplique. Plus déterministe qu'une frame, et sans dépendre du rendu visuel.
-      queueMicrotask(() => {
-        if (element && element.style.display !== "none") element.scrollTop = top
-      })
+        if (hidden || !previous || !element) return
+        // La valeur de `Thread` (capturée avant masquage) prime ; `savedScroll` n'est qu'un repli.
+        const top = props.restore?.() ?? savedScroll
+        // Le style peut être appliqué après cet effet : on réessaie jusqu'à ce que le corps soit visible.
+        const write = (left: number) => {
+          if (disposed || !element) return
+          if (element.style.display !== "none") { element.scrollTop = top; return }
+          if (left > 0) setTimeout(() => write(left - 1), 0)
+        }
+        write(5)
       },
     ),
   )

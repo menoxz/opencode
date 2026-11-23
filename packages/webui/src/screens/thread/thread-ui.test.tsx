@@ -836,6 +836,9 @@ describe("L2 — la vue Logs remplace le panneau principal", () => {
     await settle()
     expect(body.style.display).toBe("none")
     expect(body.scrollTop).toBe(0)
+    // Un `scroll` peut arriver **après** le masquage : il lit `0` et ne doit pas écraser la capture
+    // faite par `Thread` avant de masquer (F-27).
+    body.dispatchEvent(new Event("scroll"))
     // La mesure porte sur le **retour** : ce qui s'est passé avant n'est pas ce qu'on juge ici.
     vi.mocked(listStreamMessages).mockClear()
 
