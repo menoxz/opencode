@@ -159,6 +159,22 @@ export function workingSince(messages: readonly StreamMessage[]): number | undef
 }
 
 /**
+ * Le départ à afficher pour l'**épisode de travail en cours** (D-0033).
+ *
+ * `workingSince` date la *demande*, pas l'épisode : sur un run neuf après un long repos, le dernier
+ * message utilisateur appartient à un tour antérieur et la ligne affichait « Working for 40m 53s » à
+ * la première milliseconde (mesuré en QA le 2026-11-23). Le passage à `busy` est donc un **plancher** :
+ * aucune durée ne peut commencer avant lui.
+ *
+ * Le `max` n'écrase pas une date *postérieure* au flip — le message d'un envoi optimiste arrive après
+ * que le travail a commencé, et sa date est alors la plus juste des deux. Aucune horloge n'est lue ici :
+ * `flip` est fourni par l'appelant, ce qui garde la fonction pure et testable sans faux minuteur.
+ */
+export function liveSince(flip: number, messages: readonly StreamMessage[]): number {
+  return Math.max(flip, workingSince(messages) ?? flip)
+}
+
+/**
  * Réduit les messages en tours affichables.
  *
  * Un tour sans texte est **conservé** s'il a des étapes : c'est une action qui a eu lieu, et la

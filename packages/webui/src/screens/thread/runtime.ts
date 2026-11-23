@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
 import type { ChatState, ChatStatus, StreamMessage } from "../../domain/stream"
 import type { ThreadTurn } from "../../domain/thread"
-import { reuseTurns, threadTurns, turnsEqual, workingSince } from "../../domain/thread"
+import { liveSince, reuseTurns, threadTurns, turnsEqual, workingSince } from "../../domain/thread"
 
 /**
  * Le **côté vivant** du fil : ce qui n'est ni une projection ni un rendu — le temps qui passe et le
@@ -83,6 +83,12 @@ export function createLiveClock(active: () => boolean): () => number {
   createEffect(
     on(active, (busy) => {
       if (!busy) return
+      /**
+       * Relire l'heure **à chaque reprise** (D-0033) : `busy` peut battre plus vite que la seconde
+       * (statut de flux + sondage, `activity.ts:20`), et le minuteur mourrait avant d'avoir tiré —
+       * compteur gelé puis sauté (QA : figé sur `1m 08s` ~11 s, puis `1m 26s`).
+       */
+      setNow(Date.now())
       const timer = setInterval(() => setNow(Date.now()), 1000)
       onCleanup(() => clearInterval(timer))
     }),
@@ -104,17 +110,36 @@ export type LiveLine = {
  * Alimente la ligne d'état (D-0032) : l'horloge, l'ancrage du départ et l'état de session, en un seul
  * accesseur pour que `Thread` reste sous le plafond de 250 lignes.
  *
- * L'ancrage suit l'ordre de `workingSince` (`created` du dernier message utilisateur, puis `startedAt`
- * du premier pas) ; quand les deux manquent, l'instant du passage à `busy` est mémorisé et **effacé**
- * au retour au repos, sinon le tour suivant afficherait la durée du précédent.
+ * L'ancre est posée **une seule fois par épisode** (D-0033), au passage `busy` faux→vrai, et effacée à
+ * la retombée. Recalculer `since` à chaque message rendait la durée instable : le départ suivait le
+ * dernier message utilisateur, donc un run neuf après un long repos affichait « Working for 40m 53s » à
+ * la première milliseconde, puis la durée *reculait* quand un message arrivait en cours d'épisode (QA
+ * du 2026-11-23). `liveSince` plafonne le départ au flip, ce qui suffit à rendre la durée monotone.
  */
 export function createLiveFeed(
   active: () => { busy: () => boolean; state: () => ChatState },
 ): () => LiveLine {
   const now = createLiveClock(() => active().busy())
-  const [appeared, setAppeared] = createSignal<number | undefined>(undefined)
-  createEffect(on(() => active().busy(), (busy) => setAppeared(busy ? Date.now() : undefined)))
-  const since = createMemo(() => workingSince(orderedMessages(active().state())) ?? appeared())
+  const [since, setSince] = createSignal<number | undefined>(undefined)
+  createEffect(
+    on(
+      () => active().busy(),
+      (busy, before) => {
+        if (!busy) return setSince(undefined)
+        const messages = orderedMessages(active().state())
+        /**
+         * Deux cas (D-0033) : **première évaluation** (`before` indéfini) — aucun flip observé, la
+         * date serveur est la seule vraie (page rouverte en plein run) ; **flip faux→vrai** —
+         * `liveSince` empêche l'ancre de venir d'un tour antérieur.
+         */
+        setSince(
+          before === undefined
+            ? (workingSince(messages) ?? Date.now())
+            : liveSince(Date.now(), messages),
+        )
+      },
+    ),
+  )
   return () => {
     const state = active().state()
     return { status: state.status, working: active().busy(), retry: state.retry, since: since(), now: now() }
