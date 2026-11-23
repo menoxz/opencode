@@ -4,7 +4,7 @@ import { render } from "solid-js/web"
 import { ThreadLive } from "./parts/ThreadLive"
 import { createLiveClock, createLiveFeed } from "./runtime"
 import { turnInProgress, turnStartedAt } from "../../domain/thread"
-import { emptyChatState, type ChatState, type StreamMessage } from "../../domain/stream"
+import { emptyChatState, applyEvent, toStreamEvent, type ChatState, type StreamMessage } from "../../domain/stream"
 
 /**
  * D-0032 puis D-0035 — la ligne d'état affiche une durée vécue.
@@ -42,6 +42,22 @@ function elapsedMs(label: string): number | undefined {
 }
 
 const chat = (patch: Partial<ChatState> = {}): ChatState => ({ ...emptyChatState("live-line"), ...patch })
+
+/** Un `message.updated` tel que le flux le publie, réduit par la même chaîne que l'écran. */
+const messageEvent = (
+  id: string,
+  role: "user" | "assistant",
+  time: { created?: number; completed?: number },
+  extra: Record<string, unknown> = {},
+) =>
+  toStreamEvent({
+    type: "message.updated",
+    properties: { sessionID: "live-line", info: { id, role, time, ...extra } },
+  })
+
+/** L'état réellement obtenu par les événements — un message fabriqué ne prouve pas la réduction. */
+const fromEvents = (events: ReturnType<typeof toStreamEvent>[]): ChatState =>
+  events.reduce(applyEvent, chat())
 
 const step = (startedAt?: number) => ({
   kind: "step" as const,
@@ -176,18 +192,15 @@ describe("D-0035 — la durée part du tour en cours", () => {
     expect(seen[seen.length - 1]).toBeGreaterThanOrEqual(7_000)
   })
 
-  test("AC-3 completed posé : ligne absente même si busy reste vrai ; un nouveau tour repart de zéro", () => {
+  test("AC-3 un nouveau tour repart de zéro après un tour fini", () => {
     vi.useFakeTimers()
     vi.setSystemTime(0)
     const [busy] = createSignal(true)
     const done = chat({
-      status: "busy",
+      status: "idle",
       order: ["u1", "a1"],
       messages: { u1: user("u1", -20_000), a1: assistant("a1", -10_000, { completed: -9_000 }) },
     })
-    const closed = mount(() => <Probe busy={busy} state={() => done} />)
-    expect(text(closed.root)).toBe("")
-    closed.dispose()
 
     const fresh = chat({
       status: "busy",
@@ -245,6 +258,88 @@ describe("D-0035 — la durée part du tour en cours", () => {
 })
 
 /**
+ * D-0036 — la ligne se **ferme** sur le tour terminé, et l'ancre ne repart pas à chaque itération.
+ *
+ * Deux défauts mesurés en QA : la ligne survivait à `time.completed` (`Working for 1m 42s` à +92 s,
+ * `F-QA-30`) parce que la réduction jetait `completed` ; et la durée repartait entre deux itérations
+ * (`F-V35-3`) parce que l'ancre prenait le dernier assistant ouvert. Le serveur crée **un assistant
+ * par itération** (`prompt.ts:2091-2106`), donc « dernier assistant » n'est jamais « début du tour ».
+ */
+describe("D-0036 — la ligne se ferme sur le tour", () => {
+  test("AC-2 tour à deux assistants : l'ancre est le premier, la durée ne repart pas", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const state = chat({
+      status: "busy",
+      order: ["u1", "a1", "a2"],
+      messages: {
+        u1: user("u1", -60_000),
+        a1: assistant("a1", -30_000, { completed: -20_000 }),
+        a2: assistant("a2", -5_000),
+      },
+    })
+    const probe = mount(() => <Probe busy={() => true} state={() => state} />)
+
+    // 30 s depuis le premier assistant du tour, jamais 5 s depuis la seconde itération.
+    expect(text(probe.root)).toBe("Working for 30s")
+    vi.advanceTimersByTime(10_000)
+    expect(text(probe.root)).toBe("Working for 40s")
+    probe.dispose()
+  })
+
+  test("AC-3 fenêtre inter-itérations : status busy et dernier assistant fini ⇒ ligne présente", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const state = chat({
+      status: "busy",
+      order: ["u1", "a1"],
+      messages: { u1: user("u1", -20_000), a1: assistant("a1", -10_000, { completed: -9_000 }) },
+    })
+    const probe = mount(() => <Probe busy={() => true} state={() => state} />)
+
+    expect(text(probe.root)).toBe("Working for 10s")
+    vi.advanceTimersByTime(5_000)
+    expect(text(probe.root)).toBe("Working for 15s")
+    probe.dispose()
+  })
+
+  test("AC-4 completed posé et status idle : la ligne est absente, même après un tick", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    // L'état vient des **événements**, pas d'un message fabriqué : c'est le chemin qui jetait
+    // `completed` (F-QA-30). Un état fabriqué aurait été vert avant le correctif.
+    const state = fromEvents([
+      messageEvent("u1", "user", { created: -20_000 }),
+      messageEvent("a1", "assistant", { created: -10_000, completed: -9_000 }),
+    ])
+    const probe = mount(() => <Probe busy={() => false} state={() => state} />)
+
+    expect(text(probe.root)).toBe("")
+    vi.advanceTimersByTime(5_000)
+    expect(text(probe.root)).toBe("")
+    probe.dispose()
+  })
+
+  test("AC-5 assistant aborted portant completed : la ligne est absente", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const state = fromEvents([
+      messageEvent("u1", "user", { created: -20_000 }),
+      messageEvent(
+        "a1",
+        "assistant",
+        { created: -10_000, completed: -9_000 },
+        { error: { name: "MessageAbortedError", message: "stopped by the operator" } },
+      ),
+    ])
+    const probe = mount(() => <Probe busy={() => false} state={() => state} />)
+
+    expect(text(probe.root)).toBe("")
+    probe.dispose()
+  })
+})
+
+/**
  * Les deux projections sont **pures** : aucune horloge lue, l'ancre et la visibilité se déduisent des
  * seules données du fil. C'est ce qui rend `AC-1`…`AC-6` rejouables sans faux minuteur.
  */
@@ -258,8 +353,17 @@ describe("D-0035 — projections pures du tour", () => {
     expect(turnStartedAt([user("u1", -60_000), stepOnly])).toBe(-7_000)
     // (b) tour pas encore répondu : la demande en cours.
     expect(turnStartedAt([user("u1", -3_000)])).toBe(-3_000)
-    // Un tour **fini** ne se date pas de sa propre demande : c'est la durée qui n'a pas commencé.
-    expect(turnStartedAt([user("u1", -60_000), assistant("a1", -50_000, { completed: -40_000 })])).toBe(-60_000)
+    // D-0036 : l'ancre est le **premier** assistant du tour, fini ou non — elle ne repart pas sur une
+    // itération suivante. Un tour fini ne s'affiche pas, mais sa date reste celle de son premier mot.
+    expect(turnStartedAt([user("u1", -60_000), assistant("a1", -50_000, { completed: -40_000 })])).toBe(-50_000)
+    // Deux itérations : c'est la **première** qui date le tour, jamais la seconde (F-V35-3).
+    expect(
+      turnStartedAt([
+        user("u1", -60_000),
+        assistant("a1", -50_000, { completed: -45_000 }),
+        assistant("a2", -8_000),
+      ]),
+    ).toBe(-50_000)
     // (c) rien : aucune invention.
     expect(turnStartedAt([])).toBeUndefined()
     expect(turnStartedAt([assistant("a1", undefined, { completed: -40_000 })])).toBeUndefined()

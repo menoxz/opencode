@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { applyEvent, emptyChatState, withHistory, withInterrupted, withRevert, type ChatState } from "./stream"
+import { applyEvent, emptyChatState, toStreamEvent, withHistory, withInterrupted, withRevert, type ChatState } from "./stream"
 
 /**
  * Les **deltas** du flux, et le défaut qui a coûté une session de diagnostic (2026-11-08).
@@ -81,6 +81,40 @@ describe("putMessage — métadonnées de session", () => {
       agent: "build",
       model: { providerID: "opencode-go", modelID: "deepseek-v4.1-flash", variant: "high" },
     })
+  })
+})
+
+/**
+ * D-0036 — la fin du tour doit **atteindre** le store.
+ *
+ * Défaut mesuré en QA (F-QA-30) : `Working for 1m 42s` restait affiché 92 s après `time.completed`.
+ * Le serveur publie `time.completed`, `toStreamEvent` l'extrait (`completed`), et la réduction
+ * `case "message"` reconstruisait le message avec cinq champs en le **jetant** — `putMessage` le
+ * conservait pourtant (`colle`). Le test passe par la chaîne réelle, jamais par un état fabriqué :
+ * un message fabriqué avec `completed` aurait été vert avant le correctif.
+ */
+describe("D-0036 — la fin du tour atteint le store", () => {
+  const updated = (time: Record<string, number>, summary = false) =>
+    toStreamEvent({
+      type: "message.updated",
+      properties: {
+        sessionID: "ses_1",
+        info: { id: "msg_1", role: "assistant", time, ...(summary ? { summary: true } : {}) },
+      },
+    })
+
+  test("AC-1 completed et compaction traversent message.updated jusqu'au message réduit", () => {
+    const next = applyEvent(emptyChatState("ses_1"), updated({ created: 1_000, completed: 9_000 }, true))
+
+    expect(next.messages.msg_1.completed).toBe(9_000)
+    expect(next.messages.msg_1.compaction).toBe(true)
+  })
+
+  test("AC-1 un message.updated tardif sans completed n'efface pas la valeur déjà posée", () => {
+    const once = applyEvent(emptyChatState("ses_1"), updated({ created: 1_000, completed: 9_000 }))
+    const later = applyEvent(once, updated({ created: 1_000 }))
+
+    expect(later.messages.msg_1.completed).toBe(9_000)
   })
 })
 

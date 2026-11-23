@@ -107,27 +107,37 @@ export type LiveLine = {
 }
 
 /**
- * Alimente la ligne d'état (D-0032, D-0035) : l'horloge, l'ancre du tour et l'état de session, en un
- * seul accesseur pour que `Thread` reste sous le plafond de 250 lignes.
+ * Alimente la ligne d'état (D-0032, D-0035, D-0036) : l'horloge, l'ancre du tour et l'état de session,
+ * en un seul accesseur pour que `Thread` reste sous le plafond de 250 lignes.
  *
- * `since` et `working` viennent du **fil** — `turnStartedAt` / `turnInProgress` — et plus du front
- * `busy`. C'est le correctif de trois défauts mesurés : la durée repartait de la date d'un tour
- * antérieur (`40m 53s`), reculait quand `busy` battait (`42m 09s → 2s`), et la ligne restait affichée
- * après la fin du tour (`1m 03s`) ou restait vide pendant un outil (`F-QA-23`). Rien n'est mémorisé :
- * un `busy` qui bat ne peut donc ni poser ni effacer l'ancre, `since` se déduit à chaque lecture.
+ * `since` vient du **fil** — `turnStartedAt` — et plus du front `busy`. C'est le correctif de trois
+ * défauts mesurés : la durée repartait de la date d'un tour antérieur (`40m 53s`), reculait quand
+ * `busy` battait (`42m 09s → 2s`), et la ligne restait affichée après la fin du tour (`1m 03s`) ou
+ * restait vide pendant un outil (`F-QA-23`). Rien n'est mémorisé : un `busy` qui bat ne peut donc ni
+ * poser ni effacer l'ancre, `since` se déduit à chaque lecture.
  *
- * La seule fenêtre où `busy` décide encore est celle de l'**envoi optimiste** : le geste est parti mais
- * le fil ne porte encore aucune date — sans cela la ligne se tairait au moment précis où l'utilisateur
- * vient d'envoyer. Dès qu'une date existe, c'est le tour qui commande, `completed` compris.
+ * `working` a **trois** sources, dans cet ordre de besoin (D-0036) : le tour a une réponse non finie ;
+ * le statut serveur n'est pas `idle` — c'est la fenêtre entre deux itérations, où la réponse précédente
+ * est finie mais le tour continue (`F-V35-3`) ; le geste est parti et le fil ne porte encore aucune
+ * date — fenêtre d'envoi optimiste, sans laquelle la ligne se tairait au moment précis où l'utilisateur
+ * vient d'envoyer.
  */
 export function createLiveFeed(
   active: () => { busy: () => boolean; state: () => ChatState },
 ): () => LiveLine {
   const messages = () => orderedMessages(active().state())
-  const since = createMemo(() => turnStartedAt(messages()))
+  const status = () => active().state().status
+  /**
+   * Un tour n'a une horloge que tant qu'il **vit** : une réponse non finie, ou un statut serveur qui
+   * n'est pas `idle` (fenêtre entre deux itérations). Un tour fini n'a plus de durée en cours, et sa
+   * date — désormais stable sur le **premier** assistant du tour (D-0036) — servirait sinon d'ancre au
+   * geste suivant, en affichant l'âge du tour précédent (`40m 53s` au départ d'un run neuf, `F-QA-29`).
+   */
+  const live = createMemo(() => turnInProgress(messages()) || status() !== "idle")
+  const since = createMemo(() => (live() ? turnStartedAt(messages()) : undefined))
   /** Le geste a démarré et le fil ne porte encore aucune date : fenêtre d'envoi, pas un état de tour. */
   const sending = createMemo(() => active().busy() && since() === undefined)
-  const working = createMemo(() => turnInProgress(messages()) || sending())
+  const working = createMemo(() => turnInProgress(messages()) || status() !== "idle" || sending())
   const now = createLiveClock(working)
   return () => {
     const state = active().state()

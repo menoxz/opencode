@@ -146,40 +146,56 @@ function firstStepStart(message: StreamMessage): number | undefined {
   return step?.kind === "step" ? step.startedAt : undefined
 }
 
+/** L'index du dernier message portant ce rôle, `-1` s'il n'y en a aucun. */
+function lastIndexOf(messages: readonly StreamMessage[], role: "user" | "assistant"): number {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index].role === role) return index
+  }
+  return -1
+}
+
+/** Les réponses postérieures à la dernière demande : le tour en cours, et lui seul. */
+function answersToLastRequest(messages: readonly StreamMessage[]): StreamMessage[] {
+  return messages.slice(lastIndexOf(messages, "user") + 1).filter((message) => message.role === "assistant")
+}
+
 /**
- * Le début du **tour en cours** (D-0035) — la seule horloge de la ligne d'état.
+ * Le début du **tour en cours** (D-0035, précisé par D-0036) — la seule horloge de la ligne d'état.
  *
- * Trois cas, dans cet ordre : une réponse est en cours (dernier message assistant sans `completed`) et
- * c'est **sa** date qui date le tour, `startedAt` de son premier pas prenant le relais si `created`
- * manque ; sinon la demande en cours (dernier message utilisateur) ; sinon rien.
+ * L'ancre est le **premier** message assistant postérieur à la dernière demande utilisateur, `startedAt`
+ * de son premier pas prenant le relais si `created` manque ; à défaut la demande elle-même ; à défaut
+ * rien. Le serveur crée **un assistant par itération** (`prompt.ts:2091-2106`), donc prendre le dernier
+ * assistant ouvert faisait repartir la durée à chaque itération (`F-V35-3`) alors qu'un tour n'a qu'un
+ * début. Le premier assistant du tour est stable, quel que soit le nombre d'itérations.
  *
- * Le front `busy` n'entre pas dans le calcul, et c'est le correctif : il bat plus vite que le tour
- * (statut de flux + sondage, `activity.ts:20`), donc s'en servir comme plancher faisait reculer la
+ * Le front `busy` n'entre pas dans le calcul, et c'est le correctif de D-0035 : il bat plus vite que le
+ * tour (statut de flux + sondage, `activity.ts:20`), donc s'en servir comme plancher faisait reculer la
  * durée (`42m 09s → 2s`) et repartait de la date d'un tour antérieur (`40m 53s` au départ d'un run
  * neuf, mesurés en QA le 2026-11-23). Une date de tour antérieur n'est **jamais** reprise comme début
  * du tour courant : c'est précisément la durée qui n'a pas commencé.
  */
 export function turnStartedAt(messages: readonly StreamMessage[]): number | undefined {
-  const assistant = lastOf(messages, "assistant")
-  if (assistant && assistant.completed === undefined) return assistant.created ?? firstStepStart(assistant)
+  const first = answersToLastRequest(messages)[0]
+  if (first) return first.created ?? firstStepStart(first)
   return lastOf(messages, "user")?.created
 }
 
 /**
- * Le tour est-il **en cours** ? (D-0035)
+ * Le tour est-il **en cours** ? (D-0035, précisé par D-0036)
  *
- * Oui tant que le dernier message assistant n'a pas `completed` — y compris pendant un run d'outil, où
+ * Oui tant qu'une réponse du tour en cours n'a pas `completed` — y compris pendant un run d'outil, où
  * aucune réponse n'est encore écrite (`F-QA-23` : la ligne restait vide) — ou tant que le dernier
  * message est un envoi utilisateur sans réponse (envoi optimiste, `AC-4`).
  *
- * `completed` ferme le tour : la ligne disparaît alors même si un `busy` tardif traîne encore
- * (`F-QA-21`). Pure, sans horloge : le fait vient du fil, pas du temps.
+ * Une réponse **finie** ferme le tour : la ligne disparaît alors même si un `busy` tardif traîne encore
+ * (`F-QA-21`). Plusieurs réponses appartiennent au même tour (une par itération, `prompt.ts:2091`) :
+ * c'est donc « une réponse non finie » qui compte, pas seulement la dernière. Pure, sans horloge : le
+ * fait vient du fil, pas du temps.
  */
 export function turnInProgress(messages: readonly StreamMessage[]): boolean {
   const last = messages[messages.length - 1]
   if (!last) return false
-  const assistant = lastOf(messages, "assistant")
-  if (assistant && assistant.completed === undefined) return true
+  if (answersToLastRequest(messages).some((message) => message.completed === undefined)) return true
   return last.role === "user"
 }
 

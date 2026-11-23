@@ -654,6 +654,13 @@ function putMessage(state: ChatState, message: StreamMessage): ChatState {
         // et un `message.updated` tardif qui les omettrait effacerait le débit déjà affiché.
         completed: message.completed ?? existing?.completed,
         tokens: message.tokens ?? existing?.tokens,
+        /**
+         * Le marqueur de **compaction** était le dernier champ jeté par cette reconstruction : l'écran
+         * ne pouvait donc pas replier un tour de résumé (`Turn.tsx:107`), alors que `domain/thread.ts`
+         * le lit depuis D-0036 (`AC-1`). Collant une fois posé : `summary` ne revient jamais à faux
+         * pour un message donné.
+         */
+        compaction: message.compaction === true || existing?.compaction === true,
       },
     },
   }
@@ -692,6 +699,13 @@ export function applyEvent(state: ChatState, event: StreamEvent): ChatState {
         id: event.id,
         role: event.role,
         created: event.created,
+        /**
+         * `completed` **doit** traverser cette réduction (D-0036). Il manquait ici alors que
+         * `putMessage` le conservait (`:655`) : la fin du tour arrivait par le flux, était extraite
+         * par `toStreamEvent`, puis jetée à la reconstruction du message. Conséquence mesurée : la
+         * ligne d'état survivait 92 s après `time.completed` (`Working for 1m 42s`, F-QA-30).
+         */
+        completed: event.completed,
         compaction: event.compaction,
         error: event.error,
         parts: [],
