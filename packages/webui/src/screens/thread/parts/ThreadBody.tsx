@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createRenderEffect, on, onCleanup, onMount } from "solid-js"
+import { For, Show, createEffect, createMemo, on, onCleanup, onMount } from "solid-js"
 import type { ChatStatus, QuestionRequest } from "../../../domain/stream"
 import type { ThreadTurn } from "../../../domain/thread"
 import type { ThreadResume } from "../sending"
@@ -110,20 +110,9 @@ export function ThreadBody(props: {
   })
 
   /**
-   * Capture de secours **seulement** si le listener n'a encore rien retenu : il est la source de
-   * vérité. La capture ne doit jamais écraser une position réelle par le `0` d'un corps masqué ou
-   * d'un collage programmatique (F-27 / QA-2).
+   * Pas de capture de secours ici : `Thread` capture **avant** chaque masquage (liste, carte, crumb,
+   * session). Une capture locale masquerait un chemin qui oublie de le faire (F-33).
    */
-  createRenderEffect(
-    on(
-      () => props.hidden,
-      (hidden) => {
-        if (hidden && element && element.style.display !== "none" && savedScroll === 0) {
-          savedScroll = element.scrollTop
-        }
-      },
-    ),
-  )
 
   /**
    * Restitution : immédiate, puis **après la frame**. Si le premier écrit tombe avant que `display`

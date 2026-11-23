@@ -472,6 +472,39 @@ describe("D-0027 SA1 — sous-agents : liste, navigation, compositeur", () => {
     releaseChat()
   })
 
+  test("AC-2 : l'ouverture depuis la liste capture le défilement avant masquage (F-33)", async () => {
+    const { root, dispose } = mountThread()
+    await settle()
+    const rootBody = root.querySelector(".thread-body") as HTMLElement
+    Object.defineProperty(rootBody, "scrollHeight", { configurable: true, value: 2_000 })
+    Object.defineProperty(rootBody, "clientHeight", { configurable: true, value: 600 })
+    // Aucun geste `scroll` avant l'ouverture : la valeur ne peut venir que de la capture de `Thread`.
+    const scroll = stubScroll(rootBody, 321)
+    const before = [...rootBody.querySelectorAll(".turn")]
+    expect(before.length).toBe(2)
+    vi.mocked(listStreamMessages).mockClear()
+
+    const panel = await openPanel(root)
+    const row = panel?.querySelector(`.subagent-list [data-session="${CHILD}"]`) as HTMLButtonElement
+    expect(row).not.toBeNull()
+    row.click()
+    await settle()
+
+    // Le stub perd la position dès `display: none` ; un `scroll` tardif ne doit plus faire foi.
+    expect(rootBody.style.display).toBe("none")
+    scroll.force(0)
+    rootBody.dispatchEvent(new Event("scroll"))
+    ;(root.querySelector(".thread-crumb-back") as HTMLButtonElement).click()
+    await settle()
+
+    expect((root.querySelector(".thread") as HTMLElement).getAttribute("data-session")).toBe(ROOT)
+    const after = [...rootBody.querySelectorAll(".turn")]
+    expect(after.every((node, index) => node.isSameNode(before[index]))).toBe(true)
+    expect(scroll.value).toBe(321)
+    dispose()
+    releaseChat()
+  })
+
   test("AC-3 : le compositeur du Thread cible l'enfant et son message apparaît côté enfant", async () => {
     const { root, dispose } = mountThread()
     await settle()

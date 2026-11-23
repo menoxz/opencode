@@ -64,6 +64,8 @@ export function Thread(props: {
   })
   const active = createMemo(() => (isChild() ? child : root))
   const body = () => active().body()
+  /** Capture unique avant tout masquage : liste, carte, crumb, remplacement de corps (F-33/F-34). */
+  const remember = () => nav.rememberScroll(shown(), body()?.scrollTop)
   /** Le tour de la racine : c'est lui qui fait naître les sous-agents, donc lui qui ouvre la veille. */
   rootBusy = root.busy
 
@@ -129,7 +131,7 @@ export function Thread(props: {
           title={nav.crumb()?.child ?? props.title}
           onBack={() => props.onBack()}
           view={view()}
-          onView={(next) => { if (next !== "conversation") nav.rememberScroll(shown(), body()?.scrollTop); setView(nextView(view(), next)) }}
+          onView={(next) => { if (next !== "conversation") remember(); setView(nextView(view(), next)) }}
           onRefresh={() => {
             void listStreamMessages(shown())
               .then((history) => hydrateChat(shown(), history))
@@ -139,7 +141,7 @@ export function Thread(props: {
         />
 
         <Show when={nav.crumb()}>
-          {(entry) => <ThreadCrumb parent={entry().parent} child={entry().child} onBack={() => { nav.rememberScroll(shown(), body()?.scrollTop); nav.backToParent() }} />}
+          {(entry) => <ThreadCrumb parent={entry().parent} child={entry().child} onBack={() => { remember(); nav.backToParent() }} />}
         </Show>
       </div>
 
@@ -148,7 +150,7 @@ export function Thread(props: {
             défilement. C'est `ThreadBody` qui capture/rend la position, comme pour la vue Audit. */}
         <ThreadBody
           hidden={isChild() || view() !== "conversation"}
-          onRef={(element) => root.setBody(element)}
+          onRef={(element) => { const previous = root.body(); if (previous && previous !== element) nav.rememberScroll(props.sessionId, previous.scrollTop); root.setBody(element) }}
           failure={root.failure()}
           ready={root.ready()}
           turns={root.turns()}
@@ -167,7 +169,7 @@ export function Thread(props: {
         <Show when={isChild()}>
           <ThreadBody
             hidden={view() !== "conversation"}
-            onRef={(element) => child.setBody(element)}
+            onRef={(element) => { const previous = child.body(); if (previous && previous !== element) nav.rememberScroll(shown(), previous.scrollTop); child.setBody(element) }}
             failure={child.failure()}
             ready={child.ready()}
             turns={child.turns()}
@@ -211,15 +213,12 @@ export function Thread(props: {
       <SubagentsPanel
         state={subagents}
         current={shown()}
-        onOpen={nav.openSession}
+        onOpen={(id) => { remember(); nav.openSession(id) }}
         map={() => (
           <SubagentMap
             rows={nav.rows()}
             current={shown()}
-        onOpen={(id) => {
-          nav.rememberScroll(shown(), body()?.scrollTop)
-          nav.openSession(id)
-        }}
+            onOpen={(id) => { remember(); nav.openSession(id) }}
             root={mapAnchor(props.sessionId, props.title, root.state(), root.busy())}
           />
         )}
