@@ -136,6 +136,29 @@ function elapsed(step: StepPart, now: number): number | undefined {
 }
 
 /**
+ * L'instant de départ d'un travail en cours (D-0032).
+ *
+ * Deux sources serveur, dans l'ordre de disponibilité : le `created` du dernier message **utilisateur**
+ * (il existe dès l'envoi optimiste et date la demande), sinon le `startedAt` du premier pas du dernier
+ * message assistant. Rien d'autre : quand les deux manquent, `undefined` est rendu et l'appelant retombe
+ * sur l'instant où le travail a commencé côté client. Aucune horloge n'est lue ici — `now` reste un
+ * paramètre des projections.
+ *
+ * Le repli ne remonte **pas** à un tour assistant antérieur : la demande en cours est la dernière, et
+ * dater le travail d'une réponse déjà finie afficherait une durée qui n'a pas commencé.
+ */
+export function workingSince(messages: readonly StreamMessage[]): number | undefined {
+  const lastUser = [...messages]
+    .reverse()
+    .find((message) => message.role === "user" && message.created !== undefined)
+  if (lastUser?.created !== undefined) return lastUser.created
+  const assistant = [...messages].reverse().find((message) => message.role === "assistant")
+  if (!assistant) return undefined
+  const step = assistant.parts.find((part) => part.kind === "step" && part.startedAt !== undefined)
+  return step?.kind === "step" ? step.startedAt : undefined
+}
+
+/**
  * Réduit les messages en tours affichables.
  *
  * Un tour sans texte est **conservé** s'il a des étapes : c'est une action qui a eu lieu, et la

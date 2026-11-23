@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
-import type { ChatState, StreamMessage } from "../../domain/stream"
+import type { ChatState, ChatStatus, StreamMessage } from "../../domain/stream"
 import type { ThreadTurn } from "../../domain/thread"
-import { reuseTurns, threadTurns, turnsEqual } from "../../domain/thread"
+import { reuseTurns, threadTurns, turnsEqual, workingSince } from "../../domain/thread"
 
 /**
  * Le **côté vivant** du fil : ce qui n'est ni une projection ni un rendu — le temps qui passe et le
@@ -69,6 +69,56 @@ export function createThreadClock(state: () => ChatState): () => number {
     }),
   )
   return now
+}
+
+/**
+ * L'horloge de la ligne d'état (D-0032), gardée par `active` et non par `anyRunning`.
+ *
+ * Le ticker d'étapes ne bat que sur une part `step` en cours ; la ligne s'affiche sur `busy()` de
+ * session, donc un envoi parti avant le premier pas aurait un compteur figé. Même forme que
+ * `createThreadClock` : l'intervalle n'existe que pendant le travail et meurt au retour au repos.
+ */
+export function createLiveClock(active: () => boolean): () => number {
+  const [now, setNow] = createSignal(Date.now())
+  createEffect(
+    on(active, (busy) => {
+      if (!busy) return
+      const timer = setInterval(() => setNow(Date.now()), 1000)
+      onCleanup(() => clearInterval(timer))
+    }),
+  )
+  return now
+}
+
+/** Ce que `ThreadLive` affiche : l'état, et de quoi dater le travail en cours (D-0032). */
+export type LiveLine = {
+  status: ChatStatus
+  working: boolean
+  retry?: string
+  /** Le départ retenu, ou `undefined` tant qu'aucune source ne le donne. */
+  since?: number
+  now: number
+}
+
+/**
+ * Alimente la ligne d'état (D-0032) : l'horloge, l'ancrage du départ et l'état de session, en un seul
+ * accesseur pour que `Thread` reste sous le plafond de 250 lignes.
+ *
+ * L'ancrage suit l'ordre de `workingSince` (`created` du dernier message utilisateur, puis `startedAt`
+ * du premier pas) ; quand les deux manquent, l'instant du passage à `busy` est mémorisé et **effacé**
+ * au retour au repos, sinon le tour suivant afficherait la durée du précédent.
+ */
+export function createLiveFeed(
+  active: () => { busy: () => boolean; state: () => ChatState },
+): () => LiveLine {
+  const now = createLiveClock(() => active().busy())
+  const [appeared, setAppeared] = createSignal<number | undefined>(undefined)
+  createEffect(on(() => active().busy(), (busy) => setAppeared(busy ? Date.now() : undefined)))
+  const since = createMemo(() => workingSince(orderedMessages(active().state())) ?? appeared())
+  return () => {
+    const state = active().state()
+    return { status: state.status, working: active().busy(), retry: state.retry, since: since(), now: now() }
+  }
 }
 
 /**

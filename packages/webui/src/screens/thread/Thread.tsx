@@ -4,7 +4,7 @@ import { listFileNodes } from "../../transport/files"
 import { listAgents, type AgentSummary } from "../../transport/agents"
 import { listCommands } from "../../transport/commands"
 import { listProviders } from "../../transport/providers"
-import { bindThreadKeys, lastSessionSeed, promptTexts } from "./runtime"
+import { bindThreadKeys, createLiveFeed, lastSessionSeed, promptTexts } from "./runtime"
 import { hydrateChat } from "../../shell/live"
 import { Composer, type StartPayload } from "../../ui/composer/Composer"
 import { Logs } from "../logs/Logs"
@@ -63,6 +63,7 @@ export function Thread(props: {
     notify: props.onActivity,
   })
   const active = createMemo(() => (isChild() ? child : root))
+  const liveFeed = createLiveFeed(active)
   const body = () => active().body()
   /** Capture unique avant tout masquage : liste, carte, crumb, remplacement de corps (F-33/F-34). */
   const remember = () => nav.rememberScroll(shown(), body()?.scrollTop)
@@ -95,7 +96,6 @@ export function Thread(props: {
     const agent = nav.rowOf(shown())?.agent ?? seed?.agent
     return { agent, model: seed?.model, variant: seed?.variant }
   })
-
   // Les agents ne dépendent pas de la session : une seule lecture pour la vie de l'écran.
   onMount(() => {
     void listAgents()
@@ -225,7 +225,7 @@ export function Thread(props: {
         )}
       />
       <TodoStrip sessionId={shown()} />
-      <ThreadLive live={{ status: active().state().status, working: active().busy(), retry: active().state().retry }} />
+      <ThreadLive live={liveFeed()} />
 
       <Composer
         variant="chat"

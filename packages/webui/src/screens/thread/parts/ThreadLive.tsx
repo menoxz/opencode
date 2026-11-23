@@ -1,5 +1,6 @@
 import { Show } from "solid-js"
 import type { ChatStatus } from "../../../domain/stream"
+import { formatDuration } from "../../../domain/thread"
 import { GlyphSpinner } from "../../../ui/glyph-spinner"
 import { Tooltip } from "../../../ui/Tooltip"
 import { streamCopy } from "../model"
@@ -24,8 +25,21 @@ import { streamCopy } from "../model"
  * La source reste celle de `Thread` : `working` couvre un envoi parti avant tout statut serveur, et
  * `retry` est plus précis que « ça travaille » — il passe donc en premier.
  */
-export function ThreadLive(props: { live: { status: ChatStatus; working: boolean; retry?: string } }) {
+export function ThreadLive(props: {
+  live: { status: ChatStatus; working: boolean; retry?: string; since?: number; now?: number }
+}) {
   const copy = streamCopy()
+
+  /**
+   * `Working…` sous la seconde, puis la durée écoulée (D-0032). Le formateur est celui de
+   * `domain/thread` : en inventer un second écrirait la même durée de deux façons. Sans `since`, la
+   * ligne reste au mot seul — elle n'a rien à dater.
+   */
+  const label = () => {
+    const { since, now } = props.live
+    if (since === undefined || now === undefined || now - since < 1000) return copy.working
+    return copy.workingFor(formatDuration(now - since))
+  }
 
   return (
     <div class="thread-live" role="status" aria-live="polite">
@@ -36,7 +50,7 @@ export function ThreadLive(props: { live: { status: ChatStatus; working: boolean
             <span class="thread-live-spin" aria-hidden="true">
               <GlyphSpinner />
             </span>
-            <span class="thread-live-text">Working…</span>
+            <span class="thread-live-text">{label()}</span>
           </Show>
         }
       >

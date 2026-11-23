@@ -219,6 +219,14 @@
   min-height: 0;
 }
 
+/* **Non vide, elle porte sa marge** (D-0032) : 8 px entre le bas de la ligne et le compositeur, pour
+   que le bloc d'état ne colle pas à la saisie quand il parle. La condition `:not(:empty)` est la
+   garde : au repos la ligne n'existe pas visuellement, et une marge inconditionnelle recréerait le
+   vide de `D-0020` (mesuré : 36 px). */
+.thread-live:not(:empty) {
+  margin-bottom: var(--space-3);
+}
+
 /* `flex: 0 1 auto` et non `1 1 auto` : le titre ne s'étire plus sur toute la ligne d'en-tête. Il le
    faisait, et rejetait à l'extrémité droite tout ce qui le suit — le bouton du goal atterrissait collé
    au rafraîchissement au lieu de se lire après le nom de la session (mesuré le 2026-11-07 : 1747 px

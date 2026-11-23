@@ -73,6 +73,8 @@ export type StreamCopy = {
   reasoningThought: string
   /** La taille du brouillon, en caractères. */
   reasoningSize: (chars: number) => string
+  /** Le mot d'exécution, puis le même suivi de la durée écoulée (D-0032). */
+  working: string; workingFor: (duration: string) => string
   retrying: string
   stop: string
   stopped: string
@@ -106,6 +108,7 @@ export function streamCopy(): StreamCopy {
     reasoningLabel: "Thinking",
     reasoningThought: "Thought",
     reasoningSize: (chars) => `${chars} characters`,
+    working: "Working…", workingFor: (duration) => `Working for ${duration}`,
     retrying: "Retrying…",
     stop: "Stop",
     stopped: "Stopped",
@@ -130,9 +133,6 @@ export function hasInternalWord(text: string): boolean {
   const words = text.toLowerCase().match(/[a-z_]+/g) ?? []
   return words.some((word) => (INTERNAL_WORDS as readonly string[]).includes(word))
 }
-
-/* L'identité des sorties d'outils (famille, verbe, objet, échec, sortie vide) vit désormais dans
-   `step-identity.ts` : elle sert au rendu et se teste sans DOM, ce qui n'était pas le cas ici. */
 
 /**
  * L'étape **en cours** d'une séquence, s'il y en a une (demande du 2026-11-08).

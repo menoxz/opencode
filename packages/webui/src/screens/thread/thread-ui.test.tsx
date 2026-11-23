@@ -1583,7 +1583,7 @@ describe("L7 — la vivacité est bornée", () => {
     const live = root.querySelector(".thread-live")?.textContent ?? ""
     expect(live).toContain("Retrying…")
     // Priorité de l'état le plus précis : un retry travaille, mais la ligne ne dit pas les deux.
-    expect(live).not.toContain("Working…")
+    expect(live).not.toContain("Working")
     // L'en-tête est une barre de navigation depuis D-0012 : il ne porte plus l'état du travail.
     expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Retrying…")
 
@@ -1604,7 +1604,7 @@ describe("L7 — la vivacité est bornée", () => {
     expect(root.querySelectorAll(".thread-body details.step .step-live").length).toBe(1)
     expect(root.querySelector(".step-state")?.textContent).toBe("running")
     // La ligne d'état de session, elle, reste muette : le repos ne s'annonce pas.
-    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working")
 
     dispose()
     releaseChat()
@@ -1632,11 +1632,11 @@ describe("L7 — la vivacité est bornée", () => {
     const { root, dispose } = mountLive()
     await settle()
 
-    expect(root.querySelector(".thread-live")?.textContent ?? "").toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").toContain("Working")
     // D-0012 : le mot a quitté l'en-tête pour la ligne entre le fil et la saisie.
-    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working…")
+    expect(root.querySelector(".thread-head")?.textContent ?? "").not.toContain("Working")
     // « Un fait, un endroit » : le compositeur porte l'action, pas le libellé d'état.
-    expect(root.querySelector(".start")?.textContent ?? "").not.toContain("Working…")
+    expect(root.querySelector(".start")?.textContent ?? "").not.toContain("Working")
 
     dispose()
     releaseChat()
@@ -1651,7 +1651,7 @@ describe("L7 — la vivacité est bornée", () => {
     const { root, dispose } = mountLive()
     await settle()
 
-    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working")
 
     const field = root.querySelector(".start-input") as HTMLElement
     field.textContent = "go"
@@ -1661,7 +1661,7 @@ describe("L7 — la vivacité est bornée", () => {
 
     // Le flux n'a rien dit : le statut est toujours `idle`, et c'est bien le geste qui décide.
     expect(chatState(LIVE_SESSION).status).toBe("idle")
-    expect(root.querySelector(".thread-live")?.textContent ?? "").toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").toContain("Working")
     expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Retrying…")
 
     dispose()
@@ -1674,7 +1674,7 @@ describe("L7 — la vivacité est bornée", () => {
     await settle()
 
     const live = root.querySelector(".thread-live")?.textContent ?? ""
-    expect(live).not.toContain("Working…")
+    expect(live).not.toContain("Working")
     // Aucun des deux libellés : le repos ne s'annonce pas.
     expect(live).not.toContain("Retrying…")
     // L'arrêt n'existe que si le tour travaille : au repos, seule l'action d'envoi est rendue.
@@ -1701,7 +1701,7 @@ describe("L7 — la vivacité est bornée", () => {
     // session, donc elle reste. Ce qui s'éteint, c'est le mot de la ligne d'état — pas le travail.
     expect(root.querySelectorAll(".turn").length).toBe(before)
     expect(indicators(root)).toBe(1)
-    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working…")
+    expect(root.querySelector(".thread-live")?.textContent ?? "").not.toContain("Working")
 
     dispose()
     releaseChat()
@@ -2331,6 +2331,18 @@ describe("D-0020 — retours UI du chat", () => {
     // La bande de 24 px n'est plus dans le compte : elle vaut 0 quand elle est vide.
     expect(rule(".todo-strip")).not.toContain("var(--space-6)")
     expect(rule(".composer")).not.toContain("margin-top")
+  })
+
+  test("D-0032 — la marge de la ligne d'état n'existe que non vide (feuille lue)", () => {
+    // Au repos, la ligne ne prend aucune marge : c'est le vide de D-0020 qu'une marge
+    // inconditionnelle recréerait. Le corps de la règle de base n'en porte donc aucune.
+    expect(rule(".thread-live")).not.toContain("margin")
+    expect(rule(".thread-live:empty")).toContain("min-height: 0")
+    expect(rule(".thread-live:empty")).not.toContain("margin")
+    // Non vide, elle porte un jeton entier — 8 px, la valeur verrouillée juste en dessous.
+    expect(rule(".thread-live:not(:empty)")).toContain("margin-bottom: var(--space-3)")
+    expect(rule(".thread-live:not(:empty)")).not.toContain("px")
+    expect(tokens).toContain("--space-3: 8px;")
   })
 
   test("le fil s'ouvre en bas au premier ready, une seule fois", async () => {
