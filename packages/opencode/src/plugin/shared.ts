@@ -293,6 +293,15 @@ export function readV1Plugin(
   if (server !== undefined && tui !== undefined) {
     throw new TypeError(`Plugin ${spec} must default export either server() or tui(), not both`)
   }
+  // A package built against the upstream `@opencode/plugin` API exports
+  // `Plugin.define({ id, setup })` (or the V2 `{ id, effect }` shape) instead of
+  // a `server()`/`tui()` factory. Naming it here keeps a version mismatch from
+  // reading like a malformed plugin.
+  if (server === undefined && tui === undefined && ("setup" in value || "effect" in value)) {
+    throw new TypeError(
+      `Plugin ${spec} uses the upstream @opencode/plugin API (define({ id, setup })), which this harness does not implement; install a build that default exports server()`,
+    )
+  }
   if (kind === "server" && server === undefined) {
     throw new TypeError(`Plugin ${spec} must default export an object with server()`)
   }
