@@ -188,6 +188,34 @@ dont `skill/usage.ts:12` dit qu'elle « guarantees the budget is always applied 
 (`prompt-budget.test.ts:28,48-74`) encode donc un invariant de repli comme s'il était global :
 c'est un écart entre le test et la doctrine, pas un défaut du code.
 
+### Implémentation du 2026-11-25 — le catalogue quitte le préfixe mis en cache
+
+Mesure sur une session réelle de 10 h (`ses_def9f869fffeNGjmgCuXI0sV9e`, projet DEXP,
+145 appels LLM, base `~\.local\share\opencodev2\opencode.db`) : 40 appels « froids »
+(`cacheRead` 0–60 k contre 400 k+ aux appels chauds) portaient **10,75 M des 11,42 M de
+tokens d'entrée (94 %)**, et leur premier token arrivait **60–185 s** après le dernier outil.
+30 de ces 40 appels tombaient au **premier appel d'un nouveau tour** : le bloc `skills` est
+haché sur `lastUserText` (clé `skillsKey`), donc chaque nouveau tour réécrivait le segment
+système que le provider met en cache devant toute l'histoire. `cacheRead` plafonnait à
+57–60 k ≈ outils + système **avant** le bloc skills, ce qui localise la différence.
+
+**Correction** : `if (skills) volatile.push(skills)` au lieu de `system.push(skills)` — même
+contenu, même tour, mais dans la queue injectée *après* l'historique, comme les autres blocs
+reconstruits par étape. Le commentaire de `prompt.ts` disait déjà que les skills appartenaient
+à cette queue ; la ligne `system.push` le contredisait.
+
+**Preuve** : `test/session/context-budget.test.ts` — nouveau test « skills catalog stays out
+of the provider-cached system segment » (système identique octet pour octet entre deux tours
+utilisateur, `<available_skills>` seulement dans la queue) : **rouge avec l'ancien
+`system.push`, vert avec le correctif** ; suite 3 pass / 0 fail. Le test « loaded » mesure
+désormais `skillsList = 0` dans le système (la requête garde la même taille, le bloc passe en
+queue).
+
+**Reste hors harnais** : 10 appels froids sans nouveau message utilisateur. Le rendu des
+messages rejoué depuis la base est identique de part et d'autre (aucune différence de préfixe
+côté harnais) ⇒ éviction/routage côté provider, à instrumenter avec
+`OPENCODE_CACHE_PREFIX_DIAGNOSTICS=1` sur un run autorisé.
+
 ## §4 — Aucun garde-fou contre un paramètre silencieusement inopérant
 
 Le fil documente, pour DeepSeek, une famille de pièges : `temperature` **ignoré** en mode

@@ -403,6 +403,60 @@ const runOneTurn = Effect.fn("test.runOneTurn")(function* (promptText: string, e
   return hits[0] as RequestHit
 })
 
+/** Joined role=system content: the provider-cached prefix of the request. */
+function systemTextOf(hit: RequestHit) {
+  const messages = (hit.body.messages ?? []) as Array<{ role: string; content: unknown }>
+  return messages
+    .filter((m) => m.role === "system")
+    .map((m) => String(m.content))
+    .join("\n")
+}
+
+/** Everything after the system segment, including the injected guidance tail. */
+function nonSystemTextOf(hit: RequestHit) {
+  const messages = (hit.body.messages ?? []) as Array<{ role: string; content: unknown }>
+  return messages
+    .filter((m) => m.role !== "system")
+    .map((m) => String(m.content))
+    .join("\n")
+}
+
+/** Same harness as `runOneTurn`, but several user turns on one session. */
+const runTurns = Effect.fn("test.runTurns")(function* (promptTexts: string[], extra: Partial<Config.Info> = {}) {
+  const { directory: dir } = yield* TestInstance
+  const llm = yield* TestLLMServer
+  const prevConfigDir = process.env.OPENCODE_CONFIG_DIR
+  process.env.OPENCODE_CONFIG_DIR = dir
+
+  yield* writeConfig(dir, { ...providerCfg(llm.url), ...extra })
+  const prompt = yield* SessionPrompt.Service
+  const sessions = yield* Session.Service
+  const chat = yield* sessions.create({
+    title: "Budget",
+    permission: [{ permission: "*", pattern: "*", action: "allow" }],
+  })
+
+  const firstHits: RequestHit[] = []
+  for (const text of promptTexts) {
+    const before = (yield* llm.hits).length
+    yield* prompt.prompt({
+      sessionID: chat.id,
+      agent: "build",
+      noReply: true,
+      parts: [{ type: "text", text }],
+    })
+    yield* llm.text("done")
+    yield* prompt.loop({ sessionID: chat.id })
+    const hits = yield* llm.hits
+    if (hits.length <= before) throw new Error("no LLM request captured")
+    firstHits.push(hits[before] as RequestHit)
+  }
+
+  if (prevConfigDir === undefined) delete process.env.OPENCODE_CONFIG_DIR
+  else process.env.OPENCODE_CONFIG_DIR = prevConfigDir
+  return firstHits
+})
+
 it.instance(
   "bare config: fixed base context stays within budget",
   () =>
@@ -447,11 +501,46 @@ it.instance(
       }).pipe(Effect.provide(Global.layerWith({ config: dir, home: dir })))
       const stats = breakdown("loaded (AGENTS.md full, skills verbose)", hit)
       expect(stats.sections["instructions"] ?? 0).toBeGreaterThan(50)
-      expect(stats.sections["skillsList"] ?? 0).toBeGreaterThan(100)
-      // The full skills list in verbose mode is the largest variable section.
-      expect(stats.sections["skillsList"] ?? 0).toBeLessThan(30000)
-      expect(stats.systemTotal).toBeLessThan(60000)
+      // The skills catalog is selected from the last user text, so it must not sit
+      // in the cached system segment: it rides the injected tail (regression pinned
+      // by "skills catalog stays out of the provider-cached system segment" below).
+      expect(stats.sections["skillsList"] ?? 0).toBe(0)
+      expect(nonSystemTextOf(hit)).toContain("<available_skills>")
+      // Ratchet: the cached segment measured 5 960 chars once the catalog moved to
+      // the tail; keep it tight so it cannot silently re-grow into the prefix.
+      expect(stats.systemTotal).toBeLessThan(8000)
       expect(stats.requestTotal).toBeLessThan(300000)
+    }),
+  30_000,
+)
+
+// Regression: a user-text dependent block in the system segment rewrites the whole
+// cached prefix at every new turn (provider/transform.ts: one byte varies in the
+// system segment re-bills the history). Measured on a real 10 h session: the skills
+// catalog alone made 30 turn-start calls cold, carrying 94% of 11.4 M input tokens
+// and waiting 60-185 s for the provider's first token. It must keep riding the tail.
+it.instance(
+  "skills catalog stays out of the provider-cached system segment",
+  () =>
+    Effect.gen(function* () {
+      const { directory: dir } = yield* TestInstance
+      yield* writeText(
+        path.join(dir, "AGENTS.md"),
+        ["# Project instructions", "", "Keep the cached prefix byte-stable."].join("\n"),
+      )
+      for (const [i, word] of ["alpha", "beta", "gamma", "delta"].entries()) {
+        yield* writeSkill(dir, "cache-" + i, "Skill " + i + " about " + word + " measurement widgets.")
+      }
+      const [first, second] = yield* runTurns(["alpha widget cache", "beta gadget pipeline"], {
+        instruction_injection: { agents: "full", skills: "full" },
+      }).pipe(Effect.provide(Global.layerWith({ config: dir, home: dir })))
+
+      // The cached segment is byte-identical across two different user texts:
+      // only the tail may vary.
+      expect(systemTextOf(second!)).toBe(systemTextOf(first!))
+      expect(systemTextOf(first!)).not.toContain("<available_skills>")
+      // The catalog is still injected, just after the history.
+      expect(nonSystemTextOf(first!)).toContain("<available_skills>")
     }),
   30_000,
 )

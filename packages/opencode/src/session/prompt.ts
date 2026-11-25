@@ -2445,9 +2445,16 @@ export const layer = Layer.effect(
             if (env.volatile) volatile.push(env.volatile)
             if (unavailableLine) volatile.push(unavailableLine)
             if (plan) volatile.push(plan)
-            // The skills list is stable for the whole turn and can be large: unlike the
-            // per-step progress blocks below, it belongs to the cached prefix.
-            if (skills) system.push(skills)
+            // The skills catalog is selected from the last user text (see `skillsKey`
+            // above), so its bytes change at every new user turn. Pushed into `system`
+            // it sat in the provider-cached prefix: measured on a real 10 h session,
+            // every new turn re-billed the whole history (cacheRead plateaued at
+            // tools+system, 40 cold calls carried 94% of the session's 11.4 M input
+            // tokens) and waited 60–185 s for the provider's first token.
+            // It rides the volatile tail instead: same guidance, appended after the
+            // history, never inside the cached prefix — the rule this file already
+            // states for the other rebuilt-per-step fragments just above.
+            if (skills) volatile.push(skills)
 contextSummary.add("skills", skills ? "inject relevant skill summary" : "no relevant skill summary", skills, Date.now() - skillsStart, { cached: cachedSkills.cached })
 
             // Record what was ACTUALLY injected into the model's context this turn:
