@@ -387,11 +387,15 @@ function pinnedToolCallIDs(input: WithParts[], summarized: Set<string>, enabled:
   const pinned = new Set<string>()
   if (!enabled || summarized.size === 0) return pinned
   const seen = new Set<string>()
-  // Newest first, across the whole conversation: a reference whose newest copy
-  // already replays in full needs no pin, and only the newest copy of the rest
-  // is worth keeping — the superseded ones are the waste this mode targets.
+  // Scan the frozen (summarized) region only. A pin set that also read the newest
+  // messages made an already-cached historical turn re-render as soon as the tail
+  // re-read one of its files (full copy -> summary): the provider then re-billed
+  // everything from that turn on. Reading only the frozen region keeps a message's
+  // rendering byte-identical until the next block jump. The cost is a temporary
+  // duplicate: until the jump, the frozen pin and the newer full copy coexist.
   for (const msg of [...input].reverse()) {
     if (msg.info.role !== "assistant") continue
+    if (!summarized.has(msg.info.id)) continue
     for (const part of [...msg.parts].reverse()) {
       if (part.type !== "tool" || part.state.status !== "completed") continue
       // A read-ledger stub carries no bytes: pinning it would pin the very
@@ -401,7 +405,6 @@ function pinnedToolCallIDs(input: WithParts[], summarized: Set<string>, enabled:
       const reference = toolResultReference(part)
       if (seen.has(reference)) continue
       seen.add(reference)
-      if (!summarized.has(msg.info.id)) continue
       pinned.add(part.callID)
       if (pinned.size >= PINNED_TOOL_REFERENCES) return pinned
     }
@@ -867,6 +870,13 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
   // Only the most recent assistant turns keep their chain-of-thought verbatim;
   // older reasoning is capped but never dropped, so the field DeepSeek requires
   // stays present on every prior assistant turn.
+  // Tail-dependent by design, and the exception is measured (2026-11-25, session
+  // DEXP: 34 such flips over 144 calls): the last `reasoningKeepRecent` assistant
+  // messages keep their chain-of-thought verbatim, so the previous turn's last
+  // message flips full -> capped when a new turn arrives. The flip re-bills
+  // ~1-1.5 k chars per turn; quantizing it to the block boundary would instead
+  // keep up to 19 extra full reasoning texts (~6 k tokens) in every prompt —
+  // strictly worse for the provider prefill this cache protects.
   const fullReasoningIDs = new Set(
     (reasoningKeepRecent > 0
       ? input.filter((entry) => entry.info.role === "assistant").slice(-reasoningKeepRecent)
@@ -880,8 +890,13 @@ export const toModelMessagesEffect = Effect.fnUntraced(function* (
   // TODO update. Only supersede old payloads when a complete newer state remains.
   const latestTodo = new Map<string, ToolPart>()
   if (replayToolOutputs === "summary") {
+    // Frozen region only, for the same reason as the pin set: taking the newest
+    // TODO update from the tail superseded an already-cached historical update
+    // on every new todo, re-rendering (and re-billing) the conversation from that
+    // old turn on. Supersession now moves only when the block boundary does.
     for (const msg of input) {
       if (msg.info.role !== "assistant" || (msg.info.error && !AbortedError.isInstance(msg.info.error))) continue
+      if (!summarizedToolTurns.has(msg.info.id)) continue
       for (const part of msg.parts) {
         if (part.type !== "tool" || part.state.status !== "completed" || todoSnapshot(part) === undefined) continue
         const previous = latestTodo.get(msg.info.sessionID)

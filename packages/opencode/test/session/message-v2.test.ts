@@ -1480,9 +1480,12 @@ describe("session.message-v2.toModelMessage", () => {
   test("replays the latest complete TODO state and supersedes only old validated updates", async () => {
     const old = [{ content: "old todo payload", status: "pending", priority: "high" }]
     const current = [{ content: "Preserve command bun test --timeout 30000", status: "in_progress", priority: "high" }]
+    // Both updates sit inside the frozen region: supersession is only allowed
+    // where the render is stable until the next boundary jump (a tail update
+    // superseding a summarized one would re-render an already-cached turn).
     const input = [
       ...toolTurn("todo-old", "todowrite", { todos: old }, "old verbose output", { todos: old }),
-      ...padTurns("todo-fill", SUMMARIZED_TURNS - 1),
+      ...padTurns("todo-fill", SUMMARIZED_TURNS - 2),
       ...toolTurn("todo-new", "todowrite", { updates: [{ id: "task-1", status: "in_progress" }] }, "1 active", { todos: current }),
       ...padTurns("todo-tail", TAIL_TURNS),
     ]
@@ -1564,6 +1567,47 @@ describe("session.message-v2.toModelMessage", () => {
     expect(outputs.get("call-sup-tail")).toBe("tail bytes")
     // A turn old enough to fall past the pin budget is summarized too.
     expect(outputs.get("call-sup-pad-0")).toContain("[Historical tool result summary]")
+  })
+
+  test("keeps a pinned historical output byte-stable when the tail re-reads its file", async () => {
+    // The pinned copy is selected from the frozen region only: a re-read in the
+    // tail must not turn an already-cached historical output into a summary,
+    // which would invalidate the provider prefix cache from that turn on.
+    const conversation = (tail: boolean) => [
+      ...padTurns("pin", SUMMARIZED_TURNS - 1),
+      ...toolTurn("pin-old", "read", { filePath: "/tmp/pin.txt" }, "old pinned bytes"),
+      ...padTurns("pin-tail", TAIL_TURNS),
+      ...(tail ? toolTurn("pin-reread", "read", { filePath: "/tmp/pin.txt" }, "new bytes") : []),
+    ]
+    const before = outputsByCall(await MessageV2.toModelMessages(conversation(false), model, { replayToolOutputs: "summary" }))
+    const after = outputsByCall(await MessageV2.toModelMessages(conversation(true), model, { replayToolOutputs: "summary" }))
+    expect(before.get("call-pin-old")).toBe("old pinned bytes")
+    expect(after.get("call-pin-old")).toBe(before.get("call-pin-old"))
+  })
+
+  test("keeps a superseded TODO replay byte-stable when a newer tail update arrives", async () => {
+    // Same doctrine for TODO supersession: the newest update is taken from the
+    // frozen region, so a tail todowrite cannot re-render an old cached turn.
+    const old = [{ content: "historical todo", status: "pending", priority: "high" }]
+    const newer = [{ content: "current todo", status: "in_progress", priority: "high" }]
+    const conversation = (tail: boolean) => [
+      ...padTurns("todo-stable-pad", SUMMARIZED_TURNS - 1),
+      ...toolTurn("todo-summarized", "todowrite", { todos: old }, "saved old", {
+        todos: old,
+        todoOrder: { scope: "registry", sequence: 1 },
+      }),
+      ...padTurns("todo-stable-tail", TAIL_TURNS),
+      ...(tail
+        ? toolTurn("todo-tail-new", "todowrite", { todos: newer }, "saved new", {
+            todos: newer,
+            todoOrder: { scope: "registry", sequence: 2 },
+          })
+        : []),
+    ]
+    const before = outputsByCall(await MessageV2.toModelMessages(conversation(false), model, { replayToolOutputs: "summary" }))
+    const after = outputsByCall(await MessageV2.toModelMessages(conversation(true), model, { replayToolOutputs: "summary" }))
+    expect(before.get("call-todo-summarized")).toContain('"content":"historical todo"')
+    expect(after.get("call-todo-summarized")).toBe(before.get("call-todo-summarized"))
   })
 
   test("retains compact terminal evidence in historical summary but respects explicit off", async () => {
