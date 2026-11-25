@@ -26,19 +26,33 @@ import { streamCopy } from "../model"
  * `retry` est plus précis que « ça travaille » — il passe donc en premier.
  */
 export function ThreadLive(props: {
-  live: { status: ChatStatus; working: boolean; retry?: string; since?: number; now?: number }
+  live: {
+    status: ChatStatus
+    working: boolean
+    waiting?: boolean
+    waitingSince?: number
+    retry?: string
+    since?: number
+    now?: number
+  }
 }) {
   const copy = streamCopy()
 
   /**
-   * `Working…` sous la seconde, puis la durée écoulée (D-0032). Le formateur est celui de
-   * `domain/thread` : en inventer un second écrirait la même durée de deux façons. Sans `since`, la
-   * ligne reste au mot seul — elle n'a rien à dater.
+   * Le libellé nomme **ce qui n'avance pas** : quand plus aucune étape ne tourne, la main est au
+   * fournisseur, et « Working… » laisserait croire que le harnais mouline. La durée se compte depuis
+   * le début de **cette** attente, pas depuis le départ du tour : elle repart à chaque appel modèle.
+   * Le formateur reste celui de `domain/thread` ; sans départ, le mot seul, rien à dater.
    */
   const label = () => {
-    const { since, now } = props.live
-    if (since === undefined || now === undefined || now - since < 1000) return copy.working
-    return copy.workingFor(formatDuration(now - since))
+    const waiting = props.live.waiting === true
+    const anchor = waiting ? props.live.waitingSince : props.live.since
+    const { now } = props.live
+    if (anchor === undefined || now === undefined || now - anchor < 1000) {
+      return waiting ? copy.waiting : copy.working
+    }
+    const duration = formatDuration(now - anchor)
+    return waiting ? copy.waitingFor(duration) : copy.workingFor(duration)
   }
 
   return (

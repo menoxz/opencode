@@ -51,9 +51,6 @@ export function threadCopy(): ThreadCopy {
   }
 }
 
-/** Les mots qui n'ont rien à faire à l'écran. Comparaison sur des mots entiers, sans casse. */
-export const INTERNAL_WORDS = ["busy", "part", "parts", "token", "tokens", "guard", "injection", "transport", "sse", "sdk"] as const
-
 /**
  * La copie du **fil vivant** : ce que l'écran dit pendant qu'il se passe quelque chose.
  *
@@ -75,6 +72,11 @@ export type StreamCopy = {
   reasoningSize: (chars: number) => string
   /** Le mot d'exécution, puis le même suivi de la durée écoulée (D-0032). */
   working: string; workingFor: (duration: string) => string
+  /**
+   * L'attente du fournisseur : le harnais travaille mais plus aucune étape ne tourne. « Working… »
+   * ne le dit pas, et l'écran paraît alors figé (mesuré : 13,5 s médian, 76 s p95 à cache chaud).
+   */
+  waiting: string; waitingFor: (duration: string) => string
   retrying: string
   stop: string
   stopped: string
@@ -109,6 +111,7 @@ export function streamCopy(): StreamCopy {
     reasoningThought: "Thought",
     reasoningSize: (chars) => `${chars} characters`,
     working: "Working…", workingFor: (duration) => `Working for ${duration}`,
+    waiting: "Waiting for the model…", waitingFor: (duration) => `Waiting for the model for ${duration}`,
     retrying: "Retrying…",
     stop: "Stop",
     stopped: "Stopped",
@@ -129,10 +132,7 @@ export function streamCopy(): StreamCopy {
   }
 }
 
-export function hasInternalWord(text: string): boolean {
-  const words = text.toLowerCase().match(/[a-z_]+/g) ?? []
-  return words.some((word) => (INTERNAL_WORDS as readonly string[]).includes(word))
-}
+export { hasInternalWord, INTERNAL_WORDS } from "./internal-words"
 
 /**
  * L'étape **en cours** d'une séquence, s'il y en a une (demande du 2026-11-08).

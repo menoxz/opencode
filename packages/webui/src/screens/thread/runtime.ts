@@ -1,13 +1,18 @@
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
-import type { ChatState, ChatStatus, StreamMessage } from "../../domain/stream"
+import type { ChatState } from "../../domain/stream"
 import type { ThreadTurn } from "../../domain/thread"
-import { reuseTurns, threadTurns, turnInProgress, turnStartedAt, turnsEqual } from "../../domain/thread"
+import { reuseTurns, threadTurns, turnsEqual } from "../../domain/thread"
+import { anyRunning, orderedMessages } from "./live-line"
 
 /**
- * Le **côté vivant** du fil : ce qui n'est ni une projection ni un rendu — le temps qui passe et le
- * défilement. Extrait de `Thread.tsx` le 2026-11-08 pour tenir le plafond de 250 lignes, mais surtout
- * parce que ces trois choses se testent et se règlent séparément du composant.
+ * Le **côté vivant** du fil : ce qui n'est ni une projection ni un rendu — le temps qui passe, la
+ * projection partagée et le défilement. Extrait de `Thread.tsx` le 2026-11-08 pour tenir le plafond de
+ * 250 lignes, puis scindé le 2026-11-25 : la ligne d'état et son horloge vivent dans `live-line.ts`.
  */
+
+/** Réexposés : les consommateurs historiques importent ces noms depuis `runtime`. */
+export { anyRunning, createLiveClock, createLiveFeed, lastAssistantHasStep, orderedMessages } from "./live-line"
+export type { LiveLine } from "./live-line"
 
 /**
  * La projection du fil, avec **partage de structure** (2026-11-08).
@@ -25,26 +30,6 @@ export function createTurns(state: () => ChatState): () => ThreadTurn[] {
     const messages = orderedMessages(state())
     return (previous = reuseTurns(previous, threadTurns(messages)))
   }, undefined, { equals: turnsEqual })
-}
-
-/** Les messages dans l'ordre du serveur (`order`), sans trou si un message manque. */
-export function orderedMessages(state: ChatState): StreamMessage[] {
-  return state.order.flatMap((id) => (state.messages[id] ? [state.messages[id]] : []))
-}
-
-/**
- * `true` si **une** étape est encore en cours (ou en attente) quelque part dans le fil.
- *
- * C'est la condition qui fait battre l'horloge et rien d'autre : au repos, aucun minuteur ne tourne.
- * `pending` compte comme en cours — une étape annoncée mais pas commencée va durer, et la faire
- * disparaître du décompte ferait clignoter l'horloge entre deux appels.
- */
-export function anyRunning(messages: readonly StreamMessage[]): boolean {
-  return messages.some((message) =>
-    message.parts.some(
-      (part) => part.kind === "step" && (part.state === "running" || part.state === "pending"),
-    ),
-  )
 }
 
 /**
@@ -69,80 +54,6 @@ export function createThreadClock(state: () => ChatState): () => number {
     }),
   )
   return now
-}
-
-/**
- * L'horloge de la ligne d'état (D-0032), gardée par `active` et non par `anyRunning`.
- *
- * Le ticker d'étapes ne bat que sur une part `step` en cours ; la ligne s'affiche sur `busy()` de
- * session, donc un envoi parti avant le premier pas aurait un compteur figé. Même forme que
- * `createThreadClock` : l'intervalle n'existe que pendant le travail et meurt au retour au repos.
- */
-export function createLiveClock(active: () => boolean): () => number {
-  const [now, setNow] = createSignal(Date.now())
-  createEffect(
-    on(active, (busy) => {
-      if (!busy) return
-      /**
-       * Relire l'heure **à chaque reprise** (D-0033) : `busy` peut battre plus vite que la seconde
-       * (statut de flux + sondage, `activity.ts:20`), et le minuteur mourrait avant d'avoir tiré —
-       * compteur gelé puis sauté (QA : figé sur `1m 08s` ~11 s, puis `1m 26s`).
-       */
-      setNow(Date.now())
-      const timer = setInterval(() => setNow(Date.now()), 1000)
-      onCleanup(() => clearInterval(timer))
-    }),
-  )
-  return now
-}
-
-/** Ce que `ThreadLive` affiche : l'état, et de quoi dater le travail en cours (D-0032). */
-export type LiveLine = {
-  status: ChatStatus
-  working: boolean
-  retry?: string
-  /** Le départ retenu, ou `undefined` tant qu'aucune source ne le donne. */
-  since?: number
-  now: number
-}
-
-/**
- * Alimente la ligne d'état (D-0032, D-0035, D-0036) : l'horloge, l'ancre du tour et l'état de session,
- * en un seul accesseur pour que `Thread` reste sous le plafond de 250 lignes.
- *
- * `since` vient du **fil** — `turnStartedAt` — et plus du front `busy`. C'est le correctif de trois
- * défauts mesurés : la durée repartait de la date d'un tour antérieur (`40m 53s`), reculait quand
- * `busy` battait (`42m 09s → 2s`), et la ligne restait affichée après la fin du tour (`1m 03s`) ou
- * restait vide pendant un outil (`F-QA-23`). Rien n'est mémorisé : un `busy` qui bat ne peut donc ni
- * poser ni effacer l'ancre, `since` se déduit à chaque lecture.
- *
- * `working` a **trois** sources, dans cet ordre de besoin (D-0036) : le tour a une réponse non finie ;
- * le statut serveur n'est pas `idle` — c'est la fenêtre entre deux itérations, où la réponse précédente
- * est finie mais le tour continue (`F-V35-3`) ; le geste est parti et le fil ne porte encore aucune
- * date — fenêtre d'envoi optimiste, sans laquelle la ligne se tairait au moment précis où l'utilisateur
- * vient d'envoyer.
- */
-export function createLiveFeed(
-  active: () => { busy: () => boolean; state: () => ChatState },
-): () => LiveLine {
-  const messages = () => orderedMessages(active().state())
-  const status = () => active().state().status
-  /**
-   * Un tour n'a une horloge que tant qu'il **vit** : une réponse non finie, ou un statut serveur qui
-   * n'est pas `idle` (fenêtre entre deux itérations). Un tour fini n'a plus de durée en cours, et sa
-   * date — désormais stable sur le **premier** assistant du tour (D-0036) — servirait sinon d'ancre au
-   * geste suivant, en affichant l'âge du tour précédent (`40m 53s` au départ d'un run neuf, `F-QA-29`).
-   */
-  const live = createMemo(() => turnInProgress(messages()) || status() !== "idle")
-  const since = createMemo(() => (live() ? turnStartedAt(messages()) : undefined))
-  /** Le geste a démarré et le fil ne porte encore aucune date : fenêtre d'envoi, pas un état de tour. */
-  const sending = createMemo(() => active().busy() && since() === undefined)
-  const working = createMemo(() => turnInProgress(messages()) || status() !== "idle" || sending())
-  const now = createLiveClock(working)
-  return () => {
-    const state = active().state()
-    return { status: state.status, working: working(), retry: state.retry, since: since(), now: now() }
-  }
 }
 
 /**

@@ -153,6 +153,63 @@ describe("D-0032 — feedback d'exécution horodaté", () => {
 })
 
 /**
+ * L'attente du fournisseur — le gel mesuré du 2026-11-25 (13,5 s médian, 76 s p95 à cache chaud).
+ *
+ * Entre la fin d'une étape et le premier token de la suivante, le harnais travaille mais aucune
+ * étape ne tourne : « Working… » ne le distingue pas d'un blocage. Le libellé nomme alors l'attente,
+ * et la durée se compte **depuis son début**, pas depuis le départ du tour.
+ */
+describe("l'attente du modèle est nommée", () => {
+  test("un outil terminé sans étape en cours : le mot nomme l'attente, puis sa durée", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const [busy] = createSignal(true)
+    const done = { ...step(), state: "executed" as const }
+    const state = chat({
+      status: "busy",
+      order: ["u1", "a1"],
+      messages: { u1: user("u1", 0), a1: assistant("a1", 0, { parts: [done] }) },
+    })
+    const probe = mount(() => <Probe busy={busy} state={() => state} />)
+
+    expect(text(probe.root)).toBe("Waiting for the model…")
+    vi.advanceTimersByTime(12_000)
+    expect(text(probe.root)).toBe("Waiting for the model for 12s")
+    probe.dispose()
+  })
+
+  test("au tout début d'un tour, la ligne garde son libellé de travail", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const [busy] = createSignal(true)
+    const state = chat({ status: "busy", order: ["u1"], messages: { u1: user("u1", 0) } })
+    const probe = mount(() => <Probe busy={busy} state={() => state} />)
+
+    expect(text(probe.root)).toBe("Working…")
+    vi.advanceTimersByTime(3_000)
+    expect(text(probe.root)).toBe("Working for 3s")
+    probe.dispose()
+  })
+
+  test("pendant une étape en cours, le libellé reste celui du travail", () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const [busy] = createSignal(true)
+    const state = chat({
+      status: "busy",
+      order: ["u1", "a1"],
+      messages: { u1: user("u1", 0), a1: assistant("a1", 0) },
+    })
+    const probe = mount(() => <Probe busy={busy} state={() => state} />)
+
+    expect(text(probe.root)).toBe("Working…")
+    vi.advanceTimersByTime(3_000)
+    expect(text(probe.root)).toBe("Working for 3s")
+    probe.dispose()
+  })
+})
+
+/**
  * D-0035 — la durée et la visibilité viennent du **tour en cours**, plus du front `busy`.
  *
  * Défauts mesurés en QA le 2026-11-23 : `40m 53s` au départ d'un run neuf (ancre prise sur le tour
