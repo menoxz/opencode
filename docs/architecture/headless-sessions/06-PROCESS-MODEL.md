@@ -81,8 +81,8 @@ peut donc posséder une dizaine de processus enfants sans qu'aucun ne soit un se
 | Nettoyage | `Get-NetTCPConnection -LocalPort 4111` après annulation | port fermé, compte revenu à 3 |
 | Types | `bun run typecheck` | aucune erreur introduite ; **erreur préexistante** `test/session/injection-format.test.ts` (module `webui/src/injections` absent, fichier non modifié) |
 | Lint | `oxlint` sur les fichiers neufs/modifiés | 0 erreur, 0 avertissement sur le code neuf |
-| Suite CLI complète | `bun test` (110 fichiers) | 674 pass / 10 fail ; les 10 échecs sont **reproduits sans les changements** (`git stash` puis même commande : serve 0/2, run 1/3, acp et tui-sync identiques) — fixtures Windows `EBUSY`, pas une régression ; le seul échec propre aux changements était le snapshot d'aide, régénéré et vert |
-| Commit | `bun run build --single --reuse-web-ui --skip-install` | voir ci-dessous |
+| Suite CLI complète | `bun test` (110 fichiers) | 674 pass / 10 fail au premier passage ; les 10 échecs sont **reproduits sans les changements** (`git stash` puis même commande) — fixtures Windows `EBUSY`, pas une régression. Le snapshot d'aide, propre aux changements, est régénéré et vert. Après correction des fixtures (`killTree`) : serve **2/2** (0/2 avant), acp **2/2** (0/2), acp-next **7/7**, TUI **293/295** (1 test de plugin préexistant) ; restent 3 échecs `run` sur le chemin `AppProcess`, préexistants |
+| Build | `bun run build --single --reuse-web-ui --skip-install` | voir ci-dessous |
 
 ### Identité du binaire produit
 

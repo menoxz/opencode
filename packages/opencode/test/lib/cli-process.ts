@@ -57,6 +57,27 @@ function forkStderrDrain(stream: ReadableStream<Uint8Array>, into: string[]) {
   )
 }
 
+/**
+ * Tue l'arbre, pas seulement le fils direct.
+ *
+ * En mode source, `serve` se relance lui-même sous `bun --watch` (`src/index.ts`) : SIGTERM au
+ * parent `bun run` laisse le veilleur et son enfant vivants. Mesuré le 2026-11-26 : une exécution
+ * de la suite `serve` a laissé **six** arbres `serve --port 0` tenir six ports. Windows exige
+ * `/T` ; ailleurs, l'enfant sort sur SIGTERM et emmène le sien.
+ */
+function killTree(pid: number | undefined) {
+  if (pid === undefined) return
+  if (process.platform === "win32") {
+    Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" })
+    return
+  }
+  try {
+    process.kill(pid, "SIGTERM")
+  } catch {
+    // Déjà sorti : rien à faire, et un test ne doit pas échouer sur un nettoyage.
+  }
+}
+
 function isolatedEnv(home: string, configJson: string): Record<string, string> {
   return {
     OPENCODE_TEST_HOME: home,
@@ -280,7 +301,7 @@ export function withCliFixture<A, E>(
         ),
         (p) =>
           Effect.promise(() => {
-            p.kill()
+            killTree(p.pid)
             return p.exited
           }).pipe(Effect.ignore),
       )
@@ -326,7 +347,7 @@ export function withCliFixture<A, E>(
         hostname: match.hostname,
         port: match.port,
         kill: () => {
-          proc.kill()
+          killTree(proc.pid)
         },
         exited: proc.exited as Promise<number>,
       } satisfies ServeHandle
@@ -361,7 +382,7 @@ export function withCliFixture<A, E>(
                 duration: Duration.seconds(2),
                 orElse: () =>
                   Effect.sync(() => {
-                    p.kill()
+                    killTree(p.pid)
                   }),
               }),
             )

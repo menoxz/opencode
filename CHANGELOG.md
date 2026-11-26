@@ -25,6 +25,7 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - Serveur source isolé (port 4111) : `GET /` → 1 128 o, titre `opencodev2`, `lang="fr"`, assets locaux (avant : HTML/asset `index-BcdZTERJ.js` d'`app.opencode.ai`).
 - Build `--single` : exit 0, smoke test 2.4.75, `VersionInfo` ci-dessus, icône 32×32 identique au pixel à l'asset desktop.
 - `bun test` des 4 nouveaux fichiers + tests CLI adjacents : 56–58 pass, 0 fail. Suite CLI complète : 674 pass / 10 fail, les 10 échecs étant **reproduits sur HEAD** (`git stash`) — fixtures Windows `EBUSY`, pas une régression. Snapshots d'aide régénérés (`ps`, `web --open`, `run --attach`) et verts.
+- **Fixtures CLI : plus d'arbres `bun --watch` orphelins.** `killTree` (taskkill `/T` sur Windows) remplace le kill du seul fils direct : en mode source `serve` se relance sous `bun --watch`, et une exécution de la suite laissait six arbres `serve --port 0` tenir six ports (mesuré). Résultat : `serve` 2/2 (0/2 avant), `acp` 2/2 (0/2), `acp-next` 7/7 ; plus aucun orphelin après les tests.
 - `typecheck` : aucune erreur introduite ; une erreur **préexistante** demeure (`test/session/injection-format.test.ts`, module `webui/src/injections` absent). `oxlint` : 0 erreur, 0 avertissement sur le code neuf.
 
 ## [Non publié] - 2026-11-19
