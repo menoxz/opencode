@@ -34,6 +34,7 @@ import { emptyConsoleState, type ConsoleState } from "@/config/console-state"
 import path from "path"
 import { useKV } from "./kv"
 import { aggregateFailures } from "./aggregate-failures"
+import { retryTransient } from "@/util/transient-error"
 import {
   SESSION_EXTRA_DIRECTORIES_KEY,
   SESSION_FETCH_LIMIT,
@@ -305,8 +306,10 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       switch (event.type) {
         case "server.instance.disposed":
           // The instance that answered the last read is gone: `bootstrap` clears the read marks
-          // itself and re-reads every folder, so the added ones are read again too.
-          void bootstrap()
+          // itself and re-reads every folder, so the added ones are read again too. A disposal is
+          // not fatal: the server survives and the next event reboots the read; killing the TUI
+          // here would abandon the session for a reload.
+          void bootstrap({ fatal: false }).catch(() => undefined)
           break
         case "permission.replied": {
           const requests = store.permission[event.properties.sessionID]
@@ -564,18 +567,26 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       // keeping them left an added folder marked read, its sessions then wiped and never re-read.
       forgetReadFolders()
       const workspace = project.workspace.current()
-      const projectPromise = project.sync()
-      const sessionListPromise = projectPromise.then(() => listSessions())
+      // Un serveur détaché qui redémarre (rechargement à chaud, reprise de port) refuse les
+      // connexions quelques centaines de millisecondes : sans reprise, le bootstrap fatal
+      // quittait l'application et abandonnait la session en cours (mesuré le 2026-11-26 :
+      // « 4 of 5 requests failed: Unable to connect » puis sortie de la TUI).
+      const projectPromise = retryTransient(() => project.sync())
+      const sessionListPromise = projectPromise.then(() => retryTransient(() => listSessions()))
 
       // blocking - include session.list when continuing a session
-      const providersPromise = sdk.client.config.providers({ workspace }, { throwOnError: true })
-      const providerListPromise = sdk.client.provider.list({ workspace }, { throwOnError: true })
+      const providersPromise = retryTransient(() =>
+        sdk.client.config.providers({ workspace }, { throwOnError: true }),
+      )
+      const providerListPromise = retryTransient(() =>
+        sdk.client.provider.list({ workspace }, { throwOnError: true }),
+      )
       const consoleStatePromise = sdk.client.experimental.console
         .get({ workspace }, { throwOnError: true })
         .then((x) => x.data)
         .catch(() => emptyConsoleState)
-      const agentsPromise = sdk.client.app.agents({ workspace }, { throwOnError: true })
-      const configPromise = sdk.client.config.get({ workspace }, { throwOnError: true })
+      const agentsPromise = retryTransient(() => sdk.client.app.agents({ workspace }, { throwOnError: true }))
+      const configPromise = retryTransient(() => sdk.client.config.get({ workspace }, { throwOnError: true }))
       const blockingRequests: { name: string; promise: Promise<unknown> }[] = [
         { name: "config.providers", promise: providersPromise },
         { name: "provider.list", promise: providerListPromise },
@@ -736,7 +747,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       on(
         () => sdk.reconnects(),
         (count, previous) => {
-          if (shouldRebootstrapOnReconnect(previous, count)) void bootstrap()
+          if (shouldRebootstrapOnReconnect(previous, count)) void bootstrap({ fatal: false }).catch(() => undefined)
         },
         { defer: true },
       ),

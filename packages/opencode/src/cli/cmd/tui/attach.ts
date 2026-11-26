@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process"
+import { closeSync, openSync } from "node:fs"
+import { Global } from "@opencode-ai/core/global"
 import { cmd } from "../cmd"
 import { UI } from "@/cli/ui"
 import { win32DisableProcessedInput, win32InstallCtrlCGuard } from "./win32"
@@ -49,12 +51,22 @@ function serverCommand(): string[] {
  */
 function spawnServer(port: number, listener: readonly string[]) {
   const [command, ...prefix] = serverCommand()
-  spawn(command, [...prefix, "serve", "--port", String(port), ...listener], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-    env: { ...process.env, OPENCODE_WATCH: "1" },
-  }).unref()
+  // `stdio: "ignore"` jetait la seule trace d'une mort silencieuse du serveur : la TUI
+  // sortait ensuite sur « Unable to connect » sans cause lisible (mesuré le 2026-11-26,
+  // deux fois en une matinée). Le serveur garde donc sa propre sortie dans un fichier,
+  // en plus des logs applicatifs, pour que la prochaine sortie laisse son motif.
+  const logFile = `${Global.Path.log}/server-child.log`
+  const fd = openSync(logFile, "a")
+  try {
+    spawn(command, [...prefix, "serve", "--port", String(port), ...listener], {
+      detached: true,
+      stdio: ["ignore", fd, fd],
+      windowsHide: true,
+      env: { ...process.env, OPENCODE_WATCH: "1" },
+    }).unref()
+  } finally {
+    closeSync(fd)
+  }
 }
 
 function serverReachable(url: string, headers?: RequestInit["headers"]): Promise<boolean> {

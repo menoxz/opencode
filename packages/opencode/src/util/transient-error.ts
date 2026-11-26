@@ -37,6 +37,10 @@ export const TRANSIENT_MESSAGE_PATTERNS = [
   "fetch failed",
   "failed to fetch",
   "cannot connect to api",
+  // Bun's connection-refused wording (« Unable to connect. Is the computer able to
+  // access the url? ») : c'est la forme que prend une coupure de serveur local, et
+  // elle n'était pas classée transitoire — la TUI quittait donc sur un blip de boot.
+  "unable to connect",
   "network error",
   "network request failed",
   "socket hang up",
@@ -135,6 +139,34 @@ function readTransientBody(body: Record<string, unknown>) {
  * than a verdict from the provider. Accepts `Error`s, named errors (`{ name, data }`), plain
  * thrown records and bare strings, because providers surface all four shapes.
  */
+/**
+ * Rejoue une lecture dont l'échec est un incident de transport, avec un backoff court.
+ *
+ * Le cas mesuré : une TUI attachée à un serveur détaché qui redémarre (rechargement à
+ * chaud, reprise de port) reçoit « Unable to connect » pendant quelques centaines de
+ * millisecondes ; la requête échouait du premier coup et le bootstrap fatal quittait
+ * l'application en abandonnant la session. Une lecture est sans effet de bord : la
+ * rejouer est sûr. Un échec non transitoire (4xx, erreur métier) sort immédiatement.
+ */
+export async function retryTransient<T>(
+  run: () => Promise<T>,
+  options: { attempts?: number; baseDelayMs?: number } = {},
+): Promise<T> {
+  const attempts = Math.max(1, options.attempts ?? 3)
+  const baseDelayMs = Math.max(0, options.baseDelayMs ?? 400)
+  let last: unknown
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await run()
+    } catch (error) {
+      last = error
+      if (attempt === attempts || !isTransientError(error)) throw error
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)))
+    }
+  }
+  throw last
+}
+
 export function isTransientError(error: unknown, depth = 0): boolean {
   if (error === undefined || error === null || depth > MAX_CAUSE_DEPTH) return false
   if (typeof error === "string") return isTransientMessage(error)
