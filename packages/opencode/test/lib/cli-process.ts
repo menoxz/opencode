@@ -77,6 +77,11 @@ function isolatedEnv(home: string, configJson: string): Record<string, string> {
     // locked after the scope closes (cleanup then fails with EBUSY on Windows) and
     // outlives the test. The documented opt-out keeps this tier hermetic.
     OPENCODE_NO_DAEMON_AUTOSTART: "1",
+    // `run` now attaches to a local server when one answers (src/cli/run-target.ts).
+    // Without this opt-out the fixture would attach to whatever server the developer
+    // happens to run on 4096/4097 — a real one, outside the temp home — and the test
+    // would pass or fail for reasons that have nothing to do with the code under test.
+    OPENCODE_NO_AUTO_ATTACH: "1",
   }
 }
 

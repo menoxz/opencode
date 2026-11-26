@@ -5,6 +5,28 @@ Toutes les modifications notables de ce projet sont documentées dans ce fichier
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
+## [Non publié] - 2026-11-26
+
+### Added — `opencodev2 ps` : voir les serveurs, les verrous et le démon
+- **`ps`** (alias `status`) est en **lecture seule** : ports 4096/4097, `--port`, `OPENCODE_SERVER_URL` et tout port découvert par un verrou `server.<port>.spawn.lock` ; état `served`/`booting`/`foreign`/`free`, canal (installé/source), version, PID, image, verrou (avec `stale`), démon. Table sur stdout, `--json` stable. Un programme étranger est nommé, jamais classé opencodev2, et rien n'est arrêté.
+- Motif mesuré : trois processus `opencodev2`/`bun` vivants, aucun moyen de dire lequel détenait quoi ; le serveur 4096 était l'orphelin voulu d'une TUI fermée, avec un verrou nommant un PID mort.
+
+### Changed — le CLI s'attache au serveur, `web` le réutilise, la WebUI vient des sources
+- **`run`/`cli`** : sans `--attach`, le CLI **s'attache au serveur local s'il répond** (`/global/health`, sonde bornée à 400 ms, mémoïsée) ; `--no-attach` ou `OPENCODE_NO_AUTO_ATTACH=1` restaure le serveur embarqué. La décision est prise **avant** le bootstrap d'instance (`effect-cmd.ts` accepte une fonction d'instance asynchrone). Mesuré : 0 bootstrap d'instance en attache, 1 avec `--no-attach`.
+- **`web`** : en boucle locale, réutilise/engendre le serveur détaché puis ouvre le navigateur et **rend la main** — plus de processus supplémentaire. `--no-open` (négation de `open`) pour les scripts. En mode source, le port par défaut suit le canal (4097), plus 4096.
+- **WebUI en mode source** : si `packages/webui/dist/index.html` existe, le serveur sert ce bundle au lieu de proxier `app.opencode.ai`. `OPENCODE_WEB_UI_DIR` reste prioritaire ; le bundle embarqué du binaire n'est pas touché.
+
+### Fixed — le binaire ne s'annonce plus « Bun » sous Windows
+- `compile.windows` reçoit `ProductName=opencodev2`, `FileDescription=opencodev2 - AI-powered development tool`, `CompanyName=Lux Tech`, `FileVersion=2.4.75.0` et l'icône versionnée de l'application de bureau. Avant : `ProductName=Bun`, `CompanyName=Oven`, `FileVersion=1.4.2` — d'où l'affichage « Bun » dans le Gestionnaire des tâches pour `opencodev2.exe`.
+
+### Mesuré (2026-11-26)
+- `opencodev2-dev ps` : 4096 `served/installed/2.4.75/16412` (verrou `14348 (stale)`), 4097 `served/source/local/18336`, démon `stopped pid 19432 (stale)`.
+- `opencodev2-dev web --port 4097 --no-open` : exit 0 en 5,1 s, compte de processus inchangé (3).
+- Serveur source isolé (port 4111) : `GET /` → 1 128 o, titre `opencodev2`, `lang="fr"`, assets locaux (avant : HTML/asset `index-BcdZTERJ.js` d'`app.opencode.ai`).
+- Build `--single` : exit 0, smoke test 2.4.75, `VersionInfo` ci-dessus, icône 32×32 identique au pixel à l'asset desktop.
+- `bun test` des 4 nouveaux fichiers + tests CLI adjacents : 56–58 pass, 0 fail. Suite CLI complète : 674 pass / 10 fail, les 10 échecs étant **reproduits sur HEAD** (`git stash`) — fixtures Windows `EBUSY`, pas une régression. Snapshots d'aide régénérés (`ps`, `web --open`, `run --attach`) et verts.
+- `typecheck` : aucune erreur introduite ; une erreur **préexistante** demeure (`test/session/injection-format.test.ts`, module `webui/src/injections` absent). `oxlint` : 0 erreur, 0 avertissement sur le code neuf.
+
 ## [Non publié] - 2026-11-19
 
 ### Added — pipeline de sous-agents séquencé (`task(steps, after)`)

@@ -96,8 +96,9 @@ Options:
   -f, --file                          file(s) to attach to message                           [array]
       --title                         title for the session (uses truncated prompt if no value
                                       provided)                                             [string]
-      --attach                        attach to a running opencodev2 server (e.g.,
-                                      http://localhost:4096)                                [string]
+      --attach                        attach to a running opencodev2 server (default: the local
+                                      server when it answers; --no-attach forces the in-process
+                                      server)                                               [string]
   -p, --password                      basic auth password (defaults to OPENCODE_SERVER_PASSWORD)
                                                                                             [string]
   -u, --username                      basic auth username (defaults to OPENCODE_SERVER_USERNAME or
@@ -246,7 +247,7 @@ Options:
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode web --help 1`] = `
 "opencodev2 web
 
-start opencodev2 server and open web interface
+start (or reuse) the opencodev2 server and open the web interface
 
 Options:
   -h, --help         show help                                                             [boolean]
@@ -260,7 +261,24 @@ Options:
                                                                           [boolean] [default: false]
       --mdns-domain  custom domain name for mDNS service (default: opencode.local)
                                                                 [string] [default: "opencode.local"]
-      --cors         additional domains to allow for CORS                      [array] [default: []]"
+      --cors         additional domains to allow for CORS                      [array] [default: []]
+      --open         open the browser (use --no-open to disable)           [boolean] [default: true]"
+`;
+
+exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode ps --help 1`] = `
+"opencodev2 ps
+
+show local opencodev2 servers, spawn locks and daemon (read-only)
+
+Options:
+  -h, --help        show help                                                              [boolean]
+  -v, --version     show version number                                                    [boolean]
+      --print-logs  print logs to stderr                                                   [boolean]
+      --log-level   log level                   [string] [choices: "DEBUG", "INFO", "WARN", "ERROR"]
+      --pure        run without external plugins                                           [boolean]
+      --json        print a stable JSON payload on stdout                 [boolean] [default: false]
+      --port        additional port to inspect (repeatable)                                 [number]
+      --timeout     health probe timeout in milliseconds                     [number] [default: 800]"
 `;
 
 exports[`opencode CLI help-text snapshots every documented command emits stable help text: opencode models --help 1`] = `
@@ -409,6 +427,9 @@ Commands:
   opencodev2 db [query]     open an interactive sqlite3 shell or run a query               [default]
   opencodev2 db path        print the database path
   opencodev2 db migrate     migrate JSON data to SQLite (merges with existing data)
+  opencodev2 db census      measure what a retention window would delete (read-only)
+  opencodev2 db cleanup     remove migrated JSON storage, repair backups and oversized summaries
+                            (dry run unless --apply)
 
 Positionals:
   query  SQL query to execute                                                               [string]

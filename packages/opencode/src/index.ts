@@ -36,6 +36,7 @@ import { SelfImproveCommand } from "./cli/cmd/self-improve"
 import { SkillIngestCommand } from "./cli/cmd/skill-ingest"
 import { TasksCommand } from "./cli/cmd/tasks"
 import { DashboardCommand } from "./cli/cmd/dashboard"
+import { PsCommand } from "./cli/cmd/ps"
 import { MemoryCommand } from "./cli/cmd/memory"
 import path from "path"
 import { Global } from "@opencode-ai/core/global"
@@ -267,6 +268,7 @@ const cli = yargs(args)
   .command(DaemonCommand)
   .command(TasksCommand)
   .command(DashboardCommand)
+  .command(PsCommand)
   .command(SelfImproveCommand)
   .command(SkillIngestCommand)
   .command(MemoryCommand)

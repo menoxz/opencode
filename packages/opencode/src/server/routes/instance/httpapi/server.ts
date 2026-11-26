@@ -57,6 +57,7 @@ import { Worktree } from "@/worktree"
 import { Workspace } from "@/control-plane/workspace"
 import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@/server/cors"
 import { serveUIEffect } from "@/server/shared/ui"
+import { defaultWebUiDir } from "@/server/web-ui-dir"
 import { logsPageHtml } from "@/server/shared/logs-page"
 import { ServerAuth } from "@/server/auth"
 import { InstanceHttpApi, RootHttpApi } from "./api"
@@ -191,7 +192,9 @@ const uiRoute = HttpRouter.use((router) =>
         fs,
         client,
         disableEmbeddedWebUi: flags.disableEmbeddedWebUi,
-        webUiDir: flags.webUiDir,
+        // En mode source, le bundle embarqué n'existe pas : sans ce repli, `serveUIEffect` proxy
+        // `app.opencode.ai` au lieu de servir la WebUI du fork (voir `server/web-ui-dir.ts`).
+        webUiDir: flags.webUiDir ?? defaultWebUiDir(),
       }),
     )
   }),

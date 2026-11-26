@@ -54,6 +54,7 @@ const TOP_LEVEL = [
   "uninstall",
   "serve",
   "web",
+  "ps",
   "models",
   "stats",
   "export",
@@ -88,7 +89,13 @@ const SUBCOMMANDS = [
 // Fixed wrap width so a developer's terminal doesn't affect snapshots.
 // yargs honors COLUMNS; CI runners typically default to 80 which produces
 // different wraps from a 200-col local terminal.
-const SNAPSHOT_ENV = { COLUMNS: "120" }
+//
+// OPENCODE_WATCH pins the source-mode watch guard off (`src/index.ts`): without it,
+// `opencode serve --help` is re-spawned under `bun --watch`, which writes its own
+// "File … is not in the project directory and will not be watched" warnings to
+// stderr — and stderr is exactly what these snapshots capture. A help snapshot
+// must hold the help text, not a watcher's log (measured 2026-11-26).
+const SNAPSHOT_ENV = { COLUMNS: "120", OPENCODE_WATCH: "1" }
 
 describe("opencode CLI help-text snapshots", () => {
   // Single test, parallel spawns. Each command's help fires under

@@ -5,6 +5,7 @@ import fs from "fs"
 import path from "path"
 import { fileURLToPath, pathToFileURL } from "url"
 import { createSolidTransformPlugin } from "@opentui/solid/bun-plugin"
+import { windowsIcon, windowsInfo } from "./windows-info"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -260,7 +261,10 @@ for (const item of targets) {
       target: name.replace(pkg.name, "bun") as any,
       outfile: `dist/${name}/bin/opencode`,
       execArgv: [`--user-agent=opencode/${Script.version}`, "--use-system-ca", "--"],
-      windows: {},
+      // Sans identité, un binaire compilé par Bun s'annonce « Bun / Oven / 1.4.2 » dans ses
+      // ressources Windows, et le Gestionnaire des tâches affiche « Bun » pour opencodev2
+      // (mesuré le 2026-11-26). Les valeurs viennent de `script/windows-info.ts`.
+      windows: item.os === "win32" ? windowsInfo(Script.version, windowsIcon()) : {},
     },
     files: embeddedFileMap ? { "opencode-web-ui.gen.ts": embeddedFileMap } : {},
     entrypoints: ["./src/index.ts", parserWorker, ...(embeddedFileMap ? ["opencode-web-ui.gen.ts"] : [])],

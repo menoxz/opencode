@@ -28,6 +28,9 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { InstanceRef } from "@/effect/instance-ref"
 import { FormatError, FormatUnknownError } from "../error"
 import { INTERACTIVE_INPUT_ERROR, resolveInteractiveStdin, shouldReadPipedStdin } from "./run/runtime.stdin"
+import { Installation } from "@/installation"
+import { CliDefaultCommand } from "@/cli/default-command"
+import { probeLocalServer, resolveRunTarget, type RunTarget } from "@/cli/run-target"
 
 const runtimeTask = import("./run/runtime")
 type ModelInput = Parameters<OpencodeClient["session"]["prompt"]>[0]["model"]
@@ -51,6 +54,21 @@ function resolveRunInput(value?: string, piped?: string): string | undefined {
   }
 
   return value + "\n" + piped
+}
+
+/**
+ * La cible d'exécution : le serveur local s'il répond, sinon le serveur embarqué.
+ *
+ * Appelée **deux fois** par invocation — au chargement d'instance (`effect-cmd.ts`) puis dans le
+ * handler — et la sonde est mémoïsée (`run-target.ts`), donc les deux décisions sont identiques.
+ * `--attach <url>` reste prioritaire ; `--no-attach` (négation yargs de `--attach`, mesurée le
+ * 2026-11-26 : `attach === false`) force le mode embarqué.
+ */
+async function runTarget(args: { attach?: string | false }): Promise<RunTarget> {
+  const localURL = CliDefaultCommand.localServerUrl([], CliDefaultCommand.defaultServerPort(Installation.isLocal()))
+  const explicit = typeof args.attach === "string" ? args.attach : undefined
+  const reachable = explicit ? false : await probeLocalServer(localURL)
+  return resolveRunTarget({ attach: args.attach, localURL, reachable })
 }
 
 type FilePart = {
@@ -130,9 +148,10 @@ export const RunCommand = effectCmd({
   // `run` stays as an alias so existing scripts keep working.
   aliases: ["run"],
   describe: "run opencodev2 cli with a message",
-  // --attach connects to a remote server (no local instance needed); the
-  // default path runs an in-process server and needs the project instance.
-  instance: (args) => !args.attach,
+  // Le serveur embarqué n'est plus le défaut : si un serveur local répond, le CLI s'y attache et
+  // n'a donc pas besoin d'instance. La décision est prise **avant** le bootstrap d'instance, via
+  // une sonde bornée et mémoïsée (`run-target.ts`), pour ne pas charger un projet qu'on va éviter.
+  instance: async (args) => (await runTarget(args)).kind === "local",
   // For --dir without --attach, load instance for the resolved target dir.
   // The handler also chdirs (preserving the legacy order: chdir → file resolution).
   directory: (args) => (args.dir && !args.attach ? path.resolve(process.cwd(), args.dir) : process.cwd()),
@@ -193,7 +212,8 @@ export const RunCommand = effectCmd({
       })
       .option("attach", {
         type: "string",
-        describe: "attach to a running opencodev2 server (e.g., http://localhost:4096)",
+        describe:
+          "attach to a running opencodev2 server (default: the local server when it answers; --no-attach forces the in-process server)",
       })
       .option("password", {
         alias: ["p"],
@@ -274,6 +294,12 @@ export const RunCommand = effectCmd({
       let message = [...args.message, ...(args["--"] || [])]
         .map((arg) => (arg.includes(" ") ? `"${arg.replace(/"/g, '\\"')}"` : arg))
         .join(" ")
+
+      // Une seule source de vérité pour la suite du corps : `args.attach` porte l'URL réellement
+      // utilisée (ou disparaît en mode embarqué). La sonde a déjà été faite pour l'instance ; elle
+      // est mémoïsée, donc cet appel ne coûte rien.
+      const target = await runTarget(args)
+      args.attach = target.kind === "attach" ? target.url : undefined
 
       if (args.interactive && args.command) {
         die("--interactive cannot be used with --command")

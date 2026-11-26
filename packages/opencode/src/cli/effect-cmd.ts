@@ -39,12 +39,14 @@ interface EffectCmdOpts<Args, A> {
    *
    * Function form: `(args) => boolean` decides per-invocation. Useful for
    * commands like `run --attach <url>` where one flag flips between local
-   * (needs instance) and remote (doesn't).
+   * (needs instance) and remote (doesn't). The function may be async so the
+   * decision can use an observation (e.g. probing a local server) *before*
+   * bootstrapping the instance it wants to avoid.
    *
    * Use `false` for commands that don't read project state (e.g. `models`,
    * `serve`, `web`, `account`, `db`, `upgrade`).
    */
-  instance?: boolean | ((args: Args) => boolean)
+  instance?: boolean | ((args: Args) => boolean | Promise<boolean>)
   /** Defaults to process.cwd(). Override for commands that take a directory positional. */
   directory?: (args: Args) => string
   handler: (args: WithDoubleDash<Args>) => Effect.Effect<A, CliError, AppServices | InstanceStore.Service>
@@ -76,7 +78,7 @@ export const effectCmd = <Args, A>(opts: EffectCmdOpts<Args, A>) =>
     async handler(rawArgs) {
       // yargs typing wraps Args in ArgumentsCamelCase<WithDoubleDash<...>>; cast at the boundary.
       const args = rawArgs as unknown as WithDoubleDash<Args>
-      const useInstance = typeof opts.instance === "function" ? opts.instance(args) : opts.instance !== false
+      const useInstance = typeof opts.instance === "function" ? await opts.instance(args) : opts.instance !== false
       if (!useInstance) {
         await AppRuntime.runPromise(opts.handler(args))
         return
