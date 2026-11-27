@@ -3,9 +3,11 @@
 **Objet.** Définir ce que l'interface montre d'un groupe d'agents (architecte, designer, executor),
 comment elle le montre, et à quelles normes elle obéit.
 
-**Portée.** `packages/webui` uniquement. La norme de protocole est `docs/agent-messaging.md` (ACM/1) ;
-ce document ne la change pas, il la **traduit en écran**. Les invariants du paquet
-(`packages/webui/AGENTS.md`) s'appliquent d'abord ; ce document ne fait que les spécialiser.
+**Portée.** Toute l'interface : `packages/webui` **et** le TUI (`packages/opencode/src/cli/cmd/tui`).
+La norme de protocole est `docs/agent-messaging.md` (ACM/1) ; ce document ne la change pas, il la
+**traduit en écran**. Les invariants de chaque paquet (`packages/webui/AGENTS.md`, conventions TUI)
+s'appliquent d'abord ; ce document ne fait que les spécialiser. Les sections 1 à 9 valent pour le web ;
+la section 10 dit ce qui change en terminal et pourquoi.
 
 **Contrainte fondatrice.** Un écran est un instrument, pas une vitrine : chaque élément affiché
 répond à « quelle décision se prend avec ça ? ». Un groupe sert à trois décisions : **qui travaille**,
@@ -200,6 +202,86 @@ Budget : chaque fichier ≤ 250 lignes ; `model.ts` porte tous les calculs, aucu
 
 ---
 
+## 10. TUI — ce qui change en terminal
+
+Le TUI n'est pas une version dégradée du web : c'est un autre média, avec ses propres contraintes.
+Ce qui ne change pas : le vocabulaire (§1), la densité par acte (§3), les états (§4), l'absence de
+couleur seule, l'absence d'animation d'arrivée.
+
+### 10.1 Où ça vit
+
+| Surface existante | Extension |
+|---|---|
+| `routes/session/subagent-bar.tsx` (au-dessus du prompt, ≤ 5 lignes via `SUBAGENT_VIEWPORT_MAX_ROWS`) | chaque ligne gagne le **groupe** et un marqueur `needs answer` ; le résumé devient `2 working · 1 needs answer · 6 total` |
+| Vue de session | un message est une **ligne d'étape**, au même gabarit que les appels d'outils : `→ architect request · texte tronqué        delivered` |
+| `session-nav-bar.tsx` | **un seul** indicateur d'attention : `2 need answer` ; disparaît quand zéro |
+| `dialog-group.tsx` (nouveau, modèle `dialog-subagent.tsx` + `DialogSelect`) | membres du groupe, dernières lignes, `Entrée` ouvre la session du membre, `w` ouvre le compositeur |
+| Compositeur du prompt | répondre à une `query` se fait par le compositeur normal, `Tab` propose le message cité — aucune touche neuve qui vole une lettre au prompt |
+
+Le TUI **n'ajoute pas** de panneau permanent : la barre est déjà la surface d'attention, elle porte le
+groupe. Un second panneau serait deux endroits pour le même fait.
+
+### 10.2 Contraintes du média (elles tiennent lieu de norme)
+
+| Contrainte | Règle | Motif |
+|---|---|---|
+| Largeur | colonnes calculées en **largeur d'affichage** (graphemes, largeur double CJK), jamais en `string.length` ; l'état reste aligné à droite et ne se replie jamais dans le corps | à 80 colonnes, un état qui passe à la ligne détruit la lecture en colonnes |
+| Troncature | `…` sur **une** colonne, corps d'abord, jamais l'agent ni l'acte | l'agent et l'acte sont ce qui décide |
+| Couleur | état = glyphe + mot (`?` `!` `>` `<` `*`), couleur seulement en renfort | `NO_COLOR`, daltonisme, thèmes 16 couleurs, terminaux monochromes |
+| Glyphes | repli ASCII obligatoire si Unicode n'est pas rendu (`?` `!` `>` `<` `*`) | polices incomplètes, largeur double, copier-coller |
+| Animation | aucune sur l'arrivée d'un message ; le spinner existant reste réservé à l'exécution en cours | WCAG 2.2.2 · ADR-013 §1 |
+| Défilement | rendu **append-only** ; un message entrant n'arrache pas la vue si l'utilisateur a remonté ; compteur `3 new` à la place | invariant « logs figeables » |
+| Focus | l'arrivée d'un message ne déplace jamais le curseur du prompt | WCAG 2.4.3 |
+| Clavier | préfixe `leader`, jamais une lettre nue qui entre en conflit avec la saisie ; `Échap` ferme ; `Tab` ne piège pas | `tui/config/keybind.ts` |
+| Volume | 1 ligne par message au repos ; rafale d'`inform` du même agent = `3 updates` | même règle que §3 |
+
+### 10.3 Accessibilité en terminal
+
+Un lecteur d'écran lit le **tampon** : une ligne ajoutée est lue, une ligne réécrite en place est du
+bruit. D'où trois règles qui n'existent pas sur le web :
+
+1. **Pas de réécriture en place**, sauf les deux compteurs qui doivent vivre (spinner d'exécution,
+   durée écoulée) — comportement déjà en place dans la barre.
+2. **Pas de zone plein écran** : la barre reste ≤ 5 lignes, donc le contexte de la conversation reste
+   dans le tampon.
+3. **Pas d'information dans la couleur** : `NO_COLOR=1` doit laisser chaque état lisible ; c'est le
+   test d'acceptation, pas une intention.
+
+### 10.4 Écart assumé avec le web
+
+| Web | TUI | Pourquoi |
+|---|---|---|
+| clic pour déplier un message | `Entrée` ouvre un dialogue (`dialog-group`) | pas de cible de clic fiable ; le dialogue est le motif existant |
+| pastille visuelle `needs answer` | glyphe `?` + mot | couleur non fiable, largeur rare |
+| `N new` collant au défilement | `N new` + pause du collage | même règle, autre rendu |
+| annonce `aria-live` | ligne ajoutée au tampon, jamais réécrite | le lecteur d'écran suit le tampon |
+
+### 10.5 Composants et tests
+
+| Fichier | Rôle | Test |
+|---|---|---|
+| `routes/session/subagent-bar-format.ts` (étendu) ou `group-bar-format.ts` | formatage **pur** : ligne de groupe, ligne de message, résumé, troncature par largeur d'affichage, rafale `3 updates` | `*.test.ts` sans rendu |
+| `routes/session/subagent-bar.tsx` | groupe + `needs answer` sur la ligne | test de rendu texte |
+| `routes/session/parts/message-line.tsx` (nouveau) | ligne d'étape dans la session | test de rendu texte |
+| `routes/session/dialog-group.tsx` | liste des membres + compositeur | test de sélection |
+| `session-nav-bar.tsx` | indicateur `N need answer` unique | `session-nav.test.ts` étendu |
+
+Aucun de ces fichiers ne calcule : le formatage reste dans un module pur, comme
+`formatSubagentRow` aujourd'hui.
+
+### 10.6 Critères d'acceptation TUI
+
+1. À **80 colonnes**, `→ explorer request · texte…                delivered` tient sur une ligne et
+   l'état reste aligné à droite.
+2. `NO_COLOR=1` : chaque état reste lisible (glyphe + mot), aucune information perdue.
+3. Aucune réécriture de ligne en dehors du spinner et de la durée (vérifié sur le rendu).
+4. Un message entrant ne déplace ni le curseur du prompt ni le défilement remonté.
+5. La barre des agents ne dépasse jamais 5 lignes, groupe et `needs answer` compris.
+6. Aucun identifiant technique (`ses_`, `grp_`, `hops`, `seq`) dans le tampon — test par expression
+   régulière sur le texte rendu.
+7. Les tests purs couvrent : troncature à 1 colonne, graphemes larges (CJK), rafale `3 updates`,
+   résumé `2 working · 1 needs answer · 6 total`.
+
 ## Sources
 
 - [WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) — rôle [`log`](https://www.w3.org/TR/wai-aria-1.2/#log) : région live, ordre significatif, pas de focus.
@@ -208,3 +290,5 @@ Budget : chaque fichier ≤ 250 lignes ; `model.ts` porte tous les calculs, aucu
 - [WCAG 2.2](https://www.w3.org/TR/WCAG22/) — 1.4.1 (couleur seule), 1.4.3 (contraste texte), 1.4.11 (contraste non-textuel), 2.2.2 (pause), 2.4.3 (ordre du focus), 2.3.3 (mouvement).
 - [A2A — Core Concepts](https://a2a-protocol.org/latest/topics/key-concepts/) et [Life of a Task](https://a2a-protocol.org/latest/topics/life-of-a-task/) — vocabulaire d'état (`input-required`) traduit ici en `needs answer`.
 - Invariants internes : `packages/webui/AGENTS.md` (densité, un seul accent, gauche = état, infobulle au curseur, logs figeables) et `docs/agent-messaging.md` (ACM/1).
+- [NO_COLOR](https://no-color.org/) — convention suivie par le TUI : aucune information ne dépend de la couleur.
+- [UAX #11 — East Asian Width](https://www.unicode.org/reports/tr11/) — largeur d'affichage utilisée pour la troncature et l'alignement en terminal (un caractère large occupe deux colonnes).
