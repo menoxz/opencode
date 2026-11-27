@@ -35,6 +35,14 @@ export type Bridge = {
   ids: string[]
   callRaw: (id: string, args: unknown) => Promise<BridgeReply>
   log: (level: string, values: unknown[]) => void
+  /**
+   * Completion channel: the sandbox runs the program and reports its outcome
+   * through a closure captured at bootstrap time. The host never attaches
+   * handlers to a sandbox promise — `then` would be resolved on the sandbox
+   * `Promise.prototype` and hand host resolve/reject functions to user code
+   * (the vm escape this module must not reopen, NORME-07).
+   */
+  complete: (ok: boolean, payload: unknown) => void
 }
 
 /**
@@ -71,7 +79,15 @@ const BOOTSTRAP = `(function (bridge) {
   }
   tools.list = function () { return ids.slice(); };
   var makeLogger = function (level) {
-    return function () { bridge.log(level, ArrayCtor.prototype.slice.call(arguments)); };
+    return function () { bridge.log(level, ARRAY_SLICE.call(arguments)); };
+  };
+  var THEN = PromiseCtor.prototype.then;
+  var ARRAY_SLICE = ArrayCtor.prototype.slice;
+  globalThis.__runScript = function (scriptPromise) {
+    var settle = function (ok) {
+      return function (payload) { bridge.complete(ok, payload); };
+    };
+    THEN.call(scriptPromise, settle(true), settle(false));
   };
   var consoleObj = Object.create(null);
   consoleObj.log = makeLogger("log");
@@ -156,8 +172,14 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
   }
 
   let seq = 0
+  type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown }
+  let settle: ((outcome: Outcome) => void) | undefined
+  const completed = new Promise<Outcome>((resolve) => {
+    settle = resolve
+  })
   const safeBridge: Bridge = {
     ids: [...bridge.ids],
+    complete: (ok, payload) => settle?.(ok ? { ok: true, value: payload } : { ok: false, error: payload }),
     log: (level, values) => {
       const parts: string[] = []
       for (let index = 0; index < values.length; index++) parts.push(formatLogValue(values[index]))
@@ -189,7 +211,14 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
   try {
     vm.runInContext(BOOTSTRAP, context, { timeout: 2_000, filename: "run_code.bootstrap.js" })
     const script = new vm.Script(`(async () => {\n${request.code}\n})()`, { filename: "run_code.ts" })
-    const execution = script.runInContext(context, { timeout: request.limits.timeoutMs }) as Promise<unknown>
+    const execution = script.runInContext(context, { timeout: request.limits.timeoutMs })
+    // Hand the promise to a sandbox-side runner instead of adopting it host-side:
+    // `await`/`Promise.race` would resolve `.then` on the sandbox prototype and
+    // pass host resolve/reject functions into user code (NORME-07).
+    const runner = (context as { __runScript?: (promise: unknown) => void }).__runScript
+    if (typeof runner !== "function") throw new Error("sandbox bootstrap did not install its runner")
+    runner(execution)
+    Reflect.deleteProperty(context, "__runScript")
     const deadline = new Promise<never>((_, reject) => {
       const timer = setTimeout(() => {
         reject(Object.assign(new Error(`execution exceeded ${request.limits.timeoutMs} ms`), { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" }))
@@ -198,8 +227,9 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
         ;(timer as { unref: () => void }).unref()
       }
     })
-    const value = await Promise.race([execution, deadline])
-    const serialized = serializeValue(value, request.limits.maxResultChars)
+    const outcome = await Promise.race([completed, deadline])
+    if (!outcome.ok) throw outcome.error
+    const serialized = serializeValue(outcome.value, request.limits.maxResultChars)
     return {
       type: "done",
       ok: true,
@@ -241,6 +271,9 @@ export async function main(input?: {
   const bridge: Bridge = {
     ids: [],
     log: () => {},
+    // runSandbox installs its own completion channel; this outer bridge never
+    // receives one because the program is executed by runSandbox.
+    complete: () => undefined,
     callRaw: (id, args) => {
       const seq = ++bridgeSeq
       return new Promise<BridgeReply>((resolve) => {

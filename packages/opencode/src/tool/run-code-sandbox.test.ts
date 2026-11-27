@@ -90,6 +90,21 @@ describe("NORME-07 capability surface", () => {
     expect(value).not.toBe("escaped:function")
   })
 
+  test("blocks capture through an overridden Promise.prototype.then", async () => {
+    // Regression for the host adopting a sandbox promise: Promise.race/await on a
+    // sandbox promise calls its `.then` with host resolve functions.
+    const { done } = await run(
+      [
+        "Promise.prototype.then = function (onFulfilled) { globalThis.__cap = onFulfilled; return this }",
+        "const cap = globalThis.__cap",
+        'if (typeof cap === "function") { try { return "escaped:" + cap.constructor("return typeof process")() } catch (error) { return "captured:" + error.name } }',
+        'return "not-captured"',
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    expect(done.value).toBe('"not-captured"')
+  })
+
   test("exposes the same tools list the parent supplied", async () => {
     const { done } = await run("return tools.list().sort()", { tools: ["read", "grep"] })
     expect(JSON.parse(done.value ?? "null")).toEqual(["grep", "read"])

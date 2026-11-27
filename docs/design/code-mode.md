@@ -88,10 +88,12 @@ l'outil disparaît du catalogue et du prompt, aucun worker n'est lancé.
 
 ### Preuve exécutée (2026-11-27)
 
-- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts` : **43 pass / 0 fail**
+- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts` : **44 pass / 0 fail**
   (dont : globals hôtes absents, évasion `constructor` bloquée par `codeGeneration.strings:false`,
-  **capture de fonctions hôtes par prototype sandbox surchargé bloquée** (test de régression validé
-  par mutation : il échoue si l'ancien formatage vulnérable est réintroduit), **hook
+  **capture de fonctions hôtes par prototype sandbox surchargé bloquée** (trois vecteurs :
+  `Array.prototype.map` surchargé, hook `util.inspect.custom`, `Promise.prototype.then` surchargé
+  — chacun validé par mutation : le test échoue si le code vulnérable est réintroduit), **canal de
+  complétion sandbox→hôte** (l'hôte n'adopte plus aucune promesse sandbox), **hook
   `util.inspect.custom` neutralisé**, **décodage UTF-8 incrémental** sur une frontière de chunk,
   timeout synchrone et asynchrone avec kill du processus, budget d'appels journalisé, logs bornés,
   valeur tronquée signalée, annulation, statelessness, vrai point d'entrée CLI).
@@ -110,7 +112,10 @@ hôte donnait le `Function` hôte, donc `process`, `fs`, `child_process`.
 
 Corrigé, avec tests de régression : boucle d'index hôte au lieu de méthodes sandbox, intrinsèques
 hôtes capturés au chargement, `inspect(..., { customInspect: false })`, sérialisation durcie
-(intrinsèques hôtes, `Date`), plus les points importants de la revue :
+(intrinsèques hôtes, `Date`), et — après une seconde passe de revue — **plus aucune adoption
+d'une promesse sandbox par l'hôte** : le programme se termine par un canal de complétion
+(`bridge.complete`) déclenché depuis une closure du bootstrap, l'hôte n'appelle que des promesses
+hôtes (`completed`/`deadline`). Plus les points importants de la revue :
 
 - décodage UTF-8 incrémental côté worker (I1) ;
 - les appels imbriqués ne passent plus par la déduplication/présence de contexte : un programme
