@@ -171,6 +171,21 @@ const withEnvironmentState = testEffect(
     Agent.defaultLayer,
   ) as unknown as Layer.Layer<never, never>,
 )
+const withCodeModeFlag = testEffect(
+  Layer.mergeAll(
+    registryLayer({ flags: { codeMode: true } as Partial<RuntimeFlags.Info> }),
+    node,
+    Agent.defaultLayer,
+  ) as unknown as Layer.Layer<never, never>,
+)
+const withCodeModeConfig = testEffect(
+  Layer.mergeAll(
+    registryLayer({ config: { get: () => Effect.succeed({ experimental: { code_mode: true } }) } }),
+    node,
+    Agent.defaultLayer,
+  ) as unknown as Layer.Layer<never, never>,
+)
+
 const withProtocolDedupe = testEffect(
   Layer.mergeAll(
     registryLayer({ flags: { experimentalLeanProtocolDedupe: true } as Partial<RuntimeFlags.Info> }),
@@ -844,6 +859,60 @@ describe("tool.registry", () => {
       const registry = yield* ToolRegistry.Service
       const ids = yield* registry.ids()
       expect(ids).toContain("cowsay")
+    }),
+  )
+})
+
+// NORME-01/02/03/13: the code mode is a single additive tool, off by default,
+// enabled only by its own opt-in, and gated by the security mode like shell/write.
+describe("code mode catalogue", () => {
+  it.instance("is off by default and leaves the direct tools untouched", () =>
+    Effect.gen(function* () {
+      const ids = yield* (yield* ToolRegistry.Service).ids()
+      expect(ids).not.toContain("run_code")
+      for (const id of ["read", "write", "edit", "bash", "grep", "glob"]) expect(ids).toContain(id)
+    }),
+  )
+
+  withCodeModeFlag.instance("is additive when the OPENCODE_CODE_MODE flag is on", () =>
+    Effect.gen(function* () {
+      const ids = yield* (yield* ToolRegistry.Service).ids()
+      expect(ids).toContain("run_code")
+      for (const id of ["read", "write", "edit", "bash", "grep", "glob"]) expect(ids).toContain(id)
+      expect(ids.filter((id) => id === "run_code")).toHaveLength(1)
+    }),
+  )
+
+  withCodeModeConfig.instance("is enabled by experimental.code_mode", () =>
+    Effect.gen(function* () {
+      expect(yield* (yield* ToolRegistry.Service).ids()).toContain("run_code")
+    }),
+  )
+
+  withCodeModeFlag.instance("is removed in the eval security mode like shell and write", () =>
+    Effect.gen(function* () {
+      const registry = yield* ToolRegistry.Service
+      const agents = yield* Agent.Service
+      const build = yield* agents.get("build")
+      const evalTools = yield* registry.tools({
+        providerID: ProviderID.opencode,
+        modelID: ModelID.make("test"),
+        agent: build,
+        securityMode: "eval",
+      })
+      const ids = evalTools.map((tool) => tool.id)
+      expect(ids).not.toContain("run_code")
+      expect(ids).not.toContain("write")
+      // NOTE: the pre-existing gate lists the stale id "shell" while the tool id is
+      // "bash", so bash survives eval mode today; not asserted here to keep this
+      // test about the code mode (see the code-mode report for the residual).
+
+      const interactive = (yield* registry.tools({
+        providerID: ProviderID.opencode,
+        modelID: ModelID.make("test"),
+        agent: build,
+      })).map((tool) => tool.id)
+      expect(interactive).toContain("run_code")
     }),
   )
 })

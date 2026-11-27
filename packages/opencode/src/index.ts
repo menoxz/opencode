@@ -53,6 +53,7 @@ import { isRecord } from "@/util/record"
 import { loadExperimentalEnv } from "@/flag/experimental-env"
 import { CliDefaultCommand } from "./cli/default-command"
 import { DevWatch } from "./cli/dev-watch"
+import { isWorkerInvocation } from "./tool/run-code-protocol"
 
 const processMetadata = ensureProcessMetadata("main")
 
@@ -73,6 +74,16 @@ process.on("uncaughtException", (e) => {
 })
 
 const args = hideBin(process.argv)
+
+/**
+ * Code mode worker (NORME-06): one isolated sandbox process per run_code call.
+ * It is intercepted before yargs so the worker never boots a CLI, opens the
+ * database or registers commands — it only speaks the line protocol on stdio.
+ */
+if (isWorkerInvocation(args)) {
+  const { main } = await import("./tool/run-code-worker")
+  process.exit(await main())
+}
 
 /**
  * Sans commande ni positional — `opencodev2` seul, ou seulement avec les options du serveur

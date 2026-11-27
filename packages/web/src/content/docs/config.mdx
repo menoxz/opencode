@@ -842,6 +842,41 @@ The `experimental` key contains options that are under active development.
 Experimental options are not stable. They may change or be removed without notice.
 :::
 
+#### Code mode
+
+`code_mode` adds a single `run_code` tool: the model writes one program that calls the
+session's tools through a capability bridge, and only its printed output and return value come
+back. This replaces several tool round-trips with one, and keeps large intermediate results out
+of the context window.
+
+The sandbox is a dedicated child process per call (no filesystem, network, environment or
+process access; only the tools visible to the model are reachable), with a wall-clock timeout, a
+bounded number of tool calls, bounded logs and a bounded return value. On timeout or cancellation
+the process is killed. It is stateless: nothing survives between two calls.
+
+It is off by default. Enable it in `opencode.json`:
+
+```json title="opencode.json"
+{
+  "experimental": {
+    "code_mode": {
+      "enabled": true,
+      "timeout_ms": 60000,
+      "max_tool_calls": 50
+    }
+  }
+}
+```
+
+```bash
+# Equivalent quick switch for one process
+OPENCODE_CODE_MODE=1 opencodev2
+```
+
+`code_mode` also accepts `true`. `timeout_ms` is clamped to 1–300 s and `max_tool_calls` to
+1–500. Like `shell` and `write`, `run_code` is gated by the security mode: it is removed in
+`eval` mode and not pre-approved in `cli-batch` mode.
+
 ---
 
 ## Variables

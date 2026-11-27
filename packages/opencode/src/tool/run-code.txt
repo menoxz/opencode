@@ -1,0 +1,18 @@
+Run a program in an isolated sandbox process and receive only its printed output and return value.
+
+The program runs in a dedicated child process with no filesystem, network, environment or process access. Its only capabilities are the tools your session can call right now:
+
+- await tools.<toolId>(args) calls the tool of that id with the same arguments it takes directly, and resolves to the tool's text output. A failed or refused call rejects with the tool's error.
+- tools.list() returns the reachable tool ids.
+- console.log/info/debug/warn/error are captured and returned to you.
+- return <value> sends the value back, serialized as JSON.
+
+This is the right tool for work that would otherwise cost several round-trips: reading many files and summarizing, filtering large outputs before they reach you, chaining results, loops and early exits. Intermediate tool outputs never enter the conversation; only what you print or return does.
+
+Limits: a run has a wall-clock timeout, a bounded number of tool calls, bounded logs and a bounded return value. On timeout or cancellation the sandbox process is killed. The sandbox is stateless: nothing you define survives into the next call.
+
+Example:
+
+    const readme = await tools.read({ filePath: "README.md", limit: 40 })
+    console.log(readme.split("\n").slice(0, 10).join("\n"))
+    return (await tools.list()).length

@@ -13,7 +13,7 @@ import { Plugin } from "@/plugin"
 import type { TaskPromptOps } from "@/tool/task"
 import type { SecurityMode } from "@/tool/security"
 import { type Tool as AITool, tool, jsonSchema, type ToolExecutionOptions, asSchema } from "ai"
-import { Cause, Effect, Exit } from "effect"
+import { Cause, Effect, Exit, Option } from "effect"
 import { FetchHttpClient, HttpClient } from "effect/unstable/http"
 import { JevHooks } from "@/jev/hooks"
 import { JevRelevance } from "@/jev/relevance"
@@ -26,6 +26,10 @@ import { PartID } from "./schema"
 import * as Log from "@opencode-ai/core/util/log"
 import { EffectBridge } from "@/effect/bridge"
 import { Config } from "@/config/config"
+import { RuntimeFlags } from "@/effect/runtime-flags"
+import { codeModeEnabled } from "@/tool/run-code-config"
+import type { Invoker as CodeModeInvoker } from "@/tool/run-code"
+import type { NestedAttachment } from "@/tool/run-code-runtime"
 import { ToolCatalog, type PreparedTool } from "./tool-catalog"
 import { ToolExecutionMetadata } from "./tool-execution-metadata"
 import { derivePhaseCapsule } from "./phase-capsule"
@@ -84,11 +88,15 @@ export function leanCoreTools(input: {
   phase: keyof typeof LEAN_PHASE_CORE
   environmentState: boolean
   goalActive: boolean
+  codeMode?: boolean
 }): string[] {
   return [
     ...LEAN_PHASE_CORE[input.phase],
     ...(input.environmentState ? ["environment"] : []),
     ...(input.goalActive ? GOAL_LIFECYCLE_TOOLS : []),
+    // NORME-02/03: when the code mode is on, run_code is a mandatory lean core
+    // tool, otherwise the lean selector may hide it and the guard still passes.
+    ...(input.codeMode ? ["run_code"] : []),
   ]
 }
 
@@ -156,6 +164,9 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   const mcp = yield* MCP.Service
   const truncate = yield* Truncate.Service
   const config = yield* Config.Service
+  // Optional so tests and embedders that provide a partial layer keep working:
+  // without the RuntimeFlags layer the env flag simply reads as off.
+  const flags = Option.getOrUndefined(yield* Effect.serviceOption(RuntimeFlags.Service))
   const safeParallelLocal = new Set<string>(SAFE_PARALLEL_LOCAL_TOOL_IDS)
   const strictAllowlist = deriveStrictToolAllowlist(input.session.permission ?? [])
 
@@ -263,7 +274,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   // complete_objective even when tool_search finds nothing, so they are pinned
   // into the core set (and counted in requiredCount) whenever a goal is active,
   // independent of dynamic selection and eviction.
-  const core = leanCoreTools({ phase, environmentState, goalActive: isActiveGoal(input.goalState ?? input.session.goalState) })
+  const codeMode = codeModeEnabled({ flag: flags?.codeMode, config: cfg.experimental?.code_mode })
+  const core = leanCoreTools({ phase, environmentState, goalActive: isActiveGoal(input.goalState ?? input.session.goalState), codeMode })
   const configuredMax = hotPath?.max_tools ?? 14
   const sticky = activations.get(input.session.id)
   const requiredCount = new Set([...core, ...(hotPath?.always_tools ?? [])].filter((id) => visibleCatalog.tools.some((item) => item.id === id))).size + 1
@@ -318,7 +330,13 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     abort: options.abortSignal!,
     messageID: input.processor.message.id,
     callID: options.toolCallId,
-    extra: { model: input.model, bypassAgentCheck: input.bypassAgentCheck, promptOps: input.promptOps },
+    extra: {
+      model: input.model,
+      bypassAgentCheck: input.bypassAgentCheck,
+      promptOps: input.promptOps,
+      // Code mode capability bridge (NORME-04/05); absent tools are unreachable.
+      invokeTools,
+    },
     agent: input.agent.name,
     messages: input.messages,
     metadata: (val) =>
@@ -757,6 +775,40 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     // serialized until a server-level trust policy is explicitly configured.
     ToolExecutionMetadata.set(wrapped, { destructiveHint: true })
     tools[key] = wrapped
+  }
+
+  // Code mode capability bridge (NORME-04/05). The sandbox may call exactly the
+  // tools this step made visible, minus run_code itself (no recursion) and minus
+  // tools added after this point (tool_search, a meta tool the model uses directly).
+  // Each call re-enters the same wrapped AI-SDK tool, so schema validation,
+  // permission asks, plugin hooks, ledger and truncation behave as a direct call.
+  let nestedCallSeq = 0
+  const invokeTools: CodeModeInvoker = {
+    get ids() {
+      return Object.keys(tools).filter((id) => id !== "run_code")
+    },
+    call: async (id, args, abort) => {
+      if (id === "run_code") throw new Error("run_code cannot call itself")
+      const entry = tools[id]
+      if (!entry || typeof entry.execute !== "function") {
+        throw new Error(`Unknown tool "${id}". Use tools.list() to see the reachable tools.`)
+      }
+      nestedCallSeq += 1
+      const execute = entry.execute as unknown as (
+        args: Record<string, unknown>,
+        options: ToolExecutionOptions,
+      ) => Promise<unknown>
+      const result = await execute(args as Record<string, unknown>, {
+        toolCallId: `${input.processor.message.id}:run-code:${nestedCallSeq}`,
+        messages: input.messages,
+        abortSignal: abort,
+      } as unknown as ToolExecutionOptions)
+      const raw = typeof result === "string" ? result : (result as { output?: unknown }).output
+      const output = typeof raw === "string" ? raw : JSON.stringify(raw ?? "")
+      const attachments =
+        typeof result === "string" ? undefined : (result as { attachments?: NestedAttachment[] }).attachments
+      return { output, attachments }
+    },
   }
 
   if (dynamicMode === "enforce" && !searchDenied) {

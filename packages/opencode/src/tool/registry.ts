@@ -27,6 +27,8 @@ import { GlobTool } from "./glob"
 import { GrepTool } from "./grep"
 import { ReadTool } from "./read"
 import { InspectBatchTool } from "./inspect-batch"
+import { RunCodeTool } from "./run-code"
+import { codeModeEnabled } from "./run-code-config"
 import { selectVisibleGoalContractTools } from "./protocol-dedupe"
 import { TaskTool } from "./task"
 import { TodoWriteTool } from "./todo"
@@ -174,6 +176,7 @@ export const layer: Layer.Layer<
     const task = yield* TaskTool
     const read = yield* ReadTool
     const inspectBatch = yield* InspectBatchTool
+    const runCode = yield* RunCodeTool
     const question = yield* QuestionTool
     const jev = yield* JevTool
     const todo = yield* TodoWriteTool
@@ -370,6 +373,7 @@ export const layer: Layer.Layer<
           apply_contract_from_prompt: Tool.init(applyContractFromPrompt),
           compact: Tool.init(compactTool),
           patch: Tool.init(patchtool),
+          run_code: Tool.init(runCode),
           question: Tool.init(question),
           lsp: Tool.init(lsptool),
           plan: Tool.init(plan),
@@ -423,6 +427,7 @@ export const layer: Layer.Layer<
             }) as Tool.Def[]),
             tool.compact,
             tool.patch,
+            ...(codeModeEnabled({ flag: flags.codeMode, config: cfg.experimental?.code_mode }) ? [tool.run_code] : []),
             ...(flags.experimentalLspTool ? [tool.lsp] : []),
             ...(flags.experimentalPlanMode && flags.client === "cli" ? [tool.plan] : []),
             ...(planningEnabled ? [tool.planning] : []),

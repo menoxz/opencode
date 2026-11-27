@@ -339,6 +339,20 @@ export const Info = Schema.Struct({
     Schema.Struct({
       disable_paste_summary: Schema.optional(Schema.Boolean),
       batch_tool: Schema.optional(Schema.Boolean).annotate({ description: "Enable the batch tool" }),
+      // NORME-01: opt-in only, never implied by OPENCODE_EXPERIMENTAL.
+      code_mode: Schema.optional(
+        Schema.Union([
+          Schema.Boolean,
+          Schema.Struct({
+            enabled: Schema.optional(Schema.Boolean),
+            timeout_ms: Schema.optional(PositiveInt),
+            max_tool_calls: Schema.optional(PositiveInt),
+          }),
+        ]),
+      ).annotate({
+        description:
+          "Enable the run_code tool: one program, run in an isolated child process, that calls the session's tools through a capability bridge and returns only its printed output and value. Off by default. Accepts true or { enabled: true }; timeout_ms and max_tool_calls tune the bounds. The OPENCODE_CODE_MODE=1 environment flag enables it too.",
+      }),
       turn_plan: Schema.optional(Schema.Boolean).annotate({
         description:
           "Let a turn declare a bounded engagement (intent, expected observation, fallback, stop condition) through the `turn_plan` tool. The plan is a prediction held in run state, never in the message history: it is reconciled against the real observation at the head of the next turn, replaces any previous declaration, and may only refine the ambiguous \"no executable action\" case. Default: false.",

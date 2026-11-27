@@ -57,6 +57,9 @@ export class Service extends ConfigService.Service<Service>()("@opencode/Runtime
   experimentalPlanMode: enabledByExperimental("OPENCODE_EXPERIMENTAL_PLAN_MODE"),
   experimentalDagOrchestration: enabledByExperimental("OPENCODE_EXPERIMENTAL_DAG_ORCHESTRATION"),
   experimentalInspectBatch: bool("OPENCODE_EXPERIMENTAL_INSPECT_BATCH"),
+  // NORME-01: dedicated opt-in flag for the code mode (run_code), not an
+  // OPENCODE_EXPERIMENTAL_* alias.
+  codeMode: bool("OPENCODE_CODE_MODE"),
   experimentalLeanProtocolDedupe: bool("OPENCODE_EXPERIMENTAL_LEAN_PROTOCOL_DEDUPE"),
   experimentalBoundedSubagentResults: bool("OPENCODE_EXPERIMENTAL_BOUNDED_SUBAGENT_RESULTS"),
   experimentalPhaseCapsuleShadow: bool("OPENCODE_EXPERIMENTAL_PHASE_CAPSULE_SHADOW"),
