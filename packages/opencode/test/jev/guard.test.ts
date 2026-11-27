@@ -26,6 +26,8 @@ describe("jev.guard", () => {
   })
 
   test("screens risky permissions by default", () => {
-    expect(JevGuard.DEFAULT_PERMISSIONS).toEqual(["write", "shell", "workspace_handoff"])
+    expect(JevGuard.DEFAULT_PERMISSIONS).toEqual(["write", "bash", "workspace_handoff"])
+    // The bash tool's permission key is "bash"; "shell" matched nothing.
+    expect(JevGuard.DEFAULT_PERMISSIONS).not.toContain("shell")
   })
 })

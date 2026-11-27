@@ -706,7 +706,9 @@ describe("tool.registry", () => {
           },
         })
       }),
-    20_000,
+    // The plugin install spawns a package manager; under full-suite load it has
+    // been observed past 20 s while taking ~5 s alone (pre-existing flake).
+    60_000,
   )
 
   it.instance("preserves attachments from structured custom tool results", () =>

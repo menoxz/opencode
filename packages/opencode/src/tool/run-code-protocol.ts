@@ -127,13 +127,17 @@ export function isDone(value: unknown): value is Done {
  * on the TypeScript entrypoint, mirroring `DevSource.runner` so a source edit is
  * picked up without a rebuild.
  */
+/** True when the running executable is an opencodev2 binary that can re-exec itself. */
+export function isOwnBinary(execPath: string): boolean {
+  return /(?:opencodev2|opencode)(?:\.exe)?$/i.test(execPath)
+}
+
 export function workerCommand(input: { execPath: string; devEntry?: string }): string[] {
   if (input.devEntry) return [input.execPath, "--conditions=browser", input.devEntry, WORKER_FLAG]
-  // A built binary re-executes itself. A wrapper runtime (node, or a broken bun
-  // argv) cannot take the flag, so fall back to the installed command — the same
-  // resolution the detached daemon uses (`daemonBinary`).
-  const ours = /(?:opencodev2|opencode)(?:\.exe)?$/i.test(input.execPath)
-  return [ours ? input.execPath : "opencodev2", WORKER_FLAG]
+  // A built binary re-executes itself. Never guess another binary from PATH: an
+  // old installed CLI has no worker interception, so the call would hang or boot
+  // a CLI instead of a sandbox (run-code-runtime rejects that case explicitly).
+  return [input.execPath, WORKER_FLAG]
 }
 
 /** True when this process was started as the isolated worker (index.ts intercepts before yargs). */

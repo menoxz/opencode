@@ -10,6 +10,7 @@ import {
   decodeLine,
   encodeLine,
   formatRunOutput,
+  isOwnBinary,
   isWorkerInvocation,
   resolveLimits,
   serializeValue,
@@ -41,10 +42,12 @@ describe("NORME-01 activation", () => {
 })
 
 describe("NORME-13 security gating", () => {
-  test("run_code is gated like shell and write", () => {
+  test("run_code is gated like bash and write", () => {
     expect(SECURITY_GATED_TOOLS.has("run_code")).toBe(true)
-    expect(SECURITY_GATED_TOOLS.has("shell")).toBe(true)
     expect(SECURITY_GATED_TOOLS.has("write")).toBe(true)
+    // The bash tool's id is "bash"; the old literal "shell" matched no tool.
+    expect(SECURITY_GATED_TOOLS.has("bash")).toBe(true)
+    expect(SECURITY_GATED_TOOLS.has("shell")).toBe(false)
   })
 })
 
@@ -64,10 +67,11 @@ describe("NORME-06 worker command", () => {
     expect(workerCommand({ execPath: "C:/bin/opencodev2.exe" })).toEqual(["C:/bin/opencodev2.exe", "--code-mode-worker"])
   })
 
-  test("a foreign wrapper runtime falls back to the installed command", () => {
-    // npm/node execution: process.execPath is not our binary, so the flag cannot
-    // be handed to it; resolve the installed CLI the way the daemon does.
-    expect(workerCommand({ execPath: "C:/Program Files/nodejs/node.exe" })).toEqual(["opencodev2", "--code-mode-worker"])
+  test("recognises its own binary and refuses to guess another one", () => {
+    expect(isOwnBinary("C:/bin/opencodev2.exe")).toBe(true)
+    expect(isOwnBinary("/usr/local/bin/opencode")).toBe(true)
+    expect(isOwnBinary("C:/Program Files/nodejs/node.exe")).toBe(false)
+    expect(isOwnBinary("/usr/bin/bun")).toBe(false)
   })
 
   test("source checkout re-launches Bun on the TypeScript entrypoint", () => {

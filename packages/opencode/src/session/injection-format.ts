@@ -1,12 +1,14 @@
 /**
  * Formatage du bloc « Context injections » joint au message utilisateur.
  *
- * Extrait de `prompt.ts` pour une raison précise : ce texte est **lu** par la webui
- * (`packages/webui/src/injections.ts`), qui le découpe en sections. Tant que le format vivait en
- * ligne dans la boucle, rien ne garantissait qu'une section ajoutée côté serveur reste lisible côté
- * affichage — et une ligne mal formée disparaît sans erreur, ce qui est le pire des échecs.
+ * Extrait de `prompt.ts` pour une raison précise : ce texte est un contrat entre le serveur et
+ * l'affichage (la webui le rend tel quel ; son parseur historique a été supprimé au refactor
+ * « webui : départ à zéro »). Tant que le format vivait en ligne dans la boucle, rien ne
+ * garantissait qu'une section ajoutée côté serveur reste lisible — et une ligne mal formée
+ * disparaît sans erreur, ce qui est le pire des échecs.
  *
- * Fonction pure : aucun accès au disque, aucun service. Testable des deux côtés de la frontière.
+ * Fonction pure : aucun accès au disque, aucun service, goldens exacts dans
+ * `test/session/injection-format.test.ts`.
  */
 
 export type InjectionSectionLine = {

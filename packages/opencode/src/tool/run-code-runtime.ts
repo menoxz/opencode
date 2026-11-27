@@ -7,6 +7,7 @@
  * parent's event loop can therefore never be blocked by user code (NORME-06).
  */
 import { spawn } from "node:child_process"
+import path from "node:path"
 import { StringDecoder } from "node:string_decoder"
 import * as Log from "@opencode-ai/core/util/log"
 import { DevSource } from "@/dev/source"
@@ -39,10 +40,29 @@ export type RunIsolatedInput = {
   cwd?: string
 }
 
-/** Re-launch this executable as the isolated worker (NORME-06). */
-export function processWorkerCommand(): string[] {
+export type WorkerResolution = { command: string[] } | { error: string }
+
+/**
+ * Re-launch this executable as the isolated worker (NORME-06). A source checkout
+ * re-launches Bun on the TypeScript entrypoint; a built binary re-executes itself.
+ * Any other runtime (node, a wrapper script) is rejected with an actionable error
+ * instead of spawning an unknown `opencodev2` from PATH.
+ */
+export function processWorkerCommand(): WorkerResolution {
   const root = DevSource.root()
-  return P.workerCommand({ execPath: process.execPath, devEntry: root ? DevSource.entry(root) : undefined })
+  if (root) {
+    // Source checkout: run the worker script directly. It is self-contained
+    // (protocol + vm only), so loading the full CLI entrypoint would add its whole
+    // import graph to every run for nothing.
+    return { command: [process.execPath, path.join(import.meta.dir, "run-code-worker.ts")] }
+  }
+  if (!P.isOwnBinary(process.execPath)) {
+    return {
+      error:
+        `code mode cannot start its sandbox: the running executable (${path.basename(process.execPath)}) is not an opencodev2 binary and no source entrypoint was detected. Run the installed opencodev2 binary, or the repository CLI from its source checkout.`,
+    }
+  }
+  return { command: P.workerCommand({ execPath: process.execPath }) }
 }
 
 /**
@@ -92,7 +112,11 @@ function errorMessage(error: unknown): string {
 const emptyRun = (error: string): P.Done => ({ type: "done", ok: false, error, logs: [], calls: [] })
 
 export async function runIsolated(input: RunIsolatedInput): Promise<IsolatedRun> {
-  const command = input.command ?? processWorkerCommand()
+  const resolved = input.command ? { command: input.command } : processWorkerCommand()
+  if ("error" in resolved) {
+    return { done: emptyRun(`WorkerError: ${resolved.error}`), durationMs: 0, attachments: [], killed: false }
+  }
+  const command = resolved.command
   const startedAt = Date.now()
   const attachments: NestedAttachment[] = []
   let callCount = 0

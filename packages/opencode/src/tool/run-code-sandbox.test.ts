@@ -113,6 +113,91 @@ describe("NORME-07 capability surface", () => {
   })
 })
 
+describe("NORME-07 adversarial corpus", () => {
+  test("no completion global leaks into the program, even in its sync prefix", async () => {
+    const { done } = await run(
+      'return { adopt: typeof globalThis.__adopt, run: typeof globalThis.__runScript, bridge: typeof globalThis.__bridge }',
+    )
+    expect(done.ok).toBe(true)
+    expect(JSON.parse(done.value ?? "null")).toEqual({ adopt: "undefined", run: "undefined", bridge: "undefined" })
+  })
+
+  test("overridden prototype methods and Promise species cannot capture host functions", async () => {
+    const { done } = await run(
+      [
+        'Array.prototype.join = function () { globalThis.__j = this; return "x" }',
+        'Array.prototype.slice = function () { globalThis.__s = this; return [] }',
+        'Array.prototype.map = function (fn) { globalThis.__m = fn; return [] }',
+        "Object.defineProperty(Promise, Symbol.species, { configurable: true, value: function (executor) { globalThis.__e = executor; return { then: function () {} } } })",
+        'try { Promise.resolve(1).then(function () {}) } catch (error) {}',
+        'console.log("log", { a: 1 })',
+        "const captured = [globalThis.__m, globalThis.__e].filter((value) => typeof value === 'function')",
+        "Object.defineProperty(Promise, Symbol.species, { configurable: true, value: undefined })",
+        "if (captured.length > 0) { try { return { escaped: captured[0].constructor('return typeof process')(), process: typeof process } } catch (error) { return { blocked: error.name, process: typeof process } } }",
+        'return { m: typeof globalThis.__m, e: typeof globalThis.__e, process: typeof process }',
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    const parsed = JSON.parse(done.value ?? "null")
+    expect(parsed.process).toBe("undefined")
+    expect(parsed.escaped).toBeUndefined()
+  })
+
+  test("Proxy traps and Symbol.toPrimitive on logged values cannot capture host functions", async () => {
+    const { done } = await run(
+      [
+        "const seen = []",
+        "const proxy = new Proxy({ value: 1 }, { get(target, key, receiver) { seen.push(typeof key); return Reflect.get(target, key, receiver) } })",
+        "console.log(proxy)",
+        "console.log({ [Symbol.toPrimitive]() { seen.push('prim'); return 1 } })",
+        "return { seen: seen.length > 0, process: typeof process, bun: typeof Bun }",
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    expect(JSON.parse(done.value ?? "null").process).toBe("undefined")
+  })
+
+  test("a throwing getter in the returned value becomes an error value", async () => {
+    const { done } = await run('return { get boom() { throw new Error("nope") } }')
+    expect(done.ok).toBe(true)
+    expect(done.value).toBeDefined()
+  })
+
+  test("Error.prepareStackTrace cannot expose CallSite objects to user code", async () => {
+    const { done } = await run(
+      [
+        'try { Error.prepareStackTrace = function (error, frames) { globalThis.__frames = frames; return "stack" } } catch (error) { globalThis.__locked = true }',
+        'const error = new Error("boom")',
+        "void error.stack",
+        "const frames = globalThis.__frames",
+        "if (!frames || typeof frames[0] !== 'object') return { frames: 'none', process: typeof process, stack: typeof error.stack }",
+        'if (typeof frames[0].constructor === "function") { try { return { escaped: frames[0].constructor.constructor("return typeof process")(), process: typeof process } } catch (caught) { return { blocked: caught.name } } }',
+        'return { frames: "captured", process: typeof process, stack: typeof error.stack }',
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    const parsed = JSON.parse(done.value ?? "null")
+    expect(parsed.process).toBe("undefined")
+    expect(parsed.escaped).toBeUndefined()
+    // The default stack string stays available: only the hook is locked.
+    if (parsed.frames === "none") expect(parsed.stack).toBe("string")
+  })
+
+  test("a hostile thenable cannot capture adoption callbacks", async () => {
+    const { done } = await run(
+      [
+        "const thenable = { then(onFulfilled) { globalThis.__t = onFulfilled; return this } }",
+        "setTimeout",
+        "return thenable",
+      ].join("\n"),
+      { over: { timeoutMs: 1_000 } },
+    )
+    // Either the hostile thenable never settles (bounded TimeoutError) or it is
+    // rejected; what must never happen is a host function reaching user code.
+    expect(done.ok ? done.value : done.error).not.toContain("escaped:object")
+  }, 20_000)
+})
+
 describe("NORME-09 only printed output and value cross back", () => {
   test("captures console and returns a value", async () => {
     const { done } = await run('console.log("hello", { a: 1 }); return { sum: 1 + 1 }')

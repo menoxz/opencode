@@ -21,7 +21,10 @@ export const DEFAULT_THRESHOLD = 0.5
 export const DEFAULT_DENY_THRESHOLD = 0.85
 
 /** Permissions whose auto-allow is worth re-checking against the guard. */
-export const DEFAULT_PERMISSIONS: ReadonlyArray<string> = ["write", "shell", "workspace_handoff"]
+// Permission ids, not prose: the bash tool's permission key is "bash". The old
+// literal "shell" never matched a real permission request, so bash slipped past
+// this legacy guard unscanned.
+export const DEFAULT_PERMISSIONS: ReadonlyArray<string> = ["write", "bash", "workspace_handoff"]
 
 export const Verdict = Schema.Literals(["allow", "escalate"]).annotate({ identifier: "JevVerdict" })
 export type Verdict = Schema.Schema.Type<typeof Verdict>

@@ -81,17 +81,21 @@ const BOOTSTRAP = `(function (bridge) {
   var makeLogger = function (level) {
     return function () { bridge.log(level, ARRAY_SLICE.call(arguments)); };
   };
-  var THEN = PromiseCtor.prototype.then;
   var ARRAY_SLICE = ArrayCtor.prototype.slice;
-  globalThis.__runScript = function (scriptPromise) {
-    // Unreachable from the program after this point: the program only starts once
-    // this runner has adopted its promise (NORME-07 defence in depth).
-    try { delete globalThis.__runScript; } catch (error) {}
-    var settle = function (ok) {
-      return function (payload) { bridge.complete(ok, payload); };
-    };
-    THEN.call(scriptPromise, settle(true), settle(false));
-  };
+  // V8 exposes CallSite objects to a user-supplied Error.prepareStackTrace hook;
+  // those are host-realm objects whose .constructor reaches the host Function.
+  // Lock the hook to "unset" so user code cannot install one (NORME-07).
+  try {
+    Object.defineProperty(ErrorCtor, "prepareStackTrace", {
+      configurable: false,
+      enumerable: false,
+      get: function () { return undefined; },
+      set: function () {},
+    });
+  } catch (error) {}
+  // Completion channel for the wrapper below. It is deleted from the global object
+  // by the wrapper before the program starts, so user code never sees it.
+  globalThis.__adopt = function (ok, payload) { bridge.complete(ok, payload); };
   var consoleObj = Object.create(null);
   consoleObj.log = makeLogger("log");
   consoleObj.info = makeLogger("info");
@@ -213,15 +217,28 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
 
   try {
     vm.runInContext(BOOTSTRAP, context, { timeout: 2_000, filename: "run_code.bootstrap.js" })
-    const script = new vm.Script(`(async () => {\n${request.code}\n})()`, { filename: "run_code.ts" })
-    const execution = script.runInContext(context, { timeout: request.limits.timeoutMs })
-    // Hand the promise to a sandbox-side runner instead of adopting it host-side:
-    // `await`/`Promise.race` would resolve `.then` on the sandbox prototype and
-    // pass host resolve/reject functions into user code (NORME-07).
-    const runner = (context as { __runScript?: (promise: unknown) => void }).__runScript
-    if (typeof runner !== "function") throw new Error("sandbox bootstrap did not install its runner")
-    runner(execution)
-    Reflect.deleteProperty(context, "__runScript")
+    // The whole adoption lives in ONE sandbox script executed in one synchronous
+    // turn: capture `then` from the sandbox prototype, delete the completion
+    // global, start the program, attach the adopters — all before user code can
+    // patch a prototype or read a global. The host never adopts a sandbox promise
+    // (`await`/`Promise.race` on it would pass host resolve/reject functions into
+    // user code, NORME-07); completion arrives through the sandbox closure.
+    const script = new vm.Script(
+      `(function () {
+  "use strict";
+  var adopt = globalThis.__adopt;
+  try { delete globalThis.__adopt; } catch (error) {}
+  var then = Promise.prototype.then;
+  var settle = function (ok) { return function (payload) { adopt(ok, payload); }; };
+  var program = (async () => {
+${request.code}
+  })();
+  then.call(program, settle(true), settle(false));
+})()`,
+      { filename: "run_code.ts" },
+    )
+    script.runInContext(context, { timeout: request.limits.timeoutMs })
+    Reflect.deleteProperty(context, "__adopt")
     const deadline = new Promise<never>((_, reject) => {
       const timer = setTimeout(() => {
         reject(Object.assign(new Error(`execution exceeded ${request.limits.timeoutMs} ms`), { code: "ERR_SCRIPT_EXECUTION_TIMEOUT" }))

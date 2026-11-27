@@ -27,9 +27,8 @@ import * as Log from "@opencode-ai/core/util/log"
 import { EffectBridge } from "@/effect/bridge"
 import { Config } from "@/config/config"
 import { RuntimeFlags } from "@/effect/runtime-flags"
+import { createCodeModeInvoker, isCodeModeNested, type Invoker as CodeModeInvoker } from "@/tool/code-mode-bridge"
 import { codeModeEnabled } from "@/tool/run-code-config"
-import type { Invoker as CodeModeInvoker } from "@/tool/run-code"
-import type { NestedAttachment } from "@/tool/run-code-runtime"
 import { ToolCatalog, type PreparedTool } from "./tool-catalog"
 import { ToolExecutionMetadata } from "./tool-execution-metadata"
 import { derivePhaseCapsule } from "./phase-capsule"
@@ -119,13 +118,6 @@ export function leanDynamicCapVerdict(input: { configuredMax: number; requiredCo
 // one is corruption rather than intent — refuse it and let the model resend.
 const ELIDED_ARGUMENT = /(?:… \[\d+ chars\]|\[\+\d+ more items\])"/
 
-// A bridged code-mode call runs the same wrapped tool, but it is not a model step:
-// context dedup/presence must never replace real I/O with a "[coalesced]/[present]"
-// notice, and its intermediates must not claim slots the model was never shown.
-function isCodeModeNested(options: unknown) {
-  const context = (options as { experimental_context?: unknown } | undefined)?.experimental_context
-  return typeof context === "object" && context !== null && (context as { codeModeNested?: unknown }).codeModeNested === true
-}
 
 function elidedArgument(args: Record<string, unknown>) {
   return ELIDED_ARGUMENT.test(JSON.stringify(args) ?? "")
@@ -791,45 +783,13 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     tools[key] = wrapped
   }
 
-  // Code mode capability bridge (NORME-04/05). The sandbox may call exactly the
-  // tools this step made visible, minus run_code itself (no recursion). It is built
-  // before tool_search is added: that meta tool is reached by the model directly,
-  // never from sandbox code. Each call re-enters the same wrapped AI-SDK tool, so
-  // schema validation, permission asks, plugin hooks and truncation behave as a
-  // direct call; the nested marker makes the wrapper skip context dedup (see
-  // isCodeModeNested) so the program always receives real I/O.
-  let nestedCallSeq = 0
-  const runToken = crypto.randomUUID().slice(0, 8)
-  const invokeTools: CodeModeInvoker = {
-    get ids() {
-      return Object.keys(tools).filter((id) => id !== "run_code")
-    },
-    call: async (id, args, abort) => {
-      if (id === "run_code") throw new Error("run_code cannot call itself")
-      const entry = tools[id]
-      if (!entry || typeof entry.execute !== "function") {
-        throw new Error(`Unknown tool "${id}". Use tools.list() to see the reachable tools.`)
-      }
-      nestedCallSeq += 1
-      const execute = entry.execute as unknown as (
-        args: Record<string, unknown>,
-        options: ToolExecutionOptions,
-      ) => Promise<unknown>
-      const result = await execute(args as Record<string, unknown>, {
-        // Unique per call: two parallel run_code runs of one step must not collide
-        // on the synthetic call id used by plugin hooks and permission requests.
-        toolCallId: `${input.processor.message.id}:run-code:${runToken}:${nestedCallSeq}`,
-        messages: input.messages,
-        abortSignal: abort,
-        experimental_context: { codeModeNested: true },
-      } as unknown as ToolExecutionOptions)
-      const raw = typeof result === "string" ? result : (result as { output?: unknown }).output
-      const output = typeof raw === "string" ? raw : JSON.stringify(raw ?? "")
-      const attachments =
-        typeof result === "string" ? undefined : (result as { attachments?: NestedAttachment[] }).attachments
-      return { output, attachments }
-    },
-  }
+  // Code mode capability bridge (NORME-04/05). It is built before tool_search is
+  // added: that meta tool is reached by the model directly, never from sandbox code.
+  const invokeTools: CodeModeInvoker = createCodeModeInvoker({
+    tools,
+    messageID: input.processor.message.id,
+    messages: input.messages,
+  })
 
   if (dynamicMode === "enforce" && !searchDenied) {
     tools[TOOL_SEARCH_ID] = tool({

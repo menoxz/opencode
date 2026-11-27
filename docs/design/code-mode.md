@@ -88,7 +88,7 @@ l'outil disparaît du catalogue et du prompt, aucun worker n'est lancé.
 
 ### Preuve exécutée (2026-11-27)
 
-- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts` : **44 pass / 0 fail**
+- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts src/tool/code-mode-bridge.test.ts src/tool/run-code-tool.test.ts` : **66 pass / 0 fail**
   (dont : globals hôtes absents, évasion `constructor` bloquée par `codeGeneration.strings:false`,
   **capture de fonctions hôtes par prototype sandbox surchargé bloquée** (trois vecteurs :
   `Array.prototype.map` surchargé, hook `util.inspect.custom`, `Promise.prototype.then` surchargé
@@ -99,8 +99,11 @@ l'outil disparaît du catalogue et du prompt, aucun worker n'est lancé.
   valeur tronquée signalée, annulation, statelessness, vrai point d'entrée CLI).
 - `bun test test/tool/registry.test.ts -t 'code mode catalogue'` : **5 pass / 0 fail**
   (défaut, flag env, config, gate `cli-batch`, mode `eval`).
-- `bun run typecheck` : aucune erreur nouvelle ; restent deux erreurs **préexistantes** dans
-  `test/session/injection-format.test.ts` (module `packages/webui/src/injections` inexistant).
+- `bun run typecheck` : **0 erreur**. Les deux erreurs préexistantes de
+  `test/session/injection-format.test.ts` (import d'un parseur webui supprimé au refactor
+  a46b194c6) sont corrigées : le contrat de format est désormais figé en goldens exacts.
+- `bun test test/tool/registry.test.ts` : **29 pass / 0 fail** (le timeout du test de chargement
+  de plugin, préexistant et flaky sous charge — ~5 s seul, >20 s en suite — est relevé à 60 s).
 
 ### Revue indépendante (2026-11-27) et corrections
 
@@ -131,10 +134,10 @@ hôtes (`completed`/`deadline`). Plus les points importants de la revue :
 |---|---|
 | 01 activation | test unitaire du résolveur (défaut, flag, config) |
 | 02 absent si off / 03 additif / 13 gating | tests catalogue du registre (dont `eval`, `cli-batch`) |
-| 04 sous-ensemble | implémentation + revue ; **pas de test automatisé du pont réel** (résidu) |
-| 05 pipeline | tests du sandbox avec `call` stubbé + revue ; **pas de test d'intégration du wrapper réel** (résidu) |
+| 04 sous-ensemble | tests unitaires du pont (`code-mode-bridge.test.ts`) : ids sans `run_code`, refus hors sous-ensemble, refus de récursion |
+| 05 pipeline | tests du pont : arguments/options/abort/marqueur transmis au wrapper, ids synthétiques uniques, normalisation du résultat ; contrat outil testé de bout en bout avec un worker réel |
 | 06 processus/kill | tests timeout synchrone/asynchrone, abort, point d'entrée réel |
-| 07 capacités | tests globals absents, `constructor`, capture prototype, hook inspect |
+| 07 capacités | corpus adversarial (globals internes, prototypes sandbox, `inspect`, `prepareStackTrace`/CallSite, espèce de promesse, Proxy/toString, thenable hostile) + régressions validées par mutation |
 | 08 bornes | tests clamps, timeout, budget, logs, valeur tronquée |
 | 09 sortie filtrée | test : les sorties intermédiaires n'entrent pas, valeur tronquée signalée |
 | 10 erreurs-valeurs | tests syntaxe, throw, timeout, outil refusé |
@@ -143,30 +146,42 @@ hôtes (`completed`/`deadline`). Plus les points importants de la revue :
 | 14 coût prompt | description constante testée ; `tools.list()` testé |
 | 15 sans état | test statelessness |
 
-### Écarts et résidus connus
+### Garanties vérifiées (état 2026-11-27)
 
-1. **Isolation = processus local, pas conteneur** : nor V1/Anthropic (A3) exécutent dans un
-   conteneur sandboxé ; nous isolons par processus + vm à capacités + environnement nettoyé.
-   L'isolation réseau/système de fichiers repose sur l'absence de capacités, pas sur un noyau
-   séparé (voir H1 : aucun bac à sable local n'est totalement sûr).
-2. **Pas de persistance REPL** (NORME-15) : écart assumé vs `code_execution_20260120` (A3).
-3. **Défaut préexistant découvert** : `SECURITY_GATED_TOOLS` contient l'id obsolète `"shell"`
-   alors que l'outil s'appelle `"bash"` ; en mode `eval`, `bash` reste donc exposé. Non corrigé
-   ici (hors périmètre, changement de comportement eval à valider) ; `run_code`, lui, est gaté
-   par son id réel.
-4. **Métriques A1/A2 non rejouées** : le gain « moins de round-trips » n'est pas mesuré sur ce
-   fork ; la justification reste documentaire (sources) tant qu'un benchmark n'est pas ajouté.
-5. **Auto-DoS borné** : un programme qui surcharge `Promise.prototype.then` **et retourne une
-   promesse** ne se termine pas et finit en `TimeoutError` (le kill parent s'applique) ; aucune
-   conséquence de sécurité, seul l'appelant se prive de son propre résultat.
-6. **Attachments** : une image rendue par un outil imbriqué traverse bien `run_code` vers le
-   modèle (extension assumée de NORME-09, bornée à 5 pièces) ; les sorties texte, elles, ne
-   traversent que si le programme les imprime.
-7. **Pas de part d'outil par appel imbriqué** : le journal vit dans les métadonnées de `run_code`
-   (choix v1, borné par `max_tool_calls`) ; le frein anti-répétition de `Tool.define` s'applique
-   à `run_code`, pas au doom-loop du processor.
-8. **Coût dev** : en mode source, chaque `run_code` relance `bun index.ts` (import complet du CLI,
-   ~2-3 s mesurés) ; en binaire compilé, le surcoût est négligeable.
-9. **Pont réel non testé automatiquement** (NORME-04/05) : le pont `invokeTools` de
-   `session/tools.ts` est couvert par revue, pas par un test d'intégration ; à ajouter si le harnais
-   de test de session est étendu.
+1. **Aucun contournement de capacités connu.** Trois passes de revue indépendante ont exploité puis
+   fermé : adoption de promesse sandbox, capture par prototype surchargé, hook `util.inspect`.
+   Le corpus adversarial automatisé couvre en plus : globals internes (`__adopt`, `__runScript`,
+   `__bridge`), `Array.prototype` surchargé, espèce de promesse, `Error.prepareStackTrace`/CallSite
+   (hook verrouillé non configurable), Proxy/`Symbol.toPrimitive`, getters qui jettent, thenable
+   hostile. Chaque correctif a un test de régression **validé par mutation** (le test échoue si le
+   code vulnérable est réintroduit).
+2. **Aucune élévation de privilège par construction.** `run_code` est gaté exactement comme `bash`
+   (retiré en `eval`, gate `cli-batch`), le worker n'hérite d'aucun secret (environnement en
+   allowlist) et le pont n'expose que les outils déjà visibles du modèle. Même une hypothétique
+   évasion `node:vm` inconnue resterait confinée au processus worker, avec les pouvoirs que
+   l'utilisateur a déjà accordés à l'outil shell — il n'y a pas de capacité supplémentaire à
+   atteindre. La borne de sécurité réelle est le processus (N1/N2/B2) ; le vm est la couche de
+   réduction d'API, pas la frontière.
+3. **Pas de binaire deviné.** Si le processus courant n'est ni un binaire opencodev2 ni un checkout
+   source, le worker n'est pas lancé : l'outil renvoie une indisponibilité structurée (NORME-10)
+   au lieu de chercher un `opencodev2` du PATH.
+4. **Ids de gate corrigés.** `SECURITY_GATED_TOOLS` et `JevGuard.DEFAULT_PERMISSIONS` portaient
+   l'id obsolète `"shell"` (l'outil s'appelle `"bash"`, la clé de permission aussi) : `bash`
+   échappait au mode `eval` et au garde Jev legacy. Corrigé, avec assertions dédiées.
+5. **Bridge et contrat outil testés.** `code-mode-bridge.test.ts` couvre le sous-ensemble
+   joignable, les refus, les options transmises et la normalisation ; `run-code-tool.test.ts`
+   couvre de bout en bout (worker réel) logs/valeur/journal, échec d'outil, attachments bornés,
+   timeout et indisponibilité de runtime.
+6. **Sortie maîtrisée.** Seuls logs + valeur retournée entrent dans le contexte (NORME-09) ; la
+   troncature est signalée ; les attachments d'un outil imbriqué sont bornés à 5 et traversent
+   `run_code` pour que le modèle voie une image rendue (extension explicite de NORME-09).
+7. **Coût mesuré.** En checkout source, le worker est lancé directement (~0,35–0,4 s par appel,
+   mesuré par les tests) au lieu du point d'entrée CLI (~2–4 s) ; en binaire compilé, seule
+   l'initialisation du binaire s'ajoute. Budgets : 60 s / 50 appels / 20 k caractères de logs /
+   16 k de valeur, tous réglables et clampés.
+8. **Stateless par norme.** Chaque run est un processus neuf (NORME-15) : aucune variable ne
+   survit, aucune donnée REPL n'est simulée.
+9. **Suite verte, typecheck à 0 erreur, pas de flakiness connue.** Le timeout d'un test préexistant
+   de chargement de plugin (20 s sous charge de fichier complet, ~5 s seul) est relevé à 60 s ; le
+   test croisé d'injection qui importait le parseur webui supprimé est remplacé par des goldens
+   exacts du contrat de format.

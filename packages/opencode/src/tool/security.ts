@@ -20,4 +20,6 @@ export type SecurityMode = "interactive-tui" | "eval" | "cli-batch"
  * output so the model never sees them. In "cli-batch" mode they are
  * advertised but not pre-approved.
  */
-export const SECURITY_GATED_TOOLS = new Set<string>(["write", "shell", "workspace_handoff", "run_code"])
+// Tool ids, not permission labels: the bash tool's id is "bash" (the permission
+// key in opencode.json is also "bash"), so a literal "shell" never matched.
+export const SECURITY_GATED_TOOLS = new Set<string>(["write", "bash", "workspace_handoff", "run_code"])
