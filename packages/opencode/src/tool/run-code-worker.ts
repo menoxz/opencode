@@ -84,6 +84,9 @@ const BOOTSTRAP = `(function (bridge) {
   var THEN = PromiseCtor.prototype.then;
   var ARRAY_SLICE = ArrayCtor.prototype.slice;
   globalThis.__runScript = function (scriptPromise) {
+    // Unreachable from the program after this point: the program only starts once
+    // this runner has adopted its promise (NORME-07 defence in depth).
+    try { delete globalThis.__runScript; } catch (error) {}
     var settle = function (ok) {
       return function (payload) { bridge.complete(ok, payload); };
     };

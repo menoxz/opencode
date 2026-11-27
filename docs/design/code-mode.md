@@ -156,14 +156,17 @@ hôtes (`completed`/`deadline`). Plus les points importants de la revue :
    par son id réel.
 4. **Métriques A1/A2 non rejouées** : le gain « moins de round-trips » n'est pas mesuré sur ce
    fork ; la justification reste documentaire (sources) tant qu'un benchmark n'est pas ajouté.
-5. **Attachments** : une image rendue par un outil imbriqué traverse bien `run_code` vers le
+5. **Auto-DoS borné** : un programme qui surcharge `Promise.prototype.then` **et retourne une
+   promesse** ne se termine pas et finit en `TimeoutError` (le kill parent s'applique) ; aucune
+   conséquence de sécurité, seul l'appelant se prive de son propre résultat.
+6. **Attachments** : une image rendue par un outil imbriqué traverse bien `run_code` vers le
    modèle (extension assumée de NORME-09, bornée à 5 pièces) ; les sorties texte, elles, ne
    traversent que si le programme les imprime.
-6. **Pas de part d'outil par appel imbriqué** : le journal vit dans les métadonnées de `run_code`
+7. **Pas de part d'outil par appel imbriqué** : le journal vit dans les métadonnées de `run_code`
    (choix v1, borné par `max_tool_calls`) ; le frein anti-répétition de `Tool.define` s'applique
    à `run_code`, pas au doom-loop du processor.
-7. **Coût dev** : en mode source, chaque `run_code` relance `bun index.ts` (import complet du CLI,
+8. **Coût dev** : en mode source, chaque `run_code` relance `bun index.ts` (import complet du CLI,
    ~2-3 s mesurés) ; en binaire compilé, le surcoût est négligeable.
-8. **Pont réel non testé automatiquement** (NORME-04/05) : le pont `invokeTools` de
+9. **Pont réel non testé automatiquement** (NORME-04/05) : le pont `invokeTools` de
    `session/tools.ts` est couvert par revue, pas par un test d'intégration ; à ajouter si le harnais
    de test de session est étendu.

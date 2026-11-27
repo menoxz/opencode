@@ -95,14 +95,16 @@ describe("NORME-07 capability surface", () => {
     // sandbox promise calls its `.then` with host resolve functions.
     const { done } = await run(
       [
-        "Promise.prototype.then = function (onFulfilled) { globalThis.__cap = onFulfilled; return this }",
+        "Promise.prototype.then = function (onFulfilled) { globalThis.__cap = onFulfilled; globalThis.__hit = true; return this }",
         "const cap = globalThis.__cap",
         'if (typeof cap === "function") { try { return "escaped:" + cap.constructor("return typeof process")() } catch (error) { return "captured:" + error.name } }',
-        'return "not-captured"',
+        "return { captured: typeof cap, thenCalled: globalThis.__hit === true }",
       ].join("\n"),
     )
     expect(done.ok).toBe(true)
-    expect(done.value).toBe('"not-captured"')
+    // The patched `then` must never be entered by the runtime path: that is what
+    // would hand over the host resolve/reject functions (and allow frame injection).
+    expect(JSON.parse(done.value ?? "null")).toEqual({ captured: "undefined", thenCalled: false })
   })
 
   test("exposes the same tools list the parent supplied", async () => {
