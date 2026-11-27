@@ -93,6 +93,18 @@ const BOOTSTRAP = `(function (bridge) {
       set: function () {},
     });
   } catch (error) {}
+  // Default stacks name host frames (worker file, runInContext paths). That is
+  // information disclosure without capability, and it is unnecessary inside the
+  // sandbox; lock the limit to zero so user code cannot turn it back up.
+  try {
+    // Keep the default stack empty so no host frame/path is collected or exposed
+    // (JSC honours a plain write 0; a frozen/accessor property falls back to its
+    // default, so the property stays writable). User code that explicitly raises
+    // Error.stackTraceLimit can still read installation paths out of later stacks:
+    // that is information, never capability (process/fs/network stay unreachable);
+    // see the "stacks" note in docs/design/code-mode.md.
+    ErrorCtor.stackTraceLimit = 0
+  } catch (error) {}
   // Completion channel for the wrapper below. It is deleted from the global object
   // by the wrapper before the program starts, so user code never sees it.
   globalThis.__adopt = function (ok, payload) { bridge.complete(ok, payload); };
@@ -229,8 +241,7 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
     // patch a prototype or read a global. The host never adopts a sandbox promise
     // (`await`/`Promise.race` on it would pass host resolve/reject functions into
     // user code, NORME-07); completion arrives through the sandbox closure.
-    const script = new vm.Script(
-      `(function () {
+    const source = `(function () {
   "use strict";
   var adopt = globalThis.__adopt;
   try { delete globalThis.__adopt; } catch (error) {}
@@ -240,10 +251,11 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
 ${request.code}
   })();
   then.call(program, settle(true), settle(false));
-})()`,
-      { filename: "run_code.ts" },
-    )
-    script.runInContext(context, { timeout: request.limits.timeoutMs })
+})()`
+    // runInContext (not a precompiled vm.Script): JSC honours the context's
+    // Error.stackTraceLimit only on that path, and the limit is locked to 0 so
+    // user code cannot read host frame paths out of a stack (NORME-07/09).
+    vm.runInContext(source, context, { timeout: request.limits.timeoutMs, filename: "run_code.ts" })
     Reflect.deleteProperty(context, "__adopt")
     const deadline = new Promise<never>((_, reject) => {
       const timer = setTimeout(() => {

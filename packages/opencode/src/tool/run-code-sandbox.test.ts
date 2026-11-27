@@ -208,22 +208,57 @@ describe("NORME-07 adversarial corpus", () => {
   test("Error.prepareStackTrace cannot expose CallSite objects to user code", async () => {
     const { done } = await run(
       [
-        'try { Error.prepareStackTrace = function (error, frames) { globalThis.__frames = frames; return "stack" } } catch (error) { globalThis.__locked = true }',
+        // Raise the limit first so this test exercises the hook lock, not the
+        // empty-by-default stack.
+        'try { Error.stackTraceLimit = 50 } catch (error) {}',
+        'try { Error.prepareStackTrace = function (error, frames) { globalThis.__frames = frames; return "stack" } } catch (error) {}',
         'const error = new Error("boom")',
         "void error.stack",
         "const frames = globalThis.__frames",
-        "if (!frames || typeof frames[0] !== 'object') return { frames: 'none', process: typeof process, stack: typeof error.stack }",
-        'if (typeof frames[0].constructor === "function") { try { return { escaped: frames[0].constructor.constructor("return typeof process")(), process: typeof process } } catch (caught) { return { blocked: caught.name } } }',
-        'return { frames: "captured", process: typeof process, stack: typeof error.stack }',
+        "if (!frames || typeof frames[0] !== 'object') { return { frames: 'none', process: typeof process, bun: typeof Bun } }",
+        'if (typeof frames[0].constructor === "function") { try { return { escaped: frames[0].constructor.constructor("return typeof process")(), process: typeof process } } catch (caught) { return { blocked: caught.name, process: typeof process } } }',
+        'return { frames: "captured", process: typeof process }',
       ].join("\n"),
     )
     expect(done.ok).toBe(true)
     const parsed = JSON.parse(done.value ?? "null")
     expect(parsed.process).toBe("undefined")
+    expect(parsed.bun).toBe("undefined")
     expect(parsed.escaped).toBeUndefined()
-    // The default stack string stays available: only the hook is locked.
-    if (parsed.frames === "none") expect(parsed.stack).toBe("string")
+    // The hook is locked non-configurable: no CallSite object is ever handed over.
+    expect(parsed.frames).toBe("none")
   })
+
+  test("stacks are empty by default and never grant a capability", async () => {
+    const { done } = await run(
+      [
+        'const quiet = String(new Error("quiet").stack)',
+        'try { Error.stackTraceLimit = 50 } catch (error) {}',
+        'const loud = String(new Error("loud").stack)',
+        "return { quiet, loud: loud.slice(0, 200), process: typeof process, require: typeof require, bun: typeof Bun }",
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    const parsed = JSON.parse(done.value ?? "null")
+    // By default the engine collects no stack at all.
+    expect(parsed.quiet).toBe("undefined")
+    // Raising the limit can reveal frame names/paths (documented information
+    // surface), but still no host capability. Sandbox unchanged.
+    expect(parsed.process).toBe("undefined")
+    expect(parsed.require).toBe("undefined")
+    expect(parsed.bun).toBe("undefined")
+  })
+
+  test("blocking primitives stay bounded by the timeout", async () => {
+    const started = Date.now()
+    const { done, killed } = await run(
+      "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100000); return 1",
+      { over: { timeoutMs: 1_000 } },
+    )
+    expect(done.ok).toBe(false)
+    expect(killed || done.error?.includes("TimeoutError")).toBe(true)
+    expect(Date.now() - started).toBeLessThan(15_000)
+  }, 20_000)
 
   test("a hostile thenable cannot capture adoption callbacks", async () => {
     const { done } = await run(
@@ -398,6 +433,22 @@ describe("NORME-06 real CLI entrypoint", () => {
     expect(result.done.ok).toBe(true)
     expect(result.done.value).toBe("42")
   }, 60_000)
+})
+
+describe("NORME-06 crashed worker containment", () => {
+  test("a worker that dies before answering becomes a structured error", async () => {
+    const result = await runIsolated({
+      code: "return 1",
+      tools: [],
+      limits: limits(),
+      signal: new AbortController().signal,
+      command: [process.execPath, "-e", "process.exit(3)"],
+      call: async () => ({ output: "" }),
+    })
+    expect(result.done.ok).toBe(false)
+    expect(result.done.error).toContain("WorkerError")
+    expect(result.done.error).toContain("exited before completing")
+  })
 })
 
 describe("worker environment", () => {

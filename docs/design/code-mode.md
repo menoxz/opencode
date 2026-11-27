@@ -88,7 +88,7 @@ l'outil disparaît du catalogue et du prompt, aucun worker n'est lancé.
 
 ### Preuve exécutée (2026-11-27)
 
-- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts src/tool/code-mode-bridge.test.ts src/tool/run-code-tool.test.ts` : **68 pass / 0 fail**
+- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts src/tool/code-mode-bridge.test.ts src/tool/run-code-tool.test.ts` : **71 pass / 0 fail**
   (dont : globals hôtes absents, évasion `constructor` bloquée par `codeGeneration.strings:false`,
   **capture de fonctions hôtes par prototype sandbox surchargé bloquée** (trois vecteurs :
   `Array.prototype.map` surchargé, hook `util.inspect.custom`, `Promise.prototype.then` surchargé
@@ -185,7 +185,15 @@ hôtes (`completed`/`deadline`). Plus les points importants de la revue :
    16 k de valeur, tous réglables et clampés.
 8. **Stateless par norme.** Chaque run est un processus neuf (NORME-15) : aucune variable ne
    survit, aucune donnée REPL n'est simulée.
-9. **Suite verte, typecheck à 0 erreur, pas de flakiness connue.** Le timeout d'un test préexistant
+9. **Contenue et observable.** Un worker qui meurt avant de répondre (crash, OOM) produit une
+   erreur structurée `WorkerError` — jamais un blocage du serveur ; les primitives bloquantes
+   (`Atomics.wait`) sont bornées par le timeout et la mise à mort du processus. Les piles d'erreur
+   sont vides par défaut (limite d'erreur mise à 0 au bootstrap). Un programme qui relève
+   explicitement `Error.stackTraceLimit` peut lire des chemins d'installation dans une pile :
+   c'est une **information**, pas une capacité (process/fs/réseau restent inaccessibles, vérifié
+   par test) ; JSC n'offre pas de verrou de cette limite qui soit à la fois honoré et non
+   contournable, et cette surface est documentée comme propriété, pas comme défaut de capacité.
+10. **Suite verte, typecheck à 0 erreur, pas de flakiness connue.** Le timeout d'un test préexistant
    de chargement de plugin (20 s sous charge de fichier complet, ~5 s seul) est relevé à 60 s ; le
    test croisé d'injection qui importait le parseur webui supprimé est remplacé par des goldens
    exacts du contrat de format.
