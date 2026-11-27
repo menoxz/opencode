@@ -74,6 +74,10 @@ export class Service extends ConfigService.Service<Service>()("@opencode/Runtime
   experimentalTurnPlan: bool("OPENCODE_EXPERIMENTAL_TURN_PLAN"),
   experimentalSkillSlots: bool("OPENCODE_EXPERIMENTAL_SKILL_SLOTS"),
   experimentalSwarm: enabledByExperimental("OPENCODE_EXPERIMENTAL_SWARM"),
+  // Messagerie entre agents (norme ACM/1, `docs/agent-messaging.md`). `bool` et non
+  // `enabledByExperimental` : activer le mode expérimental global ne doit pas, à lui seul,
+  // ouvrir un canal par lequel un agent peut réveiller un autre agent.
+  experimentalAgentMessaging: bool("OPENCODE_EXPERIMENTAL_AGENT_MESSAGING"),
   experimentalEventSystem: enabledByExperimental("OPENCODE_EXPERIMENTAL_EVENT_SYSTEM"),
   experimentalWorkspaces: enabledByExperimental("OPENCODE_EXPERIMENTAL_WORKSPACES"),
   experimentalIconDiscovery: enabledByExperimental("OPENCODE_EXPERIMENTAL_ICON_DISCOVERY"),

@@ -31,6 +31,8 @@ import { RunCodeTool } from "./run-code"
 import { codeModeEnabled } from "./run-code-config"
 import { selectVisibleGoalContractTools } from "./protocol-dedupe"
 import { TaskTool } from "./task"
+import { MessageReadTool, MessageTool } from "./message"
+import * as SessionStatus from "@/session/status"
 import { TodoWriteTool } from "./todo"
 import { WebFetchTool } from "./webfetch"
 import { WriteTool } from "./write"
@@ -143,6 +145,7 @@ export const layer: Layer.Layer<
   | Agent.Service
   | Skill.Service
   | Session.Service
+  | SessionStatus.Service
   | BackgroundJob.Service
   | Provider.Service
   | Git.Service
@@ -174,6 +177,8 @@ export const layer: Layer.Layer<
 
     const invalid = yield* InvalidTool
     const task = yield* TaskTool
+    const message = yield* MessageTool
+    const messageRead = yield* MessageReadTool
     const read = yield* ReadTool
     const inspectBatch = yield* InspectBatchTool
     const runCode = yield* RunCodeTool
@@ -349,6 +354,8 @@ export const layer: Layer.Layer<
           write: Tool.init(writetool),
           task: Tool.init(task),
           tasks: Tool.init(tasks),
+          message: Tool.init(message),
+          message_read: Tool.init(messageRead),
           workspace_handoff: Tool.init(workspaceHandoff),
           fetch: Tool.init(webfetch),
           jev: Tool.init(jev),
@@ -401,6 +408,7 @@ export const layer: Layer.Layer<
             tool.write,
             tool.task,
             tool.tasks,
+            ...(flags.experimentalAgentMessaging ? [tool.message, tool.message_read] : []),
             tool.workspace_handoff,
             tool.fetch,
             tool.jev,
@@ -578,6 +586,7 @@ export const defaultLayer = Layer.suspend(() =>
           Skill.defaultLayer,
           Agent.defaultLayer,
           Session.defaultLayer,
+          SessionStatus.defaultLayer,
           BackgroundJob.defaultLayer,
           Provider.defaultLayer,
           Git.defaultLayer,

@@ -23,6 +23,8 @@ const isRunInternalUser = (m: MessageV2.WithParts) =>
         ((p as { metadata?: { compaction_continue?: unknown } }).metadata?.compaction_continue === true ||
           (p as { metadata?: { compaction_replay?: unknown } }).metadata?.compaction_replay === true ||
           (p as { metadata?: { background_notification?: unknown } }).metadata?.background_notification === true ||
+          // Message ACM déposé sans réveil : donnée pour le prochain tour, jamais une demande de tour.
+          (p as { metadata?: { acm_notification?: unknown } }).metadata?.acm_notification === true ||
           // v1.18.88 and older persisted completion reports without metadata.
           // Recognise their exact synthetic envelope so opening an old session
           // cannot resurrect the FIFO and replay one model turn per child.

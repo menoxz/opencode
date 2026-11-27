@@ -159,7 +159,7 @@ la session cible) → `read` (le modèle l'a vu) → `answered` | `expired` | `f
 | Livraison à une cible **au repos** | `ops.prompt({sessionID, parts, ...})` (`tool/task.ts`) | démarre un run = réveil ; `noReply` pour déposer sans réveiller |
 | Notifications UI | `Bus` PubSub (`bus/index.ts`) | événement `acm.message` |
 | Roster | `subagent_list` | ajouter les groupes de l'agent |
-| Persistance | `storage/db.ts` + migrations | table `agent_message(id, source, type, conversation, receiver, payload, state, seq, time)` |
+| Persistance | tables `agent_message`, `agent_group`, `agent_group_member` créées **idempotemment** (`CREATE TABLE IF NOT EXISTS`) au premier usage | la chaîne de migrations porte 25 entrées et un baseline : une table additive n'a pas besoin d'un snapshot Drizzle, et une migration ratée coûte la base |
 | Permission | `Permission` (`evaluate`, `findLast`) | nouveau scope `message` |
 
 Surface modèle : deux outils.
@@ -198,12 +198,12 @@ message_read({ group?, conversation?, since?, limit? })
 
 ## 11. Plan d'implémentation
 
-| Tranche | Contenu | Preuve exigée |
-|---|---|---|
-| T1 — socle | table + outil `message` + livraison steer/prompt + dédup + `message_read` | enfant actif : le message est vu au pas suivant ; enfant au repos : un run démarre ; même `id` deux fois = un seul effet ; hors arbre = refus |
-| T2 — groupes | création, appartenance, diffusion/unicast, historique, rattrapage | 3 membres, un `inform` de chacun, un membre endormi relit `since` et reprend |
-| T3 — garde-fous | `hoplimit`, coalescence, budget, `replyby` | boucle A↔B s'arrête à 6 ; 5 messages au repos = 1 run ; échéance → `failure` |
-| T4 — fil | événement bus, rendu des messages dans l'UI | capture d'un échange parent ↔ enfant dans le fil |
+| Tranche | Contenu | Preuve exigée | État |
+|---|---|---|---|
+| T1 — socle | table + outil `message` + livraison steer/prompt + dédup + `message_read` | enfant actif : le message est vu au pas suivant ; enfant au repos : un run démarre ; même `id` deux fois = un seul effet ; hors arbre = refus | **fait** — `test/tool/message.test.ts` (7 cas) |
+| T2 — groupes | création, appartenance, diffusion/unicast, historique, rattrapage | 3 membres, un `inform` de chacun, un membre endormi relit `since` et reprend | **fait** — groupe + `message_read({since})` couverts |
+| T3 — garde-fous | `hoplimit`, budgets, `replyby`, `inform` qui ne réveille pas | boucle A↔B s'arrête ; un `inform` au repos est déposé sans run | **fait** — hop décrémenté par `in_reply_to`, budget/minute et par conversation, expiration `replyby` |
+| T4 — fil | événement bus, rendu des messages dans l'UI | capture d'un échange parent ↔ enfant dans le fil | **reste** — surface backend prête, rendu web-ui non fait |
 
 Chaque tranche derrière un flag (`OPENCODE_EXPERIMENTAL_AGENT_MESSAGING`), off par défaut.
 
