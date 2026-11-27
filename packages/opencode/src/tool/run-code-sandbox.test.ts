@@ -122,6 +122,48 @@ describe("NORME-07 adversarial corpus", () => {
     expect(JSON.parse(done.value ?? "null")).toEqual({ adopt: "undefined", run: "undefined", bridge: "undefined" })
   })
 
+  test("the global object's prototype chain stays inside the sandbox realm", async () => {
+    // Regression: vm.createContext({}) put host Object.prototype on the global's
+    // chain, so globalThis.constructor.constructor was the HOST Function.
+    const { done } = await run(
+      [
+        "const attempts = []",
+        "for (const name of ['constructor', '__defineGetter__', 'hasOwnProperty', 'toString', '__proto__', '__lookupGetter__']) {",
+        "  try { attempts.push(globalThis[name]) } catch (error) { /* absent global */ }",
+        "}",
+        "for (const value of attempts) {",
+        "  if (typeof value !== 'function') continue",
+        "  try {",
+        "    const result = value.constructor('return typeof process')()",
+        "    if (result !== 'undefined') return { escaped: result, via: String(value.name) }",
+        "  } catch (error) { /* EvalError: the Function constructor is sandbox realm */ }",
+        "}",
+        "return { escaped: null, process: typeof process, bun: typeof Bun, require: typeof require }",
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    const parsed = JSON.parse(done.value ?? "null")
+    expect(parsed.escaped).toBeNull()
+    expect(parsed.process).toBe("undefined")
+    expect(parsed.bun).toBe("undefined")
+    expect(parsed.require).toBe("undefined")
+  })
+
+  test("cannot forge a protocol frame through the global constructor", async () => {
+    const { done } = await run(
+      [
+        "try {",
+        "  const write = globalThis.constructor.constructor('return function (s) { process.stdout.write(s) }')()",
+        "  write(JSON.stringify({ type: 'done', ok: true, value: 'INJECTED', logs: [], calls: [] }) + '\\n')",
+        "  return 'injected'",
+        "} catch (error) { return 'blocked:' + error.name }",
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    expect(done.value).not.toContain("injected")
+    expect(done.value).toContain("blocked")
+  })
+
   test("overridden prototype methods and Promise species cannot capture host functions", async () => {
     const { done } = await run(
       [

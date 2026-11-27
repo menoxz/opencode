@@ -88,7 +88,7 @@ l'outil disparaît du catalogue et du prompt, aucun worker n'est lancé.
 
 ### Preuve exécutée (2026-11-27)
 
-- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts src/tool/code-mode-bridge.test.ts src/tool/run-code-tool.test.ts` : **66 pass / 0 fail**
+- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts src/tool/code-mode-bridge.test.ts src/tool/run-code-tool.test.ts` : **68 pass / 0 fail**
   (dont : globals hôtes absents, évasion `constructor` bloquée par `codeGeneration.strings:false`,
   **capture de fonctions hôtes par prototype sandbox surchargé bloquée** (trois vecteurs :
   `Array.prototype.map` surchargé, hook `util.inspect.custom`, `Promise.prototype.then` surchargé
@@ -148,13 +148,17 @@ hôtes (`completed`/`deadline`). Plus les points importants de la revue :
 
 ### Garanties vérifiées (état 2026-11-27)
 
-1. **Aucun contournement de capacités connu.** Trois passes de revue indépendante ont exploité puis
-   fermé : adoption de promesse sandbox, capture par prototype surchargé, hook `util.inspect`.
+1. **Aucun contournement de capacités connu.** Quatre passes de revue indépendante ont exploité
+   puis fermé, dans l'ordre : adoption de promesse sandbox, capture par prototype surchargé, hook
+   `util.inspect`, puis **chaîne de prototype du global** (`vm.createContext({})` exposait
+   `Object.prototype` hôte : `globalThis.constructor.constructor`, `__defineGetter__.constructor`,
+   `hasOwnProperty.constructor` atteignaient le `Function` hôte). Le global sandbox est désormais
+   créé avec `Object.create(null)`.
    Le corpus adversarial automatisé couvre en plus : globals internes (`__adopt`, `__runScript`,
    `__bridge`), `Array.prototype` surchargé, espèce de promesse, `Error.prepareStackTrace`/CallSite
    (hook verrouillé non configurable), Proxy/`Symbol.toPrimitive`, getters qui jettent, thenable
-   hostile. Chaque correctif a un test de régression **validé par mutation** (le test échoue si le
-   code vulnérable est réintroduit).
+   hostile, forgery d'un frame `done` par le constructeur global. Chaque correctif a un test de
+   régression **validé par mutation** (le test échoue si le code vulnérable est réintroduit).
 2. **Aucune élévation de privilège par construction.** `run_code` est gaté exactement comme `bash`
    (retiré en `eval`, gate `cli-batch`), le worker n'hérite d'aucun secret (environnement en
    allowlist) et le pont n'expose que les outils déjà visibles du modèle. Même une hypothétique

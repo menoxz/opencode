@@ -210,7 +210,13 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
     },
   }
 
-  const context = vm.createContext({ __bridge: safeBridge }, {
+  // A plain object literal here would put HOST Object.prototype in the sandbox
+  // global's prototype chain: `globalThis.constructor.constructor` then resolves
+  // to the host Function and evaluates host code. A null-prototype global keeps
+  // the chain inside the sandbox realm (NORME-07).
+  const sandbox = Object.create(null) as Record<string, unknown>
+  sandbox.__bridge = safeBridge
+  const context = vm.createContext(sandbox, {
     name: "run_code",
     codeGeneration: { strings: false, wasm: false },
   })
