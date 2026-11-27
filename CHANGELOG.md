@@ -7,6 +7,13 @@ et ce projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Non publié] - 2026-11-26
 
+### Added — messagerie entre agents (norme ACM/1)
+- **`message`** : un agent adresse un acte FIPA (`request`, `query`, `propose`, `inform`, `agree`, `refuse`, `cancel`, `failure`, `not-understood`) à son parent, ses enfants, une session connue ou un groupe. `request`/`query`/`propose`/`cancel` atteignent un agent **actif au pas suivant** (steer, sans ouvrir de tour) et **réveillent** un agent au repos ; `inform` & co. sont déposés et lus au prochain tour — jamais un réveil.
+- **`message_read`** : relire sa boîte, avec `since` pour rattraper un groupe après une période d'inactivité.
+- **Groupes** : `group_create` (membres = enfants directs par défaut), `group_add`, `group_remove`, `group_list` ; diffusion à tous les membres sauf l'émetteur, ou unicast à un membre.
+- **Garde-fous** : `hoplimit` décrémenté à chaque réponse (une conversation s'arrête au lieu de boucler), 20 messages/minute par émetteur, 200 par conversation, 64 Kio en ligne (au-delà : partie `file`), expiration par `replyby`, déduplication sur (`source`, `id`).
+- **Activation** : `OPENCODE_EXPERIMENTAL_AGENT_MESSAGING=true` (off par défaut, non activable par `OPENCODE_EXPERIMENTAL`). Norme et plan : `docs/agent-messaging.md` ; décision : `D-0038`.
+
 ### Added — `opencodev2 ps` : voir les serveurs, les verrous et le démon
 - **`ps`** (alias `status`) est en **lecture seule** : ports 4096/4097, `--port`, `OPENCODE_SERVER_URL` et tout port découvert par un verrou `server.<port>.spawn.lock` ; état `served`/`booting`/`foreign`/`free`, canal (installé/source), version, PID, image, verrou (avec `stale`), démon. Table sur stdout, `--json` stable. Un programme étranger est nommé, jamais classé opencodev2, et rien n'est arrêté.
 - Motif mesuré : trois processus `opencodev2`/`bun` vivants, aucun moyen de dire lequel détenait quoi ; le serveur 4096 était l'orphelin voulu d'une TUI fermée, avec un verrou nommant un PID mort.
