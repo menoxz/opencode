@@ -27,8 +27,13 @@ import * as Log from "@opencode-ai/core/util/log"
 import { EffectBridge } from "@/effect/bridge"
 import { Config } from "@/config/config"
 import { RuntimeFlags } from "@/effect/runtime-flags"
-import { createCodeModeInvoker, isCodeModeNested, type Invoker as CodeModeInvoker } from "@/tool/code-mode-bridge"
-import { codeModeEnabled } from "@/tool/run-code-config"
+import {
+  createCodeModeInvoker,
+  filterExposedTools,
+  isCodeModeNested,
+  type Invoker as CodeModeInvoker,
+} from "@/tool/code-mode-bridge"
+import { codeModeEnabled, codeModeExclusive } from "@/tool/run-code-config"
 import { ToolCatalog, type PreparedTool } from "./tool-catalog"
 import { ToolExecutionMetadata } from "./tool-execution-metadata"
 import { derivePhaseCapsule } from "./phase-capsule"
@@ -253,13 +258,23 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     maxTools: hotPath?.max_tools,
     always: hotPath?.always_tools,
   })
-  const dynamicMode = isLeanAgent(input.agent) ? (hotPath?.lean_dynamic_tools ?? "off") : "off"
   const rules = Permission.merge(input.agent.permission, input.session.permission ?? [])
   const denied = Permission.disabled(prepared.catalog.tools.map((item) => item.id), rules)
   const visibleCatalog = {
     ...prepared.catalog,
     tools: prepared.catalog.tools.filter((item) => !denied.has(item.id) && input.userTools?.[item.id] !== false),
   }
+  // NORME-03, exclusive mode: the model only sees run_code plus the interaction
+  // tools, while the bridge below keeps the whole authorized catalogue. Falls back
+  // to additive whenever run_code itself is not visible (eval mode, agent/tool
+  // disabling): an exclusive filter must never leave an empty catalogue.
+  const codeMode = codeModeEnabled({ flag: flags?.codeMode, config: cfg.experimental?.code_mode })
+  const exclusive = codeModeExclusive({
+    flag: flags?.codeMode,
+    config: cfg.experimental?.code_mode,
+    runCodeVisible: visibleCatalog.tools.some((item) => item.id === "run_code"),
+  })
+  const dynamicMode = exclusive ? "off" : isLeanAgent(input.agent) ? (hotPath?.lean_dynamic_tools ?? "off") : "off"
   const searchDenied = Permission.disabled([TOOL_SEARCH_ID], rules).has(TOOL_SEARCH_ID) || input.userTools?.[TOOL_SEARCH_ID] === false
   if (dynamicMode !== "off" && prepared.catalog.tools.some((item) => item.id === TOOL_SEARCH_ID))
     return yield* Effect.fail(new Error(`Reserved tool name collision: ${TOOL_SEARCH_ID}`))
@@ -274,7 +289,6 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   // complete_objective even when tool_search finds nothing, so they are pinned
   // into the core set (and counted in requiredCount) whenever a goal is active,
   // independent of dynamic selection and eviction.
-  const codeMode = codeModeEnabled({ flag: flags?.codeMode, config: cfg.experimental?.code_mode })
   const core = leanCoreTools({ phase, environmentState, goalActive: isActiveGoal(input.goalState ?? input.session.goalState), codeMode })
   const configuredMax = hotPath?.max_tools ?? 14
   const sticky = activations.get(input.session.id)
@@ -310,7 +324,11 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     fallback: "core",
     requireCoverage: false,
   })
-  const selection = dynamicMode === "enforce" && !searchDenied ? proposed : baseline
+  const selection = exclusive
+    ? { ...baseline, tools: visibleCatalog.tools, mode: "full" as const, reason: "code-mode-exclusive" }
+    : dynamicMode === "enforce" && !searchDenied
+      ? proposed
+      : baseline
   log.info("hot path catalog", {
     version: prepared.catalog.version,
     cacheHit: prepared.hit,
@@ -785,8 +803,10 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
 
   // Code mode capability bridge (NORME-04/05). It is built before tool_search is
   // added: that meta tool is reached by the model directly, never from sandbox code.
+  // Snapshot: in exclusive mode the exposed record below is filtered, and the
+  // bridge must keep addressing the full authorized catalogue.
   const invokeTools: CodeModeInvoker = createCodeModeInvoker({
-    tools,
+    tools: { ...tools },
     messageID: input.processor.message.id,
     messages: input.messages,
   })
@@ -932,6 +952,15 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
     })
   }
 
+  if (exclusive) {
+    const exposed = filterExposedTools(tools)
+    log.info("code mode exclusive catalogue", {
+      sessionID: input.session.id,
+      exposed: Object.keys(exposed),
+      bridgeTools: invokeTools.ids.length,
+    })
+    return exposed
+  }
   return tools
 })
 

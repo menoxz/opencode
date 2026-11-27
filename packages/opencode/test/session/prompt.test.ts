@@ -3457,3 +3457,44 @@ it.instance(
     }),
   30_000,
 )
+
+// NORME-03 exclusive exposure, end to end: the provider must receive run_code +
+// the interaction tools only, while the bridge (unit-tested separately) keeps the
+// full authorized catalogue.
+it.instance(
+  "code mode exclusive reduces the provider tool list to run_code and interaction tools",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig((url) => ({
+        ...providerCfg(url),
+        experimental: { code_mode: { enabled: true, mode: "exclusive" } },
+      }))
+      const prompt = yield* SessionPrompt.Service
+      const sessions = yield* Session.Service
+      const session = yield* sessions.create({
+        title: "Code mode exclusive",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "build",
+        noReply: true,
+        parts: [{ type: "text", text: "say done" }],
+      })
+      yield* llm.text("done")
+      yield* prompt.loop({ sessionID: session.id })
+
+      const hits = yield* llm.hits
+      const body = hits[0].body as { tools?: Array<{ function?: { name?: string } }> }
+      const names = (body.tools ?? [])
+        .map((entry) => entry.function?.name)
+        .filter((name): name is string => typeof name === "string")
+      expect(names).toContain("run_code")
+      expect(names).toContain("question")
+      expect(names).toContain("task")
+      for (const hidden of ["bash", "read", "write", "edit", "grep", "glob", "inspect_batch", "todowrite"]) {
+        expect(names).not.toContain(hidden)
+      }
+    }),
+  30_000,
+)

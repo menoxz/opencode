@@ -861,6 +861,7 @@ It is off by default. Enable it in `opencode.json`:
   "experimental": {
     "code_mode": {
       "enabled": true,
+      "mode": "additive",
       "timeout_ms": 60000,
       "max_tool_calls": 50
     }
@@ -872,6 +873,15 @@ It is off by default. Enable it in `opencode.json`:
 # Equivalent quick switch for one process
 OPENCODE_CODE_MODE=1 opencodev2
 ```
+
+`mode` controls what the model sees:
+
+- `"additive"` (default): `run_code` joins the normal tool list; every other tool stays
+  directly callable.
+- `"exclusive"`: only `run_code`, `question`, `task` and the unknown-tool fallback stay
+  direct. Every other tool is reached from the program through the bridge, with the same
+  permission checks. If `run_code` is not visible (for example in `eval` mode or disabled
+  for an agent), the mode falls back to additive instead of leaving an empty tool list.
 
 `code_mode` also accepts `true`. `timeout_ms` is clamped to 1–300 s and `max_tool_calls` to
 1–500. Like `shell` and `write`, `run_code` is gated by the security mode: it is removed in

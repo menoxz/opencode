@@ -59,6 +59,20 @@ export function createCodeModeInvoker(input: InvokerInput): Invoker {
   }
 }
 
+/**
+ * Direct tools kept next to `run_code` in the exclusive mode (NORME-03): user
+ * interaction and delegation stay native so the TUI keeps its predictable
+ * behaviours, everything else is reached through the bridge. `invalid` is the
+ * fallback the model gets for an unknown tool name.
+ */
+export const CODE_MODE_EXCLUSIVE_DIRECT_IDS = ["run_code", "question", "task", "invalid"] as const
+
+/** Keep only the exclusive-mode direct tools; the bridge keeps the full catalogue. */
+export function filterExposedTools<T>(tools: Record<string, T>): Record<string, T> {
+  const direct = new Set<string>(CODE_MODE_EXCLUSIVE_DIRECT_IDS)
+  return Object.fromEntries(Object.entries(tools).filter(([id]) => direct.has(id)))
+}
+
 /** True when a wrapped tool call was issued by the code-mode bridge, not by the model. */
 export function isCodeModeNested(options: unknown): boolean {
   const context = (options as { experimental_context?: unknown } | undefined)?.experimental_context

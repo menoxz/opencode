@@ -7,7 +7,12 @@
  * Run: bun test src/tool/code-mode-bridge.test.ts
  */
 import { describe, expect, test } from "bun:test"
-import { createCodeModeInvoker, isCodeModeNested } from "./code-mode-bridge"
+import {
+  CODE_MODE_EXCLUSIVE_DIRECT_IDS,
+  createCodeModeInvoker,
+  filterExposedTools,
+  isCodeModeNested,
+} from "./code-mode-bridge"
 
 const abort = new AbortController().signal
 
@@ -97,6 +102,32 @@ describe("result normalization", () => {
   test("ignores numbers and functions posing as tools", async () => {
     const invoker = createCodeModeInvoker({ tools: { weird: { execute: 42 } }, messageID: "m", messages: [] })
     await expect(invoker.call("weird", {}, abort)).rejects.toThrow('Unknown tool "weird"')
+  })
+})
+
+describe("NORME-03 exclusive exposure", () => {
+  test("keeps only the interaction tools next to run_code", () => {
+    const exposed = filterExposedTools({
+      run_code: 1,
+      question: 2,
+      task: 3,
+      invalid: 4,
+      bash: 5,
+      read: 6,
+      grep: 7,
+      inspect_batch: 8,
+    })
+    expect(Object.keys(exposed).sort()).toEqual([...CODE_MODE_EXCLUSIVE_DIRECT_IDS].sort())
+    expect(exposed).not.toHaveProperty("bash")
+    expect(exposed).not.toHaveProperty("read")
+  })
+
+  test("is a no-op on a catalogue that already fits", () => {
+    expect(filterExposedTools({ run_code: 1, question: 2 })).toEqual({ run_code: 1, question: 2 })
+  })
+
+  test("never invents a missing tool", () => {
+    expect(filterExposedTools({ bash: 1 })).toEqual({})
   })
 })
 

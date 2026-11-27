@@ -345,13 +345,17 @@ export const Info = Schema.Struct({
           Schema.Boolean,
           Schema.Struct({
             enabled: Schema.optional(Schema.Boolean),
+            // "additive" (default): run_code joins the normal catalogue.
+            // "exclusive": only run_code plus the interaction tools are exposed to
+            // the model; every other tool is reachable through the sandbox bridge.
+            mode: Schema.optional(Schema.Literals(["additive", "exclusive"])),
             timeout_ms: Schema.optional(PositiveInt),
             max_tool_calls: Schema.optional(PositiveInt),
           }),
         ]),
       ).annotate({
         description:
-          "Enable the run_code tool: one program, run in an isolated child process, that calls the session's tools through a capability bridge and returns only its printed output and value. Off by default. Accepts true or { enabled: true }; timeout_ms and max_tool_calls tune the bounds. The OPENCODE_CODE_MODE=1 environment flag enables it too.",
+          "Enable the run_code tool: one program, run in an isolated child process, that calls the session's tools through a capability bridge and returns only its printed output and value. Off by default. Accepts true or { enabled, mode, timeout_ms, max_tool_calls }; mode is additive (default, run_code joins the catalogue) or exclusive (only run_code plus question/task are exposed, everything else is reached through the bridge). The OPENCODE_CODE_MODE=1 environment flag enables it too.",
       }),
       turn_plan: Schema.optional(Schema.Boolean).annotate({
         description:

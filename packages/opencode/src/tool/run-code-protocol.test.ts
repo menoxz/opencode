@@ -16,7 +16,7 @@ import {
   serializeValue,
   workerCommand,
 } from "./run-code-protocol"
-import { codeModeEnabled, codeModeLimits } from "./run-code-config"
+import { codeModeEnabled, codeModeExclusive, codeModeLimits, codeModeMode } from "./run-code-config"
 import { SECURITY_GATED_TOOLS } from "./security"
 import DESCRIPTION from "./run-code.txt"
 
@@ -38,6 +38,29 @@ describe("NORME-01 activation", () => {
     expect(codeModeEnabled({ config: { timeout_ms: 5_000 } })).toBe(false)
     expect(codeModeLimits({ timeout_ms: 5_000, max_tool_calls: 3 })).toEqual({ timeout_ms: 5_000, max_tool_calls: 3 })
     expect(codeModeLimits(true)).toEqual({})
+  })
+})
+
+describe("NORME-03 exposure mode", () => {
+  test("mode defaults to additive and parses exclusive", () => {
+    expect(codeModeMode(undefined)).toBe("additive")
+    expect(codeModeMode(true)).toBe("additive")
+    expect(codeModeMode({ enabled: true })).toBe("additive")
+    expect(codeModeMode({ mode: "additive" })).toBe("additive")
+    expect(codeModeMode({ enabled: true, mode: "exclusive" })).toBe("exclusive")
+    expect(codeModeMode({ enabled: true, mode: "nonsense" as never })).toBe("additive")
+  })
+
+  test("exclusive needs the opt-in AND a visible run_code", () => {
+    const exclusive = { enabled: true, mode: "exclusive" as const }
+    expect(codeModeExclusive({ config: exclusive, runCodeVisible: true })).toBe(true)
+    expect(codeModeExclusive({ flag: true, config: exclusive, runCodeVisible: true })).toBe(true)
+    // No run_code to keep (eval mode, agent disabling): fall back to additive.
+    expect(codeModeExclusive({ config: exclusive, runCodeVisible: false })).toBe(false)
+    // Additive opt-ins never filter the catalogue.
+    expect(codeModeExclusive({ config: true, runCodeVisible: true })).toBe(false)
+    expect(codeModeExclusive({ config: { enabled: true }, runCodeVisible: true })).toBe(false)
+    expect(codeModeExclusive({ config: undefined, runCodeVisible: true })).toBe(false)
   })
 })
 
