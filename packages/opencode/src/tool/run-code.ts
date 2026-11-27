@@ -69,6 +69,7 @@ export const RunCodeTool = Tool.define(
           const output = formatRunOutput({
             logs: run.done.logs,
             value: run.done.value,
+            valueTruncated: run.done.valueTruncated,
             error: run.done.error,
             calls: run.done.calls,
             durationMs: run.durationMs,

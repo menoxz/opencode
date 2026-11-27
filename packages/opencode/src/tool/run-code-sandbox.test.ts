@@ -9,6 +9,7 @@
 import { describe, expect, test } from "bun:test"
 import path from "node:path"
 import { DEFAULT_LIMITS, resolveLimits } from "./run-code-protocol"
+import { createLineSplitter } from "./run-code-worker"
 import { runIsolated, workerEnv, type NestedResult } from "./run-code-runtime"
 
 const WORKER = path.join(import.meta.dir, "run-code-worker.ts")
@@ -53,6 +54,42 @@ describe("NORME-07 capability surface", () => {
     expect(JSON.parse(done.value ?? "null")).toBe("undefined")
   })
 
+  // Regression for the two host-function leaks found in review: sandbox-overridden
+  // prototype methods and the util.inspect custom hook must never receive a host
+  // function (a host Function constructor would bypass codeGeneration.strings).
+  test("blocks capture through an overridden Array.prototype.map", async () => {
+    const { done } = await run(
+      [
+        'Array.prototype.map = function (fn) { globalThis.__cap = fn; return [] }',
+        'console.log("x")',
+        "const cap = globalThis.__cap",
+        'if (typeof cap !== "function") return "no-cap"',
+        'try { return "escaped:" + cap.constructor("return typeof process")() } catch (error) { return "blocked:" + error.name }',
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    const value = JSON.parse(done.value ?? '""')
+    expect(value).not.toBe("escaped:object")
+    expect(value).not.toBe("escaped:function")
+  })
+
+  test("blocks capture through the util.inspect custom hook", async () => {
+    const { done } = await run(
+      [
+        'const S = Symbol.for("nodejs.util.inspect.custom")',
+        "globalThis.__i = undefined",
+        'console.log({ [S]: function () { globalThis.__i = arguments[2]; return "y" } })',
+        "const fn = globalThis.__i",
+        'if (typeof fn !== "function") return "no-hook"',
+        'try { return "escaped:" + fn.constructor("return typeof process")() } catch (error) { return "blocked:" + error.name }',
+      ].join("\n"),
+    )
+    expect(done.ok).toBe(true)
+    const value = JSON.parse(done.value ?? '""')
+    expect(value).not.toBe("escaped:object")
+    expect(value).not.toBe("escaped:function")
+  })
+
   test("exposes the same tools list the parent supplied", async () => {
     const { done } = await run("return tools.list().sort()", { tools: ["read", "grep"] })
     expect(JSON.parse(done.value ?? "null")).toEqual(["grep", "read"])
@@ -66,6 +103,12 @@ describe("NORME-09 only printed output and value cross back", () => {
     expect(done.logs.join("\n")).toContain("hello")
     expect(done.logs.join("\n")).toContain("a: 1")
     expect(done.value).toBe('{"sum":2}')
+  })
+
+  test("a truncated return value is reported as truncated", async () => {
+    const { done } = await run('return "x".repeat(2_000)', { over: { maxResultChars: 500 } })
+    expect(done.ok).toBe(true)
+    expect(done.valueTruncated).toBe(true)
   })
 
   test("intermediate tool results do not enter the output unless printed", async () => {
@@ -130,6 +173,21 @@ describe("NORME-08 bounds", () => {
     })
     expect(done.ok).toBe(false)
     expect(done.error).toContain("Too many tool calls")
+    // NORME-11: refused calls are journaled too.
+    expect(done.calls.filter((call) => !call.ok).length).toBeGreaterThan(0)
+  })
+
+  test("a multi-byte character split across stdin chunks is decoded intact", () => {
+    const lines: string[] = []
+    const splitter = createLineSplitter((line) => lines.push(line))
+    const payload = Buffer.from('{"type":"reply","seq":1,"ok":true,"output":"café ☕"}')
+    // Cut inside the two-byte "é" sequence (0xC3 0xA9).
+    const cut = payload.indexOf(0xc3) + 1
+    expect(cut).toBeGreaterThan(0)
+    splitter.push(payload.subarray(0, cut))
+    splitter.push(payload.subarray(cut))
+    splitter.end()
+    expect(lines).toEqual(['{"type":"reply","seq":1,"ok":true,"output":"café ☕"}'])
   })
 
   test("logs are bounded", async () => {

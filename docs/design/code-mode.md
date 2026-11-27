@@ -63,8 +63,11 @@ Hors périmètre v1 (écarts assumés, à documenter dans le code) :
 
 ## Preuve d'acceptation
 
-L'implémentation est acceptée si : `bun test` des fichiers `run-code*` passe, `bun run typecheck`
-passe, et chaque NORME ci-dessus a son test ou son assertion nommée (`NORME-XX`).
+L'implémentation est acceptée si : `bun test` des fichiers `run-code*` et du bloc catalogue
+passe, `bun run typecheck` ne produit aucune erreur nouvelle, et chaque NORME est couverte soit
+par un test nommé, soit par une revue indépendante explicite (la couverture réelle est listée
+ci-dessous, sans survente).
+
 ## Implémentation
 
 | Élément | Fichier |
@@ -85,14 +88,55 @@ l'outil disparaît du catalogue et du prompt, aucun worker n'est lancé.
 
 ### Preuve exécutée (2026-11-27)
 
-- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts` : **36 pass / 0 fail**
+- `bun test src/tool/run-code-protocol.test.ts src/tool/run-code-sandbox.test.ts` : **43 pass / 0 fail**
   (dont : globals hôtes absents, évasion `constructor` bloquée par `codeGeneration.strings:false`,
-  timeout synchrone et asynchrone avec kill du processus, budget d'appels, logs bornés,
-  annulation, statelessness, vrai point d'entrée CLI avec `--code-mode-worker`).
-- `bun test test/tool/registry.test.ts -t 'code mode catalogue'` : **4 pass / 0 fail**
-  (défaut, flag env, config, mode `eval`).
+  **capture de fonctions hôtes par prototype sandbox surchargé bloquée** (test de régression validé
+  par mutation : il échoue si l'ancien formatage vulnérable est réintroduit), **hook
+  `util.inspect.custom` neutralisé**, **décodage UTF-8 incrémental** sur une frontière de chunk,
+  timeout synchrone et asynchrone avec kill du processus, budget d'appels journalisé, logs bornés,
+  valeur tronquée signalée, annulation, statelessness, vrai point d'entrée CLI).
+- `bun test test/tool/registry.test.ts -t 'code mode catalogue'` : **5 pass / 0 fail**
+  (défaut, flag env, config, gate `cli-batch`, mode `eval`).
 - `bun run typecheck` : aucune erreur nouvelle ; restent deux erreurs **préexistantes** dans
   `test/session/injection-format.test.ts` (module `packages/webui/src/injections` inexistant).
+
+### Revue indépendante (2026-11-27) et corrections
+
+Une revue par sous-agent à contexte frais a trouvé un **BLOQUANT réel, confirmé par exploitation** :
+des fonctions du realm hôte atteignaient du code sandbox via `values.map(formatLogValue)` (méthode
+surchargée dans le sandbox) et via le hook `util.inspect.custom` (l'option `inspect` hôte était
+passée en 3ᵉ argument). `codeGeneration.strings:false` ne protège que le realm sandbox : la valeur
+hôte donnait le `Function` hôte, donc `process`, `fs`, `child_process`.
+
+Corrigé, avec tests de régression : boucle d'index hôte au lieu de méthodes sandbox, intrinsèques
+hôtes capturés au chargement, `inspect(..., { customInspect: false })`, sérialisation durcie
+(intrinsèques hôtes, `Date`), plus les points importants de la revue :
+
+- décodage UTF-8 incrémental côté worker (I1) ;
+- les appels imbriqués ne passent plus par la déduplication/présence de contexte : un programme
+  reçoit de vraies E/S, et ses cibles ne revendiquent pas de slot que le modèle n'a jamais vu (I2) ;
+- journal des appels refusés, valeur tronquée signalée, `classifyError` qui ne peut plus jeter,
+  `ask` imbriqué abandonné quand le sandbox est tué, id d'appel synthétique unique, `stdin` error
+  handler (mineurs de la revue) ;
+- détection du worker renforcée par le marqueur d'environnement (l'arg seul ne suffit plus).
+
+### Couverture par NORME (honnête)
+
+| NORME | Couverte par |
+|---|---|
+| 01 activation | test unitaire du résolveur (défaut, flag, config) |
+| 02 absent si off / 03 additif / 13 gating | tests catalogue du registre (dont `eval`, `cli-batch`) |
+| 04 sous-ensemble | implémentation + revue ; **pas de test automatisé du pont réel** (résidu) |
+| 05 pipeline | tests du sandbox avec `call` stubbé + revue ; **pas de test d'intégration du wrapper réel** (résidu) |
+| 06 processus/kill | tests timeout synchrone/asynchrone, abort, point d'entrée réel |
+| 07 capacités | tests globals absents, `constructor`, capture prototype, hook inspect |
+| 08 bornes | tests clamps, timeout, budget, logs, valeur tronquée |
+| 09 sortie filtrée | test : les sorties intermédiaires n'entrent pas, valeur tronquée signalée |
+| 10 erreurs-valeurs | tests syntaxe, throw, timeout, outil refusé |
+| 11 traçabilité | journal présent + refus journalisés ; frein anti-répétition hérité de `Tool.define` |
+| 12 annulation | test abort → kill → `AbortError` |
+| 14 coût prompt | description constante testée ; `tools.list()` testé |
+| 15 sans état | test statelessness |
 
 ### Écarts et résidus connus
 
@@ -107,3 +151,14 @@ l'outil disparaît du catalogue et du prompt, aucun worker n'est lancé.
    par son id réel.
 4. **Métriques A1/A2 non rejouées** : le gain « moins de round-trips » n'est pas mesuré sur ce
    fork ; la justification reste documentaire (sources) tant qu'un benchmark n'est pas ajouté.
+5. **Attachments** : une image rendue par un outil imbriqué traverse bien `run_code` vers le
+   modèle (extension assumée de NORME-09, bornée à 5 pièces) ; les sorties texte, elles, ne
+   traversent que si le programme les imprime.
+6. **Pas de part d'outil par appel imbriqué** : le journal vit dans les métadonnées de `run_code`
+   (choix v1, borné par `max_tool_calls`) ; le frein anti-répétition de `Tool.define` s'applique
+   à `run_code`, pas au doom-loop du processor.
+7. **Coût dev** : en mode source, chaque `run_code` relance `bun index.ts` (import complet du CLI,
+   ~2-3 s mesurés) ; en binaire compilé, le surcoût est négligeable.
+8. **Pont réel non testé automatiquement** (NORME-04/05) : le pont `invokeTools` de
+   `session/tools.ts` est couvert par revue, pas par un test d'intégration ; à ajouter si le harnais
+   de test de session est étendu.

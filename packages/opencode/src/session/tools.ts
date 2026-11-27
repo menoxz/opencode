@@ -119,6 +119,14 @@ export function leanDynamicCapVerdict(input: { configuredMax: number; requiredCo
 // one is corruption rather than intent — refuse it and let the model resend.
 const ELIDED_ARGUMENT = /(?:… \[\d+ chars\]|\[\+\d+ more items\])"/
 
+// A bridged code-mode call runs the same wrapped tool, but it is not a model step:
+// context dedup/presence must never replace real I/O with a "[coalesced]/[present]"
+// notice, and its intermediates must not claim slots the model was never shown.
+function isCodeModeNested(options: unknown) {
+  const context = (options as { experimental_context?: unknown } | undefined)?.experimental_context
+  return typeof context === "object" && context !== null && (context as { codeModeNested?: unknown }).codeModeNested === true
+}
+
 function elidedArgument(args: Record<string, unknown>) {
   return ELIDED_ARGUMENT.test(JSON.stringify(args) ?? "")
 }
@@ -469,8 +477,11 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             // number of messages the provider saw for this step: it strictly grows
             // between the steps of a turn and is identical for the parallel calls of
             // one step.
-            const stepKey = `${input.processor.message.id}:${options.messages.length}`
-            if (ContextLedger.coalesces(ctx.sessionID, stepKey, { tool: item.id, args: inputArgs })) {
+            const nested = isCodeModeNested(options)
+            const stepKey = nested
+              ? `${input.processor.message.id}:run-code:${options.toolCallId}`
+              : `${input.processor.message.id}:${options.messages.length}`
+            if (!nested && ContextLedger.coalesces(ctx.sessionID, stepKey, { tool: item.id, args: inputArgs })) {
               log.info("read-only call coalesced", {
                 sessionID: ctx.sessionID,
                 messageID: input.processor.message.id,
@@ -484,8 +495,8 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
                 content: [],
               }
             }
-            const step = ContextLedger.note(ctx.sessionID, { tool: item.id, args: inputArgs })
-            const presence = ContextLedger.presenceFor(ctx.sessionID, { tool: item.id, args: inputArgs })
+            const step = nested ? undefined : ContextLedger.note(ctx.sessionID, { tool: item.id, args: inputArgs })
+            const presence = nested ? undefined : ContextLedger.presenceFor(ctx.sessionID, { tool: item.id, args: inputArgs })
             if (presence && !jevShadow) {
               log.info("context presence", {
                 sessionID: ctx.sessionID,
@@ -504,9 +515,9 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             }
             // Jev is consulted only for what bytes cannot settle: a read-only call
             // that looks like a near repeat of something already held.
-            const related = ContextLedger.related(ctx.sessionID, { tool: item.id, args: inputArgs })
+            const related = nested ? [] : ContextLedger.related(ctx.sessionID, { tool: item.id, args: inputArgs })
             const judged =
-              http && jev?.relevance?.enabled === true && related.length > 0 && ContextLedger.classify(item.id, inputArgs).readOnly
+              !nested && http && jev?.relevance?.enabled === true && related.length > 0 && ContextLedger.classify(item.id, inputArgs).readOnly
                 ? yield* JevHooks.relevance(http, jev, {
                     sessionID: ctx.sessionID,
                     tool: item.id,
@@ -538,22 +549,25 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
             // Retain the raw bytes before the intake filter prunes blocks: the model
             // sees the filtered text, the ledger keeps what was cut, so a pruned span
             // is recoverable instead of needing the tool run again.
-            ContextLedger.setRawRetention(jev?.intake?.enabled === true)
+            if (!nested) ContextLedger.setRawRetention(jev?.intake?.enabled === true)
             // The slot is refreshed in place, never appended: one canonical entry per
-            // target is what the prompt capsule renders back to the model.
-            ContextLedger.observe(ctx.sessionID, {
-              tool: item.id,
-              args: inputArgs,
-              step,
-              at: Date.now(),
-              truth: "observed",
-              output: result.output,
-            })
+            // target is what the prompt capsule renders back to the model. A bridged
+            // call never claims a slot: the model did not see its output.
+            if (!nested && step !== undefined)
+              ContextLedger.observe(ctx.sessionID, {
+                tool: item.id,
+                args: inputArgs,
+                step,
+                at: Date.now(),
+                truth: "observed",
+                output: result.output,
+              })
             activations.promote(input.session.id, item.id)
             const progress = Progress.progressFor(ctx.sessionID).status()
             const plan = JevState.currentPlan(ctx.sessionID)
-            const screening =
-              http &&
+            const screening = nested
+              ? undefined
+              : http &&
               jev !== undefined &&
               (jev.guard?.enabled === true ||
                 jev.review?.enabled === true ||
@@ -778,11 +792,14 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
   }
 
   // Code mode capability bridge (NORME-04/05). The sandbox may call exactly the
-  // tools this step made visible, minus run_code itself (no recursion) and minus
-  // tools added after this point (tool_search, a meta tool the model uses directly).
-  // Each call re-enters the same wrapped AI-SDK tool, so schema validation,
-  // permission asks, plugin hooks, ledger and truncation behave as a direct call.
+  // tools this step made visible, minus run_code itself (no recursion). It is built
+  // before tool_search is added: that meta tool is reached by the model directly,
+  // never from sandbox code. Each call re-enters the same wrapped AI-SDK tool, so
+  // schema validation, permission asks, plugin hooks and truncation behave as a
+  // direct call; the nested marker makes the wrapper skip context dedup (see
+  // isCodeModeNested) so the program always receives real I/O.
   let nestedCallSeq = 0
+  const runToken = crypto.randomUUID().slice(0, 8)
   const invokeTools: CodeModeInvoker = {
     get ids() {
       return Object.keys(tools).filter((id) => id !== "run_code")
@@ -799,9 +816,12 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
         options: ToolExecutionOptions,
       ) => Promise<unknown>
       const result = await execute(args as Record<string, unknown>, {
-        toolCallId: `${input.processor.message.id}:run-code:${nestedCallSeq}`,
+        // Unique per call: two parallel run_code runs of one step must not collide
+        // on the synthetic call id used by plugin hooks and permission requests.
+        toolCallId: `${input.processor.message.id}:run-code:${runToken}:${nestedCallSeq}`,
         messages: input.messages,
         abortSignal: abort,
+        experimental_context: { codeModeNested: true },
       } as unknown as ToolExecutionOptions)
       const raw = typeof result === "string" ? result : (result as { output?: unknown }).output
       const output = typeof raw === "string" ? raw : JSON.stringify(raw ?? "")

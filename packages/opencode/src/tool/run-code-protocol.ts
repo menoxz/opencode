@@ -57,6 +57,8 @@ export type Done = {
   ok: boolean
   /** Serialized return value; absent when the code returned undefined (NORME-09). */
   value?: string
+  /** True when `value` was cut to the result budget; the renderer says so (NORME-08). */
+  valueTruncated?: boolean
   /** Human-readable failure; classified by `classifyError` (NORME-10). */
   error?: string
   /** Captured console lines, already bounded to `maxLogChars` (NORME-08/09). */
@@ -143,6 +145,11 @@ const MAX_DEPTH = 6
 const MAX_ITEMS = 100
 const MAX_STRING = 4_000
 
+// Host intrinsics captured once: serialization runs host code over sandbox values,
+// so it must never dispatch through a prototype the sandbox can override.
+const HOST_ARRAY_SLICE = Array.prototype.slice
+const HOST_OBJECT_KEYS = Object.keys
+
 function cloneValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
   if (value === null) return null
   const kind = typeof value
@@ -158,9 +165,22 @@ function cloneValue(value: unknown, depth: number, seen: WeakSet<object>): unkno
   if (depth >= MAX_DEPTH) return "[Truncated: depth]"
   seen.add(object)
   try {
-    if (Array.isArray(object)) return object.slice(0, MAX_ITEMS).map((item) => cloneValue(item, depth + 1, seen))
+    if (Object.prototype.toString.call(object) === "[object Date]") {
+      try {
+        return Date.prototype.toISOString.call(object as Date)
+      } catch {
+        return "[Date]"
+      }
+    }
+    if (Array.isArray(object)) {
+      const length = Math.min(Number(object.length) || 0, MAX_ITEMS)
+      const items: unknown[] = []
+      for (let index = 0; index < length; index++) items.push(cloneValue(object[index], depth + 1, seen))
+      return items
+    }
     const output: Record<string, unknown> = {}
-    for (const key of Object.keys(object).slice(0, MAX_ITEMS)) {
+    const keys = HOST_ARRAY_SLICE.call(HOST_OBJECT_KEYS(object), 0, MAX_ITEMS) as string[]
+    for (const key of keys) {
       output[key] = cloneValue((object as Record<string, unknown>)[key], depth + 1, seen)
     }
     return output
@@ -188,16 +208,24 @@ export function serializeValue(value: unknown, maxChars: number): { text?: strin
 
 /** Classify a sandbox failure so the model reads a stable kind, not a raw stack (NORME-10). */
 export function classifyError(error: unknown): string {
-  if (error && typeof error === "object") {
-    const name = typeof (error as { name?: unknown }).name === "string" ? (error as { name: string }).name : "Error"
-    const code = typeof (error as { code?: unknown }).code === "string" ? (error as { code: string }).code : undefined
-    const message =
-      typeof (error as { message?: unknown }).message === "string" ? (error as { message: string }).message : String(error)
-    if (code === "ERR_SCRIPT_EXECUTION_TIMEOUT") return `TimeoutError: ${message}`
-    return `${name}: ${message}`
+  // Reading properties of a sandbox object runs sandbox getters, which may throw;
+  // an error classification must never turn into a second failure (NORME-10).
+  try {
+    if (error && typeof error === "object") {
+      const name = typeof (error as { name?: unknown }).name === "string" ? (error as { name: string }).name : "Error"
+      const code = typeof (error as { code?: unknown }).code === "string" ? (error as { code: string }).code : undefined
+      const message =
+        typeof (error as { message?: unknown }).message === "string"
+          ? (error as { message: string }).message
+          : Object.prototype.toString.call(error)
+      if (code === "ERR_SCRIPT_EXECUTION_TIMEOUT") return `TimeoutError: ${message}`
+      return `${name}: ${message}`
+    }
+    if (typeof error === "string") return `Error: ${error}`
+    return `Error: ${Object.prototype.toString.call(error)}`
+  } catch {
+    return "Error: (unreadable error object)"
   }
-  if (typeof error === "string") return `Error: ${error}`
-  return `Error: ${Object.prototype.toString.call(error)}`
 }
 
 /**
@@ -207,6 +235,7 @@ export function classifyError(error: unknown): string {
 export function formatRunOutput(input: {
   logs: string[]
   value?: string
+  valueTruncated?: boolean
   error?: string
   calls: CallLog[]
   durationMs: number
@@ -218,7 +247,9 @@ export function formatRunOutput(input: {
     if (logs.length > input.maxLogChars) logs = logs.slice(0, input.maxLogChars) + "\n… (logs truncated)"
     sections.push(logs)
   }
-  if (input.value !== undefined) sections.push(`=> ${input.value}`)
+  if (input.value !== undefined) {
+    sections.push(`=> ${input.value}${input.valueTruncated ? "\n(return value truncated)" : ""}`)
+  }
   if (input.error !== undefined) {
     sections.push(`run_code failed: ${input.error}`)
   } else if (input.value === undefined && input.logs.length === 0) {

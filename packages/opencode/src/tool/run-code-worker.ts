@@ -13,6 +13,7 @@
  * timeout/abort, and the parent's own event loop can never be blocked by user code.
  */
 import vm from "node:vm"
+import { StringDecoder } from "node:string_decoder"
 import { inspect } from "node:util"
 import {
   classifyError,
@@ -85,9 +86,56 @@ const BOOTSTRAP = `(function (bridge) {
 })(globalThis.__bridge);
 delete globalThis.__bridge;`
 
+// Host intrinsics, captured before any sandbox code exists. Calling a sandbox
+// array's own `.map`/`.join` would hand a host function to sandbox-owned code —
+// the escape this module must not reopen (NORME-07).
+const HOST_JOIN = Array.prototype.join
+
 function formatLogValue(value: unknown): string {
   if (typeof value === "string") return value
-  return inspect(value, { depth: 4, breakLength: Infinity, maxArrayLength: 50, maxStringLength: 2_000 })
+  try {
+    // customInspect:false keeps the host `inspect` function out of a sandbox
+    // Symbol.for("nodejs.util.inspect.custom") hook.
+    return inspect(value, {
+      depth: 4,
+      breakLength: Infinity,
+      maxArrayLength: 50,
+      maxStringLength: 2_000,
+      customInspect: false,
+    })
+  } catch {
+    return "[uninspectable value]"
+  }
+}
+
+/**
+ * Incremental UTF-8 line splitter (NORME-09): decoding each pipe chunk on its own
+ * corrupts a multi-byte character that straddles a chunk boundary, silently
+ * altering a program or a tool result. Uses one StringDecoder for the stream.
+ */
+export function createLineSplitter(onLine: (line: string) => void) {
+  const decoder = new StringDecoder("utf8")
+  let buffer = ""
+  const drain = () => {
+    let index = buffer.indexOf("\n")
+    while (index >= 0) {
+      const line = buffer.slice(0, index)
+      buffer = buffer.slice(index + 1)
+      if (line.trim()) onLine(line)
+      index = buffer.indexOf("\n")
+    }
+  }
+  return {
+    push(chunk: Buffer | string) {
+      buffer += typeof chunk === "string" ? chunk : decoder.write(chunk)
+      drain()
+    },
+    end() {
+      buffer += decoder.end()
+      if (buffer.trim()) onLine(buffer)
+      buffer = ""
+    },
+  }
 }
 
 /** Run one `run_code` program inside the sandbox and return the done frame (NORME-09/10). */
@@ -111,14 +159,19 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
   const safeBridge: Bridge = {
     ids: [...bridge.ids],
     log: (level, values) => {
-      pushLog(`[${level}] ${values.map(formatLogValue).join(" ")}`)
+      const parts: string[] = []
+      for (let index = 0; index < values.length; index++) parts.push(formatLogValue(values[index]))
+      pushLog(`[${level}] ${HOST_JOIN.call(parts, " ")}`)
     },
     callRaw: async (id, args) => {
       seq += 1
       if (seq > request.limits.maxCalls) {
+        // NORME-11: a refused call is still part of the journal.
+        calls.push({ tool: id, ok: false, durationMs: 0 })
         return { ok: false, error: `Too many tool calls: the limit is ${request.limits.maxCalls} per run_code call.` }
       }
       if (!safeBridge.ids.includes(id)) {
+        calls.push({ tool: id, ok: false, durationMs: 0 })
         return { ok: false, error: `Unknown tool "${id}". Use tools.list() to see the reachable tools.` }
       }
       const began = Date.now()
@@ -151,6 +204,7 @@ export async function runSandbox(request: RunRequest, bridge: Bridge): Promise<D
       type: "done",
       ok: true,
       value: serialized.text,
+      valueTruncated: serialized.truncated,
       logs,
       calls,
     }
@@ -183,7 +237,6 @@ export async function main(input?: {
 
   let request: RunRequest | undefined
   const pending = new Map<number, Pending>()
-  let buffer = ""
 
   const bridge: Bridge = {
     ids: [],
@@ -226,17 +279,10 @@ export async function main(input?: {
   stdout.on?.("error", () => process.exit(1))
   stderr.on?.("error", () => undefined)
 
+  const splitter = createLineSplitter((line) => void handle(line))
+  stdin.on("error", () => process.exit(1))
   await new Promise<void>(() => {
-    stdin.on("data", (chunk: Buffer | string) => {
-      buffer += chunk.toString()
-      let index = buffer.indexOf("\n")
-      while (index >= 0) {
-        const line = buffer.slice(0, index)
-        buffer = buffer.slice(index + 1)
-        if (line.trim()) void handle(line)
-        index = buffer.indexOf("\n")
-      }
-    })
+    stdin.on("data", (chunk: Buffer | string) => splitter.push(chunk))
     // The parent closes our stdin when it dies. A run in flight then has nobody to
     // answer its bridged calls: exit instead of leaking an orphan worker.
     const finish = () => process.exit(request === undefined ? 0 : 1)

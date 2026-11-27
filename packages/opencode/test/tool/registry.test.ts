@@ -889,6 +889,30 @@ describe("code mode catalogue", () => {
     }),
   )
 
+  withCodeModeFlag.instance("follows the cli-batch gate that hides write/shell without forceWriteTools", () =>
+    Effect.gen(function* () {
+      const registry = yield* ToolRegistry.Service
+      const agents = yield* Agent.Service
+      const build = yield* agents.get("build")
+      const batch = (yield* registry.tools({
+        providerID: ProviderID.opencode,
+        modelID: ModelID.make("test"),
+        agent: build,
+        securityMode: "cli-batch",
+      })).map((tool) => tool.id)
+      expect(batch).not.toContain("run_code")
+
+      const forced = (yield* registry.tools({
+        providerID: ProviderID.opencode,
+        modelID: ModelID.make("test"),
+        agent: build,
+        securityMode: "cli-batch",
+        forceWriteTools: true,
+      })).map((tool) => tool.id)
+      expect(forced).toContain("run_code")
+    }),
+  )
+
   withCodeModeFlag.instance("is removed in the eval security mode like shell and write", () =>
     Effect.gen(function* () {
       const registry = yield* ToolRegistry.Service

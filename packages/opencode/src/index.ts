@@ -53,7 +53,7 @@ import { isRecord } from "@/util/record"
 import { loadExperimentalEnv } from "@/flag/experimental-env"
 import { CliDefaultCommand } from "./cli/default-command"
 import { DevWatch } from "./cli/dev-watch"
-import { isWorkerInvocation } from "./tool/run-code-protocol"
+import { WORKER_ENV, isWorkerInvocation } from "./tool/run-code-protocol"
 
 const processMetadata = ensureProcessMetadata("main")
 
@@ -80,7 +80,7 @@ const args = hideBin(process.argv)
  * It is intercepted before yargs so the worker never boots a CLI, opens the
  * database or registers commands — it only speaks the line protocol on stdio.
  */
-if (isWorkerInvocation(args)) {
+if (isWorkerInvocation(args) && process.env[WORKER_ENV] === "1") {
   const { main } = await import("./tool/run-code-worker")
   process.exit(await main())
 }

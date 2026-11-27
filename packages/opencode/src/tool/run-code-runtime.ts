@@ -98,6 +98,10 @@ export async function runIsolated(input: RunIsolatedInput): Promise<IsolatedRun>
   let callCount = 0
   let settled = false
   let stderrTail = ""
+  // Nested tool calls run while the sandbox is alive; when the sandbox is killed
+  // (timeout/abort) their in-flight prompts and I/O must be aborted too, otherwise
+  // an `ask` keeps waiting with no recipient.
+  const nestedAbort = new AbortController()
 
   return await new Promise<IsolatedRun>((resolve) => {
     let child: ReturnType<typeof spawn>
@@ -120,9 +124,10 @@ export async function runIsolated(input: RunIsolatedInput): Promise<IsolatedRun>
     const stderr = child.stderr!
 
     const cleanup = () => {
+      nestedAbort.abort()
       clearTimeout(watchdog)
       input.signal.removeEventListener("abort", onAbort)
-      if (child.exitCode === null && !child.killed) {
+      if (child.exitCode === null) {
         try {
           child.kill("SIGKILL")
         } catch (error) {
@@ -177,7 +182,7 @@ export async function runIsolated(input: RunIsolatedInput): Promise<IsolatedRun>
         return
       }
       try {
-        const result = await input.call(message.tool, message.args, input.signal)
+        const result = await input.call(message.tool, message.args, nestedAbort.signal)
         if (result.attachments?.length) attachments.push(...result.attachments)
         reply({ type: "reply", seq: message.seq, ok: true, output: result.output })
       } catch (error) {

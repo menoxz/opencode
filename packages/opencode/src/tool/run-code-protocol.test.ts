@@ -17,6 +17,7 @@ import {
 } from "./run-code-protocol"
 import { codeModeEnabled, codeModeLimits } from "./run-code-config"
 import { SECURITY_GATED_TOOLS } from "./security"
+import DESCRIPTION from "./run-code.txt"
 
 describe("NORME-01 activation", () => {
   test("is off by default", () => {
@@ -133,6 +134,10 @@ describe("NORME-09/14 output formatting", () => {
     expect(formatRunOutput(base)).toBe("(no output)")
   })
 
+  test("reports a truncated return value", () => {
+    expect(formatRunOutput({ ...base, value: '"xxxx…"', valueTruncated: true })).toContain("(return value truncated)")
+  })
+
   test("keeps the tool-call journal and bounds the logs", () => {
     const output = formatRunOutput({
       ...base,
@@ -143,6 +148,19 @@ describe("NORME-09/14 output formatting", () => {
     expect(output).toContain("run_code failed: TimeoutError: killed")
     expect(output).toContain("1/2 tool call(s)")
     expect(output).toContain("logs truncated")
+  })
+})
+
+describe("NORME-14 prompt cost", () => {
+  test("the description is a stable, schema-free contract", () => {
+    // One constant, no per-tool schema dump: the model discovers ids with tools.list().
+    expect(DESCRIPTION.length).toBeLessThan(2_500)
+    expect(DESCRIPTION).toContain("tools.list()")
+    expect(DESCRIPTION.toLowerCase()).toContain("isolated")
+    // No schema dump: not a single parameter name from a tool schema is listed
+    // wholesale (the one example uses a real tool arg, which is the point).
+    expect(DESCRIPTION).not.toContain('"inputSchema"')
+    expect(DESCRIPTION).not.toContain("JSONSchema")
   })
 })
 
