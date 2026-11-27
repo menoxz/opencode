@@ -1,4 +1,4 @@
-import { Show, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
+import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from "solid-js"
 import { listStreamMessages } from "../../transport/session"
 import { listFileNodes } from "../../transport/files"
 import { listAgents, type AgentSummary } from "../../transport/agents"
@@ -19,6 +19,7 @@ import { ThreadGrip } from "./parts/ThreadGrip"
 import { TodoStrip } from "./parts/TodoStrip"
 import { useThreadWidth } from "./width"
 import { createAgentsState } from "./agents-state"
+import { createGroupsState } from "./groups-state"
 import { nextView, type ThreadView } from "./views"
 import { createSubagentNav } from "./display"
 import { createThreadView } from "./view"
@@ -41,6 +42,10 @@ export function Thread(props: {
    */
   let rootBusy: () => boolean = () => false
   const subagents = createAgentsState(() => props.sessionId, () => rootBusy())
+  const groups = createGroupsState({ sessionID: () => props.sessionId })
+  createEffect(() => {
+    if (subagents.open()) void groups.refresh()
+  })
 
   /** La session affichée : la racine, ou un sous-agent ouvert depuis la feuille (`display.ts`). */
   const nav = createSubagentNav({
@@ -213,6 +218,7 @@ export function Thread(props: {
 
       <SubagentsPanel
         state={subagents}
+        groups={groups}
         current={shown()}
         onOpen={(id) => { remember(); nav.openSession(id) }}
         map={() => (

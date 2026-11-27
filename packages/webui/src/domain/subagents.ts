@@ -49,12 +49,12 @@ export function subagentRow(rows: readonly SubagentRow[], id: string): SubagentR
 }
 
 /** Les deux vues de la feuille, dans l'ordre de la bascule. */
-export type SubagentsView = "list" | "map"
+export type SubagentsView = "list" | "map" | "groups"
 
-export const SUBAGENTS_VIEWS: readonly SubagentsView[] = ["list", "map"]
+export const SUBAGENTS_VIEWS: readonly SubagentsView[] = ["list", "map", "groups"]
 
 export function isSubagentsView(value: unknown): value is SubagentsView {
-  return value === "list" || value === "map"
+  return value === "list" || value === "map" || value === "groups"
 }
 
 /** Une demande invalide laisse la vue courante : un état inconnu ne fait pas disparaître la liste. */

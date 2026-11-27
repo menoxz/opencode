@@ -1986,3 +1986,87 @@ button.map-source:focus-visible {
   stroke-width: 1;
   stroke-dasharray: var(--space-2) var(--space-2);
 }
+/* Groupes d'agents — vue `Groups` de la feuille Sub-agents (docs/agent-groups-ux.md §3, §5).
+   Aucune animation : un message qui arrive ne bouge pas, il s'ajoute. */
+.group-list { display: flex; flex-direction: column; }
+.group-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-1);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.group-row:hover .group-name { color: var(--text-1); }
+.group-name { color: var(--text-2); font-size: var(--fs-base); }
+.group-meta { color: var(--text-3); font-size: var(--fs-meta); }
+.group-flag { color: var(--warn); font-size: var(--fs-meta); }
+.group-detail { display: flex; flex-direction: column; gap: var(--space-3); height: 100%; min-height: 0; }
+.group-detail-head { display: flex; align-items: center; gap: var(--space-3); }
+.group-back {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.group-log { flex: 1; min-height: 0; overflow: auto; }
+.group-log-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.group-log-empty { padding: var(--space-3) 0; color: var(--text-3); font-size: var(--fs-meta); }
+.group-message { display: flex; flex-direction: column; gap: var(--space-1); }
+.group-message-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+}
+.group-message-agent { color: var(--text-2); }
+.group-message-text { margin: 0; color: var(--text-1); font-size: var(--fs-base); }
+.group-message.is-failed .group-message-agent { color: var(--danger); }
+.group-message-flag { color: var(--warn); }
+.group-composer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line-1);
+}
+.group-act { display: flex; gap: var(--space-1); }
+.group-act-option {
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-chip);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.group-act-option[aria-pressed="true"] { color: var(--text-1); border-color: var(--line-2); background: var(--wash-2); }
+.group-input {
+  flex: 1;
+  padding: var(--space-2) var(--space-3);
+  background: var(--wash-2);
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-control);
+  color: var(--text-1);
+  font-size: var(--fs-base);
+}
+.group-send {
+  padding: var(--space-2) var(--space-4);
+  background: var(--wash-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-control);
+  color: var(--text-1);
+  font-size: var(--fs-base);
+  cursor: pointer;
+}
+.group-send:disabled { color: var(--text-3); cursor: default; }

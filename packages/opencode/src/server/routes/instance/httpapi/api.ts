@@ -11,6 +11,7 @@ import { FolderApi } from "./groups/folder"
 import { GlobalApi } from "./groups/global"
 import { InstanceApi } from "./groups/instance"
 import { McpApi } from "./groups/mcp"
+import { MessagingApi } from "./groups/messaging"
 import { PermissionApi } from "./groups/permission"
 import { PluginApi } from "./groups/plugin"
 import { ProjectApi } from "./groups/project"
@@ -42,6 +43,7 @@ export const InstanceHttpApi = HttpApi.make("opencode-instance")
   .addHttpApi(FileApi)
   .addHttpApi(InstanceApi)
   .addHttpApi(McpApi)
+  .addHttpApi(MessagingApi)
   .addHttpApi(PluginApi)
   .addHttpApi(ProjectApi)
   .addHttpApi(PtyApi)

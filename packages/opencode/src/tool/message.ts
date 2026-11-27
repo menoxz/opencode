@@ -6,6 +6,7 @@ import { SessionID } from "@/session/schema"
 import type { TaskPromptOps } from "./task"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import * as Mailbox from "@/session/mailbox"
+import { deliver } from "@/session/mailbox-delivery"
 
 const PERFORMATIVES = Mailbox.PERFORMATIVES
 
@@ -55,49 +56,16 @@ export const MessageTool = Tool.define<typeof Parameters, { id: string; deliveri
 
     const ops = (ctx: Tool.Context) => (ctx.extra?.promptOps as TaskPromptOps | undefined) ?? undefined
 
-    const deliverOne = (input: {
-      target: string
-      envelope: Mailbox.Envelope
-      ctx: Tool.Context
-      promptOps: NonNullable<ReturnType<typeof ops>>
-    }) =>
-      Effect.gen(function* () {
-        const target = SessionID.make(input.target)
-        const info = yield* sessions.get(target).pipe(Effect.catch(() => Effect.succeed(undefined)))
-        if (!info) return { receiver: input.target, state: "failed" as const, reason: "unknown session" }
-
-        const busy = (yield* status.get(target)).type !== "idle"
-        const call = Mailbox.wakes(input.envelope.performative)
-        const wake = call && !busy
-        const text = Mailbox.render(input.envelope)
-
-        yield* input.promptOps.prompt({
-          sessionID: target,
-          ...(info.agent ? { agent: info.agent } : {}),
-          parts: [
-            {
-              type: "text" as const,
-              text,
-              synthetic: true,
-              metadata: {
-                ...(call && busy ? { steer: true } : {}),
-                ...(wake ? {} : { acm_notification: true }),
-                acm: {
-                  id: input.envelope.id,
-                  performative: input.envelope.performative,
-                  source: input.envelope.source,
-                  ...(input.envelope.conversation ? { conversation: input.envelope.conversation } : {}),
-                  ...(input.envelope.group ? { group: input.envelope.group } : {}),
-                },
-              },
-            },
-          ],
-          ...(wake ? {} : { noReply: true }),
-        })
-
-        return { receiver: input.target, state: "delivered" as const, reason: wake ? "woke" : busy ? "steered" : "deposited" }
-      })
-
+    const deliverTo = (envelope: Mailbox.Envelope, receivers: readonly string[], promptOps: TaskPromptOps) =>
+      deliver(
+        {
+          prompt: (input) => promptOps.prompt(input),
+          status: { get: (sessionID) => status.get(sessionID) },
+          sessions: { get: (sessionID) => sessions.get(sessionID) },
+        },
+        envelope,
+        receivers,
+      )
     const resolve = (ctx: Tool.Context, to: string) =>
       Effect.gen(function* () {
         const self = yield* sessions.get(ctx.sessionID)
@@ -180,15 +148,8 @@ export const MessageTool = Tool.define<typeof Parameters, { id: string; deliveri
         const seq = Mailbox.nextSeq()
         const queued = Mailbox.store(envelope, resolved.receivers, seq)
 
-        const outcomes = yield* Effect.forEach(queued, (delivery) =>
-          deliverOne({ target: delivery.receiver, envelope, ctx, promptOps }).pipe(
-            Effect.catch((error: unknown) =>
-              Effect.succeed({ receiver: delivery.receiver, state: "failed" as const, reason: String(error) }),
-            ),
-          ),
-        )
+        const outcomes = yield* deliverTo(envelope, resolved.receivers, promptOps)
         for (const outcome of outcomes) Mailbox.mark(id, outcome.receiver, outcome.state as Mailbox.State, outcome.reason)
-        Mailbox.mark(id, ctx.sessionID, "queued", "sent")
 
         const delivered = outcomes.filter((outcome) => outcome.state === "delivered").length
         return {

@@ -1,22 +1,20 @@
 import { Show, createMemo, createSignal, type JSX } from "solid-js"
 import { subagentRows, SUBAGENTS_VIEWS, nextSubagentsView, type SubagentsView } from "../../../domain/subagents"
 import type { createAgentsState } from "../agents-state"
+import type { createGroupsState } from "../groups-state"
+import { GroupsView } from "./GroupsView"
 import { SubagentList } from "./SubagentList"
 
+const VIEW_LABEL: Record<SubagentsView, string> = { list: "List", map: "Map", groups: "Groups" }
+
 /**
- * `SubagentsPanel` — la feuille latérale des sous-agents, ouverte par l'action existante.
+ * `SubagentsPanel` — la feuille latérale des sous-agents et de leurs groupes.
  *
- * Elle remplace `AgentsPanel` (D-0027). Trois choses ont changé, et chacune répond à un défaut mesuré :
+ * Trois vues du même panneau : `List` (qui travaille), `Map` (où), `Groups` (qui parle à qui). Une
+ * vue de plus, pas un panneau de plus : le panneau est une action, pas un chrome permanent.
  *
- *  1. **la ligne ouvre le fil principal**, pas un chat embarqué. L'ancien panneau montait un second
- *     lecteur de messages pour le même sous-agent : deux rendus, deux vocabulaires, et aucun
- *     compositeur pour le piloter. Ici `onOpen` remonte au `Thread`, qui change de session ;
- *  2. **la liste est l'état initial**, et la carte est une seconde vue du même jeu de données — la
- *     bascule ne change ni de session ni de page ;
- *  3. **au repos, rien n'est monté** : `Thread` ne rend la feuille que sous `Show`. Le panneau n'est
- *     pas un chrome permanent, c'est une action.
- *
- * La largeur reste réglable par le bord gauche : 560 px par défaut, bornée par `agents-state.ts`.
+ * `Groups` ne dépend pas d'avoir des sous-agents : un groupe survit à ses membres, et une session
+ * peut n'avoir aucun enfant tout en appartenant à un groupe.
  */
 export function SubagentsPanel(props: {
   state: ReturnType<typeof createAgentsState>
@@ -25,13 +23,20 @@ export function SubagentsPanel(props: {
   onOpen: (id: string) => void
   /** La vue Carte, en **rendu paresseux** : elle n'est construite que lorsqu'elle est choisie. */
   map?: () => JSX.Element
+  /** L'état de la messagerie ; absent tant que la fonctionnalité n'est pas branchée. */
+  groups?: ReturnType<typeof createGroupsState>
 }) {
   const [view, setView] = createSignal<SubagentsView>("list")
   const rows = createMemo(() => subagentRows(props.state.nodes()))
 
-  const close = () => props.state.setOpen(false)
+  const close = () => {
+    props.groups?.close()
+    props.state.setOpen(false)
+  }
+
   const pick = (next: SubagentsView) => {
     if (next === "map" && !props.map) return
+    if (next === "groups" && !props.groups) return
     setView(nextSubagentsView(view(), next))
   }
 
@@ -56,11 +61,11 @@ export function SubagentsPanel(props: {
                 class="agents-tab"
                 classList={{ "is-active": view() === entry }}
                 aria-pressed={view() === entry}
-                aria-label={entry === "list" ? "List" : "Map"}
-                disabled={entry === "map" && !props.map}
+                aria-label={VIEW_LABEL[entry]}
+                disabled={(entry === "map" && !props.map) || (entry === "groups" && !props.groups)}
                 onClick={() => pick(entry)}
               >
-                {entry === "list" ? "List" : "Map"}
+                {VIEW_LABEL[entry]}
               </button>
             ))}
           </div>
@@ -70,14 +75,26 @@ export function SubagentsPanel(props: {
         </header>
 
         <div class="agents-body">
-          <Show
-            when={props.state.count() > 0}
-            fallback={<p class="agents-empty">No sub-agents in this session.</p>}
-          >
-            <Show when={view() === "list" || !props.map}>
+          <Show when={view() === "list"}>
+            <Show when={props.state.count() > 0} fallback={<p class="agents-empty">No sub-agents in this session.</p>}>
               <SubagentList rows={rows()} current={props.current} onOpen={props.onOpen} />
             </Show>
-            <Show when={view() === "map" && props.map}>{props.map?.()}</Show>
+          </Show>
+          <Show when={view() === "map" && props.map}>{props.map?.()}</Show>
+          <Show when={view() === "groups" && props.groups}>
+            {(groups) => (
+              <GroupsView
+                rows={groups().rows()}
+                log={groups().log()}
+                selected={groups().selected()}
+                selectedGroup={groups().selectedGroup()}
+                status={groups().status()}
+                error={groups().error()}
+                sending={groups().sending()}
+                onSelect={groups().select}
+                onSend={groups().send}
+              />
+            )}
           </Show>
         </div>
       </aside>
