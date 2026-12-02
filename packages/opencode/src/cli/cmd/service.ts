@@ -1,6 +1,7 @@
 import { EOL } from "node:os"
 import { cmd } from "./cmd"
 import * as Manager from "@/service/manager"
+import * as ServiceAutostart from "@/service/autostart"
 
 function print(value: unknown, json: boolean | undefined) {
   if (json) process.stdout.write(JSON.stringify(value, null, 2) + EOL)
@@ -84,13 +85,52 @@ const StatusCommand = cmd({
   builder: (yargs) =>
     portOption(yargs).option("json", { type: "boolean", default: false, describe: "Print the status as JSON" }),
   async handler(args) {
-    const status = await Manager.status({ port: portArg(args.port) })
-    if (args.json) return print(status, true)
+    const port = portArg(args.port) ?? Manager.configuredPort() ?? Manager.channelPort()
+    const status = await Manager.status({ port })
+    const autostart = await ServiceAutostart.status({ port })
+    if (args.json) return print({ ...status, autostart }, true)
     const version = status.version ? ` version ${status.version}` : ""
     line(`Service: ${status.state}${version}`)
     line(`   URL: ${status.url}`)
     if (status.pid !== undefined) line(`   PID: ${status.pid}`)
+    line(`   Autostart at login: ${autostart}`)
     if (status.state === "stopped") line('   Start it with: opencodev2 service start')
+  },
+})
+
+const InstallCommand = cmd({
+  command: "install",
+  describe: "Start the service at login (Windows scheduled task)",
+  builder: (yargs) =>
+    portOption(yargs).option("json", { type: "boolean", default: false, describe: "Print the result as JSON" }),
+  async handler(args) {
+    const port = portArg(args.port) ?? Manager.configuredPort() ?? Manager.channelPort()
+    const result = ServiceAutostart.install({ exe: process.execPath, port })
+    if (args.json) return print(result, true)
+    if (!result.ok) {
+      process.stderr.write(`${result.detail}${EOL}`)
+      process.exitCode = 1
+      return
+    }
+    line(`Autostart installed: ${result.entry} runs the service at login (port ${port}).`)
+  },
+})
+
+const UninstallCommand = cmd({
+  command: "uninstall",
+  describe: "Remove the login autostart task",
+  builder: (yargs) =>
+    portOption(yargs).option("json", { type: "boolean", default: false, describe: "Print the result as JSON" }),
+  async handler(args) {
+    const port = portArg(args.port) ?? Manager.configuredPort() ?? Manager.channelPort()
+    const result = ServiceAutostart.uninstall({ port })
+    if (args.json) return print(result, true)
+    if (!result.ok) {
+      process.stderr.write(`${result.detail}${EOL}`)
+      process.exitCode = 1
+      return
+    }
+    line(`Autostart removed.`)
   },
 })
 
@@ -151,9 +191,11 @@ export const ServiceCommand = cmd({
       .command(StopCommand)
       .command(RestartCommand)
       .command(StatusCommand)
+      .command(InstallCommand)
+      .command(UninstallCommand)
       .command(LogsCommand)
       .command(GetCommand)
       .command(SetCommand)
-      .demandCommand(1, "Specify a subcommand: start, stop, restart, status, logs, get, set"),
+      .demandCommand(1, "Specify a subcommand: start, stop, restart, status, install, uninstall, logs, get, set"),
   async handler() {},
 })
