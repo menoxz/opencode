@@ -1178,3 +1178,20 @@ Pièges mesurés :
    régression du superviseur : lire `service.log` d'abord.
 3. Un écart de version reste **rapporté**, jamais corrigé par un arrêt : `stop` est une action
    explicite de l'utilisateur, pas une conséquence d'un attachement.
+
+Correctifs et constats du 2026-12-02 (suite) :
+
+- **Collision de route corrigée** : `messaging.send` déclarait `POST /session/:id/message`, déjà pris par
+  `session.prompt` ⇒ tout démarrage depuis les sources échouait sur `Method 'POST' already declared`.
+  L'envoi passe sur `POST /session/:id/mailbox` (même collection que le GET) ; le transport webui suit, et
+  `test/server/httpapi-boot.test.ts` construit le vrai arbre de routes — vérifié par mutation (rouge avec
+  l'ancien chemin, vert avec le nouveau).
+- **Pas de cache de config à ajouter** : `Config.get` est déjà mémoïsé par instance
+  (`InstanceState.make`, `config/config.ts:1034-1042`) et reconstruit par `invalidate` / `PATCH /config`.
+  La lecture ne reparse donc pas les fichiers à chaque requête.
+- **Coût réel d'une requête d'instance** (serveur source, 60 requêtes, état isolé) : `/global/health`
+  (sans middleware d'instance) p50 **0,27 ms** ; `/config` p50 **2,37 ms** (p95 5,59) pour **20 532 octets** ;
+  `/session` p50 **2,94 ms** (p95 5,60) pour **2 octets** ⇒ ~2,1 ms fixes par requête d'instance,
+  **indépendants de la charge utile** : ni un cache de config ni une compression ne les suppriment.
+- Mesure **bruitée** : le même `/config` est repassé de p50 2,37 à 3,95 ms selon le run (machine partagée) ;
+  ne pas conclure d'un seul échantillon, préférer p95 et répétition.
