@@ -13,7 +13,7 @@ export type SendBody = { group?: string; to?: string; performative: Performative
 export type SendResult = { id: string; delivered: number; receivers: string[] }
 
 export const mailboxPath = (sessionID: string) => `/session/${sessionID}/mailbox`
-export const messagePath = (sessionID: string) => `/session/${sessionID}/message`
+export const messagePath = (sessionID: string) => `/session/${sessionID}/mailbox`
 
 export function fetchMailbox(sessionID: string, signal?: AbortSignal): Promise<MailboxView> {
   return getJSON<MailboxView>(mailboxPath(sessionID), signal)

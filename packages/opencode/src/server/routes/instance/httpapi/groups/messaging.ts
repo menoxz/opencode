@@ -74,7 +74,7 @@ export const MessagingApi = HttpApi.make("messaging")
             description: "Groups the session belongs to, and the messages addressed to it, newest last.",
           }),
         ),
-        HttpApiEndpoint.post("send", `${root}/:sessionID/message`, {
+        HttpApiEndpoint.post("send", `${root}/:sessionID/mailbox`, {
           params: { sessionID: SessionID },
           query: WorkspaceRoutingQuery,
           payload: SendPayload,
@@ -85,7 +85,7 @@ export const MessagingApi = HttpApi.make("messaging")
             identifier: "messaging.send",
             summary: "Send a message as the human",
             description:
-              "Stores an ACM/1 message from the human into a group or to an agent, and delivers it with the same rules as the `message` tool.",
+              "Stores an ACM/1 message from the human into a group or to an agent, and delivers it with the same rules as the `message` tool. Posts to the mailbox collection, the same path the GET lists: a POST to `/message` collided with `session.prompt` (method already declared) and made every server fail at boot.",
           }),
         ),
       )
