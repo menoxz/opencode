@@ -1222,3 +1222,16 @@ Correctifs et constats du 2026-12-02 (suite) :
   `service.json` est effacé ⇒ la propriété du serveur survit bien à la fermeture du client.
 - Le premier écran à froid reste dominé par ~1,2 s d'imports CLI + ~1,6 s de boot serveur : le gain
   durable attendu vient de `service start` au login (serveur chaud), pas des RPC.
+
+## Autostart au login (2026-12-02)
+
+- `service install|uninstall` écrit/retire `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencodev2-service-<port>.cmd`.
+  `schtasks /SC ONLOGON` a été **mesuré refusé sans élévation** (« Accès refusé ») sur cette machine : le
+  dossier Démarrage est per-utilisateur, visible et réversible, sans privilège.
+- `service status --json` expose `autostart: installed|absent`.
+- Vérifié sur l'artefact **2.4.80** : entrée réelle installée puis exécutée à la main →
+  `service is running … version 2.4.80`, `/global/health` 200, `service stop` → port fermé, **entrée
+  conservée** pour le prochain login.
+- Coût assumé : un serveur démarre à chaque session utilisateur (port du canal) ; le premier écran
+  paie un attachement au lieu d'un boot serveur (~1,6 s à froid). Le retrait se fait par
+  `opencodev2 service uninstall`.
