@@ -34,7 +34,11 @@ export function parsePortOccupants(output: string, port: number): number[] {
     const columns = trimmed.split(/\s+/)
     const local = columns[1]
     const pid = columns[columns.length - 1]
-    if (!local || !pid || !/^\d+$/.test(pid)) continue
+    // Etat avant le PID : seul un ecouteur est un titulaire. Une ligne TIME_WAIT (PID 0) reste
+    // attachee au port apres l'arret du serveur ; la compter faisait refuser le redemarrage.
+    const state = columns[columns.length - 2]
+    if (!state || !/listen/i.test(state)) continue
+    if (!local || !pid || !/^\d+$/.test(pid) || pid === "0") continue
     if (local !== `0.0.0.0:${port}` && local !== `127.0.0.1:${port}` && local !== `[::]:${port}`) continue
     pids.add(Number(pid))
   }

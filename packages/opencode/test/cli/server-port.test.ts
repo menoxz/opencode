@@ -9,6 +9,12 @@ const NETSTAT = [
   "  TCP    127.0.0.1:4097         0.0.0.0:0              LISTENING       9001",
   "  TCP    0.0.0.0:52341          0.0.0.0:0              ESTABLISHED     5208",
   "  TCP    [::]:4096              [::]:0                 LISTENING       17424",
+  // Ligne reelle apres l'arret d'un serveur : le port reste occupe par TIME_WAIT avec le PID 0.
+  // La lire comme un titulaire faisait refuser tout demarrage pendant la duree du TIME_WAIT
+  // (mesure le 2026-12-02 : « Port 4096 is held by System Idle Process (pid 0) »).
+  "  TCP    127.0.0.1:4096         127.0.0.1:52000        TIME_WAIT       0",
+  // Connexion deja etablie sur le port : ce n'est pas un ecouteur, meme avec un PID vivant.
+  "  TCP    127.0.0.1:4096         127.0.0.1:52001        ESTABLISHED     5208",
 ].join("\r\n")
 
 const LSOF = ["17424", "17424"].join("\n")
