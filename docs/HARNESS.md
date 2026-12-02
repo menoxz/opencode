@@ -1195,3 +1195,17 @@ Correctifs et constats du 2026-12-02 (suite) :
   **indépendants de la charge utile** : ni un cache de config ni une compression ne les suppriment.
 - Mesure **bruitée** : le même `/config` est repassé de p50 2,37 à 3,95 ms selon le run (machine partagée) ;
   ne pas conclure d'un seul échantillon, préférer p95 et répétition.
+
+- **TIME_WAIT pris pour un titulaire** (corrigé le 2026-12-02) : `parsePortOccupants` lisait
+  `netstat -ano` sans la colonne d'état ; après l'arrêt d'un serveur, la ligne `TIME_WAIT … 0` faisait
+  refuser tout démarrage (« Port 4096 is held by System Idle Process (pid 0) »). Seul `LISTENING`
+  compte désormais, et le test le prouve par mutation (une ligne `ESTABLISHED` sur le port avec un PID
+  vivant doit être ignorée).
+- **Décomposition du premier écran** (PTY, état isolé, binaire 2.4.79) : ligne d'attache à
+  **1,16–1,55 s** — ce sont les imports statiques du CLI, avant tout handler —, serveur prêt à
+  **+2,2–3,1 s**, première peinture **4,0–5,9 s** sous charge (1,8 s avec serveur chaud). Le coût
+  n'est ni la config ni la session : ~1,2 s d'imports + 1,6–3 s de boot serveur. Démarrer le serveur
+  avant l'import du renderer (`attach.ts`) supprime la sérialisation mais ne change pas le total tant
+  que le boot domine ; à re-mesurer sur machine au repos.
+- **Conséquence d'architecture** : le seul levier durable sur le premier écran est un serveur **déjà
+  chaud** (`service start` au login, autostart), pas une micro-optimisation des RPC (~2 ms).
