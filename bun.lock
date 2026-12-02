@@ -401,7 +401,7 @@
     },
     "packages/opencode": {
       "name": "opencode",
-      "version": "2.4.78",
+      "version": "2.4.79",
       "bin": {
         "opencode": "./bin/opencode",
       },
