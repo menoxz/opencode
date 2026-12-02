@@ -1209,3 +1209,16 @@ Correctifs et constats du 2026-12-02 (suite) :
   que le boot domine ; à re-mesurer sur machine au repos.
 - **Conséquence d'architecture** : le seul levier durable sur le premier écran est un serveur **déjà
   chaud** (`service start` au login, autostart), pas une micro-optimisation des RPC (~2 ms).
+
+## Déploiement 2.4.79 (2026-12-02)
+
+- Binaire construit par `bun run --cwd packages/opencode build` (smoke 2.4.79), déployé en
+  `%APPDATA%\npm\opencodev2.exe` après sauvegarde `opencodev2.exe.bak.20261202-192139`. Aucun processus
+  `opencodev2` ne tournait avant la copie (le service officiel `opencode.exe` PID 8728 n'est pas touché).
+- Vérification sur l'artefact déployé : `opencodev2 --version` → **2.4.79** ; `service start` → `served`,
+  `/global/health` = 2.4.79 ; `service stop` → `stopped`, port 4096 fermé.
+- Vérification du chemin réel : un lancement TUI (`pty-boot`, 120×40) peint en **3,43 s** à froid sous
+  charge, laisse un serveur **possédé** (PID 19892) ; `service stop` l'arrête, le port se ferme et
+  `service.json` est effacé ⇒ la propriété du serveur survit bien à la fermeture du client.
+- Le premier écran à froid reste dominé par ~1,2 s d'imports CLI + ~1,6 s de boot serveur : le gain
+  durable attendu vient de `service start` au login (serveur chaud), pas des RPC.
