@@ -1,6 +1,3 @@
-import { spawn } from "node:child_process"
-import { closeSync, openSync } from "node:fs"
-import { Global } from "@opencode-ai/core/global"
 import { cmd } from "../cmd"
 import { UI } from "@/cli/ui"
 import { win32DisableProcessedInput, win32InstallCtrlCGuard } from "./win32"
@@ -9,8 +6,8 @@ import { errorMessage } from "@/util/error"
 import { validateSession } from "./validate-session"
 import { ServerAuth } from "@/server/auth"
 import { ensureDaemonStarted } from "@/daemon/autostart"
-import { SERVER_LOCK_TTL_MS, acquireServerLock } from "@/cli/server-lock"
-import { DevSource } from "@/dev/source"
+import { SERVER_LOCK_TTL_MS } from "@/cli/server-lock"
+import * as Manager from "@/service/manager"
 import { selectActive, toCandidate } from "@/session/active"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { readServerVersion } from "./server-version"
@@ -25,47 +22,6 @@ function isLocalURL(url: string): boolean {
     return LOCAL_HOSTS.has(new URL(url).hostname)
   } catch {
     return false
-  }
-}
-
-function serverCommand(): string[] {
-  // In development the background server must be the source entrypoint: spawning `opencodev2` here
-  // would silently serve the last deployed build instead of the working tree.
-  const root = DevSource.root()
-  if (root) return DevSource.runner(root)
-  const exe = process.execPath
-  const binary =
-    exe.endsWith("opencodev2.exe") || exe.endsWith("opencodev2") || exe.endsWith("opencode.exe") || exe.endsWith("opencode")
-      ? exe
-      : "opencodev2"
-  return [binary]
-}
-
-/**
- * Engendre le serveur détaché.
- *
- * `OPENCODE_WATCH` est posé pour que l'enfant ne se relance pas lui-même sous `bun --watch` : en mode
- * source, le rechargement du code serveur se fait par un `serve` explicite (voir `index.ts`), jamais
- * par le serveur qu'une TUI engendre pour elle-même — sinon chaque édition des sources couperait le
- * client en pleine session.
- */
-function spawnServer(port: number, listener: readonly string[]) {
-  const [command, ...prefix] = serverCommand()
-  // `stdio: "ignore"` jetait la seule trace d'une mort silencieuse du serveur : la TUI
-  // sortait ensuite sur « Unable to connect » sans cause lisible (mesuré le 2026-11-26,
-  // deux fois en une matinée). Le serveur garde donc sa propre sortie dans un fichier,
-  // en plus des logs applicatifs, pour que la prochaine sortie laisse son motif.
-  const logFile = `${Global.Path.log}/server-child.log`
-  const fd = openSync(logFile, "a")
-  try {
-    spawn(command, [...prefix, "serve", "--port", String(port), ...listener], {
-      detached: true,
-      stdio: ["ignore", fd, fd],
-      windowsHide: true,
-      env: { ...process.env, OPENCODE_WATCH: "1" },
-    }).unref()
-  } finally {
-    closeSync(fd)
   }
 }
 
@@ -107,16 +63,6 @@ export async function ensureServer(
   if (!LOCAL_HOSTS.has(parsed.hostname)) return
 
   const port = Number(parsed.port)
-  const waitVersion = async () => {
-    const deadline = Date.now() + BOOT_WAIT_MS
-    while (Date.now() < deadline) {
-      const version = await readServerVersion({ url, headers })
-      if (version !== undefined) return version
-      await new Promise((resolve) => setTimeout(resolve, 400))
-    }
-    return undefined
-  }
-
   const reachable = await serverReachable(url, headers)
   if (!reachable && !port) {
     throw new Error(
@@ -143,43 +89,24 @@ export async function ensureServer(
   if (plan.kind === "wait") {
     // Le port est tenu par un serveur opencodev2 : on attend son boot au lieu d'en engendrer un second.
     UI.println(`Waiting for the opencodev2 server booting on port ${port}…`)
-    const served = await waitVersion()
-    if (served !== undefined) {
-      const notice = attachNotice({ client: InstallationVersion, served, holder: holders[0] })
-      if (notice) UI.println(notice)
-      return
-    }
-    const holder = holders[0]!
-    throw new Error(
-      `The server on ${parsed.origin} does not answer (${holder.image ?? "unknown program"}, pid ${holder.pid}) — stop it or set --port`,
-    )
+    const status = await Manager.waitReady({ port, timeoutMs: BOOT_WAIT_MS })
+    const notice = attachNotice({ client: InstallationVersion, served: status.version })
+    if (notice) UI.println(notice)
+    return
   }
 
-  // Un seul lancement engendre le serveur : le second voit le verrou et **attend** au lieu de
-  // démarrer un second `serve` (deux bases d'état, un client attaché au perdant du port).
-  const lock = acquireServerLock(port)
+  // Le service possède le serveur : le client ne l'engendre plus lui-même. Verrou, spawn, attente
+  // du boot et état (`service.json`) vivent dans `service/manager.ts`, ce qui rend `service stop`
+  // possible — sans état possédé, aucun arrêt n'est autorisé.
+  UI.println(`No server at ${parsed.origin} — starting opencodev2 service on port ${port}…`)
   try {
-    if (lock.acquired) {
-      UI.println(`No server at ${parsed.origin} — starting opencodev2 serve on port ${port}…`)
-      spawnServer(port, listener)
-    } else {
-      UI.println(`Waiting for the opencodev2 server booting on port ${port}…`)
-    }
-
-    const served = await waitVersion()
-    if (served !== undefined) {
-      if (lock.acquired) UI.println(`Server ready at ${parsed.origin}`)
-      const notice = attachNotice({ client: InstallationVersion, served })
-      if (notice) UI.println(notice)
-      return
-    }
-  } finally {
-    // Libéré dès que le serveur répond (ou a échoué) : le verrou ne couvre que la fenêtre de boot.
-    if (lock.acquired) lock.release()
+    const status = await Manager.start({ port, listener, timeoutMs: BOOT_WAIT_MS })
+    UI.println(`Server ready at ${parsed.origin}`)
+    const notice = attachNotice({ client: InstallationVersion, served: status.version })
+    if (notice) UI.println(notice)
+  } catch (error) {
+    throw new Error(errorMessage(error))
   }
-  throw new Error(
-    `Timed out after ${Math.round(BOOT_WAIT_MS / 1000)} s waiting for the server at ${parsed.origin} — check that port ${port} is free`,
-  )
 }
 
 /**

@@ -1129,3 +1129,52 @@ Correctifs durables livrés : `opencode db census` (le log y renvoyait sans que 
 `OPENCODE_SESSION_MESSAGE_RETENTION_DAYS` pour le journal v2, et plafond `leanSummary` sur
 `Session.updateMessage`. Le doublon v1/v2 reste structurel (la TUI lit `message`/`part`, les routes
 `/v2` lisent `session_message`) : la fenêtre de rétention le borne, elle ne le supprime pas.
+
+
+## Service géré et chargement : mesures, pièges (2026-12-02)
+
+- **Modèle livré** : `opencodev2 service start|stop|restart|status|logs|get|set` (`src/cli/cmd/service.ts`),
+  superviseur `src/service/manager.ts` (décisions pures dans `src/service/service.ts`, testées par
+  `test/cli/service.test.ts`). Le TUI n'engendre plus le serveur lui-même : `attach.ts` appelle
+  `Manager.start` (verrou, spawn détaché, attente, état `service.json` dans `%LOCALAPPDATA%\opencodev2`).
+- **`stop` ne tue qu'un PID possédé et cohérent** : l'état nomme le PID, le titulaire du port doit être
+  le même, et un serveur trouvé sans état est **refusé** (« not started by opencodev2 service »).
+  Conséquence assumée : un serveur détaché d'une version antérieure, sans état, ne s'arrête pas par
+  `service stop` — le nommer avec `ps`, puis le tuer explicitement après accord.
+- **Arrêter le service termine les sessions qu'il héberge** : ne jamais le faire sur une session en
+  cours sans accord de l'utilisateur (même règle que l'arrêt du port 4096).
+- Ports : binaire installé **4096**, sources **4097** (`dev/source.ts`) ; `service set port <n>` écrit
+  `service.config.json`. Attente de boot : `pollDelay` = 50 ms puis backoff jusqu'à 400 ms, budget 60 s
+  (remplace l'attente fixe de 400 ms de `attach.ts`).
+
+Mesures A/B du 2026-12-02 (même hôte Windows, PTY 120×40, état isolé neuf ; officiel en
+`--standalone`) :
+
+| Métrique | Officiel 2.4.3 | Fork 2.4.78 |
+|---|---|---|
+| Première peinture TUI (p50) | 747 / 812 ms | 1349–1411 ms (3644 ms au premier lancement à froid) |
+| Latence de frappe (médiane) | 11–12 ms | 9–12 ms |
+| `GET /config` p50 / p95 (n=45) | 1,16 / 2,0 ms | 2,60 / **13,4** ms |
+| `GET /session` p50 / p95 | 0,99 / 1,3 ms | 2,65 / **8,4** ms |
+| Boot serveur à froid | supervisé (non mesuré) | **2 160 ms** |
+
+Reproduction (mêmes scripts pour les deux binaires) :
+
+```
+bun run packages/opencode/script/bench/rpc.ts --url http://127.0.0.1:4096 --n 45
+bun run packages/opencode/script/bench/pty-boot.ts --exe <binaire> [--arg --standalone]
+```
+
+Pièges mesurés :
+
+1. **Le warm-up MCP n'est pas sur `/config`** : `warmMcp` n'est branché que sur la lecture du transcript
+   (`handlers/session.ts:137`) ⇒ l'hypothèse « la queue p95 de `/config` vient de MCP » est **fausse** ;
+   la cause de la queue reste à mesurer (trace Effect sur le serveur déployé).
+2. **`serve` depuis les sources échoue au HEAD** : `bun run --conditions=browser ./src/index.ts serve`
+   meurt sur `Method 'POST' already declared for route '/session/:/message'`, reproduit **avec et sans**
+   les changements de cette itération (vérifié par `git stash`) ⇒ antérieur, non causé par le service.
+   Le canal source ne démarre donc aucun serveur et `service start` y épuise son budget ; le binaire
+   installé 2.4.78 n'est pas affecté. Ne pas conclure d'un `service start` en source qui expire à une
+   régression du superviseur : lire `service.log` d'abord.
+3. Un écart de version reste **rapporté**, jamais corrigé par un arrêt : `stop` est une action
+   explicite de l'utilisateur, pas une conséquence d'un attachement.

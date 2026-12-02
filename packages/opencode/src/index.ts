@@ -17,6 +17,7 @@ import { FormatError } from "./cli/error"
 import { ServeCommand } from "./cli/cmd/serve"
 import { WatchCommand } from "./cli/cmd/watch"
 import { DaemonCommand } from "./cli/cmd/daemon"
+import { ServiceCommand } from "./cli/cmd/service"
 import { Filesystem } from "@/util/filesystem"
 import { DebugCommand } from "./cli/cmd/debug"
 import { StatsCommand } from "./cli/cmd/stats"
@@ -277,6 +278,7 @@ const cli = yargs(args)
   .command(EvalCommand)
   .command(WatchCommand)
   .command(DaemonCommand)
+  .command(ServiceCommand)
   .command(TasksCommand)
   .command(DashboardCommand)
   .command(PsCommand)
