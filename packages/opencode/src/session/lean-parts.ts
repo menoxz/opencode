@@ -17,6 +17,12 @@ const REASONING_BUDGET = 2_000
 const TOOL_OUTPUT_BUDGET = 8_000
 const TOOL_INPUT_STRING_BUDGET = 2_000
 const PATCH_BUDGET = 4_000
+const DIAGNOSTICS_MAX = 50
+const DIAGNOSTIC_STRING_BUDGET = 500
+const FILES_MAX = 100
+const TODOS_MAX = 200
+const ANSWERS_MAX = 100
+const ANSWER_STRING_BUDGET = 2_000
 
 function clip(text: string | undefined, budget: number): string | undefined {
   if (text === undefined || text.length <= budget) return text
@@ -32,6 +38,43 @@ function clipStrings(value: unknown, budget: number, depth = 0): unknown {
   const out: Record<string, unknown> = {}
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
     out[key] = clipStrings(item, budget, depth + 1)
+  }
+  return out
+}
+
+/**
+ * Métadonnées que la TUI **lit pour rendre** l'outil : sortie bash, diagnostics, diff, compteurs,
+ * identifiants, todos, réponses. Les jeter faisait retomber le bloc bash sur la commande brute
+ * (mesuré le 2026-12-02 : session rouverte, aucun rendu d'outil) ; elles sont donc conservées,
+ * bornées, et seules les métadonnées invisibles (snapshots, gros fichiers) disparaissent.
+ */
+function leanMetadata(source: unknown): Record<string, unknown> {
+  if (!source || typeof source !== "object") return {}
+  const input = source as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  if (typeof input.output === "string") out.output = clip(input.output, TOOL_OUTPUT_BUDGET)
+  if (typeof input.diff === "string") out.diff = clip(input.diff, PATCH_BUDGET)
+  for (const key of ["count", "loaded", "matches", "sessionId", "background"] as const) {
+    if (input[key] !== undefined) out[key] = input[key]
+  }
+  if (Array.isArray(input.diagnostics)) {
+    out.diagnostics = input.diagnostics
+      .slice(0, DIAGNOSTICS_MAX)
+      .map((entry) => clipStrings(entry, DIAGNOSTIC_STRING_BUDGET))
+  }
+  if (Array.isArray(input.files)) {
+    out.files = input.files.slice(0, FILES_MAX).map((entry) => {
+      if (!entry || typeof entry !== "object") return entry
+      const file = { ...(entry as Record<string, unknown>) }
+      if (typeof file.patch === "string") file.patch = clip(file.patch, PATCH_BUDGET)
+      return file
+    })
+  }
+  if (Array.isArray(input.todos)) out.todos = input.todos.slice(0, TODOS_MAX)
+  if (Array.isArray(input.answers)) {
+    out.answers = input.answers
+      .slice(0, ANSWERS_MAX)
+      .map((answer) => (typeof answer === "string" ? clip(answer, ANSWER_STRING_BUDGET) : answer))
   }
   return out
 }
@@ -60,15 +103,15 @@ export function leanPart<T extends { type: string }>(part: T): T {
   if (source.type === "tool") {
     const state = source.state as Record<string, unknown> | undefined
     if (!state) return part
-    // `metadata` reste un objet vide, pas supprimé : le schéma de réponse l'exige pour un état
-    // complété (« Missing key … state.metadata »), alors que son contenu (diffs, snapshots) ne sert
-    // pas à l'affichage et pèse 1,8 Mo sur la session mesurée.
+    // `metadata` reste un objet (le schéma de réponse l'exige pour un état complété) mais seule la
+    // part que la TUI rend est conservée : sans `output`, le bloc bash retombait sur la commande
+    // brute ; sans `diagnostics`/`diff`, write et edit perdaient leur rendu.
     const { output, input, ...rest } = state
     return {
       ...source,
       state: {
         ...rest,
-        metadata: {},
+        metadata: leanMetadata(state.metadata),
         output: clip(output as string, TOOL_OUTPUT_BUDGET),
         input: clipStrings(input, TOOL_INPUT_STRING_BUDGET),
       },
