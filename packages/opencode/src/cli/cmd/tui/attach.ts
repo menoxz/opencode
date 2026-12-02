@@ -231,10 +231,16 @@ export const AttachCommand = cmd({
         return undefined
       })()
       const headers = ServerAuth.headers({ password: args.password, username: args.username })
+
+      // Deux attentes indépendantes, menées ensemble : le boot du serveur (spawn + 1,6 s mesurés à
+      // froid) et le chargement du renderer (~1,25 s mesurés) ne doivent pas s'additionner. Le
+      // `catch` évite un rejet non géré si le renderer échoue avant l'`await` ; l'erreur réelle
+      // remonte au même endroit qu'avant.
+      const ensured = ensureServer(args.url, headers)
+      ensured.catch(() => {})
       const config = await TuiConfig.get()
       const { tui } = await import("./app")
-
-      await ensureServer(args.url, headers)
+      await ensured
 
       // Sans `-s` et sans `--new`, on reprend la session active du projet : c'est ce qu'on attend d'un
       // TUI qui se rattache à un serveur détenant déjà les sessions. `-s` garde la priorité absolue.
