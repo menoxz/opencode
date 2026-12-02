@@ -1235,3 +1235,19 @@ Correctifs et constats du 2026-12-02 (suite) :
 - Coût assumé : un serveur démarre à chaque session utilisateur (port du canal) ; le premier écran
   paie un attachement au lieu d'un boot serveur (~1,6 s à froid). Le retrait se fait par
   `opencodev2 service uninstall`.
+
+## Rendu des outils perdu à la réouverture d'une session (corrigé 2026-12-02)
+
+- Cause : `sync.tsx:842` demande `lean: true` ; `leanParts` remplaçait `state.metadata` par `{}`. Or
+  `Shell` ne rend le bloc que si `metadata.output !== undefined` (`routes/session/index.tsx:2806`) :
+  une session rouverte retombait sur `InlineTool` (commande brute, sortie perdue), alors que le flux
+  SSE gardait les métadonnées complètes — d'où « ça ne s'affiche qu'en direct ».
+- Même classe pour `write` (`metadata.diagnostics`), `edit` (`metadata.diff`), `glob`/`grep`
+  (`count`/`matches`/`loaded`), `todowrite` (`todos`) et `question` (`answers`).
+- Correctif : la projection lean **conserve les champs que la TUI rend, bornés** (output 8 ko, diff
+  4 ko, diagnostics 50 × 500, files 100, todos 200, réponses 100 × 2 ko) ; les métadonnées invisibles
+  (snapshots, gros fichiers) restent retirées.
+- Preuve A/B sur les **637 parts `bash` complétées** de 12 sessions réelles (même base, deux serveurs) :
+  **2.4.80 → 0/637** avec `metadata.output` ; **2.4.81 → 637/637**.
+- Déploiement : binaire 2.4.81 construit ; remplacement bloqué tant qu'une TUI `opencodev2` tourne
+  (fichier verrouillé) — PIDs constatés 23812 (TUI) et 14984 (serveur).
