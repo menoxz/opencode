@@ -6,6 +6,7 @@ import { SessionStatus } from "@/session/status"
 import { SessionPrompt } from "@/session/prompt"
 import * as Mailbox from "@/session/mailbox"
 import { deliver } from "@/session/mailbox-delivery"
+import { resolveMessageTarget } from "@/session/message-target"
 
 const textOf = (parts: readonly Mailbox.Part[]) =>
   parts
@@ -77,16 +78,25 @@ export const messagingHandlers = HttpApiBuilder.group(InstanceHttpApi, "messagin
       const source = ctx.params.sessionID
       const target = ctx.payload.group ?? ctx.payload.to ?? "parent"
 
-      const receivers = yield* Effect.sync(() => {
-        if (target.startsWith("grp_")) {
-          const group = Mailbox.group(target)
-          if (!group) return undefined
-          if (group.owner !== source && !Mailbox.isMember(target, source)) return undefined
-          return group.members.filter((memberID) => memberID !== source)
-        }
-        return [target]
+      // Même règle que l'outil `message` : une destination est le parent, un enfant, ou un co-membre
+      // d'un groupe — jamais un mot-clé ni un identifiant arbitraire. Sans cela, `to:"parent"` depuis
+      // une session racine était stocké pour un destinataire nommé « parent » (mesuré le 2026-12-03).
+      const self = yield* sessions.get(source as never).pipe(Effect.catch(() => Effect.succeed(undefined)))
+      const children = yield* sessions.children(source as never).pipe(Effect.catch(() => Effect.succeed([])))
+      const groups = [...Mailbox.groupsOf(source)]
+      if (target.startsWith("grp_")) {
+        const named = Mailbox.group(target)
+        if (named && !groups.some((group) => group.id === named.id)) groups.push(named)
+      }
+      const resolved = resolveMessageTarget({
+        source,
+        target,
+        parentID: self?.parentID ?? undefined,
+        children: children.map((child) => child.id),
+        groups,
       })
-      if (!receivers || receivers.length === 0) return yield* Effect.fail(new HttpApiError.BadRequest({}))
+      if (!resolved) return yield* Effect.fail(new HttpApiError.BadRequest({}))
+      const receivers = resolved.receivers
 
       const id = `msg_${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`
       const envelope: Mailbox.Envelope = {
@@ -96,7 +106,7 @@ export const messagingHandlers = HttpApiBuilder.group(InstanceHttpApi, "messagin
         conversation: `conv_${id.slice(4)}`,
         hops: Mailbox.MAX_HOPS,
         parts: [{ kind: "text", text: ctx.payload.text }],
-        ...(target.startsWith("grp_") ? { group: target } : {}),
+        ...(resolved.group ? { group: resolved.group } : {}),
         ...(ctx.payload.subject ? { subject: ctx.payload.subject } : {}),
       }
       const errors = Mailbox.validate(envelope)

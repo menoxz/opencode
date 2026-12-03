@@ -6,6 +6,7 @@ import { SessionID } from "@/session/schema"
 import type { TaskPromptOps } from "./task"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import * as Mailbox from "@/session/mailbox"
+import { resolveMessageTarget } from "@/session/message-target"
 import { deliver } from "@/session/mailbox-delivery"
 
 const PERFORMATIVES = Mailbox.PERFORMATIVES
@@ -66,24 +67,24 @@ export const MessageTool = Tool.define<typeof Parameters, { id: string; deliveri
         envelope,
         receivers,
       )
+    // La règle de destination est celle de `message-target.ts`, partagée avec la route humaine :
+    // une seule décision, donc un seul jeu de tests.
     const resolve = (ctx: Tool.Context, to: string) =>
       Effect.gen(function* () {
         const self = yield* sessions.get(ctx.sessionID)
-        if (to === "parent") return self.parentID ? { receivers: [self.parentID], group: undefined } : undefined
-        if (to === "children") {
-          const kids = yield* sessions.children(ctx.sessionID)
-          return kids.length > 0 ? { receivers: kids.map((kid) => kid.id), group: undefined } : undefined
-        }
+        const children = yield* sessions.children(ctx.sessionID)
+        const groups = [...Mailbox.groupsOf(ctx.sessionID)]
         if (to.startsWith("grp_")) {
-          const found = Mailbox.group(to)
-          if (!found || !Mailbox.isMember(to, ctx.sessionID)) return undefined
-          return { receivers: found.members.filter((member) => member !== ctx.sessionID), group: to }
+          const named = Mailbox.group(to)
+          if (named && !groups.some((group) => group.id === named.id)) groups.push(named)
         }
-        // Un agent explicite : parent, enfant direct, ou co-membre d'un groupe.
-        const direct =
-          self.parentID === to || (yield* sessions.children(ctx.sessionID)).some((kid) => kid.id === to)
-        const shared = Mailbox.groupsOf(ctx.sessionID).some((group) => Mailbox.isMember(group.id, to))
-        return direct || shared ? { receivers: [to], group: undefined } : undefined
+        return resolveMessageTarget({
+          source: ctx.sessionID,
+          target: to,
+          parentID: self.parentID ?? undefined,
+          children: children.map((child) => child.id),
+          groups,
+        })
       })
 
     const send = (params: Schema.Schema.Type<typeof Parameters>, ctx: Tool.Context) =>
