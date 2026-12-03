@@ -8,6 +8,7 @@ import { ServerAuth } from "@/server/auth"
 import { ensureDaemonStarted } from "@/daemon/autostart"
 import { SERVER_LOCK_TTL_MS } from "@/cli/server-lock"
 import * as Manager from "@/service/manager"
+import { createSupervisor } from "./util/server-supervisor"
 import { selectActive, toCandidate } from "@/session/active"
 import { InstallationVersion } from "@opencode-ai/core/installation/version"
 import { readServerVersion } from "./server-version"
@@ -241,6 +242,26 @@ export const AttachCommand = cmd({
       const config = await TuiConfig.get()
       const { tui } = await import("./app")
       await ensured
+
+      // Le serveur peut mourir sans client (mesuré le 2026-12-03 : 4 h de vie puis disparition
+      // silencieuse). La TUI le sonde et le relance au lieu de répéter « Unable to connect ».
+      const serverPort = Number(new URL(args.url).port)
+      if (isLocalURL(args.url) && Number.isFinite(serverPort) && serverPort > 0) {
+        createSupervisor({
+          probe: async () => {
+            try {
+              const response = await fetch(`${args.url}/global/health`, { signal: AbortSignal.timeout(1500) })
+              return response.ok
+            } catch {
+              return false
+            }
+          },
+          restart: () => Manager.ensure({ port: serverPort }),
+          onEvent: (event) => {
+            if (event.type === "restart") UI.println("Server stopped answering — restarting it…")
+          },
+        }).start()
+      }
 
       // Sans `-s` et sans `--new`, on reprend la session active du projet : c'est ce qu'on attend d'un
       // TUI qui se rattache à un serveur détenant déjà les sessions. `-s` garde la priorité absolue.

@@ -34,7 +34,7 @@ import { emptyConsoleState, type ConsoleState } from "@/config/console-state"
 import path from "path"
 import { useKV } from "./kv"
 import { aggregateFailures } from "./aggregate-failures"
-import { retryTransient } from "@/util/transient-error"
+import { isTransientError, retryTransient } from "@/util/transient-error"
 import {
   SESSION_EXTRA_DIRECTORIES_KEY,
   SESSION_FETCH_LIMIT,
@@ -728,11 +728,17 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
             name: e instanceof Error ? e.name : undefined,
             stack: e instanceof Error ? e.stack : undefined,
           })
-          if (fatal) {
-            await exit(e)
-          } else {
-            throw e
+          if (!fatal) throw e
+          // Un serveur local absent est une panne **réparable** : le superviseur (attach.ts) le
+          // relance. Sortir la TUI ici rendait la panne définitive et silencieuse (mesuré le
+          // 2026-12-03 : serveur disparu, TUI fermée, plus rien ne relançait rien).
+          if (isTransientError(e)) {
+            setTimeout(() => {
+              void bootstrap({ fatal: true }).catch(() => undefined)
+            }, 3000)
+            return
           }
+          await exit(e)
         })
     }
 
