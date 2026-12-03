@@ -96,8 +96,9 @@ export function createOwner(options: OwnerOptions = {}): Owner {
   const watchers = new Map<string, fs.FSWatcher>()
   const counts = new Map<string, number>()
   /** Plafond de sécurité : au-delà, un dossier n'est plus armé et l'anomalie est nommée. */
-  const MAX_WATCHERS = 512
+  const MAX_WATCHERS = 256
   let warnedCap = false
+  const refused = new Set<string>()
   let lastLogged = -1
 
   const watch = (dirs: readonly string[]) => {
@@ -108,9 +109,15 @@ export function createOwner(options: OwnerOptions = {}): Owner {
       }
       if (!fs.existsSync(dir)) continue
       if (watchers.size >= MAX_WATCHERS) {
+        refused.add(dir)
         if (!warnedCap) {
           warnedCap = true
-          log.warn("hot-reload owner: watcher cap reached", { dirs: watchers.size, cap: MAX_WATCHERS, dir })
+          log.warn("hot-reload owner: watcher cap reached", {
+            dirs: watchers.size,
+            cap: MAX_WATCHERS,
+            refused: [...refused].slice(0, 20),
+            refusedCount: refused.size,
+          })
         }
         continue
       }
@@ -121,7 +128,11 @@ export function createOwner(options: OwnerOptions = {}): Owner {
           // ignore ce qui n'est pas un fichier de harnais, et `watchTree` arme les nouveaux dossiers.
           const target = path.join(dir, filename)
           try {
-            if (fs.statSync(target).isDirectory()) {
+            // N'armer un sous-dossier **automatiquement** que dans un conteneur de harnais
+            // (`skill/`, `agent/`, `plugin/`). Auparavant, tout sous-dossier d'un projet ouvert
+            // était armé à son tour : un arbre de travail profond montait à 512 `fs.watch`
+            // (mesuré le 2026-12-03, avertissement de plafond sur un dossier de `rapport-validations`).
+            if (fs.statSync(target).isDirectory() && isHarnessDirectory(target)) {
               watch([target])
             }
           } catch {
@@ -212,6 +223,15 @@ export function setOwner(next: Owner | undefined): Owner | undefined {
 
 /** Les sous-dossiers de harnais d'une racine : c'est là que vivent skills, agents et plugins. */
 const CONTAINERS = ["skill", "skills", "agent", "agents", "plugin", "plugins"]
+const CONTAINER_SET = new Set(CONTAINERS)
+
+/** Le dossier appartient-il à un conteneur de harnais (par un de ses segments de chemin) ? */
+export function isHarnessDirectory(dir: string): boolean {
+  return path
+    .resolve(dir)
+    .split(path.sep)
+    .some((segment) => CONTAINER_SET.has(segment))
+}
 
 /**
  * Arme le propriétaire **au démarrage du serveur**, sans attendre le premier client.
