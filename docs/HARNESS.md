@@ -1269,3 +1269,15 @@ Correctifs et constats du 2026-12-02 (suite) :
 - **Pending figé** : `InlineTool` rendait `~ executing / writing…` statique pour tout outil en attente.
   Il rend désormais le `Spinner` commun (glyphe animé par l'horloge d'animation unique), dans la vue
   standard et dans la vue v2 ; l'état d'erreur (`✗`) est conservé.
+
+## Retrait de la troncature d'affichage (2026-12-03, 2.4.83)
+
+- Le correctif 2.4.81 bornait les métadonnées rendues : **c'était une erreur**. Un diff coupé au
+  milieu d'un hunk n'est plus un diff — la TUI affichait
+  `Error parsing diff: Hunk at line 5 contained invalid line … [tronqué pour l'affichage : 2142 caractères]`
+  (capture du 2026-12-03, fichier DECISIONS.md).
+- Les champs rendus (`output`, `diff`, `diagnostics`, `files`, `todos`, `answers`, compteurs) sont
+  désormais servis **tels quels** ; seules les métadonnées invisibles (snapshots) restent retirées.
+- Vérifié sur l'artefact déployé 2.4.83 : le diff exact de la capture (5 638 caractères) est servi
+  **à l'identique** (5 638/5 638, `equal: true`, aucun marqueur) ; les 637 parts bash restent servies
+  avec leur sortie.
