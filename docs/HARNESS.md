@@ -1251,3 +1251,10 @@ Correctifs et constats du 2026-12-02 (suite) :
   **2.4.80 → 0/637** avec `metadata.output` ; **2.4.81 → 637/637**.
 - Déploiement : binaire 2.4.81 construit ; remplacement bloqué tant qu'une TUI `opencodev2` tourne
   (fichier verrouillé) — PIDs constatés 23812 (TUI) et 14984 (serveur).
+
+- **Mise à jour du 2026-12-03** : binaire 2.4.81 déployé en `%APPDATA%\npm\opencodev2.exe`
+  (sauvegarde `opencodev2.exe.bak.20261203-050331`), après arrêt du serveur 2.4.80 resté orphelin
+  (PID 14984, la TUI 23812 avait été fermée). Vérifié sur l'artefact déployé : `--version` = 2.4.81,
+  `service start` → `served` 2.4.81, puis la même requête lean sur les 12 sessions rend
+  **637/637** parts bash avec `metadata.output` (contre 0/637 en 2.4.80) ; `service stop` → port fermé.
+  L'entrée d'autostart au login reste installée.
