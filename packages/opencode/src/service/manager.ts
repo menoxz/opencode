@@ -6,7 +6,7 @@
  * (`Deps`) pour que la boucle de démarrage/arrêt soit testable sans processus ni réseau.
  */
 import { spawn } from "node:child_process"
-import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import * as path from "node:path"
 import { DevSource } from "@/dev/source"
 import { daemonDir, isProcessRunning } from "@/daemon/paths"
@@ -37,6 +37,8 @@ export interface Deps {
   kill(pid: number, signal: NodeJS.Signals): void
   alive(pid: number): boolean
   logPath(): string
+  /** Trace d'une action du superviseur (arrêt demandé), lisible même si la victime ne peut rien écrire. */
+  log(line: string): void
 }
 
 /** Attente maximale d'un boot : même budget que l'attache (`server-lock.ts`). */
@@ -116,6 +118,13 @@ export function defaultDeps(dir = daemonDir()): Deps {
     kill: (pid, signal) => process.kill(pid, signal),
     alive: (pid) => isProcessRunning(pid),
     logPath: () => serviceLogPath(dir),
+    log(line) {
+      try {
+        appendFileSync(serviceLogPath(dir), `[${new Date().toISOString()}] ${line}\n`)
+      } catch {
+        // Une trace non écrite ne doit jamais empêcher l'arrêt.
+      }
+    },
   }
 }
 
@@ -256,6 +265,7 @@ export async function stop(input: { port?: number; deps?: Deps } = {}): Promise<
   }
   if (plan.kind === "refuse") return plan
 
+  d.log(`service stop requested: pid=${plan.pid} port=${port}`)
   d.kill(plan.pid, "SIGTERM")
   for (let attempt = 0; attempt < 100 && d.alive(plan.pid); attempt++) await d.sleep(pollDelay(attempt))
   if (d.alive(plan.pid)) {

@@ -9,6 +9,7 @@ function fake(overrides: Partial<Deps> & { spawned?: () => boolean } = {}) {
   let cleared = false
   let released = false
   const killed: { pid: number; signal: string }[] = []
+  const logged: string[] = []
   let alive = true
   const deps: Deps = {
     health: async () => "2.4.78",
@@ -23,11 +24,13 @@ function fake(overrides: Partial<Deps> & { spawned?: () => boolean } = {}) {
     kill: (pid, signal) => killed.push({ pid, signal }),
     alive: () => alive,
     logPath: () => "/tmp/service.log",
+    log: (line) => logged.push(line),
     ...overrides,
   }
   return {
     deps,
     killed,
+    logged,
     get written() {
       return written
     },
@@ -143,6 +146,9 @@ describe("service.stop", () => {
     expect(result).toEqual({ kind: "stopped", pid: 4242 })
     expect(f.killed).toEqual([{ pid: 4242, signal: "SIGTERM" }])
     expect(f.cleared).toBe(true)
+    // La victime ne peut pas journaliser son `TerminateProcess` sous Windows : le superviseur trace
+    // au moins sa demande d'arrêt.
+    expect(f.logged[0]).toContain("service stop requested: pid=4242")
   })
 
   test("refuse d'arreter un serveur non possede et ne tue rien", async () => {
