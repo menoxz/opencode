@@ -1137,6 +1137,7 @@ export const layer = Layer.effect(
 
       mcpWatcherCleanup = () => {
         off()
+        hot.release(allDirs)
       }
 
       if (allDirs.length > 0) {

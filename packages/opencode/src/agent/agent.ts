@@ -466,6 +466,8 @@ export const layer = Layer.effect(
       watcherCleanup = () => {
         offAgent()
         offConfig()
+        // Sans cette libération, chaque instance disposée laissait ses dossiers surveillés.
+        hot.release(allDirs)
       }
     })
 

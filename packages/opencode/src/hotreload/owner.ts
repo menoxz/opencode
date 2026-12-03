@@ -36,7 +36,14 @@ export interface Owner extends Dispatcher {
    * c'est la recréation qui avait produit 313 reloads en 8 minutes.
    */
   watchTree: (dirs: readonly string[]) => void
-  /** Arrête la surveillance de dossiers qui ne sont plus pertinents. */
+  /**
+   * Relâche une référence prise par `watch`/`watchTree`. Le `fs.watch` n'est fermé que lorsque
+   * plus personne ne le tient : deux registres (agent, MCP) partagent les mêmes dossiers, et fermer
+   * au premier libéré aveuglerait le second. Sans cette libération, chaque instance disposée laissait
+   * ses watchers derrière elle (mesuré le 2026-12-03 : 235 → 412 `fs.watch` en 4 h).
+   */
+  release: (dirs: readonly string[]) => void
+  /** Arrête la surveillance de dossiers qui ne sont plus pertinents (force, sans référence). */
   unwatch: (dirs: readonly string[]) => void
   /** Dossiers effectivement surveillés, triés (inventaire de CA7). */
   watched: () => string[]
@@ -87,11 +94,26 @@ export function createOwner(options: OwnerOptions = {}): Owner {
   })
   const factory = options.watchFactory ?? defaultWatchFactory
   const watchers = new Map<string, fs.FSWatcher>()
+  const counts = new Map<string, number>()
+  /** Plafond de sécurité : au-delà, un dossier n'est plus armé et l'anomalie est nommée. */
+  const MAX_WATCHERS = 512
+  let warnedCap = false
+  let lastLogged = -1
 
   const watch = (dirs: readonly string[]) => {
     for (const dir of dirs) {
-      if (watchers.has(dir)) continue
+      if (watchers.has(dir)) {
+        counts.set(dir, (counts.get(dir) ?? 1) + 1)
+        continue
+      }
       if (!fs.existsSync(dir)) continue
+      if (watchers.size >= MAX_WATCHERS) {
+        if (!warnedCap) {
+          warnedCap = true
+          log.warn("hot-reload owner: watcher cap reached", { dirs: watchers.size, cap: MAX_WATCHERS, dir })
+        }
+        continue
+      }
       try {
         const watcher = factory(dir, (filename) => {
           if (!filename) return
@@ -108,20 +130,42 @@ export function createOwner(options: OwnerOptions = {}): Owner {
           dispatcher.notify(target)
         })
         watchers.set(dir, watcher)
+        counts.set(dir, 1)
       } catch (error) {
         log.warn("cannot watch directory", { dir, error: String(error) })
       }
     }
-    if (watchers.size > 0) log.info("hot-reload owner: watching", { dirs: watchers.size })
+    // Ne journaliser qu'un changement de taille : un rafraîchissement qui ré-arme les mêmes dossiers
+    // écrivait 10 lignes identiques par minute (mesuré le 2026-12-03, 250 Ko de journal en 4 h).
+    if (watchers.size !== lastLogged && watchers.size > 0) {
+      log.info("hot-reload owner: watching", {
+        dirs: watchers.size,
+        added: lastLogged < 0 ? watchers.size : Math.max(0, watchers.size - lastLogged),
+      })
+      lastLogged = watchers.size
+    }
+  }
+
+  const close = (dir: string) => {
+    const watcher = watchers.get(dir)
+    if (!watcher) return
+    watcher.close()
+    watchers.delete(dir)
+    counts.delete(dir)
+    lastLogged = watchers.size
+  }
+
+  const release = (dirs: readonly string[]) => {
+    for (const dir of dirs) {
+      if (!watchers.has(dir)) continue
+      const next = (counts.get(dir) ?? 1) - 1
+      if (next <= 0) close(dir)
+      else counts.set(dir, next)
+    }
   }
 
   const unwatch = (dirs: readonly string[]) => {
-    for (const dir of dirs) {
-      const watcher = watchers.get(dir)
-      if (!watcher) continue
-      watcher.close()
-      watchers.delete(dir)
-    }
+    for (const dir of dirs) close(dir)
   }
 
   const watchTree = (dirs: readonly string[]) => {
@@ -138,6 +182,7 @@ export function createOwner(options: OwnerOptions = {}): Owner {
     subscribers: dispatcher.subscribers,
     watch,
     watchTree,
+    release,
     unwatch,
     watched: () => [...watchers.keys()].sort(),
     stop: () => {
