@@ -17,12 +17,6 @@ const REASONING_BUDGET = 2_000
 const TOOL_OUTPUT_BUDGET = 8_000
 const TOOL_INPUT_STRING_BUDGET = 2_000
 const PATCH_BUDGET = 4_000
-const DIAGNOSTICS_MAX = 50
-const DIAGNOSTIC_STRING_BUDGET = 500
-const FILES_MAX = 100
-const TODOS_MAX = 200
-const ANSWERS_MAX = 100
-const ANSWER_STRING_BUDGET = 2_000
 
 function clip(text: string | undefined, budget: number): string | undefined {
   if (text === undefined || text.length <= budget) return text
@@ -44,37 +38,32 @@ function clipStrings(value: unknown, budget: number, depth = 0): unknown {
 
 /**
  * Métadonnées que la TUI **lit pour rendre** l'outil : sortie bash, diagnostics, diff, compteurs,
- * identifiants, todos, réponses. Les jeter faisait retomber le bloc bash sur la commande brute
- * (mesuré le 2026-12-02 : session rouverte, aucun rendu d'outil) ; elles sont donc conservées,
- * bornées, et seules les métadonnées invisibles (snapshots, gros fichiers) disparaissent.
+ * identifiants, todos, réponses. Elles sont conservées **telles quelles** : les borner produit un
+ * affichage faux, pas un affichage plus léger — un diff coupé au milieu d'un hunk n'est plus un diff
+ * (`Error parsing diff: Hunk at line 5 contained invalid line … [tronqué]`, mesuré le 2026-12-03),
+ * et une sortie suffixée d'un marqueur n'est plus la sortie. Seules les métadonnées invisibles
+ * (snapshots, gros fichiers) disparaissent.
  */
+const RENDER_METADATA = [
+  "output",
+  "diff",
+  "count",
+  "loaded",
+  "matches",
+  "sessionId",
+  "background",
+  "diagnostics",
+  "files",
+  "todos",
+  "answers",
+] as const
+
 function leanMetadata(source: unknown): Record<string, unknown> {
   if (!source || typeof source !== "object") return {}
   const input = source as Record<string, unknown>
   const out: Record<string, unknown> = {}
-  if (typeof input.output === "string") out.output = clip(input.output, TOOL_OUTPUT_BUDGET)
-  if (typeof input.diff === "string") out.diff = clip(input.diff, PATCH_BUDGET)
-  for (const key of ["count", "loaded", "matches", "sessionId", "background"] as const) {
+  for (const key of RENDER_METADATA) {
     if (input[key] !== undefined) out[key] = input[key]
-  }
-  if (Array.isArray(input.diagnostics)) {
-    out.diagnostics = input.diagnostics
-      .slice(0, DIAGNOSTICS_MAX)
-      .map((entry) => clipStrings(entry, DIAGNOSTIC_STRING_BUDGET))
-  }
-  if (Array.isArray(input.files)) {
-    out.files = input.files.slice(0, FILES_MAX).map((entry) => {
-      if (!entry || typeof entry !== "object") return entry
-      const file = { ...(entry as Record<string, unknown>) }
-      if (typeof file.patch === "string") file.patch = clip(file.patch, PATCH_BUDGET)
-      return file
-    })
-  }
-  if (Array.isArray(input.todos)) out.todos = input.todos.slice(0, TODOS_MAX)
-  if (Array.isArray(input.answers)) {
-    out.answers = input.answers
-      .slice(0, ANSWERS_MAX)
-      .map((answer) => (typeof answer === "string" ? clip(answer, ANSWER_STRING_BUDGET) : answer))
   }
   return out
 }
