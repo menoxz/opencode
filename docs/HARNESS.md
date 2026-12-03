@@ -1318,3 +1318,10 @@ Correctifs et constats du 2026-12-02 (suite) :
   disposition de l'instance.
 - Reproduire le test de supervision : lancer la TUI, tuer le processus qui écoute 4096, attendre
   ~30 s ; le serveur doit revenir avec un **nouveau** PID et `service status` doit le refléter.
+
+- **Mise à jour 2.4.88 (2026-12-03)** : l'armement automatique d'un sous-dossier est restreint aux
+  conteneurs de harnais (`skill/`, `agent/`, `plugin/`) — un arbre de projet ne peut plus monter à
+  512 `fs.watch` (constaté : plafond atteint sur `rapport-validations`). Plafond abaissé à **256**,
+  avec la liste des dossiers refusés. Supervision ramenée à une sonde **toutes les 5 s** (reprise
+  mesurée **6,5 s** contre 28,6 s), et chaque événement (unhealthy/restart/restart-failed) est écrit
+  dans `%LOCALAPPDATA%\opencodev2\supervisor.log` — le trou de 4 min du 12:14 devient diagnosticable.
