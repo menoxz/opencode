@@ -36,9 +36,9 @@ export interface Supervisor {
 }
 
 export function createSupervisor(options: SupervisorOptions): Supervisor {
-  const intervalMs = options.intervalMs ?? 15_000
+  const intervalMs = options.intervalMs ?? 5_000
   const threshold = Math.max(1, options.failuresBeforeRestart ?? 2)
-  const cooldownMs = options.cooldownMs ?? 30_000
+  const cooldownMs = options.cooldownMs ?? 60_000
   const now = options.now ?? Date.now
 
   let failures = 0

@@ -1,3 +1,5 @@
+import { appendFileSync, mkdirSync } from "node:fs"
+import * as path from "node:path"
 import { cmd } from "../cmd"
 import { UI } from "@/cli/ui"
 import { win32DisableProcessedInput, win32InstallCtrlCGuard } from "./win32"
@@ -257,8 +259,18 @@ export const AttachCommand = cmd({
             }
           },
           restart: () => Manager.ensure({ port: serverPort }),
+          // Trace fichier : sans elle, un redémarrage lent (4 min mesurées le 2026-12-03) n'a
+          // aucune explication — la TUI n'écrit pas de journal.
           onEvent: (event) => {
+            try {
+              const file = Manager.supervisorLogPath()
+              mkdirSync(path.dirname(file), { recursive: true })
+              appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), url: args.url, ...event }) + "\n")
+            } catch {
+              // Une trace manquante ne doit pas empêcher la supervision.
+            }
             if (event.type === "restart") UI.println("Server stopped answering — restarting it…")
+            if (event.type === "restart-failed") UI.println(`Server restart failed: ${event.error ?? "unknown"}`)
           },
         }).start()
       }

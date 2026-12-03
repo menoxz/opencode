@@ -66,6 +66,10 @@ export function serviceLogPath(dir = daemonDir()): string {
   return path.join(dir, "service.log")
 }
 
+export function supervisorLogPath(dir = daemonDir()): string {
+  return path.join(dir, "supervisor.log")
+}
+
 export function serviceConfigPath(dir = daemonDir()): string {
   return path.join(dir, "service.config.json")
 }
