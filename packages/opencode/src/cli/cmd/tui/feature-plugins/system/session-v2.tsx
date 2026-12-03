@@ -659,9 +659,8 @@ function InlineTool(props: {
             </text>
           </Match>
           <Match when={true}>
-            <text fg={fg()} attributes={attributes()}>
-              ~
-            </text>
+            {/* En attente : le glyphe tourne comme partout ailleurs, il ne fige pas un "~". */}
+            <Spinner color={theme.text} />
           </Match>
         </Switch>
       </box>

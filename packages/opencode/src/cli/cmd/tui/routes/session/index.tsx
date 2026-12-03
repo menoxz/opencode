@@ -2501,7 +2501,7 @@ function ToolPart(props: { last: boolean; part: ToolPart; message: AssistantMess
         <Match when={props.part.tool === "inspect_batch"}>
           {/* Give the batch block the same left gutter as the prose, at the call
               site: a gutter on the component's own root collapses its rows. */}
-          <box paddingLeft={3} marginTop={1} flexShrink={0}>
+          <box paddingLeft={3} flexShrink={0}>
             <InspectBatchTree
               input={props.part.state.input}
               output={toolprops.output}
@@ -2685,6 +2685,11 @@ function InlineTool(props: {
         <Match when={props.spinner}>
           <Spinner color={fg()} children={props.children} />
         </Match>
+        {/* Un outil en attente n'est pas une sortie statique : il tourne, donc il s'anime.
+            Le "~" figé ne disait pas « en cours » et vieillissait mal. */}
+        <Match when={!props.complete && !error()}>
+          <Spinner color={fg()} children={props.pending} />
+        </Match>
         <Match when={true}>
           <text
             paddingLeft={3}
@@ -2695,17 +2700,8 @@ function InlineTool(props: {
             flexShrink={1}
             minWidth={0}
           >
-            <Show
-              fallback={
-                <>
-                  <span style={{ fg: error() ? theme.error : undefined }}>{error() ? "✗" : "~"}</span> {props.pending}
-                </>
-              }
-              when={props.complete}
-            >
-              <span style={{ fg: error() ? theme.error : props.iconColor }}>{error() ? "✗" : props.icon}</span>{" "}
-              {props.children}
-            </Show>
+            <span style={{ fg: error() ? theme.error : props.iconColor }}>{error() ? "✗" : props.icon}</span>{" "}
+            {error() && !props.complete ? props.pending : props.children}
           </text>
         </Match>
       </Switch>
