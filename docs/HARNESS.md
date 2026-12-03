@@ -1258,3 +1258,14 @@ Correctifs et constats du 2026-12-02 (suite) :
   `service start` → `served` 2.4.81, puis la même requête lean sur les 12 sessions rend
   **637/637** parts bash avec `metadata.output` (contre 0/637 en 2.4.80) ; `service stop` → port fermé.
   L'entrée d'autostart au login reste installée.
+
+## Deux défauts d'affichage TUI (2026-12-03, 2.4.82)
+
+- **Double marge au-dessus du bloc inspect** : le site d'appel (`routes/session/index.tsx`, `marginTop={1}`)
+  et le composant `InspectBatchTree` (`marginTop={1}`) empilaient deux marges ⇒ deux lignes vides.
+  Un seul `marginTop` subsiste (celui du composant, même règle que `BlockTool`). Précision : aucun
+  outil `inspect_path` n'existe dans la base (requête `json_extract(data,'$.tool')`) ni dans le
+  dépôt ; le seul outil `inspect*` est `inspect_batch` (452 parts) — c'est lui qui est corrigé.
+- **Pending figé** : `InlineTool` rendait `~ executing / writing…` statique pour tout outil en attente.
+  Il rend désormais le `Spinner` commun (glyphe animé par l'horloge d'animation unique), dans la vue
+  standard et dans la vue v2 ; l'état d'erreur (`✗`) est conservé.
