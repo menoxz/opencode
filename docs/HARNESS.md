@@ -1281,3 +1281,19 @@ Correctifs et constats du 2026-12-02 (suite) :
 - Vérifié sur l'artefact déployé 2.4.83 : le diff exact de la capture (5 638 caractères) est servi
   **à l'identique** (5 638/5 638, `equal: true`, aucun marqueur) ; les 637 parts bash restent servies
   avec leur sortie.
+
+## Messagerie : destination unique et consigne système (2026-12-03, 2.4.84)
+
+- La route humaine `POST /session/:id/mailbox` prenait `to` pour un identifiant **littéral** :
+  `to:"parent"` depuis une session racine était stocké pour un destinataire nommé « parent » (200).
+  La règle de l'outil `message` est extraite dans `session/message-target.ts` et **partagée** :
+  parent réel, enfants directs, co-membre d'un groupe ; un mot-clé sans cible, un identifiant hors
+  arbre et un envoi à soi-même sont refusés (400). 9 tests dédiés.
+- Preuve sur l'artefact 2.4.84 (instance isolée) : `to` hors arbre → **400**, `to:"parent"` racine →
+  **400**, `to:self` → **400** ; envoi à un groupe réel → message **stocké** (`group=grp_…`) et visible
+  dans la boîte du destinataire. La livraison exige un provider : en instance isolée elle rend 500
+  `ProviderNoProvidersError` après stockage — attendu, pas un défaut de la messagerie.
+- Consigne système : `AGENT_MESSAGING_GUIDANCE` est ajoutée au segment **stable** du prompt (donc mise
+  en cache avec les instructions), uniquement si `OPENCODE_EXPERIMENTAL_AGENT_MESSAGING` est actif.
+  Elle nomme `group_create`, `grp_id` et `message_read` : un agent sait que les groupes existent
+  sans avoir à le deviner.
