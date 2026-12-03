@@ -1297,3 +1297,24 @@ Correctifs et constats du 2026-12-02 (suite) :
   en cache avec les instructions), uniquement si `OPENCODE_EXPERIMENTAL_AGENT_MESSAGING` est actif.
   Elle nomme `group_create`, `grp_id` et `message_read` : un agent sait que les groupes existent
   sans avoir à le deviner.
+
+## Superviser le serveur : sortie, redémarrage, watchers (2026-12-03, 2.4.87)
+
+- Constat : un serveur 2.4.84 a vécu 4 h puis disparu **sans une ligne** (ni exception JS, ni événement
+  Windows, ni dump WER) ; la TUI est restée sur « Unable to connect. Is the computer able to access
+  the url? » parce que rien ne relançait le processus.
+- **Journal de vie** (`serve-lifecycle.ts`) : `serve started`, un battement toutes les 5 min
+  (uptime + RSS + heap) et `serve exiting` quand la sortie est observable (exit, signaux POSIX).
+  Sous Windows, un `TerminateProcess` externe ne laisse aucun handler à la victime : `service stop`
+  écrit donc sa demande (pid, port) dans `service.log` avant le signal.
+- **Supervision TUI** (`server-supervisor.ts`) : sonde `/global/health` toutes les 15 s, deux échecs
+  consécutifs ⇒ `Manager.ensure` sous cooldown de 30 s. Le bootstrap ne sort plus la TUI sur une
+  erreur **transitoire** : il réessaie, sinon la supervision n'avait jamais le temps d'agir.
+  E2E 2.4.87 : serveur 22028 tué à l'extérieur → TUI vivante, nouveau serveur 22712 en **28,6 s**,
+  `service.json` réécrit, ligne « Server stopped answering — restarting it… » affichée.
+- **Watchers bornés** : `owner.ts` compte les références (`release`), plafonne à 512 avec un
+  avertissement nommé, et ne journalise qu'un **changement** de taille (avant : 10 lignes identiques
+  par minute, 250 Ko de journal en 4 h). Les registres agent et MCP libèrent leurs dossiers à la
+  disposition de l'instance.
+- Reproduire le test de supervision : lancer la TUI, tuer le processus qui écoute 4096, attendre
+  ~30 s ; le serveur doit revenir avec un **nouveau** PID et `service status` doit le refléter.
