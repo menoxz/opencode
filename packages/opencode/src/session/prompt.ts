@@ -35,6 +35,7 @@ import { tokenCount } from "./overflow"
 import { Bus } from "../bus"
 import { SystemPrompt } from "./system"
 import { unavailableToolsLine } from "./unavailable-tools"
+import { AGENT_MESSAGING_GUIDANCE } from "./agent-messaging-guidance"
 import { SelfImprove } from "@/self-improve"
 import { Instruction } from "./instruction"
 import { Plugin } from "../plugin"
@@ -2437,7 +2438,14 @@ export const layer = Layer.effect(
               { cached: cachedToolList.cached },
             )
 
-            system.push([...instructions, env.stable, preloadedSkills, toolList].filter((entry) => entry).join("\n"))
+            // La messagerie de groupe n'est annoncée que si le drapeau l'ouvre : l'instruction reste
+            // dans le préfixe stable (mise en cache avec les instructions) et ne bouge pas d'un tour à l'autre.
+            const messagingGuidance = flags.experimentalAgentMessaging ? AGENT_MESSAGING_GUIDANCE : undefined
+            system.push(
+              [...instructions, env.stable, preloadedSkills, toolList, messagingGuidance]
+                .filter((entry) => entry)
+                .join("\n"),
+            )
             system.push(env.runtime)
             // H3: the day stamp and the live MCP readiness line change on their own.
             // They must not enter the cached system segment — one changed byte there
